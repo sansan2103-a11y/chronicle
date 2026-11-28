@@ -90,6 +90,26 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
     store['瀬名 律'].c2h='万年筆'; store['瀬名 律'].c2ht=2; cap('<state who="瀬名 律" からだ="立つ"/>');
     ok('r6: expired note is dropped from the store',!('c2h' in store['瀬名 律'])&&JSON.parse(L.v292Dfix77States)['瀬名 律'].c2h===undefined);
     delete store['霧島 冴'].c2c; delete store['霧島 冴'].c2ct; }
+  // ---- r7: プレイヤーの頼みは、止めるまで続く。止まっても 1 回は「中断 → 再開」 ----
+  { const ub=(inp)=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{role:'user',content:JSON.stringify({protagonist:{name:'日野 蓮'},nowScene:'事務所',currentInput:{type:'SAY',text:inp},deltaInstruction:'上記入力の直後だけを描写してください。'},null,2)}]});
+    const go=async(inp,reply)=>{ sent.length=0; fillReply=reply; const r=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub(inp)}); const c=(await r.json()).choices[0].message.content; cap(c); turns++; return c; };
+    const uj=()=>JSON.parse(JSON.parse(sent[0]).messages[1].content);
+    Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp','c2h','c2ht','c2w','c2wt'].forEach(k=>delete store[n][k]); }); turns=20;
+    let c7=await go('冴、肩を揉んでくれ','<state who="霧島 冴" 続き="蓮の肩を揉んでいる" からだ="蓮の背後に立つ"/>');
+    ok('r7: an action started by the player request is marked',/続き="蓮の肩を揉んでいる" 頼み="1"/.test(c7)&&store['霧島 冴'].c2co===1&&store['霧島 冴'].c2ct===21);
+    c7=await go('律、冴の肩を揉んでやってくれ','<keep who="霧島 冴" k="続き" v="終わり"/>\n<state who="瀬名 律" 続き="冴の肩を揉んでいる" からだ="冴の背後"/>');
+    const u1=uj();
+    ok('r7: the turn instruction says the new input does not cancel the request',u1.ongoing.items[0].indexOf('霧島 冴｜続けている: 蓮の肩を揉んでいる（日野 蓮の頼み。日野 蓮がやめさせるまで続く）')===0&&u1.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「蓮の肩を揉んでいる」。今回の入力は、これをやめさせる指示ではない。')>0);
+    ok('r7: stopping in the prose pauses the request instead of ending it',c7.indexOf('<state who="霧島 冴" 続き="中断"/>')>0&&store['霧島 冴'].c2c==='蓮の肩を揉んでいる'&&store['霧島 冴'].c2cp===22&&store['瀬名 律'].c2co===1);
+    c7=await go('窓を見る','<keep who="霧島 冴" k="続き" v="続く"/>\n<keep who="瀬名 律" k="続き" v="続く"/>');
+    const u2=uj();
+    ok('r7: a paused request is handed over as "resume now"',u2.ongoing.items.some(x=>x.indexOf('霧島 冴｜頼まれた「蓮の肩を揉んでいる」が途中で止まっている（日野 蓮はやめろと言っていない。今回、続きを再開する）')===0));
+    ok('r7: resumed in the prose → active again, still a request',c7.indexOf('<state who="霧島 冴" 続き="蓮の肩を揉んでいる"/>')>0&&store['霧島 冴'].c2cp===undefined&&store['霧島 冴'].c2co===1&&store['霧島 冴'].c2ct===23);
+    await go('窓を見る','<keep who="霧島 冴" k="続き" v="終わり"/>'); ok('r7: pause #1 again',store['霧島 冴'].c2cp===24);
+    await go('窓を見る','<keep who="霧島 冴" k="続き" v="終わり"/>'); ok('r7: still stopped on the next turn → dropped',store['霧島 冴'].c2c===undefined&&store['霧島 冴'].c2co===undefined&&store['霧島 冴'].c2cp===undefined);
+    c7=await go('もういい、手を止めて','<state who="瀬名 律" からだ="手を下ろす"/>');
+    ok('r7: the player stop ends a request at once; no "does not cancel" line on that turn',store['瀬名 律'].c2c===undefined&&uj().deltaInstruction.indexOf('続いている頼み')<0);
+    Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp'].forEach(k=>delete store[n][k]); }); turns=9; store['霧島 冴'].c2w='濡れた制服'; store['霧島 冴'].c2wt=2; store['日野 蓮'].c2h='鍵束'; store['日野 蓮'].c2ht=9; }
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
   delete L.v292DfixCONT2On;
