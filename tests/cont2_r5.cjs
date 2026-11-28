@@ -58,13 +58,38 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
   // undo: turns go back
   turns=8; ok('undo hides later entries',C.block('').indexOf('鍵束')<0);
   // GPT #127-YN: 読み取りの失敗・空・不正な出力で、今ある状態を壊さない
-  { const snap=JSON.stringify(store); turns=9;
+  { turns=9; const snap=JSON.stringify(C.ledger());
     for (const bad of ['', 'わかりません', '<state who="霧島 冴" 続き=""/>', '<state who="霧島 冴" 続き="…" 手="。"/>', '<state who="霧島 冴" 続き=肩を揉む/>', '<state 続き="律の肩を揉んでいる"/>', '<end who="いない人" k="続き"/>\n<end who="霧島 冴" k="体"/>', '<end who="霧島 冴"/>']){
       fillReply=bad; const r9=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:body()}); const c9=(await r9.json()).choices[0].message.content; cap(c9); }
-    ok('bad reader output: store unchanged',JSON.stringify(store)===snap);
+    ok('bad reader output: notes unchanged',JSON.stringify(C.ledger())===snap&&store['霧島 冴'].karada==='立つ');
   }
   { const snap=JSON.stringify(store); store['霧島 冴'].karada='窓辺に立つ'; store['霧島 冴'].turn=9;   /* fix77 の毎ターンの上書きに当たる書き方（項目ごとに足す） */
     ok('state overwrite keeps the notes',store['霧島 冴'].c2w==='濡れた制服'&&store['日野 蓮'].c2h==='鍵束'); }
+  // ---- r6 ----
+  { const ub=(inp)=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{role:'user',content:JSON.stringify({protagonist:{name:'日野 蓮'},nowScene:'事務所',whereNow:{rule:'x',items:['a']},currentInput:{type:'DO',text:inp},deltaInstruction:'続き'},null,2)+'\n\n━━ 出力 ━━'}]});
+    turns=9; store['霧島 冴'].c2c='律の肩を揉んでいる'; store['霧島 冴'].c2ct=9;
+    let nb2=JSON.parse(A.fromBody(ub('窓を見る'))); const uo=JSON.parse(nb2.messages[1].content.split('\n\n━')[0]); const ks=Object.keys(uo);
+    ok('r6: ongoing goes into the user JSON right after whereNow; system has no block',uo.ongoing&&ks.indexOf('ongoing')===ks.indexOf('whereNow')+1&&uo.ongoing.items.indexOf('霧島 冴｜続けている: 律の肩を揉んでいる／服: 濡れた制服')>=0&&uo.ongoing.items.some(x=>x.indexOf('日野 蓮｜手に: 鍵束')===0)&&nb2.messages[0].content.indexOf('いま続いていること')<0&&nb2.messages[1].content.endsWith('\n\n━━ 出力 ━━'));
+    L.v292DfixCONT2Pos='sys'; nb2=JSON.parse(A.fromBody(ub('窓を見る')));
+    ok('r6: Pos=sys puts the block back into system',nb2.messages[0].content.indexOf('【いま続いていること')>0&&nb2.messages[1].content.indexOf('"ongoing"')<0); delete L.v292DfixCONT2Pos;
+    ok('r6: released() — item followed by a put-back verb only',C.released('三本の鍵束','律は鍵束を机に戻す。')&&C.released('鍵束','鍵束は机の上に置いた')&&!C.released('鍵束','鍵束を握ったまま、窓を見た。')&&!C.released('鍵','x'));
+    ok('r6: trigger lines only when the body has the wording',C.trig('冴は上着を脱いで椅子に掛けた').indexOf('服="…" に必ず書く')>0&&C.trig('律は鍵束を手に取る').indexOf('手="…" に必ず書く')>0&&C.trig('雨が降っている。')==='');
+    // keep answers
+    sent.length=0; fillReply='<keep who="霧島 冴" k="続き" v="終わり"/>\n<keep who="霧島 冴" k="服" v="続く"/>\n<keep who="日野 蓮" k="手" v="不明"/>\n<state who="瀬名 律" からだ="立つ"/>';
+    let r6=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub('窓を見る')}); let c6=(await r6.json()).choices[0].message.content;
+    const ask6=JSON.parse(sent[1]).messages[0].content;
+    ok('r6: the reader is asked a closed question per carried note',ask6.indexOf('<keep who="名前" k="続き" v="続く"/>')>0&&ask6.indexOf('・霧島 冴｜続き: 律の肩を揉んでいる')>0&&ask6.indexOf('手="…" に必ず書く')>0&&ask6.indexOf('服="…" に必ず書く')<0);
+    ok('r6: keep=終わり ends that note only',c6.indexOf('<state who="霧島 冴" 続き="終わり"/>')>0&&c6.indexOf('服="元どおり"')<0&&c6.indexOf('手="なし"')<0);
+    // put-back wording ends the held item even if the reader says nothing; stop words end the ongoing action
+    fillReply='<state who="瀬名 律" からだ="立つ"/>';
+    r6=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub('鍵束を机に戻す')}); c6=(await r6.json()).choices[0].message.content;
+    ok('r6: put-back in the input ends the held item',c6.indexOf('<state who="日野 蓮" 手="なし"/>')>0&&c6.indexOf('続き="終わり"')<0);
+    r6=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub('「もういい、手を止めて」')}); c6=(await r6.json()).choices[0].message.content;
+    ok('r6: stop words in the input end the ongoing action',c6.indexOf('<state who="霧島 冴" 続き="終わり"/>')>0&&c6.indexOf('手="なし"')<0);
+    // expired notes are removed from the saved state at the next turn even when nothing new is written
+    store['瀬名 律'].c2h='万年筆'; store['瀬名 律'].c2ht=2; cap('<state who="瀬名 律" からだ="立つ"/>');
+    ok('r6: expired note is dropped from the store',!('c2h' in store['瀬名 律'])&&JSON.parse(L.v292Dfix77States)['瀬名 律'].c2h===undefined);
+    delete store['霧島 冴'].c2c; delete store['霧島 冴'].c2ct; }
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
   delete L.v292DfixCONT2On;
