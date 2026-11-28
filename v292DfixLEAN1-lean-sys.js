@@ -118,7 +118,13 @@
        ・頼みの動作が本文で止まっても、消さずに「中断」にする（c2cp）。次の回に「途中で止まっている。今回、再開する」と渡す。2 回続けて止まったままなら外す。
        ・頼みが続いている回は、今回の指示の文（deltaInstruction）の後ろに「今回の入力は、これをやめさせる指示ではない。手が止まるのは一瞬だけ」を足す。
        ・頼みの動作の期限は 12 ターン（ほかは 6）。 */
-  function cont2On(){ return ls('v292DfixCONT2Off') !== '1' && ls('v292DfixCONT2On') === '1'; }
+  /* ★既定 ON（2026-11-29・20261129-cont2on・全端末。kill: v292DfixCONT2Off='1'）: 実機 C5〜C8 を経て ON にした。
+       置き場所・安全側（C5・C6・C7・C8）: 本文と会話カードへの印の漏れ 0／保存は毎回 CLEAN・hold と sfx 0／開き直しで残る／kill 鍵で送られない／別の物語に混ざらない／生成し直しで前の回の内容に戻る。
+       続いている動作（C7・同じ場面の引き直し）: 頼みの扱いあり 5 本中 3 本で続いた・なしは 12 本中 0 本（C6 の 8 本＋C7 の 4 本）。次の回の再開 3 本中 2 本。
+       持ち物（C8）: 拾う → 持ったまま → 置いた回に外れる。服（C8）: 脱いだ回に付き 2 ターン残る。着直した回に「上着を着た」が新しい控えとして残った → r8 で「元どおり」と読む。
+       実機で未確認: iPhone と PC の行き来／「取り消す」（confirm が出るため押せない）。どちらも人物の状態と同じ値・同じ仕組み（fix302 は store をまるごと戻す）に乗っている。 */
+  var CONT2_DEFAULT = true;
+  function cont2On(){ if (ls('v292DfixCONT2Off') === '1') return false; return CONT2_DEFAULT || ls('v292DfixCONT2On') === '1'; }
   var ct2 = { take: 0, set: 0, clear: 0, expire: 0, inject: 0, lines: 0, last: null }, ct2Dbg = [];
   var CONT2_SYS = '\n・同じ行に、本文に書かれているときだけ次も足す（書かれていない・分からないものは書かない。推測で埋めない）。足すときは who のすぐ後ろ（からだ より前）に書く:'
     + '\n　続き="…"：だれかに命じられた・自分で決めて、しばらく続ける動作（揉む・見張る・支える・運ぶ・押さえる・縛られている など）を、その回の終わりの時点でまだ続けているときの動作と相手（例: 続き="律の肩を揉んでいる"）。その回でやめた・終わったと書かれていれば 続き="終わり"。書く・握る・見る・振り向く のような一瞬の動作は書かない。'
@@ -152,6 +158,7 @@
       var m = new RegExp('(?:^|[\\s"])' + C2N[k] + '\\s*=\\s*"([^"<>]{1,40})"').exec(tg); if (!m) return;
       var v = m[1].replace(/[\r\n]/g, ' ').replace(/\s+/g, ' ').trim(); if (!v || /^[…\.。\s—-]*$/.test(v)) return;
       o[k] = CONT2_END[k].test(v) ? C2E[k] : v;
+      if (k === 'w' && o[k] !== C2E.w && /着直|着た|着ている|を着る|羽織り直|袖を通し|元どおり|元通り|身に着け直/.test(v) && !/脱|はだけ|破|裂|濡|裸|下着|半|片|乱/.test(v)) o[k] = C2E.w;   /* r8（実機 C8）: 「上着を着た」は元どおりと読む */
     });
     if (o.c != null && /(?:^|[\s"])頼み\s*=\s*"1"/.test(tg)) o.o = true;   /* r7: プレイヤーの頼みで始まった動作 */
     return o;
@@ -266,7 +273,7 @@
       var hn = hero || '主人公', req = [];
       var out = names.slice(0, 6).map(function(n){ var e = L[n], p = [];
         if (e.c) { if (e.c.o) req.push({ n: n, v: e.c.v, p: e.c.p != null });
-          p.push(e.c.o ? (e.c.p != null ? '頼まれた「' + e.c.v + '」が途中で止まっている（' + hn + 'はやめろと言っていない。今回、続きを再開する）' : '続けている: ' + e.c.v + '（' + hn + 'の頼み。' + hn + 'がやめさせるまで続く）') : '続けている: ' + e.c.v); }
+          p.push(e.c.o ? (e.c.p != null ? '頼まれた「' + e.c.v + '」が途中で止まっている（' + hn + 'はやめろと言っていない。続けられる状況なら、今回、続きを再開する）' : '続けている: ' + e.c.v + '（' + hn + 'の頼み。' + hn + 'がやめさせるまで続く）') : '続けている: ' + e.c.v); }
         if (e.h) p.push('手に: ' + e.h.v); if (e.w) p.push('服: ' + e.w.v);
         return n + '｜' + p.join('／'); });
       out.req = req;
@@ -551,6 +558,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261129-cont2r7', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText,
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261129-cont2on', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText,
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();

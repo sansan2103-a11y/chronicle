@@ -10,7 +10,7 @@ const Planner={_parseExtensions:[Object.assign(function(p){return p;},{__v292Dfi
 const win={fetch:of,localStorage:{getItem:k=>(k in L)?L[k]:null,setItem:(k,v)=>{L[k]=String(v)},removeItem:k=>{delete L[k]}},console,Response,setTimeout,setInterval:()=>0,Promise,Planner,
   __v292Dfix77Store:store,__v292Dfix697:{status:()=>({storyId:'smtest0001'})},__chronicleGetState:()=>({turns:new Array(turns),cast:{hero:{name:'日野 蓮'}}}),
   __v292DfixDAdm:{syncGuard:()=>hold?{hold:true}:null}};
-win.window=win; vm.createContext(win); vm.runInContext('var Planner=window.Planner;'+fs.readFileSync(require('path').join(__dirname,'..','v292DfixLEAN1-lean-sys.js'),'utf8'),win);
+win.window=win; L.v292DfixCONT2Off='1'; vm.createContext(win); vm.runInContext('var Planner=window.Planner;'+fs.readFileSync(require('path').join(__dirname,'..','v292DfixLEAN1-lean-sys.js'),'utf8'),win);
 const A=win.__v292DfixLEAN1, C=A.cont2; const out=[]; const ok=(n,c)=>out.push([n,!!c]);
 const sys='＜あなたの役割＞語り手。\n\n【出力の形式】x\n\n【各キャラの現在の状態（前ターンからの継続・必ず踏まえる）】\n霧島 冴｜からだ:立つ\n瀬名 律｜からだ:座る\n\n【whoに使う名前】霧島 冴、瀬名 律、日野 蓮';
 const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{role:'user',content:'{}'}]});
@@ -22,7 +22,7 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
   cap('<state who="霧島 冴" 続き="律の肩を揉んでいる"/>');
   ok('off: store untouched',!store['霧島 冴'].c2c&&!('v292Dfix77States' in L));
   const offBody=A.fromBody(body());
-  L.v292DfixCONT2On='1';
+  delete L.v292DfixCONT2Off;   /* 既定 ON */
   ok('attrs',JSON.stringify(C.attrs('<state who="a" からだ="x" 続き="律の肩を揉んでいる" 手="無し" 服="着直した"/>'))===JSON.stringify({c:'律の肩を揉んでいる',h:'なし',w:'元どおり'}));
   // full path turn 5 (turns=4)
   fillReply='<state who="霧島 冴" からだ="律の背後に立つ" こころ="集中" 続き="律の肩を揉んでいる"/>\n<state who="瀬名 律" からだ="座っている" 手="万年筆" 服="上着を脱いでシャツ姿"/>\n<state who="知らない人" 続き="見張っている"/>';
@@ -103,16 +103,17 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
     ok('r7: stopping in the prose pauses the request instead of ending it',c7.indexOf('<state who="霧島 冴" 続き="中断"/>')>0&&store['霧島 冴'].c2c==='蓮の肩を揉んでいる'&&store['霧島 冴'].c2cp===22&&store['瀬名 律'].c2co===1);
     c7=await go('窓を見る','<keep who="霧島 冴" k="続き" v="続く"/>\n<keep who="瀬名 律" k="続き" v="続く"/>');
     const u2=uj();
-    ok('r7: a paused request is handed over as "resume now"',u2.ongoing.items.some(x=>x.indexOf('霧島 冴｜頼まれた「蓮の肩を揉んでいる」が途中で止まっている（日野 蓮はやめろと言っていない。今回、続きを再開する）')===0));
+    ok('r7: a paused request is handed over as "resume now"',u2.ongoing.items.some(x=>x.indexOf('霧島 冴｜頼まれた「蓮の肩を揉んでいる」が途中で止まっている（日野 蓮はやめろと言っていない。続けられる状況なら、今回、続きを再開する）')===0));
     ok('r7: resumed in the prose → active again, still a request',c7.indexOf('<state who="霧島 冴" 続き="蓮の肩を揉んでいる"/>')>0&&store['霧島 冴'].c2cp===undefined&&store['霧島 冴'].c2co===1&&store['霧島 冴'].c2ct===23);
     await go('窓を見る','<keep who="霧島 冴" k="続き" v="終わり"/>'); ok('r7: pause #1 again',store['霧島 冴'].c2cp===24);
     await go('窓を見る','<keep who="霧島 冴" k="続き" v="終わり"/>'); ok('r7: still stopped on the next turn → dropped',store['霧島 冴'].c2c===undefined&&store['霧島 冴'].c2co===undefined&&store['霧島 冴'].c2cp===undefined);
     c7=await go('もういい、手を止めて','<state who="瀬名 律" からだ="手を下ろす"/>');
     ok('r7: the player stop ends a request at once; no "does not cancel" line on that turn',store['瀬名 律'].c2c===undefined&&uj().deltaInstruction.indexOf('続いている頼み')<0);
     Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp'].forEach(k=>delete store[n][k]); }); turns=9; store['霧島 冴'].c2w='濡れた制服'; store['霧島 冴'].c2wt=2; store['日野 蓮'].c2h='鍵束'; store['日野 蓮'].c2ht=9; }
+  ok('r8: "put the jacket back on" reads as back to normal; half-dressed states stay',C.attrs('<state who="a" 服="上着を着た"/>').w==='元どおり'&&C.attrs('<state who="a" 服="上着を脱いでシャツ姿"/>').w==='上着を脱いでシャツ姿'&&C.attrs('<state who="a" 服="濡れたシャツを着ている"/>').w==='濡れたシャツを着ている');
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
-  delete L.v292DfixCONT2On;
+  L.v292DfixCONT2Off='1';
   ok('off: fromBody byte-identical to before',A.fromBody(body())===offBody&&offBody.indexOf('いま続いていること')<0);
   out.forEach(o=>console.log(o[1]?'PASS':'FAIL',o[0])); console.log(out.filter(o=>!o[1]).length?'SOME FAIL':'ALL PASS',out.length);
 })();
