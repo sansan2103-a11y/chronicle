@@ -1,0 +1,65 @@
+/* CONT2 r5（続けている動作・手に持つ物・服の控えを人物の状態に置く）の単体確認。node tests/cont2_r5.cjs で単独でも動く。 */
+const fs=require('fs'),vm=require('vm');
+const L={}; let turns=4; let hold=false; const sent=[];
+const store={'霧島 冴':{karada:'立つ',turn:3},'瀬名 律':{karada:'座る',turn:3},'日野 蓮':{karada:'主人公',turn:3}};
+let fillReply='';
+const of=function(u,o){ sent.push(o.body); const b=JSON.parse(o.body); const isFill=b.messages.length===2&&String(b.messages[1].content).indexOf('本文:\n')===0;
+  const content=isFill?fillReply:'冴は律の肩に手を置いた。<say who="霧島 冴">「力を抜いて」</say>\n律は万年筆を握ったまま、上着を椅子の背に掛けた。窓の外では雨が強くなり、廊下の時計が九時を打った。冴の指が肩の骨に沿ってゆっくり動く。律は帳面の数字を目で追い、三行目で止まった。蓮は戸口に立ったまま、二人を見ていた。';
+  return Promise.resolve(new Response(JSON.stringify({choices:[{message:{content}}]}),{status:200,headers:{'content-type':'application/json'}})); };
+const Planner={_parseExtensions:[Object.assign(function(p){return p;},{__v292Dfix77:true})]};
+const win={fetch:of,localStorage:{getItem:k=>(k in L)?L[k]:null,setItem:(k,v)=>{L[k]=String(v)},removeItem:k=>{delete L[k]}},console,Response,setTimeout,setInterval:()=>0,Promise,Planner,
+  __v292Dfix77Store:store,__v292Dfix697:{status:()=>({storyId:'smtest0001'})},__chronicleGetState:()=>({turns:new Array(turns),cast:{hero:{name:'日野 蓮'}}}),
+  __v292DfixDAdm:{syncGuard:()=>hold?{hold:true}:null}};
+win.window=win; vm.createContext(win); vm.runInContext('var Planner=window.Planner;'+fs.readFileSync(require('path').join(__dirname,'..','v292DfixLEAN1-lean-sys.js'),'utf8'),win);
+const A=win.__v292DfixLEAN1, C=A.cont2; const out=[]; const ok=(n,c)=>out.push([n,!!c]);
+const sys='＜あなたの役割＞語り手。\n\n【出力の形式】x\n\n【各キャラの現在の状態（前ターンからの継続・必ず踏まえる）】\n霧島 冴｜からだ:立つ\n瀬名 律｜からだ:座る\n\n【whoに使う名前】霧島 冴、瀬名 律、日野 蓮';
+const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{role:'user',content:'{}'}]});
+(async()=>{
+  await new Promise(r=>setTimeout(r,30));
+  ok('capture installed after fix77',Planner._parseExtensions.length===2&&Planner._parseExtensions[1].__v292DfixCONT2);
+  const cap=(raw)=>Planner._parseExtensions[1]({narrative:[]},{raw,state:{}});
+  // OFF
+  cap('<state who="霧島 冴" 続き="律の肩を揉んでいる"/>');
+  ok('off: store untouched',!store['霧島 冴'].c2c&&!('v292Dfix77States' in L));
+  const offBody=A.fromBody(body());
+  L.v292DfixCONT2On='1';
+  ok('attrs',JSON.stringify(C.attrs('<state who="a" からだ="x" 続き="律の肩を揉んでいる" 手="無し" 服="着直した"/>'))===JSON.stringify({c:'律の肩を揉んでいる',h:'なし',w:'元どおり'}));
+  // full path turn 5 (turns=4)
+  fillReply='<state who="霧島 冴" からだ="律の背後に立つ" こころ="集中" 続き="律の肩を揉んでいる"/>\n<state who="瀬名 律" からだ="座っている" 手="万年筆" 服="上着を脱いでシャツ姿"/>\n<state who="知らない人" 続き="見張っている"/>';
+  let r=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:body()}); let j=await r.json(); let c=j.choices[0].message.content;
+  ok('recorder appends 続き/手/服 on the state line',/<state who="霧島 冴"[^>]*続き="律の肩を揉んでいる"\/>/.test(c)&&/<state who="瀬名 律"[^>]*手="万年筆" 服="上着を脱いでシャツ姿"\/>/.test(c));
+  ok('recorder wrote nothing to the store or old key',!store['霧島 冴'].c2c&&!Object.keys(L).some(k=>k.indexOf('v292DfixCONT2_')===0));
+  hold=true; cap(c); ok('admission hold: untouched',!store['霧島 冴'].c2c&&!('v292Dfix77States' in L)); hold=false;
+  cap(c);
+  ok('capture writes store with turn 5',store['霧島 冴'].c2c==='律の肩を揉んでいる'&&store['霧島 冴'].c2ct===5&&store['瀬名 律'].c2h==='万年筆'&&store['瀬名 律'].c2w==='上着を脱いでシャツ姿'&&store['瀬名 律'].c2wt===5);
+  ok('unknown name not created',!store['知らない人']);
+  ok('persisted to the fix77 key',JSON.parse(L.v292Dfix77States||'{"霧島 冴":{}}')['霧島 冴'].c2c==='律の肩を揉んでいる'&&store['霧島 冴'].karada==='立つ');
+  ok('before the turn is pushed: not shown (future)',C.block('')==='' );
+  turns=5; let b=C.block('');
+  ok('block lines',b.indexOf('・霧島 冴｜続けている: 律の肩を揉んでいる')>0&&b.indexOf('・瀬名 律｜手に: 万年筆／服: 上着を脱いでシャツ姿')>0);
+  const nb=JSON.parse(A.fromBody(body())).messages[0].content;
+  ok('inject after state section',nb.indexOf('【いま続いていること')>nb.indexOf('【各キャラの現在の状態')&&nb.indexOf('【いま続いていること')<nb.indexOf('【whoに使う名前】'));
+  // turn 6: ask shows carried entries; end for 続き, hand kept; new action same turn wins over <end>
+  sent.length=0; fillReply='<state who="瀬名 律" からだ="立ち上がる"/>\n<end who="霧島 冴" k="続き"/>\n<end who="瀬名 律" k="服"/>\n<end who="日野 蓮" k="手"/>';
+  r=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:body()}); j=await r.json(); c=j.choices[0].message.content;
+  console.log("sent",sent.length,JSON.stringify(A.fill.stats()),c.slice(-200)); const ask=JSON.parse(sent[1]||sent[0]).messages[0].content;
+  ok('ask lists carried 続き/手/服',ask.indexOf('・霧島 冴｜続き: 律の肩を揉んでいる')>0&&ask.indexOf('・瀬名 律｜手: 万年筆')>0&&ask.indexOf('・瀬名 律｜服: 上着を脱いでシャツ姿')>0);
+  ok('end lines appended',c.indexOf('<state who="霧島 冴" 続き="終わり"/>')>0&&c.indexOf('<state who="瀬名 律" 服="元どおり"/>')>0&&c.indexOf('日野 蓮" 手')<0);
+  cap(c);
+  ok('end clears store',!('c2c' in store['霧島 冴'])&&!('c2w' in store['瀬名 律'])&&store['瀬名 律'].c2h==='万年筆');
+  // ttl
+  turns=8; ok('hand still at +3',C.block('').indexOf('万年筆')>0); turns=9; ok('hand gone at +4',C.block('')==='');
+  // scene filter: absent person old entry hidden, hero always shown
+  store['霧島 冴'].c2w='濡れた制服'; store['霧島 冴'].c2wt=2; store['日野 蓮'].c2h='鍵束'; store['日野 蓮'].c2ht=9; turns=9;
+  b=C.block('【各キャラの現在の状態】\n瀬名 律｜からだ:座る');
+  ok('absent + old → hidden; hero shown',b.indexOf('濡れた制服')<0&&b.indexOf('・日野 蓮｜手に: 鍵束')>0);
+  b=C.block('【各キャラの現在の状態】\n霧島 冴｜からだ:立つ');
+  ok('present → shown',b.indexOf('・霧島 冴｜服: 濡れた制服')>0);
+  // undo: turns go back
+  turns=8; ok('undo hides later entries',C.block('').indexOf('鍵束')<0);
+  // legacy key cleanup
+  L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
+  delete L.v292DfixCONT2On;
+  ok('off: fromBody byte-identical to before',A.fromBody(body())===offBody&&offBody.indexOf('いま続いていること')<0);
+  out.forEach(o=>console.log(o[1]?'PASS':'FAIL',o[0])); console.log(out.filter(o=>!o[1]).length?'SOME FAIL':'ALL PASS',out.length);
+})();

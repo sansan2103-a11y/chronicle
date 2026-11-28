@@ -312,6 +312,15 @@ try {
   check('MEMTALLY: fixtures run in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- CONT2 r5 (ongoing action / held item / clothes kept in the per-character state store), default OFF ----------
+try {
+  const r5 = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'cont2_r5.cjs')], { encoding: 'utf8' });
+  const o5 = String(r5.stdout || '');
+  check('CONT2 r5: recorder line → capture into the state store → block / ask / end / ttl / scene filter / off is byte-identical', /ALL PASS \d+/.test(o5), (o5.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(r5.stderr || '').slice(0, 200));
+} catch (e) {
+  check('CONT2 r5: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };
