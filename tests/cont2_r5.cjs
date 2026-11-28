@@ -42,7 +42,7 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
   // turn 6: ask shows carried entries; end for 続き, hand kept; new action same turn wins over <end>
   sent.length=0; fillReply='<state who="瀬名 律" からだ="立ち上がる"/>\n<end who="霧島 冴" k="続き"/>\n<end who="瀬名 律" k="服"/>\n<end who="日野 蓮" k="手"/>';
   r=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:body()}); j=await r.json(); c=j.choices[0].message.content;
-  console.log("sent",sent.length,JSON.stringify(A.fill.stats()),c.slice(-200)); const ask=JSON.parse(sent[1]||sent[0]).messages[0].content;
+  const ask=JSON.parse(sent[1]).messages[0].content;
   ok('ask lists carried 続き/手/服',ask.indexOf('・霧島 冴｜続き: 律の肩を揉んでいる')>0&&ask.indexOf('・瀬名 律｜手: 万年筆')>0&&ask.indexOf('・瀬名 律｜服: 上着を脱いでシャツ姿')>0);
   ok('end lines appended',c.indexOf('<state who="霧島 冴" 続き="終わり"/>')>0&&c.indexOf('<state who="瀬名 律" 服="元どおり"/>')>0&&c.indexOf('日野 蓮" 手')<0);
   cap(c);
@@ -57,6 +57,14 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
   ok('present → shown',b.indexOf('・霧島 冴｜服: 濡れた制服')>0);
   // undo: turns go back
   turns=8; ok('undo hides later entries',C.block('').indexOf('鍵束')<0);
+  // GPT #127-YN: 読み取りの失敗・空・不正な出力で、今ある状態を壊さない
+  { const snap=JSON.stringify(store); turns=9;
+    for (const bad of ['', 'わかりません', '<state who="霧島 冴" 続き=""/>', '<state who="霧島 冴" 続き="…" 手="。"/>', '<state who="霧島 冴" 続き=肩を揉む/>', '<state 続き="律の肩を揉んでいる"/>', '<end who="いない人" k="続き"/>\n<end who="霧島 冴" k="体"/>', '<end who="霧島 冴"/>']){
+      fillReply=bad; const r9=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:body()}); const c9=(await r9.json()).choices[0].message.content; cap(c9); }
+    ok('bad reader output: store unchanged',JSON.stringify(store)===snap);
+  }
+  { const snap=JSON.stringify(store); store['霧島 冴'].karada='窓辺に立つ'; store['霧島 冴'].turn=9;   /* fix77 の毎ターンの上書きに当たる書き方（項目ごとに足す） */
+    ok('state overwrite keeps the notes',store['霧島 冴'].c2w==='濡れた制服'&&store['日野 蓮'].c2h==='鍵束'); }
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
   delete L.v292DfixCONT2On;
