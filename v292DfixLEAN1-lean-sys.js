@@ -97,7 +97,7 @@
   var ADD_R3 = '・強い出来事には、強い反応を書く。出来事が強いほど、声と体の反応を大きくする。斬られる・撃たれる・殴られる・骨が折れる＝叫ぶ、うめく、体が折れる、膝をつく、傷を押さえる、息が詰まる、汗や涙が出る。恐怖＝足がすくむ、後ずさる、声が裏返る、歯が鳴る、悲鳴を上げる。絶望＝力が抜けて座り込む、声が震える、泣き崩れる、叫ぶ、物に当たる。瀕死＝言葉が途切れる、目の焦点が合わない、手の力が抜ける。強い出来事なのに、声も表情も動かないままにしない。こらえる性格の人も、強い痛みや恐怖では体が先に反応し、こらえきれない分が声や顔に漏れる。反応の出方は人物ごとに変える（叫ぶ人、歯を食いしばって唸る人、泣く人、怒鳴る人）。小さな出来事には小さな反応のままにする。\n';
   /* ★REACT1 r4（2026-11-30・試験専用・既定 OFF）: v292DfixREACT1On='4'＝system は今の形のまま、今回の指示の文（user の deltaInstruction）の後ろに 1 文だけ足す。'5'＝'3' の system の言い換え＋この 1 文。
      実機 R3: system に置いた強さ別の例（'3'）では、叫び・悲鳴が 15 本中 0 本（今の形も 0）。入力に「絶叫」と書くと出る（Owner 11-30）＝入力のすぐそばの言葉は効く。CONT2 r6/r7 と同じ置き場所。鍵が無ければ user には触れない。 */
-  var ADD_R4D = '（今回の本文で、誰かが斬られる・刺される・噛まれる・殴られる・折られる・焼かれるなど強い痛みを受けるとき、または強い恐怖や絶望に落ちるときは、その人物の最初の反応を声で書く。叫び・悲鳴・うめき・泣き声を、かぎかっこの台詞に音のまま書き、すぐ後ろに声の様子を一文で添える。音と言い回しは人物と痛みの種類で変え、前の回と同じ形をくり返さない。こらえる性格の人物も無言にせず、噛み殺した唸りや短い叫びを、必ずかぎかっこの中に書く。「声にならない」「声を出さなかった」「息が漏れただけ」「声は平坦」で済ませない。周りの人物は、それを見てそれぞれ違う動きをする。強い出来事が無い回には、この注意を当てない。）';
+  var ADD_R4D = '（今回の本文で、誰かが斬られる・刺される・噛まれる・殴られる・折られる・焼かれるなど強い痛みを受けるとき、または強い恐怖や絶望に落ちるときは、その人物の最初の反応を声で書く。叫び・悲鳴・うめき・泣き声を、かぎかっこの台詞に音のまま書き、すぐ後ろに声の様子を一文で添える。痛みや恐怖が強いほど、声は大きく長くする。骨が折れる・肉を噛み裂かれる・深く斬られるほどなら、ふつうの人物は抑えきれない絶叫にする。こらえる性格の人物だけは、叫ばずに唸りや短い声にするが、それも必ずかぎかっこの中に書く。音と言い回しは人物と痛みの種類で変え、前の回と同じ形をくり返さない。「声にならない」「声を出さなかった」「息が漏れただけ」「声は平坦」で済ませない。周りの人物は、それを見てそれぞれ違う動きをする。強い出来事が無い回には、この注意を当てない。）';
   function reactUser(b){
     try {
       var ui = -1; for (var i = b.messages.length - 1; i >= 0; i--){ var m = b.messages[i]; if (m && m.role === 'user' && typeof m.content === 'string' && m.content.indexOf('"protagonist"') >= 0){ ui = i; break; } }
@@ -617,6 +617,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-react1e', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-react1f', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();
