@@ -87,14 +87,18 @@
      GPT #127-YN: 言葉の数ではなく、負傷や衝撃で行動・判断・発話が実際に変わるかで評価する。→ 実機 R1（同じ場面の引き直しで ON／OFF を比べる）。 */
   var ADD_R1 = '・主人公が誰かに何かをした・言った回は、まず、された相手がどうなったかを書く（体・顔・声・とっさの動き）。相手の反応を飛ばして話を先へ進めない。反応の大きさは、されたことの大きさに合わせる（小さなことを大げさにしない・大きなことを流さない）。\n'
              + '・強い出来事（痛み・けが・恐怖・驚き・恥ずかしさ・疲れ）の後は、その人のできることが変わる（声が出ない・手が震えて物を落とす・痛む手を使えない・返事が遅れる・聞き返す・立てない・目を合わせない）。次の回に元どおりにしない。数回かけて少しずつ戻る。\n';
-  function reactOn(){ return ls('v292DfixREACT1Off') !== '1' && ls('v292DfixREACT1On') === '1'; }
+  /* ★REACT1 r2（20261129・実機 R1: '1' は頼みを 4/4 で止めた〔鍵束を取らない〕。'2' は 2 行目を「できること」から「動き方」に替え、頼みには応じると明記） */
+  var ADD_R2 = ADD_R1.split('\n')[0] + '\n'
+             + '・強い出来事（痛み・けが・恐怖・驚き・恥ずかしさ・疲れ）の後は、その人の動き方が変わる（痛む手をかばって反対の手を使う・手が震える・声が掠れる・動きが遅い・返事が一拍遅れる）。次の回に元どおりにしない。数回かけて少しずつ戻る。ただし、頼まれたこと・言われたことには応じる。問い返しやためらいで止めず、変わった動き方のまま、その回のうちにやり遂げる（その人の性格や事情で断るのが自然な場合は別）。\n';
+  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2') ? v : ''; }
+  function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
     if (v === '2' || v === '3a' || v === '3b' || v === '3') ADD_V2.forEach(function(r){ if (a.split(r[0]).length === 2) a = a.replace(r[0], function(){ return r[1]; }); });
     if (v === '3a' || v === '3b' || v === '3') { var ex = (v !== '3b' ? ADD_V3A : '') + (v !== '3a' ? ADD_V3B : '') + ADD_V3R, k = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = k >= 0 ? a.slice(0, k) + ex + a.slice(k) : a + ex; }
     if (dlgOn()) { var kd = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); var dM = dlgMode(), dT = dM === '2' ? ADD_D2 : (dM === '1' ? ADD_D1 : ADD_D3); a = kd >= 0 ? a.slice(0, kd) + dT + a.slice(kd) : a + dT; }   /* ★DLG1 */
     if (contOn()) { var kc = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kc >= 0 ? a.slice(0, kc) + ADD_K1 + a.slice(kc) : a + ADD_K1; }   /* ★CONT1 */
-    if (reactOn()) { var kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + ADD_R1 + a.slice(kr) : a + ADD_R1; }   /* ★REACT1 */
+    if (reactOn()) { var rT = reactMode() === '2' ? ADD_R2 : ADD_R1, kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + rT + a.slice(kr) : a + rT; }   /* ★REACT1 */
     return a;
   }
   function addOn(){ return ls('v292DfixLEAN1AddOff') !== '1'; }   /* 既定 ON（kill: v292DfixLEAN1AddOff='1'） */
@@ -593,6 +597,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261129-react1', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText,
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261129-react1b', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText,
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();
