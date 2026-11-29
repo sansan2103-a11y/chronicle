@@ -549,7 +549,7 @@
      見せるだけの行: 既定 ON（kill v292DfixNOTE1Off='1'）。読むだけ＝ __v292DfixLEAN1.cont2.forName(name)。
      直すボタン: 保存に触れるので、実機の関門が通るまで試験の鍵つき（v292DfixNOTE1EditOn='1'。NOTE1_EDIT_DEFAULT を true にすると全端末）。kill v292DfixNOTE1EditOff='1'。
      書くのは __v292DfixLEAN1.cont2.manual(name, {c,h,w})（人物の状態と同じ場所・admission の内側だけ）。prompt/confirm は使わない。 */
-  var NOTE1_EDIT_DEFAULT = false;
+  var NOTE1_EDIT_DEFAULT = true;   /* 2026-11-29 実機の関門 N1（outputs/quality/note1）: 保存・次の回の送信・開き直し・消去・記録の無い人物の断り・保存 CLEAN が PASS → 全端末の既定 ON */
   function note1Api(){ try { var L = window.__v292DfixLEAN1; return (L && L.cont2 && typeof L.cont2.forName === 'function' && L.cont2.on()) ? L.cont2 : null; } catch(e){ return null; } }
   function note1On(){ try { return localStorage.getItem('v292DfixNOTE1Off') !== '1' && !!note1Api(); } catch(e){ return false; } }
   function note1EditOn(){ try { if (!note1On() || localStorage.getItem('v292DfixNOTE1EditOff') === '1') return false; return NOTE1_EDIT_DEFAULT || localStorage.getItem('v292DfixNOTE1EditOn') === '1'; } catch(e){ return false; } }
