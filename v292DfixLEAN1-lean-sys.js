@@ -211,6 +211,33 @@
     return plan;
   }
   cont2Capture.__v292DfixCONT2 = true;
+  /* NOTE1（2026-11-29）: キャラ一覧から、続いていること（動作・手に持つ物・服）を手で入れる・消す。
+     Owner 17:23「途中から実装したからまた一回脱がないとダメかな」＝途中から始めた物語では、前に脱いだ服の控えが無い → 手で入れられるようにする。
+     書く先は本文の解析のときと同じ人物の状態。admission の外・物語の切り替わりの途中では書かない。状態の記録がまだ無い人物には書かない（NOENTRY）。
+     手で入れた動作は「頼み」と同じ扱い（プレイヤーが止めるまで続く）。空で保存すると、その項目を消す。 */
+  function cont2Manual(name, vals){
+    try {
+      if (!cont2On()) return { ok: false, code: 'OFF' };
+      var st = cont2St(), now = cont2Turns(); if (!st || now == null) return { ok: false, code: 'NOSTATE' };
+      var e = st[String(name || '')]; if (!e || typeof e !== 'object') return { ok: false, code: 'NOENTRY' };
+      try { var A = G.__v292DfixDAdm; if (A && typeof A.syncGuard === 'function') { var g = A.syncGuard('lean1.cont2.manual'); if (g && g.hold) return { ok: false, code: 'HOLD' }; } } catch(_a){ return { ok: false, code: 'HOLD' }; }
+      try { var F5 = G.__v292Dfix532; if (F5 && typeof F5.curSfx === 'function' && !(F5.off && F5.off()) && F5.curSfx() !== F5.loadedSfx()) return { ok: false, code: 'HOLD' }; } catch(_s){}
+      var ch = 0; vals = vals || {};
+      ['c', 'h', 'w'].forEach(function(k){ if (!Object.prototype.hasOwnProperty.call(vals, k)) return; var f = C2F[k];
+        var v = String(vals[k] == null ? '' : vals[k]).replace(/[<>"\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (!v) { if (e[f[0]] != null) { delete e[f[0]]; delete e[f[1]]; if (k === 'c') { delete e.c2co; delete e.c2cp; } ch++; } return; }
+        e[f[0]] = v; e[f[1]] = now; if (k === 'c') { e.c2co = 1; delete e.c2cp; } ch++; });
+      if (!ch) return { ok: true, changed: 0 };
+      try { G.localStorage.setItem('v292Dfix77States', JSON.stringify(st)); } catch(_p){ return { ok: false, code: 'SAVE' }; }
+      ct2.manual = (ct2.manual || 0) + 1;
+      return { ok: true, changed: ch };
+    } catch(e){ return { ok: false, code: 'ERR' }; }
+  }
+  function cont2For(name){   /* 一覧に見せる用: その人物の、いま有効な控え（無ければ null）。読むだけ */
+    try { if (!cont2On()) return null; var now = cont2Turns(); if (now == null) return null; var e = cont2View(now)[String(name || '')]; if (!e) return null;
+      return { c: e.c ? e.c.v : '', h: e.h ? e.h.v : '', w: e.w ? e.w.v : '', asked: !!(e.c && e.c.o), paused: !!(e.c && e.c.p != null), has: !!(cont2St() || {})[String(name || '')] };
+    } catch(e){ return null; }
+  }
   (function cont2Install(){   /* fix77 の後ろに並べる（fix77 がまだ居なければ待つ） */
     var tries = 0;
     function go(){
@@ -558,6 +585,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261129-cont2on', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText,
-    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261129-note1', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText,
+    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();

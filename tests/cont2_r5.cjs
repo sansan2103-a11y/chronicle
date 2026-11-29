@@ -111,6 +111,21 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
     ok('r7: the player stop ends a request at once; no "does not cancel" line on that turn',store['瀬名 律'].c2c===undefined&&uj().deltaInstruction.indexOf('続いている頼み')<0);
     Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp'].forEach(k=>delete store[n][k]); }); turns=9; store['霧島 冴'].c2w='濡れた制服'; store['霧島 冴'].c2wt=2; store['日野 蓮'].c2h='鍵束'; store['日野 蓮'].c2ht=9; }
   ok('r8: "put the jacket back on" reads as back to normal; half-dressed states stay',C.attrs('<state who="a" 服="上着を着た"/>').w==='元どおり'&&C.attrs('<state who="a" 服="上着を脱いでシャツ姿"/>').w==='上着を脱いでシャツ姿'&&C.attrs('<state who="a" 服="濡れたシャツを着ている"/>').w==='濡れたシャツを着ている');
+  // ---- NOTE1: 一覧から手で入れる・消す ----
+  { Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp','c2h','c2ht','c2w','c2wt'].forEach(k=>delete store[n][k]); }); turns=9; delete L.v292Dfix77States;
+    ok('note1: nothing yet → forName is null',C.forName('霧島 冴')===null);
+    let m=C.manual('霧島 冴',{c:'',h:'',w:'上着を脱いで "シャツ"姿<b>'});
+    ok('note1: manual clothes note is stored at the current turn and persisted',m.ok&&m.changed===1&&store['霧島 冴'].c2w==='上着を脱いで シャツ 姿 b'&&store['霧島 冴'].c2wt===9&&JSON.parse(L.v292Dfix77States)['霧島 冴'].c2w==='上着を脱いで シャツ 姿 b'&&store['霧島 冴'].karada==='窓辺に立つ');
+    ok('note1: shown to the list and sent on the next turn',C.forName('霧島 冴').w==='上着を脱いで シャツ 姿 b'&&C.block('').indexOf('・霧島 冴｜服: 上着を脱いで シャツ 姿 b')>0);
+    m=C.manual('霧島 冴',{c:'蓮の肩を揉んでいる',h:'',w:'上着を脱いで "シャツ"姿<b>'});
+    ok('note1: a manual action counts as a standing request',m.ok&&store['霧島 冴'].c2co===1&&C.forName('霧島 冴').asked===true);
+    m=C.manual('霧島 冴',{c:'',h:'',w:''});
+    ok('note1: saving empty fields clears them',m.ok&&m.changed===2&&C.forName('霧島 冴')===null&&store['霧島 冴'].c2co===undefined&&store['霧島 冴'].karada==='窓辺に立つ');
+    ok('note1: unknown person / no state entry is refused',C.manual('いない人',{w:'x'}).code==='NOENTRY'&&!store['いない人']);
+    hold=true; const before=L.v292Dfix77States; m=C.manual('霧島 冴',{w:'濡れた制服'}); hold=false;
+    ok('note1: outside admission nothing is written',m.code==='HOLD'&&store['霧島 冴'].c2w===undefined&&L.v292Dfix77States===before);
+    L.v292DfixCONT2Off='1'; ok('note1: off → refused',C.manual('霧島 冴',{w:'x'}).code==='OFF'&&C.forName('霧島 冴')===null); delete L.v292DfixCONT2Off;
+    store['霧島 冴'].c2w='濡れた制服'; store['霧島 冴'].c2wt=2; store['日野 蓮'].c2h='鍵束'; store['日野 蓮'].c2ht=9; }
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
   L.v292DfixCONT2Off='1';

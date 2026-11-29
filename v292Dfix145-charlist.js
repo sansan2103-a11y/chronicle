@@ -545,6 +545,54 @@
     } catch(e){ res.code = 'ERR'; res.err = String(e && e.message || e).slice(0, 80); return res; }
   }
   var __rn2Note = null;
+  /* ★NOTE1（2026-11-29）: 続いていること（続けている動作・手に持つ物・服）を札に見せる／手で直す。
+     見せるだけの行: 既定 ON（kill v292DfixNOTE1Off='1'）。読むだけ＝ __v292DfixLEAN1.cont2.forName(name)。
+     直すボタン: 保存に触れるので、実機の関門が通るまで試験の鍵つき（v292DfixNOTE1EditOn='1'。NOTE1_EDIT_DEFAULT を true にすると全端末）。kill v292DfixNOTE1EditOff='1'。
+     書くのは __v292DfixLEAN1.cont2.manual(name, {c,h,w})（人物の状態と同じ場所・admission の内側だけ）。prompt/confirm は使わない。 */
+  var NOTE1_EDIT_DEFAULT = false;
+  function note1Api(){ try { var L = window.__v292DfixLEAN1; return (L && L.cont2 && typeof L.cont2.forName === 'function' && L.cont2.on()) ? L.cont2 : null; } catch(e){ return null; } }
+  function note1On(){ try { return localStorage.getItem('v292DfixNOTE1Off') !== '1' && !!note1Api(); } catch(e){ return false; } }
+  function note1EditOn(){ try { if (!note1On() || localStorage.getItem('v292DfixNOTE1EditOff') === '1') return false; return NOTE1_EDIT_DEFAULT || localStorage.getItem('v292DfixNOTE1EditOn') === '1'; } catch(e){ return false; } }
+  function note1Text(name){
+    try { var a = note1Api(); if (!a) return ''; var n = a.forName(name); if (!n) return ''; var p = [];
+      if (n.c) p.push((n.paused ? '中断中: ' : '続けている: ') + n.c + (n.asked ? '（頼み）' : '')); if (n.h) p.push('手に: ' + n.h); if (n.w) p.push('服: ' + n.w);
+      return p.length ? 'いま続いていること ▸ ' + p.join(' ／ ') : '';
+    } catch(e){ return ''; }
+  }
+  var NOTE1_MSG = { NOENTRY: 'この人物は、まだ状態の記録がありません。物語を 1 回進めてから入れてください。', HOLD: 'いまは保存できません。少し待ってから、もう一度押してください。', OFF: 'この機能は止まっています。', NOSTATE: 'いまは保存できません。物語を開き直してから試してください。', SAVE: '保存できませんでした。', ERR: '保存できませんでした。' };
+  var __note1Note = null;
+  function note1Open(col, c){
+    try {
+      var old = col.querySelector('[data-note1="row"]'); if (old) { old.parentNode.removeChild(old); return; }
+      var a = note1Api(); if (!a) return; var cur = a.forName(c.name) || { c: '', h: '', w: '' };
+      var row = document.createElement('div'); row.setAttribute('data-note1', 'row');
+      row.style.cssText = 'margin-top:8px; padding:10px; border:1px solid #6fa58f; border-radius:8px; background:#18261f;';
+      var head = document.createElement('div'); head.style.cssText = 'font-size:12px; color:#cfe6dc; margin-bottom:6px; line-height:1.5;';
+      head.textContent = 'いま続いていること（AI に毎回渡す控え）。空にして保存すると、その項目を消します。';
+      row.appendChild(head);
+      var ins = {};
+      [['c', '続けている動作（例: 律の肩を揉んでいる）'], ['h', '手に持っている物（例: 鍵束）'], ['w', '服の状態（例: 上着を脱いでシャツ姿）']].forEach(function(d){
+        var lab = document.createElement('div'); lab.style.cssText = 'font-size:11px; color:#a9c7ba; margin:6px 0 3px;'; lab.textContent = d[1];
+        var inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 40; inp.value = cur[d[0]] || ''; inp.setAttribute('data-note1', 'in-' + d[0]);
+        inp.style.cssText = 'width:100%; box-sizing:border-box; font-size:16px; padding:8px 10px; border-radius:6px; border:1px solid #666; background:#101425; color:#fff;';
+        ins[d[0]] = inp; row.appendChild(lab); row.appendChild(inp); });
+      var msg = document.createElement('div'); msg.setAttribute('data-note1', 'msg'); msg.style.cssText = 'font-size:12px; color:#f0b0a0; min-height:16px; margin-top:6px;';
+      var ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'この内容で保存'; ok.setAttribute('data-note1', 'ok');
+      ok.style.cssText = 'background:#24443a; border:1px solid #6fa58f; color:#fff; font-weight:bold; border-radius:8px; padding:8px 14px; font-size:14px; min-height:44px; margin:8px 8px 0 0; cursor:pointer;';
+      var ng = document.createElement('button'); ng.type = 'button'; ng.textContent = 'やめる'; ng.setAttribute('data-note1', 'cancel');
+      ng.style.cssText = 'background:none; border:1px solid #555; color:#ccc; border-radius:8px; padding:8px 14px; font-size:13px; min-height:44px; margin-top:8px; cursor:pointer;';
+      ng.onclick = function(e){ e.stopPropagation(); if (row.parentNode) row.parentNode.removeChild(row); };
+      ok.onclick = function(e){ e.stopPropagation(); if (ok.disabled) return; ok.disabled = true;
+        var r = a.manual(c.name, { c: ins.c.value, h: ins.h.value, w: ins.w.value });
+        if (!r || !r.ok) { ok.disabled = false; msg.textContent = NOTE1_MSG[(r && r.code) || 'ERR'] || NOTE1_MSG.ERR; return; }
+        __note1Note = { name: c.name, text: r.changed ? '✓ 控えを保存しました（次の回から AI に渡します）' : '変更はありません' };
+        __anchorName = null; renderModal();
+      };
+      row.addEventListener('click', function(e){ e.stopPropagation(); });
+      row.appendChild(ok); row.appendChild(ng); row.appendChild(msg);
+      col.appendChild(row); try { ins.c.focus(); } catch(_f){}
+    } catch(e){}
+  }
   function rn2Open(col, c, kind){
     try {
       var old = col.querySelector('[data-rename2="row"]'); if (old) { old.parentNode.removeChild(old); return; }
@@ -782,6 +830,11 @@
       stateLine.style.cssText = 'font-size:12px; color:#bcbcd0; margin-bottom:6px; line-height:1.4;';
       stateLine.textContent = c.state || '(状態情報なし)';
       col.appendChild(stateLine);
+      if (note1On()) { try {   /* ★NOTE1: 続いていること（読むだけ） */
+        var __nt = note1Text(c.name);
+        if (__nt) { var noteLine = document.createElement('div'); noteLine.setAttribute('data-note1', 'line'); noteLine.style.cssText = 'font-size:12px; color:#9fd6bf; margin:-2px 0 6px; line-height:1.4;'; noteLine.textContent = __nt; col.appendChild(noteLine); }
+        if (__note1Note && __note1Note.name === c.name) { var nn = document.createElement('div'); nn.setAttribute('data-note1', 'done'); nn.style.cssText = 'font-size:12px; color:#bfe8d6; margin:0 0 6px;'; nn.textContent = __note1Note.text; col.appendChild(nn); __note1Note = null; }
+      } catch(_n1){} }
       // action buttons
       var btnRow = document.createElement('div');
       btnRow.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
@@ -809,6 +862,7 @@
         btnRow.appendChild(mkBtn(rename2On() ? '✏️ 説明を編集' : '✏️ 編集', '#5a5a8a', function(){ editNpc(c.npcIdx, c.name, c.desc); }));   /* ym12: 「✏️ 名前を変える」と並ぶので、何を編集するかを書く（Owner の iPhone の画面で鉛筆のボタンが 2 つ並んでいた） */
         if (rename2On()) btnRow.appendChild(mkBtn('✏️ 名前を変える', '#5a5a8a', function(){ rn2Open(col, c, 'npc'); }));   /* ★RENAME2 */
       }
+      if (note1EditOn()) btnRow.appendChild(mkBtn('📝 続いていることを直す', '#2f5d4f', function(){ note1Open(col, c); }));   /* ★NOTE1 */
       btnRow.appendChild(mkBtn('→ 入力に追加', '#4a4a6a', function(){ addToInput(c.name); }));
       // v292Dfix151: ↻ アイコン再生成 — invalidates AI avatar cache + regenerates from
       // current desc/context (handy when fix66 ncAppearance picked wrong context, e.g.
@@ -1001,7 +1055,7 @@
   setInterval(injectHeaderButton, 4000);
 
   // ---------- public API ----------
-  window.__charlist = { open: renderModal, close: closeModal, diceUrlSafe: diceUrlSafe, diceHardFallback: diceHardFallback, rename2: { on: rename2On, rename: renameChar, aliasLine: rn2AliasLine } };
+  window.__charlist = { open: renderModal, close: closeModal, diceUrlSafe: diceUrlSafe, diceHardFallback: diceHardFallback, rename2: { on: rename2On, rename: renameChar, aliasLine: rn2AliasLine }, note1: { on: note1On, editOn: note1EditOn, text: note1Text } };
   /* ★fix529: 検証口(node/実機どちらからでも一覧の中身をアサートできるようにする。表示には影響しない) */
   window.__v292Dfix145x = { collectChars: collectChars, findLastTurnForName: findLastTurnForName };
 
