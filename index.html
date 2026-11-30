@@ -310,6 +310,7 @@
 <script src="v292Dfix892-held-input-guard.js?cb=20261011-s1b"></script>
 <script src="v292DfixLAT1-press-feedback.js?cb=20261112-lat1"></script>
 <script src="v292DfixTOAST1-toast.js?cb=20261130-fresh1"></script><!-- ★TOAST1（既定 ON・kill v292DfixTOAST1Off）: index.html が呼んでいる全体の showToast が未定義だったので 1 つ用意する（表示だけ） -->
+<script src="v292DfixRETRYKEEP1-retry-keep.js?cb=20261130-retrykeep1"></script><!-- ★RETRYKEEP1（既定 OFF・鍵 v292DfixRETRYKEEP1On）: 「生成し直す」で消したターンを、新しいターンが確定するまでメモリに預け、止まったままなら「前の文章を戻す」を出す -->
 <script src="v292DfixSTORYSIZE1-story-size.js?cb=20261115-storysize1"></script><!-- ★STORYSIZE1 (GPT #127-UN): 1 物語の大きさの上限（Worker 100 万字・D1 200 万バイト）を保存の直前に測り、注意域は知らせ・危険域は送信と続きを書くを止める・上限を確実に超える本文は送らない（Worker の 413 と同じ形）。kill: v292DfixSTORYSIZE1Off='1' -->
 <script src="v292DfixHOLDNOTE2-hold-kinds.js?cb=20261121-vicon1"></script><!-- ★HOLDNOTE2 (GPT #127-UF): 状態のために保存が止まったとき（404・状態の食い違い・削除済み・av2 BLOCKED）に状態ごとの知らせを 1 回。表示だけ。kill: v292DfixHOLDNOTE2Off='1' -->
 <script src="v292DfixHOLDNOTE1-hold-note.js?cb=20261115-holdnote1"></script><!-- ★HOLDNOTE1: クラウドへの保存が黙って止まったとき（fix697 canonHold の F924_SKIP・av2 登録の衝突 HOLD）に、入力欄の上に消えない知らせを 1 回。表示だけ。kill: v292DfixHOLDNOTE1Off='1' -->
@@ -3304,18 +3305,54 @@ const G = {
     return last;
   },
   async retry() {
-    if (S.inFlight || S.turns.length === 0) return;
+    if (S.inFlight) return;
+    /* ★RETRYKEEP1（既定 OFF: v292DfixRETRYKEEP1On='1'／kill v292DfixRETRYKEEP1Off='1'。部品なし・鍵なしなら従来と同じ流れ）:
+       前の「生成し直す」で消したターンがまだ確定していない（生成が止まった）ときに、もう一度押されても、さらに 1 つ前のターンまで消さない。
+       同じ入力でもう一度送るだけにする（生成・確認の途中なら何もしない）。 */
+    let _rk1 = null; try { const _rkA = window.__v292DfixRETRYKEEP1; if (_rkA && typeof _rkA.on === 'function' && _rkA.on()) _rk1 = _rkA; } catch(_rk1e){}
+    if (_rk1) {
+      let _rkP = null; try { _rkP = _rk1.pending(); } catch(_rk1p){}
+      if (_rkP) {
+        if (_rkP.busy) return;
+        const _rkI = document.getElementById('inp'); if (!_rkI.value.trim()) _rkI.value = _rkP.playerText || '';
+        if (_rkP.inputType) this.setMode(_rkP.inputType);
+        await this.submit(); return;
+      }
+    }
+    if (S.turns.length === 0) return;
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('retry'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     /* ★fix748: 巻き戻し（fix302 の状態復元 + pop + S.save）を 1 つの Class D transaction にする。
        network（submit の Api.call）は **lock を離してから**。 */
     const _r748 = await this._dadmRun('RETRY_ROLLBACK', () => this.retryRollback());
     if (!_r748.ran) { this._dadmHold(_r748, null, null); return; }
     const last = _r748.result;
+    /* ★RETRYKEEP1: 消したターンを、新しいターンが確定するまでメモリに預ける（保存しない）。生成が止まったままのときだけ「前の文章を戻す」の知らせが出る。 */
+    if (_rk1) { try { const _rkG = this, _rkLen = S.turns.length, _rkPrev = _rkLen ? S.turns[_rkLen - 1] : null; _rk1.arm({ len: _rkLen, prev: _rkPrev, playerText: last.playerText, inputType: last.inputType, getLen: () => S.turns.length, getPrev: () => (S.turns.length ? S.turns[S.turns.length - 1] : null), inFlight: () => !!S.inFlight, restore: () => _rkG.retryRestore(last, _rkLen, _rkPrev) }); } catch(_rk1a){} }
     document.getElementById('inp').value = last.playerText;
     let _z1k = ''; try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.retryKind) _z1k = _z1.retryKind(last); } catch(_z1e){}   /* ★SCENE1 c: 生成し直すは元のターンの種類を引き継ぐ */
     this.setMode(last.inputType);
     if (_z1k) { const _z1n = S.turns.length; window.__v292DfixSCENE1Kind = _z1k; try { await this.submit(); } finally { window.__v292DfixSCENE1Kind = ''; } try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.markCont && S.turns.length > _z1n) _z1.markCont(S.turns[S.turns.length - 1]); } catch(_z1g){} }
     else await this.submit();
+  },
+
+  /* ★RETRYKEEP1: 「生成し直す」で消したターンを戻す（利用者が知らせのボタンを押したときだけ呼ばれる）。
+     巻き戻し直後と同じ状態（ターン数・最後のターンが同じオブジェクト・通信中でない）のときだけ、1 つの Class D transaction の中で
+     同じ turn オブジェクトを push（fix926 は参照の一致で照合する）・分岐・人物の状態（fix302 の確定時の写し）・保存 を行う。
+     状況が変わっていれば何もしない。順番待ちに入れなければ何もしない（呼び出し側が「いまは戻せません」と出す）。 */
+  async retryRestore(turn, len, prev) {
+    const same = () => !!turn && !S.inFlight && S.turns.length === len && (len ? S.turns[len - 1] : null) === prev;
+    if (!same()) return { ok: false, why: 'changed' };
+    const r = await this._dadmRun('RETRY_RESTORE', () => {
+      if (!same()) return { ok: false, why: 'changed' };
+      S.turns.push(turn);
+      S.scene.branches = (turn.plan && turn.plan.branchCandidates) || [];
+      let st = null; try { const A302 = window.__v292Dfix302api; if (A302 && typeof A302.restoreTo === 'function') st = A302.restoreTo(S.turns.length); } catch(_e302){}
+      S.save();
+      return { ok: true, state: st === true };
+    });
+    if (!r || !r.ran) return { ok: false, why: 'hold' };
+    if (r.result && r.result.ok) { try { UI.renderAll(); UI.renderBranches(S.scene.branches); } catch(_eui){} }
+    return r.result || { ok: false, why: 'unknown' };
   },
 
   /* ★fix748 D3(C16): 取消の唯一の入口。confirm（ユーザー待ち）は **lock の外**で行い、
