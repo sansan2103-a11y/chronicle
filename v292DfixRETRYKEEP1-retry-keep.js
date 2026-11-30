@@ -9,15 +9,17 @@
    ・生成中・事前確認中・保存の止めの間は出さない（送信ボタンが無効・通信中・LAT1 の表示中・fix912 の事前確認／取り込み待ち・fix892 の止め）。 */
 (function(){
   'use strict';
-  var G = window, VER = 'retrykeep1-20261130-a', NOTE_ID = 'v292DfixRETRYKEEP1-note';
+  var G = window, VER = 'retrykeep1-20261130-b', NOTE_ID = 'v292DfixRETRYKEEP1-note';
   function ls(k){ try { return G.localStorage.getItem(k); } catch(e){ return null; } }
   function on(){ if (ls('v292DfixRETRYKEEP1Off') === '1') return false; return ls('v292DfixRETRYKEEP1On') === '1'; }
   var st = { armed: 0, shown: 0, restored: 0, refused: 0, disarmed: {}, last: null }, cur = null, timer = null;
   function sid(){ try { var F = G.__v292Dfix697, x = F && typeof F.status === 'function' ? F.status() : null; return (x && x.storyId) || null; } catch(e){ return null; } }
-  function busy(){
+  /* noLat=true: LAT1 の「押した直後」の印を見ない。retry() から呼ばれる pending() 用（実機 G3: 2 回目の「生成し直す」の押下そのものが LAT1 の印を立てるので、
+     それを「途中」と読んで何もしなかった。LAT1 の表示中の二度押しは LAT1 自身が吸収して retry() まで来ないので、retry() の中で見える LAT1 の印は今の押下のもの）。 */
+  function busy(noLat){
     try { var b = G.document.getElementById('sendBtn'); if (b && b.disabled) return 'send'; } catch(e){}
     try { if (cur && cur.inFlight()) return 'flight'; } catch(e){}
-    try { var L = G.__v292DfixLAT1; if (L && L.status().pending) return 'lat1'; } catch(e){}
+    if (!noLat) { try { var L = G.__v292DfixLAT1; if (L && L.status().pending) return 'lat1'; } catch(e){} }
     try { var F = G.__v292Dfix912; if (F) { var s = F.status(); if (s.preflightBusy) return 'preflight'; if (s.pending) return 'pending'; } } catch(e){}
     try { var H = G.__v292Dfix892; if (H && H.holdKind()) return 'hold'; } catch(e){}
     return '';
@@ -66,7 +68,9 @@
     try {
       Promise.resolve(mine.restore()).then(function(r){
         mine.running = false;
-        if (r && r.ok) { st.restored++; if (cur === mine) disarm('restored'); say('前の文章を戻しました。', false); }
+        if (r && r.ok) { st.restored++;
+          try { var ip = G.document.getElementById('inp'); if (ip && mine.playerText && ip.value === mine.playerText) ip.value = ''; } catch(e2){}   /* 戻したターンの入力が入力欄に残ったままだと、そのまま送って二重になる（実機 G3）。同じ文のときだけ空にする */
+          if (cur === mine) disarm('restored'); say('前の文章を戻しました。', false); }
         else if (r && r.why === 'changed') { if (cur === mine) disarm('changed-at-restore'); }
         else fail();
       }, fail);
@@ -89,7 +93,8 @@
   function pending(){
     if (!cur || !on()) return null;
     var c = changed(); if (c) { disarm(c); return null; }
-    if (cur.running || busy()) return { busy: true };
+    if (cur.running || busy(true)) return { busy: true };
+    cur.quiet = 0; cur.t0 = Date.now(); removeNote();   /* 送り直しが始まる: 知らせは一度下げる（また止まれば出る） */
     return { playerText: cur.playerText, inputType: cur.inputType };
   }
   G.__v292DfixRETRYKEEP1 = { VER: VER, on: on, arm: arm, pending: pending, _tick: tick, _restore: doRestore,

@@ -28,10 +28,14 @@ const mkStory = () => { const t1 = { id: 1 }, t2 = { id: 2 }; const S = { turns:
   b.K._tick(); A(!b.els['v292DfixRETRYKEEP1-note'], 'no notice on the first tick');
   b.adv(1000); b.K._tick(); A(!b.els['v292DfixRETRYKEEP1-note'], 'no notice before 3 s');
   A(b.K.pending() && b.K.pending().playerText === '入力', 'pending: a second regenerate would only resend');
+  b.win.__lat = true; A(b.K.pending() && b.K.pending().playerText === '入力', 'pending ignores the LAT1 mark of the press itself'); b.win.__lat = false;
+  b.adv(1000); b.K._tick(); b.adv(1000); b.K._tick();
   b.adv(2500); b.K._tick(); A(!!b.els['v292DfixRETRYKEEP1-note'], 'notice once nothing is running');
   b.els.sendBtn.disabled = true; b.K._tick(); A(!b.els['v292DfixRETRYKEEP1-note'] && b.K.status().armed && b.K.pending().busy === true, 'generation started: notice hidden, still held, pending says busy');
   b.els.sendBtn.disabled = false; b.K._tick(); b.K._tick(); A(!!b.els['v292DfixRETRYKEEP1-note'], 'generation ended without a turn: notice again');
+  b.els.inp = { value: '入力' };
   b.K._restore(); await new Promise(r => setTimeout(r, 5));
+  A(b.els.inp.value === '', 'restore: the same input left in the box is cleared');
   A(s.n() === 1 && s.S.turns.length === 2 && s.S.turns[1] === s.t2 && !b.K.status().armed && b.K.status().stats.restored === 1, 'restore: same turn object back, let go');
   A(b.toasts.some(t => t[0] === '前の文章を戻しました。'), 'said so only after the restore resolved ok');
 }
