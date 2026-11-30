@@ -98,18 +98,23 @@
   /* ★REACT1 r4（2026-11-30・試験専用・既定 OFF）: v292DfixREACT1On='4'＝system は今の形のまま、今回の指示の文（user の deltaInstruction）の後ろに 1 文だけ足す。'5'＝'3' の system の言い換え＋この 1 文。
      実機 R3: system に置いた強さ別の例（'3'）では、叫び・悲鳴が 15 本中 0 本（今の形も 0）。入力に「絶叫」と書くと出る（Owner 11-30）＝入力のすぐそばの言葉は効く。CONT2 r6/r7 と同じ置き場所。鍵が無ければ user には触れない。 */
   var ADD_R4D = '（今回の本文で、誰かが斬られる・刺される・噛まれる・殴られる・折られる・焼かれるなど強い痛みを受けるとき、または強い恐怖や絶望に落ちるときは、その人物の最初の反応を声で書く。叫び・悲鳴・うめき・泣き声を、かぎかっこの台詞に音のまま書き、すぐ後ろに声の様子を一文で添える。痛みや恐怖が強いほど、声は大きく長くする。骨が折れる・肉を噛み裂かれる・深く斬られるほどなら、ふつうの人物は抑えきれない絶叫にする。こらえる性格の人物だけは、叫ばずに唸りや短い声にするが、それも必ずかぎかっこの中に書く。音と言い回しは人物と痛みの種類で変え、前の回と同じ形をくり返さない。「声にならない」「声を出さなかった」「息が漏れただけ」「声は平坦」で済ませない。周りの人物は、それを見てそれぞれ違う動きをする。強い出来事が無い回には、この注意を当てない。）';
+  /* ★REACT1 r8（2026-11-30・試験専用。既定は '4' のまま）: 1 文の置き換え案を比べる。GPT #127-YP「これ以上伸ばさない・広げるときは置き換え・感情ごとの文は作らない」。
+     '6'＝GPT の短い案（共通の原則だけ）／'7'＝痛み以外（恐怖・絶望・驚き・怒り・恥ずかしさ）と、そのあとの動き・判断・話し方への残り方を 1 文に入れ、強さの段は残した案。どちらも system は変えない */
+  var ADD_R6D = '（強い出来事を受けた人物は、その瞬間の反応を性格・身体状態・状況に応じて具体的に示す。激痛や切迫した恐怖では、発声可能なら悲鳴や唸りも実際の台詞として描く。衝撃の大きさは動作・判断・発話にも反映し、次の回に突然元どおりにしない。軽い出来事を誇張せず、反応の形を画一化しない。）';
+  var ADD_R7D = '（今回の本文で誰かが強い出来事を受けたら、その人物の最初の反応を、その瞬間の声でまず書く。痛み・恐怖・絶望・驚き・怒り・恥ずかしさのどれでも、強いほど大きく、その人物の性格に合った形にする。骨が折れる・肉を裂かれるほどの痛みや、命の危険を感じる恐怖なら、ふつうの人物は抑えきれない叫びを、かぎかっこの台詞に音のまま書く。こらえる性格の人物は唸りや短い声にするが、それも必ずかぎかっこの中に書く。「声にならない」「声を出さなかった」で済ませない。受けた衝撃は、そのあとの動き・判断・話し方にも残す。前の回と同じ音や言い回しをくり返さず、軽い出来事を大げさにしない。）';
+  function reactText(){ var m = reactMode(); return m === '6' ? ADD_R6D : (m === '7' ? ADD_R7D : ADD_R4D); }
   function reactUser(b){
-    try {
+    try { var RT = reactText();
       var ui = -1; for (var i = b.messages.length - 1; i >= 0; i--){ var m = b.messages[i]; if (m && m.role === 'user' && typeof m.content === 'string' && m.content.indexOf('"protagonist"') >= 0){ ui = i; break; } }
       if (ui < 0) return false;
       var u = b.messages[ui].content, ct = u.indexOf('\n\n━'), head = ct < 0 ? u : u.slice(0, ct), tail = ct < 0 ? '' : u.slice(ct);
-      var o = JSON.parse(head); if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.deltaInstruction !== 'string' || o.deltaInstruction.indexOf(ADD_R4D) >= 0 || JSON.stringify(o, null, 2) !== head) return false;
-      o.deltaInstruction += ADD_R4D;
+      var o = JSON.parse(head); if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.deltaInstruction !== 'string' || o.deltaInstruction.indexOf(RT) >= 0 || JSON.stringify(o, null, 2) !== head) return false;
+      o.deltaInstruction += RT;
       b.messages[ui].content = JSON.stringify(o, null, 2) + tail;
       return true;
     } catch(e){ return false; }
   }
-  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5') ? v : '4'; }   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
+  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7') ? v : '4'; }   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
   function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
@@ -117,7 +122,7 @@
     if (v === '3a' || v === '3b' || v === '3') { var ex = (v !== '3b' ? ADD_V3A : '') + (v !== '3a' ? ADD_V3B : '') + ADD_V3R, k = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = k >= 0 ? a.slice(0, k) + ex + a.slice(k) : a + ex; }
     if (dlgOn()) { var kd = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); var dM = dlgMode(), dT = dM === '2' ? ADD_D2 : (dM === '1' ? ADD_D1 : ADD_D3); a = kd >= 0 ? a.slice(0, kd) + dT + a.slice(kd) : a + dT; }   /* ★DLG1 */
     if (contOn()) { var kc = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kc >= 0 ? a.slice(0, kc) + ADD_K1 + a.slice(kc) : a + ADD_K1; }   /* ★CONT1 */
-    if (reactOn() && reactMode() !== '4') { var rM = reactMode() === '5' ? '3' : reactMode(), rT = rM === '3' ? ADD_R3 : (rM === '2' ? ADD_R2 : ADD_R1); if (rM === '3' && a.indexOf(R3_OLD) >= 0) a = a.replace(R3_OLD, R3_NEW); var kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + rT + a.slice(kr) : a + rT; }   /* ★REACT1 */
+    if (reactOn() && reactMode() !== '4' && reactMode() !== '6' && reactMode() !== '7') { var rM = reactMode() === '5' ? '3' : reactMode(), rT = rM === '3' ? ADD_R3 : (rM === '2' ? ADD_R2 : ADD_R1); if (rM === '3' && a.indexOf(R3_OLD) >= 0) a = a.replace(R3_OLD, R3_NEW); var kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + rT + a.slice(kr) : a + rT; }   /* ★REACT1 */
     return a;
   }
   function addOn(){ return ls('v292DfixLEAN1AddOff') !== '1'; }   /* 既定 ON（kill: v292DfixLEAN1AddOff='1'） */
@@ -389,7 +394,7 @@
       if (ls('v292DfixCONT2Pos') !== 'sys' && cont2User(b, c2i)) c2Where = 'user'; else { cb2 = cont2Block('', c2i); c2Where = 'sys'; }
       ct2.inject++; ct2.lines += c2i.length; ct2.last = { n: c2i.length, turn: cont2Turns(), where: c2Where };
     }
-    var rU = (reactMode() === '4' || reactMode() === '5') ? reactUser(b) : false; if (rU) { st.last.react = 'user'; st.reactUser = (st.reactUser || 0) + 1; }   /* ★REACT1 r4 */
+    var rU = (reactMode() === '4' || reactMode() === '5' || reactMode() === '6' || reactMode() === '7') ? reactUser(b) : false; if (rU) { st.last.react = 'user'; st.reactUser = (st.reactUser || 0) + 1; }   /* ★REACT1 r4 */
     if (!cut.length && !add && !(sl && sl.ops.length) && !cb2 && c2Where !== 'user' && !rU) return body;
     /* r3: 足す 5 行は末尾ではなく、最初の見出しの前（役割の直後）に置く。実機 lean2: 末尾に置いた C だけ <state> の出力が 3 回欠けた
        （出力の形の決まりより後ろに書き方の約束が来て、最後に読む内容が変わったためと見ている）。v292DfixLEAN1AddPos='end' で元の位置に戻せる。 */
@@ -617,6 +622,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-react1g', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-react1h', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();
