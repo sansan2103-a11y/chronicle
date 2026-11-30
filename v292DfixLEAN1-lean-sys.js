@@ -102,12 +102,6 @@
      '6'＝GPT の短い案（共通の原則だけ）／'7'＝痛み以外（恐怖・絶望・驚き・怒り・恥ずかしさ）と、そのあとの動き・判断・話し方への残り方を 1 文に入れ、強さの段は残した案。どちらも system は変えない */
   var ADD_R6D = '（強い出来事を受けた人物は、その瞬間の反応を性格・身体状態・状況に応じて具体的に示す。激痛や切迫した恐怖では、発声可能なら悲鳴や唸りも実際の台詞として描く。衝撃の大きさは動作・判断・発話にも反映し、次の回に突然元どおりにしない。軽い出来事を誇張せず、反応の形を画一化しない。）';
   var ADD_R7D = '（今回の本文で誰かが強い出来事を受けたら、その人物の最初の反応を、その瞬間の声でまず書く。痛み・恐怖・絶望・驚き・怒り・恥ずかしさのどれでも、強いほど大きく、その人物の性格に合った形にする。骨が折れる・肉を裂かれるほどの痛みや、命の危険を感じる恐怖なら、ふつうの人物は抑えきれない叫びを、かぎかっこの台詞に音のまま書く。こらえる性格の人物は唸りや短い声にするが、それも必ずかぎかっこの中に書く。「声にならない」「声を出さなかった」で済ませない。受けた衝撃は、そのあとの動き・判断・話し方にも残す。前の回と同じ音や言い回しをくり返さず、軽い出来事を大げさにしない。）';
-  /* ★FRESH1（2026-11-30・試験専用・既定 OFF: localStorage v292DfixFRESH1On='1'。鍵が無ければ送信バイト同一）: 実機 R8 で、同じ小道具・仕草の句が毎回くり返された（湯呑み 19/19・背もたれ 13/19）。
-     点呼の言い換え（R8）は効かなかったので、同じ向きの指示は重ねない。GPT #127-YR「変わっていない情景や仕草を繰り返し説明せず、今回新しく起きたことを中心に」。
-     書き方の 4 行目（「それぞれ…小さく動く」＝毎回の小さな仕草を促している疑い）を、人物の主体性は残して置き換える。足さない（60 字 → 58 字）。「状態は一段進める」は入れない（CONT2 で保つ状態まで変えさせない）。 */
-  var FRESH_OLD = '・その場にいる人物は、それぞれ自分の目的で小さく動く。全員が同じ反応をしない。言うだけで終わらせず、何かをしようとする。\n';
-  var FRESH_NEW = '・人物は自分の目的で動き、言うだけで終わらせない。変わっていない情景や仕草は繰り返さず、今回新しく起きたことを書く。\n';
-  function freshOn(){ return ls('v292DfixFRESH1On') === '1'; }
   function reactText(){ var m = reactMode(); return m === '6' ? ADD_R6D : (m === '7' ? ADD_R7D : ADD_R4D); }
   function reactUser(b){
     try { var RT = reactText();
@@ -124,7 +118,6 @@
   function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
-    if (freshOn() && a.split(FRESH_OLD).length === 2) a = a.replace(FRESH_OLD, function(){ return FRESH_NEW; });   /* ★FRESH1 */
     if (v === '2' || v === '3a' || v === '3b' || v === '3') ADD_V2.forEach(function(r){ if (a.split(r[0]).length === 2) a = a.replace(r[0], function(){ return r[1]; }); });
     if (v === '3a' || v === '3b' || v === '3') { var ex = (v !== '3b' ? ADD_V3A : '') + (v !== '3a' ? ADD_V3B : '') + ADD_V3R, k = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = k >= 0 ? a.slice(0, k) + ex + a.slice(k) : a + ex; }
     if (dlgOn()) { var kd = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); var dM = dlgMode(), dT = dM === '2' ? ADD_D2 : (dM === '1' ? ADD_D1 : ADD_D3); a = kd >= 0 ? a.slice(0, kd) + dT + a.slice(kd) : a + dT; }   /* ★DLG1 */
@@ -629,6 +622,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-fresh1', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText }, fresh: { on: freshOn },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-retrykeep1', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();
