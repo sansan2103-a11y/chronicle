@@ -20,7 +20,8 @@ const mkStory = () => { const t1 = { id: 1 }, t2 = { id: 2 }; const S = { turns:
   const o = { len: 1, prev: t1, playerText: '入力', inputType: 'DO', getLen: () => S.turns.length, getPrev: () => S.turns[S.turns.length - 1] || null, inFlight: () => S.inFlight,
               restore: async () => { if (S.turns.length !== 1) return { ok: false, why: 'changed' }; S.turns.push(t2); restored++; return { ok: true }; } };
   return { S, o, t2, n: () => restored }; };
-{ const b = boot({}); const s = mkStory(); A(b.K.on() === false && b.K.arm(s.o) === false && b.K.pending() === null, 'off: arm refused, nothing pending'); }
+{ const b = boot({ v292DfixRETRYKEEP1Off: '1' }); const s = mkStory(); A(b.K.on() === false && b.K.arm(s.o) === false && b.K.pending() === null, 'kill: arm refused, nothing pending'); }
+{ const b = boot({}); A(b.K.on() === true, 'on by default'); }
 { const b = boot({ v292DfixRETRYKEEP1On: '1', v292DfixRETRYKEEP1Off: '1' }); A(b.K.on() === false, 'kill wins'); }
 { // nothing happens → notice after quiet ticks → restore
   const b = boot({ v292DfixRETRYKEEP1On: '1' }); const s = mkStory();
@@ -54,5 +55,5 @@ const mkStory = () => { const t1 = { id: 1 }, t2 = { id: 2 }; const S = { turns:
   const s2 = mkStory(); b.win.__sid = 'storyA'; b.K.arm(s2.o); s2.S.turns[0] = { id: 7 }; b.K._tick(); A(b.K.status().stats.disarmed['other-turn'] === 1, 'other last turn: let go');
   const s3 = mkStory(); b.K.arm(s3.o); s3.S.turns.pop(); A(b.K.pending() === null && b.K.status().stats.disarmed['shorter'] === 1, 'shorter (undo): let go');
 }
-console.log(fail ? 'FAIL retrykeep1' : 'PASS RETRYKEEP1: popped turn is held in memory; notice only when idle; restore on press; silent let-go on a new turn / other story; off is a no-op');
+console.log(fail ? 'FAIL retrykeep1' : 'PASS RETRYKEEP1: popped turn is held in memory; notice only when idle; restore on press; silent let-go on a new turn / other story; kill is a no-op');
 process.exit(fail ? 1 : 0);

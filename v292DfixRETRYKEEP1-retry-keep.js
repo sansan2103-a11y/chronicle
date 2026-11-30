@@ -1,4 +1,4 @@
-/* ★RETRYKEEP1（2026-11-30・試験専用・既定 OFF: localStorage v292DfixRETRYKEEP1On='1'／kill v292DfixRETRYKEEP1Off='1'。鍵が無ければ何もしない）
+/* ★RETRYKEEP1（2026-11-30・既定 ON・全端末。kill: localStorage v292DfixRETRYKEEP1Off='1'。retrykeep1b までは既定 OFF＝v292DfixRETRYKEEP1On='1'）
    実測（台帳 2678・2680）: 「生成し直す」は先に前のターンを消して保存してから新しい本文を作りに行く。作る途中で止まる出口が 16 系統あり、
    どれを通っても前のターンは戻らない（実機 R7 で 1 回、前の本文が消えて何も出なかった）。
    ここでは、消したターンを「新しいターンが確定するまで」メモリに持ち、生成が止まったまま動いていないときに
@@ -9,9 +9,11 @@
    ・生成中・事前確認中・保存の止めの間は出さない（送信ボタンが無効・通信中・LAT1 の表示中・fix912 の事前確認／取り込み待ち・fix892 の止め）。 */
 (function(){
   'use strict';
-  var G = window, VER = 'retrykeep1-20261130-b', NOTE_ID = 'v292DfixRETRYKEEP1-note';
+  var G = window, VER = 'retrykeep1-20261130-c', NOTE_ID = 'v292DfixRETRYKEEP1-note';
   function ls(k){ try { return G.localStorage.getItem(k); } catch(e){ return null; } }
-  function on(){ if (ls('v292DfixRETRYKEEP1Off') === '1') return false; return ls('v292DfixRETRYKEEP1On') === '1'; }
+  /* ★既定 ON（2026-11-30・20261130-retrykeep1on・全端末。kill: v292DfixRETRYKEEP1Off='1'）: 実機 G3・G3b（PC）を経て、Owner「両方よい」（11-30 15:54）・GPT #127-YS GO。
+     既知の限界: 生成し直しの最中にページを閉じた・落ちた場合は守れない（次の段階）。iPhone は実プレイで確認。 */
+  function on(){ return ls('v292DfixRETRYKEEP1Off') !== '1'; }
   var st = { armed: 0, shown: 0, restored: 0, refused: 0, disarmed: {}, last: null }, cur = null, timer = null;
   function sid(){ try { var F = G.__v292Dfix697, x = F && typeof F.status === 'function' ? F.status() : null; return (x && x.storyId) || null; } catch(e){ return null; } }
   /* noLat=true: LAT1 の「押した直後」の印を見ない。retry() から呼ばれる pending() 用（実機 G3: 2 回目の「生成し直す」の押下そのものが LAT1 の印を立てるので、

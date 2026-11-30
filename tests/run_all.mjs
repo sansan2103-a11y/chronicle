@@ -330,11 +330,11 @@ try {
   check('PREIMG1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
-// ---------- RETRYKEEP1 (regenerate keeps the popped turn in memory until a new turn lands), default OFF ----------
+// ---------- RETRYKEEP1 (regenerate keeps the popped turn in memory until a new turn lands), default ON ----------
 try {
   const rk = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'retrykeep1.test.mjs')], { encoding: 'utf8' });
   const ok = String(rk.stdout || '');
-  check('RETRYKEEP1: popped turn is held in memory; notice only when idle; restore on press; silent let-go on a new turn / other story; off is a no-op', /^PASS RETRYKEEP1/m.test(ok) && rk.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(rk.stderr || '').slice(0, 200));
+  check('RETRYKEEP1: popped turn is held in memory; notice only when idle; restore on press; silent let-go on a new turn / other story; kill is a no-op', /^PASS RETRYKEEP1/m.test(ok) && rk.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(rk.stderr || '').slice(0, 200));
 } catch (e) {
   check('RETRYKEEP1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
