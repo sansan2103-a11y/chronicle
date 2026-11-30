@@ -153,6 +153,33 @@
   function journalSet(j){ return lss(JOURNAL_KEY, JSON.stringify(j)); }
   function journalClear(){ return lsr(JOURNAL_KEY); }
 
+  /* ★PREIMG1（2026-11-30・試験専用・既定 OFF: localStorage v292DfixPREIMG1On='1'／kill v292DfixPREIMG1Off='1'。鍵が無ければ何もしない）
+     実測（台帳 2676）: PC の保存領域 476 万字のうち 195 万字が、ここで作る preimage の控え 478 個だった。登録が終わったあと消す処理が無く、
+     自動の片づけ（1 日 3 物語・7 日以上・本体なし・tombstone 済みだけ）では追いつかない。
+     GPT #127-YQ（条件付き GO）: 消してよいのは「自分が作った・確定済みの登録の preimage」だけ。サーバー保存の確定（authoritative readback が schema2）の後、
+     journal を消し終えていて（＝復旧がもう参照しない）、控えの台帳の reason と物語が一致するときに限る。途中の失敗・HOLD・クラッシュでは必ず残す。
+     呼ぶのは COMPLETE の 3 か所だけ（どれも journalClear() の直後）。ほかの控え（削除の復元セット 等）には触れない。 */
+  var PREIMG_REASON = 'fix750 C1 prepare preimage';
+  var pre1 = { dropped: 0, kept: 0, last: null };
+  function preimgOn(){ if (lsg('v292DfixPREIMG1Off') === '1') return false; return lsg('v292DfixPREIMG1On') === '1'; }
+  function preimgDrop(storyId, snapshotId, where){
+    try {
+      if (!preimgOn() || !snapshotId || !storyId) return null;
+      var keep = function(why){ pre1.kept++; pre1.last = { where: where, kept: why }; return { ok: false, kept: why }; };
+      if (lsg(JOURNAL_KEY) != null) return keep('journal-present');
+      var S = f564();
+      if (!S || typeof S.remove !== 'function') return keep('no-api');
+      var m = null; try { m = JSON.parse(lsg(snapshotId) || 'null'); } catch(e){ m = null; }
+      if (!m || typeof m !== 'object') return keep('no-manifest');
+      if (m.reason !== PREIMG_REASON) return keep('not-ours');
+      if (m.slotId !== storyId) return keep('other-story');
+      var r = S.remove(snapshotId);
+      if (!r || !r.ok) return keep('remove-failed');
+      pre1.dropped++; pre1.last = { where: where, removed: r.removed };
+      return { ok: true, removed: r.removed };
+    } catch(e){ return null; }
+  }
+
   /* ═══════════════════════════════════════════════════════════════════
      ★★裁定43 PREPARED MID BINDING — canonical mid の生成式は **ここ 1 箇所だけ**。
      commit と reconcile で式を複製しない。両者とも journal.preparedCanonicalMid を使い、
@@ -636,6 +663,7 @@
     if (state === STATE.CANONICAL_S2){
       /* prepare 中に他者が schema2 にした場合。ここからは何も書かない。 */
       journalClear();
+      preimgDrop(storyId, ctx.snapshotId, 'prepare-already');   /* ★PREIMG1 */
       var done = { ok: true, ran: true, wrote: steps.length, mutated: steps.length > 0,
                    code: 'ALREADY_COMPLETE', state: state, steps: steps, server: g,
                    snapshotId: ctx.snapshotId };
@@ -786,6 +814,7 @@
       if (st === STATE.CANONICAL_S2){
         /* 既に schema2。write0 で完了扱い（resend 0）。 */
         j.phase = PHASE.COMPLETE; journalSet(j); journalClear();
+        preimgDrop(storyId, ctx.snapshotId, 'commit-already');   /* ★PREIMG1 */
         var done0 = { ok: true, ran: true, wrote: 0, mutated: false, code: 'ALREADY_COMPLETE',
                       state: st, server: g, snapshotId: ctx.snapshotId };
         note(done0); return done0;
@@ -865,6 +894,7 @@
             j.phase = PHASE.COMPLETE; j.lastVerifiedAuthority = 'canonical'; j.lastVerifiedSchema = 2;
             j.lastVerifiedRev = g3.rev; j.lastVerifiedHash = g3.serverHash; journalSet(j);
             journalClear();
+            preimgDrop(storyId, ctx.snapshotId, 'materialized');   /* ★PREIMG1: readback が schema2・title 一致・journal を消した後だけ */
             var done = { ok: true, ran: true, wrote: 1, mutated: true, code: 'MATERIALIZED',
                          serverWriteAttempted: true, serverMutationState: 'APPLIED',
                          authoritativeReadbackRequired: false,
@@ -1498,6 +1528,7 @@
   }
 
   window.__v292Dfix750 = {
+    preimg: { on: preimgOn, drop: preimgDrop, stats: function(){ return JSON.parse(JSON.stringify(pre1)); } },   /* ★PREIMG1 */
     BUILD: BUILD, WIRED: false, ENABLED_BY_DEFAULT: false,
     JOURNAL_KEY: JOURNAL_KEY, PHASE: PHASE, STATE: STATE,
     off: off, on: on,

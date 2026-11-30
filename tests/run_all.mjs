@@ -321,6 +321,15 @@ try {
   check('CONT2 r5: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- PREIMG1 (fix750 drops its own completed preimage snapshot), default OFF ----------
+try {
+  const rp = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'preimg1_drop.test.mjs')], { encoding: 'utf8' });
+  const op = String(rp.stdout || '');
+  check('PREIMG1: fix750 drops only its own completed preimage (key on, journal cleared, reason and story match); off is a no-op', /^PASS PREIMG1/m.test(op) && rp.status === 0, (op.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(rp.stderr || '').slice(0, 200));
+} catch (e) {
+  check('PREIMG1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };
