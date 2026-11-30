@@ -339,6 +339,15 @@ try {
   check('RETRYKEEP1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- SAYFIX1 (garbled speaker-tag name -> <say>) + META2 (output-about lines: count only) ----------
+try {
+  const sx = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'sayfix1_meta2.test.mjs')], { encoding: 'utf8' });
+  const ok = String(sx.stdout || '');
+  check('SAYFIX1/META2: garbled speaker-tag name is repaired before parsing (regular tags untouched, kill is a no-op); output-about lines are counted and the text is never changed', /^OK sayfix1_meta2/m.test(ok) && sx.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('SAYFIX1/META2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

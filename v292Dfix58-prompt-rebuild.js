@@ -323,13 +323,7 @@
   // 2. user payload 書き換え（delta-aware）
   // ---------------------------------------------------------------
   /* ★MEM2（laneMEM2・GPT #127-VR 1）: 部品 v292DfixMEM2-longmem-wire.js を読むだけ。無い・例外のときは従来どおり */
-  /* ★RS1（2026-11-30・試験専用・既定 OFF: localStorage v292DfixRS1On='1'。鍵が無ければ送信バイト同一）: 直近の本文を全文で渡すのを 2 ターン → 1 ターンにする。
-     実測（R8・R9）: 同じ小道具・仕草の句が毎回くり返され、書き方の指示の言い換え 3 つは効かなかった。AI は「すぐそばにある具体的な文」に強く引かれる（REACT1 の置き場所で実測）。
-     いまは直前の本文が 3 か所（recentScenes の 2 ターンぶん全文・nowScene の末尾・recentDialogues）で渡っている。全文の量を減らすと句の写しが減るか、代わりに続きの矛盾が増えるかを比べる。
-     GPT #127-YS (d)「指示を足すのではなく、文脈の渡し方を変える」。足さない（減らすだけ）。2 ターン前より昔は今までどおり storySoFar・earlierFacts・人物の状態が運ぶ。 */
-  function rs1On(){ try { return localStorage.getItem('v292DfixRS1On') === '1'; } catch(e){ return false; } }
-  try { window.__v292DfixRS1 = { on: rs1On }; } catch(e){}
-  function mem2N(){ try { if (rs1On()) return 1; var M = window.__v292DfixMEM2; var n = (M && typeof M.recentN === 'function') ? M.recentN() : 2; return (n === 4) ? 4 : 2; } catch(e){ return 2; } }
+  function mem2N(){ try { var M = window.__v292DfixMEM2; var n = (M && typeof M.recentN === 'function') ? M.recentN() : 2; return (n === 4) ? 4 : 2; } catch(e){ return 2; } }
   function mem2A(parsed, state){ try { var M = window.__v292DfixMEM2; return (M && typeof M.applyA === 'function') ? (M.applyA(parsed, state) || parsed) : parsed; } catch(e){ return parsed; } }
   /* ★RSTAG1（2026-11-28・試験専用: localStorage v292DfixRSTAG1On='1'／kill v292DfixRSTAG1Off='1'・既定 OFF＝送信バイト同一）:
      実機 Q2 の生の返事: 直近の本文を 4 ターン渡す腕（B・C）では、印（<say who>）の無い「」が 23% → 53〜60% に増えた。AI に見せている直近の本文が、印を外した表示用の文だから、と見ている。

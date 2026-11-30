@@ -26,7 +26,7 @@
 (function(){
   'use strict';
   if (typeof window !== 'undefined' && window.__v292DfixLEAK1) return;
-  var VER = 'leak1-20261116-r5tagx';
+  var VER = 'leak1-20261130-sayfix1';
   var STRUCT = 'react|state|scene_move|summary';
   // 内部専用ラベル（sys・クライアントに実在する固定の語だけ）
   var LABELS = ['状態ラベル', '移動タグ', '話者タグ', '状態タグ', '反応タグ', 'sayタグ', 'stateタグ', '状態の出力', '出力の形式'];
@@ -167,12 +167,51 @@
     return out;
   }
 
+  /* ★SAYFIX1（2026-11-30・実 AI 試験_R10a T2 の実測 1 件／48 本・既定 ON・全端末・kill v292DfixSAYFIX1Off='1'）: 話者タグの名前だけが化けた台詞
+     「<さよ who="渡瀬 紬">…</さよ>」は、どの部品も <say> と読めず、山括弧ごと画面と保存に残った。生の応答（parse の前）で <say> に直す。
+     直す形はこれだけ: タグ名が 1〜8 字・欄は who="名前" の 1 つだけ・中身に < と改行が無く 300 字以下・同じ名前の閉じタグで終わる。
+     タグ名が正規のもの（say・react・state・scene_move・summary）なら触らない。英字だけの名前は say の打ち損じ（says・said・sya・sai・sey・sy）だけ。物語の文にこの形は出ない。 */
+  var RX_SAYX = /<([^\s<>\/="']{1,8})(\s+who\s*=\s*"[^"<>\n]{1,40}"\s*)>([^<\n]{1,300})<\/\1\s*>/g;
+  var RX_SAYX_KNOWN = /^(?:say|react|state|scene_move|summary)$/i, RX_SAYX_ASCII = /^[A-Za-z_]+$/, RX_SAYX_TYPO = /^(?:says|said|sya|sai|sey|sy)$/i;
+  function sayfixOn(){ return ls('v292DfixSAYFIX1Off') !== '1'; }
+  function sayFix(text){
+    var n = 0, out = String(text == null ? '' : text);
+    if (out.indexOf('who') < 0 || out.indexOf('</') < 0) return { text: out, n: 0 };
+    out = out.replace(RX_SAYX, function (m, tag, attr, body) {
+      if (RX_SAYX_KNOWN.test(tag)) return m;
+      if (RX_SAYX_ASCII.test(tag) && !RX_SAYX_TYPO.test(tag)) return m;
+      n++; return '<say' + attr + '>' + body + '</say>';
+    });
+    return { text: out, n: n };
+  }
+  /* ★META2（2026-11-30・GPT #127-YR／#127-YS (c)＝数えるだけ GO・切除と自動の作り直しは HOLD）: 出力そのものについての文の数えだけ。本文・保存・送信は変えない。本文は記録しない。
+     実測（11-30・125 本中 4 件）: 末尾の括弧 1 行「（補足：出力タグのみ）」「（次の行動をお聞かせください）」「（修正：状態タグ）」／途中の断り書き「失礼しました。タグ記法のみ整えて再掲します」＋同じ本文の二重。
+     mtail = 本文の最後の行の全体が括弧 1 組・中 24 字以下・出力についての語を含む。mnote = 「」の外で始まる 60 字以下の行が、詫びの語で始まり書き直しの語を含む。
+     mdup = mnote の後ろの本文の 8 字の並びの半分以上が、前の本文にもある（同じ本文の二重）。 */
+  var RX_MT_LINE = /^\s*[（(]\s*([^（）()「」『』\n]{1,24})\s*[）)]\s*$/;
+  var RX_MT_W = /出力|タグ|本文のみ|^(?:修正|訂正|補足|注記?)\s*[:：]|次の行動|お聞かせ|ご指示|ご入力|入力してください/;
+  var RX_MN = /^\s*(?:失礼しました|失礼いたしました|申し訳ありません|申し訳ございません|すみません)[。、．,！!\s]{0,2}[^「」『』\n]{0,40}(?:再掲|再出力|書き直|出力し直|出し直|整えて|修正し|訂正し|やり直)/;
+  function metaMarks(lines){
+    var r = { tail: 0, note: 0, dup: 0 }, i, last = -1;
+    for (i = lines.length - 1; i >= 0; i--) if (String(lines[i] || '').trim()){ last = i; break; }
+    if (last > 0){ var mt = RX_MT_LINE.exec(String(lines[last])); if (mt && RX_MT_W.test(mt[1])) r.tail = 1; }
+    for (i = 0; i < lines.length; i++){
+      var t = String(lines[i] || ''); if (t.length > 60 || /^\s*[「『]/.test(t) || !RX_MN.test(t)) continue;
+      r.note++;
+      if (!r.dup){
+        var a = norm(lines.slice(0, i).join('')), b = norm(lines.slice(i + 1).join('')), hit = 0, tot = 0, j;
+        if (a.length >= 40 && b.length >= 40){ for (j = 0; j + 8 <= b.length; j += 4){ tot++; if (a.indexOf(b.substr(j, 8)) >= 0) hit++; } if (tot >= 5 && hit / tot >= 0.5) r.dup = 1; }
+      }
+    }
+    return r;
+  }
   var _log = [], _last = null, _stat = { VER: VER, turns: 0, hit: 0, label: 0, frag: 0, meta: 0, amb: 0, hold: 0, removedLines: 0, removedChars: 0, err: 0, jpmeta: 0, jpChars: 0 };
   function turnNo(){ try { var S = (0, eval)('typeof S !== "undefined" ? S : null'); return S && S.turns ? S.turns.length + 1 : null; } catch(e){ return null; } }
   function norm(s){ return String(s || '').replace(/<[a-z_\/][^<>]*>/gi, '').replace(/[\s　「」『』-]/g, ''); }
 
   // pre(result): 生の応答（parse の前）。影=数えるだけ。適用=明らかな行を result.text から除く。hold のときは { hold:true } を返す（index.html が throw）。
   function pre(result, which){
+    try { if (result && typeof result.text === 'string' && sayfixOn()){ var sf = sayFix(result.text); if (sf.n){ result.text = sf.text; _stat.sayfix = (_stat.sayfix || 0) + sf.n; record({ t: turnNo(), at: 'pre', kinds: { sayfix: sf.n }, lines: 0, chars: 0, applied: true, hold: false }); } } } catch(eSf){ _stat.err++; }   /* ★SAYFIX1（LEAK1 の kill とは独立） */
     if (!on() || !result || typeof result.text !== 'string') return null;
     try {
       var raw = result.text, fin = (typeof result.fin === 'string') ? result.fin : null, sc = scanRaw(raw), ap = applyOn();
@@ -224,6 +263,8 @@
       }
       var rd = redoAt(lines);   /* ★REDO1 */
       if (rd){ kinds.redo = 1; _stat.redo = (_stat.redo || 0) + 1; if (redoOn() && rd.pre >= 150){ for (var ri = rd.line; ri < lines.length; ri++){ if (!drop[ri] && String(lines[ri]).trim()){ nL++; nC += lines[ri].length; drop[ri] = 1; dL++; dC += lines[ri].length; } } kinds.redoCut = 1; } }
+      var mm = metaMarks(lines);   /* ★META2 数えるだけ */
+      if (mm.tail){ kinds.mtail = 1; _stat.mtail = (_stat.mtail || 0) + 1; } if (mm.note){ kinds.mnote = mm.note; _stat.mnote = (_stat.mnote || 0) + mm.note; } if (mm.dup){ kinds.mdup = 1; _stat.mdup = (_stat.mdup || 0) + 1; }
       if (optOn()){ var ob = optBlock(lines); if (ob.length){ kinds.opt = 1; ob.forEach(function(ix){ if (!drop[ix] && String(lines[ix]).trim()){ nL++; nC += lines[ix].length; drop[ix] = 1; dL++; dC += lines[ix].length; } }); } }   /* ★OPT1 */
       var jm = jpMeta(narr), jpC = 0;
       if (jm && !drop[jm.line] && !(lines[jm.line] && (isLabel(lines[jm.line]) || isFrag(lines[jm.line])))){ kinds.jpmeta = 1; jpC = jm.chars; }
@@ -233,7 +274,7 @@
         _stat.hit++; _stat.label += kinds.label + kinds.attr; _stat.frag += kinds.frag; _stat.meta += kinds.meta; _stat.stf = (_stat.stf || 0) + kinds.stf; _stat.chk = (_stat.chk || 0) + kinds.chk; _stat.jkv = (_stat.jkv || 0) + kinds.jkv; _stat.tagx = (_stat.tagx || 0) + kinds.tagx; if (info && info.amb) _stat.amb++;
       }
       if (kinds.jpmeta){ _stat.jpmeta++; _stat.jpChars += jpC; }
-      if (nL || preCut || kinds.jpmeta || (info && (info.label || info.meta || info.amb))){
+      if (nL || preCut || kinds.jpmeta || kinds.mtail || kinds.mnote || (info && (info.label || info.meta || info.amb))){
         record({ t: turnNo(), at: 'gate', fin: info ? info.fin : null,
           kinds: kinds, lines: nL, chars: nC,                                     // 最終境界（保存される本文）に残っていた数（jp_meta は別の欄）
           jp: kinds.jpmeta ? { lines: 1, chars: jpC } : null,                     // jp_meta 候補（影だけ・取り除かない・本文は残さない）
@@ -253,7 +294,7 @@
 
   var api = { VER: VER, on: on, applyOn: applyOn, pre: pre, gate: gate, optBlock: optBlock,
     log: function(){ return _log.slice(); }, last: function(){ return _last; }, status: function(){ var o = {}; for (var k in _stat) o[k] = _stat[k]; o.on = on(); o.apply = applyOn(); return o; },
-    core: { scanRaw: scanRaw, isJkv: isJkv, isTagx: isTagx, isLabel: isLabel, isKnownLabel: isKnownLabel, isFrag: isFrag, engDominant: engDominant, tokenLine: tokenLine, norm: norm, jpMeta: jpMeta, LABELS: LABELS.slice() } };
+    core: { sayFix: sayFix, metaMarks: metaMarks, scanRaw: scanRaw, isJkv: isJkv, isTagx: isTagx, isLabel: isLabel, isKnownLabel: isKnownLabel, isFrag: isFrag, engDominant: engDominant, tokenLine: tokenLine, norm: norm, jpMeta: jpMeta, LABELS: LABELS.slice() } };
   if (typeof window !== 'undefined') window.__v292DfixLEAK1 = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
