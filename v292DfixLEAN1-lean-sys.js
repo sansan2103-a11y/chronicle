@@ -109,7 +109,7 @@
       return true;
     } catch(e){ return false; }
   }
-  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5') ? v : ''; }
+  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5') ? v : '4'; }   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
   function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
@@ -617,6 +617,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-react1f', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261130-react1g', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();
