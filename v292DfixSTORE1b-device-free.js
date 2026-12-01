@@ -142,6 +142,9 @@
  *     sidecar.memoryV1 として hash に入れる。一致は hash で決まる（値が違えば今までどおり消さない）。kill v292DfixFREE2dOff='1' → FREE2c と同じ。
  *   ・サーバーで本文を持たない墓標（server-body-not-held）は、同じ meta の墓標の行のあいだ、この画面のメモリで覚えて getstory を繰り返さない。
  *     getstory は最大 4 本まで同時（シート・dry-run の候補の確かめ）。結果の順は候補の順のまま。実行（freeOne）は今までどおり 1 件ずつ。
+ * ■★EVICT1（GPT #127-YV・第 1 段。既定 OFF: localStorage v292DfixEVICT1On='1' のときだけ。kill v292DfixEVICT1Off='1'）
+ *   生きている・同期済みの物語の端末の写しを外す手動の口（__v292DfixSTORE1b.evictDry() / .evictOne(id)）。自動では動かない。
+ *   関門・消すキー・順番は下の「★EVICT1」の説明。鍵が無いときは、2 つの口が鍵を読んで { ok:false, code:'off' } を返すだけ（読み込み時には何も動かない・削除済み用の判断は 1 文字も変えていない）。
  * ===================================================================== */
 (function (root) {
   'use strict';
@@ -1943,6 +1946,321 @@
       }, function () { res.failed = 1; res.failedCode = 'server-unreachable'; res.code = 'stopped'; return null; });
     });
   }
+  /* ======================================================================
+   * ★EVICT1（GPT #127-YV・第 1 段＝手動の口だけ。既定 OFF: localStorage v292DfixEVICT1On='1' のときだけ。kill v292DfixEVICT1Off='1' と v292DfixSTORE1Off='1' が勝つ）
+   *   生きている物語のうち「この端末の写しがサーバーと同じ内容・同じ版だと、その場で確かめられたもの」の端末の写しを外し、meta の行も（墓標を立てずに）外す。
+   *   外した物語は、まっさらな端末と同じ状態（meta にも本体にも無い）になり、HOME の「☁ クラウドにある物語」の行（fix757）から開くと
+   *   fix705（fix755d / f）がサーバーの正本から本文・サイド 13 本・memoryV1 を取り直して meta に登録する。
+   *   しないこと: 削除の計画（fix587）・墓標（fix579 / fix602）・DL2・deletecanonical・putcanonical・サーバーへの書き込み。読むのは /api/auth/me と getstory だけ。自動では動かない（evictOne を呼んだときだけ）。
+   *   削除済み用（r2）の関門との違い:
+   *     L3  meta にその id の生きた行がちょうど 1 行・墓標の形の行なし（外した後に meta が空にならない＝fix30 が旧スロットを作り直さない）・お気に入りでない
+   *     L5  chr6_active_slot ≠ id（FREE2 の緩めなし）・lastOpenedAt / updatedAt が 10 分以内でない・Web Lock（一覧は query、実行は exclusive＋待っている人がいない）
+   *     L6  同期の印 f781g が「ある・CLEAN・送信中でない・storyId 一致・lastConfirmed（版と hash）あり」。f911 / f697p / rescue / conflict / fix750 / 削除の計画（終端も）/ この画面の保存中 は止める
+   *     S2  getstory が 200・ok・id 一致・deleted でない・authority==='canonical'・locked でない・schema 2・版と hash が同期の印の lastConfirmed と同じ
+   *     S3  サーバーが本文を持つ（turns 1 件以上）
+   *     S4  ターン数が同じ（端末が多い → server-body-behind／サーバーが多い → server-body-ahead）で、全ターンの canonical 文字列が同じ
+   *     S5  端末の全体（fix697.projectionV2＝本体の 5 欄・サイド 13 本・サーバーが持つときは memoryV1）の SHA-256 が getstory の serverHash と 1 文字も違わない
+   *     X   hash に入らない本体の部分が、取り直した後と同じになる値だけ（cfg は既定値とコードが強制する値・_spiceT・cast.av2 は EXTRA1 r6 の部分集合の規則）。
+   *         利用者が選んだ設定（モデル・画風の番号・表示の切替）・body.origin（筋書きの印）・知らない欄がある物語は外さない（local-only-*）。
+   *   消すキー: サーバーにあると証明できたものだけ＝本体・FAMILY_CLASS 'a'（fix743 keysFor）・memoryV1（サーバーが持ち hash が一致したとき）と、本体の古い世代 __gen_・最後に同期の印。
+   *     この端末にしか無いかもしれないもの（長期記憶 fix135〜137・MEM4・準登録 fix277・ロスター fix298・外見 capp・av2 の登録待ち）と派生・表示の印は消さない（数だけ返す）。
+   *     snapshot・控え（chr6_bk_）・形の分からないキーも消さない（数だけ）。
+   *   順番: 本体 → サイド → 同期の印 → meta の行（削除済み用は サイド → 本体）。本体が無ければ端末はその物語を送れない（fix743 BODY_ABSENT）ので、
+   *     途中で止まっても「欠けた写しをサーバーへ送る」ことが起きない。途中の状態（meta の行あり・本体なし）は fix755d が開く時に取り直す。
+   *   許可: fix562 evict1Arm → deletePolicy intent 'device-evict'（proof が無ければ必ず断る）→ fix569 tryDeleteExact → finally で evict1Disarm。
+   *   記録・戻り値は件数・字数・理由コードだけ（本文・題名・外さなかった物語の id は入れない）。
+   * ====================================================================== */
+  var EV_ON = 'v292DfixEVICT1On', EV_OFF = 'v292DfixEVICT1Off', EV_ORIGIN = 'v292DfixEVICT1OriginOk', EV_VERSION = 'EVICT1-r1b', EV_MAX_ASK = 6, EV_MAX_DRY = 20;   /* getstory は 1 回の下見で 6 本まで（AUTOCLEAN1 の AC_QMAX と同じ） */
+  function evOnGet(get) { return get(KILL) !== '1' && get(EV_OFF) !== '1' && get(EV_ON) === '1'; }
+  function evTime(v) { if (typeof v === 'number' && isFinite(v) && v > 0) return v; if (typeof v === 'string' && v) { var t = Date.parse(v); return (isFinite(t) && t > 0) ? t : 0; } return 0; }
+  function evTombLike(e) { return !!(e && (e.deleted === true || e.deleted || e.deleteOpId != null || e.deletedAt != null || e.serverTombstone != null)); }
+  /* その id の meta の行: 生きた行がちょうど 1 行・墓標の形の行なし → { row, n: meta の行数 } / それ以外 → { why } */
+  function evRow(id, env) {
+    var meta = metaRows(env); if (!meta) return { why: 'meta-unreadable' };
+    var live = 0, row = null;
+    for (var i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || String(e.id) !== id) continue; if (evTombLike(e)) return { why: 'tombstone' }; live++; row = e; }
+    if (live !== 1) return { why: live ? 'dup-live-row' : 'no-live-row' };
+    return { row: row, n: meta.length };
+  }
+  function evRowStr(id, env) { var r = evRow(String(id), env); return r.row ? stable(r.row) : null; }
+  /* 同期の印: ある・CLEAN・送信中でない・storyId 一致・lastConfirmed（版と hash）あり → { rev, fp } / それ以外 → { why } */
+  function evMarker(id, env) {
+    var mk = g(env, 'v292Dfix402_f781g_' + id); if (mk == null) return { why: 'no-marker' };
+    var mo = J(mk, null); if (!mo || typeof mo !== 'object' || isArr(mo)) return { why: 'marker-unreadable' };
+    if (String(mo.state || '') !== 'CLEAN') return { why: 'unsynced' };
+    if (mo.inFlightSave) return { why: 'in-flight' };
+    if (mo.storyId == null || String(mo.storyId) !== id) return { why: 'marker-id-mismatch' };
+    var lc = mo.lastConfirmed;
+    if (!lc || typeof lc !== 'object' || typeof lc.serverRev !== 'number' || !(lc.serverRev >= 1) || !HEX64.test(String(lc.fingerprint || ''))) return { why: 'marker-no-confirm' };
+    return { rev: lc.serverRev, fp: String(lc.fingerprint) };
+  }
+  /* ローカルの関門（値を読むのは meta・印・関門の鍵だけ。Vault の判定はどれよりも先）。null = 通過 */
+  function evLocal(id, env) {
+    id = String(id);
+    if (!ID_RE.test(id)) return 'id-shape';
+    if (PROTECT[id] === 1) return 'protected';
+    var vb = vaultBlock(id, env); if (vb) return vb;                       /* L2: 値を読む前 */
+    var rr = evRow(id, env); if (rr.why) return rr.why;                    /* L3 */
+    if (!(rr.n >= 2)) return 'meta-would-empty';
+    var row = rr.row;
+    if (row.favorite) return 'meta-favorite';                              /* お気に入りの印は端末にしか無い */
+    try { if (env.iso2Foreign && env.iso2Foreign(id)) return 'foreign'; } catch (e3) { return 'foreign-check-threw'; }   /* L4 */
+    var act = g(env, 'chr6_active_slot');                                  /* L5 */
+    if (act != null && (act === id || J(act, null) === id)) return 'active-slot';
+    var lo = Math.max(evTime(row.lastOpenedAt), evTime(row.updatedAt));
+    if (lo && !(env.now() - lo >= RECENT_OPEN_MS)) return 'recently-opened';
+    var mk = evMarker(id, env); if (mk.why) return mk.why;                 /* L6 */
+    if (g(env, 'v292Dfix402_f911_' + id) != null) return 'stash';
+    if (g(env, 'v292Dfix402_f697p_' + id) != null) return 'journal';
+    if (g(env, 'v292Dfix945_rescue_' + id) != null) return 'rescue';
+    var cf = g(env, 'v292Dfix587_dl2conflict');
+    if (cf != null) { var co = J(cf, null); if (!co || typeof co !== 'object') return 'conflict-unreadable'; if (Object.prototype.hasOwnProperty.call(co, id)) return 'conflict'; }
+    var mt = g(env, 'v292Dfix750_matTxn');
+    if (mt != null) { var to = J(mt, null); if (!to || typeof to !== 'object') return 'mat-journal-unreadable'; if (String(to.storyId) === id || String(to.slotId) === id) return 'mat-journal'; }
+    var pd = g(env, 'v292Dfix587_pending');
+    if (pd != null) { var pa = J(pd, null); if (!isArr(pa)) return 'pending-unreadable';
+      for (var p = 0; p < pa.length; p++) { var pl = pa[p]; if (pl && (String(pl.slotId) === id || String(pl.storyId || '') === id)) return 'delete-plan-open'; } }   /* 終端の計画も止める（生きている物語に削除の計画は無いはず） */
+    var bl = g(env, 'v292Dfix587_blocked'); if (bl != null && bl.indexOf('"' + id + '"') >= 0) return 'delete-plan-open';
+    if (typeof env.saveBusy === 'function') { var sb = true; try { sb = !!env.saveBusy(id); } catch (eB) { sb = true; } if (sb) return 'in-flight'; }
+    return null;
+  }
+  function evOriginOk(o) { if (o === null) return true; if (!o || typeof o !== 'object' || isArr(o)) return false;
+    for (var q in o) { if (!ztHas(o, q)) continue; if (q !== 'scenarioId' && q !== 'scenarioRev') return false; var tq = typeof o[q]; if (o[q] !== null && tq !== 'string' && tq !== 'number') return false; } return true; }
+  /* ★r1b（統括の確認・2026-12-01）: 筋書きの印 body.origin は fix871 で schema 2 の正本に入る（fix697 projectionV2 が載せ、fix705 が取り直す）。
+     端末の印とサーバーの record.body.origin が同じ文字列のときだけ通す（どちらも無いのは同じ扱い）。違う・サーバーに無い → local-only-origin。
+     v292DfixEVICT1OriginOk='1' の端末では比べずに通す（失ってよいと明示した場合・試験用）。null = 通過 */
+  function evOriginSame(id, env, r) {
+    if (env.evOrigin === true) return null;
+    var b = J(g(env, 'chr6_slot_' + id), null); if (!b || typeof b !== 'object' || isArr(b)) return 'local-body-unreadable';
+    var lo = ztHas(b, 'origin') ? b.origin : null; if (lo == null) lo = null;
+    var sb = r && r.j && r.j.record && r.j.record.body, so = (sb && typeof sb === 'object' && ztHas(sb, 'origin')) ? sb.origin : null; if (so == null) so = null;
+    if (lo === null) return null;                                   /* 端末に印が無ければ失うものは無い（サーバーにだけある印は取り直しで付く） */
+    if (so === null) return 'local-only-origin';
+    var ls1 = null, ss1 = null; try { ls1 = stable(lo); ss1 = stable(so); } catch (eO) { return 'local-only-origin'; }
+    return ls1 === ss1 ? null : 'local-only-origin';
+  }
+  /* X: hash に入らない本体の部分。null = 取り直した後と同じ（失うものが無い）/ 理由コード（鍵の名前の種類だけ。値は入れない） */
+  function evExtra(id, env) {
+    var b = J(g(env, 'chr6_slot_' + id), null);
+    if (!b || typeof b !== 'object' || isArr(b)) return 'local-body-unreadable';
+    for (var k in b) { if (!ztHas(b, k) || ZT_TOP[k] === 1) continue;
+      if (k === 'origin') { if (evOriginOk(b[k])) continue; return 'local-only-origin'; }   /* ★r1b: 形が正しければここでは通し、evOriginSame がサーバーの正本に同じ印があることを確かめる */   /* 筋書きの印（scenarioId / scenarioRev）は schema 2 の正本に入らない。v292DfixEVICT1OriginOk='1' のときだけ失ってよい */
+      return 'local-only-top'; }
+    var c = b.cfg, nT = isArr(b.turns) ? b.turns.length : -1;
+    if (c != null) {
+      if (typeof c !== 'object' || isArr(c)) return 'local-only-cfg:not-object';
+      for (var k2 in c) { if (!ztHas(c, k2) || ZT_CFG_HASHED[k2] === 1) continue;
+        if (k2 === '_spiceT') { if (nT >= 0 && ex1Int(c[k2], 0, nT)) continue; return 'local-only-cfg:_spiceT'; }   /* fix192 の間隔の数え（4 ターン）。失っても間隔が数え直されるだけ */
+        var al = (k2 === 'orModel') ? [''].concat(isArr(env.zt1Models) ? env.zt1Models : []) : (ztHas(ZT_CFG_DEFAULT, k2) ? ZT_CFG_DEFAULT[k2] : null), ok = false;
+        if (al) for (var i = 0; i < al.length; i++) if (al[i] === c[k2]) { ok = true; break; }
+        if (!ok) return 'local-only-cfg:' + (ztHas(EX1_NAMES, k2) ? k2 : 'unknown'); }
+    }
+    var ca = b.cast; if (ca && typeof ca === 'object' && !isArr(ca) && ztHas(ca, 'av2') && ex1Av2(id, ca)) return 'local-only-av2';
+    return null;
+  }
+  /* 消すキー（本体 → サイド → 同期の印）と、残すキーの数。pl = planOne（その物語の KEY1 のキーと値の全部） */
+  function evPick(id, env, pl, memProven) {
+    var K = env.key1, bK = 'chr6_slot_' + id, mkK = 'v292Dfix402_f781g_' + id, memK = 'v292Dmem1_slot_' + id, genK = '__gen_chr6_slot_' + id;
+    var o = { keys: [], vals: [], chars: 0, keptKeys: 0, keptChars: 0 }, body = null, mk = null, side = [];
+    for (var i = 0; i < pl.keys.length; i++) { var k = pl.keys[i], v = pl.vals[i]; if (v == null) continue;
+      if (k === bK) { body = [k, v]; continue; } if (k === mkK) { mk = [k, v]; continue; }
+      var s = K && K.storyOf(k), del = false;
+      if (s && s.id === id) { if (k === genK) del = true; else if (k === memK) del = memProven === true; else del = (s.kind === 'side' && FAMILY_CLASS[s.family] === 'a'); }
+      if (del) side.push([k, v]); else { o.keptKeys++; o.keptChars += k.length + v.length; } }
+    var list = (body ? [body] : []).concat(side, mk ? [mk] : []);
+    for (var j = 0; j < list.length; j++) { o.keys.push(list[j][0]); o.vals.push(list[j][1]); o.chars += list[j][0].length + list[j][1].length; }
+    return o;
+  }
+  function evSnap(id, env) { var K = env.key1, o = { n: 0, chars: 0 }, ks = allKeys(env); if (!K) return o;
+    for (var i = 0; i < ks.length; i++) { var s = K.storyOf(ks[i]); if (s && s.id === id && s.kind === 'snapshot') { var v = g(env, ks[i]); o.n++; o.chars += ks[i].length + (v == null ? 0 : v.length); } } return o; }
+  /* サーバー（S2〜S4）。pl = planOne。mk = evMarker の { rev, fp } */
+  function evServer(id, r, pl, mk) {
+    if (!r || typeof r !== 'object') return { why: 'server-unreachable' };
+    if (r.status === 404) return { why: 'server-404' };
+    if (r.status !== 200) return { why: 'server-unreachable' };
+    var j = r.j || {};
+    if (j.ok !== true) return { why: 'server-not-ok' };
+    if (j.id == null || String(j.id) !== String(id)) return { why: 'server-id-mismatch' };
+    if (j.authority !== 'canonical') return { why: 'server-authority' };
+    if (j.locked) return { why: 'server-locked' };
+    if (j.deleted) return { why: 'server-deleted' };
+    if (typeof j.rev !== 'number' || !(j.rev >= 1)) return { why: 'server-rev' };
+    var rec = j.record, b = rec && rec.body;
+    if (!rec || typeof rec !== 'object' || rec.deleted) return { why: rec ? 'server-deleted' : 'server-body-not-held' };
+    var schema = (typeof j.recordSchema === 'number') ? j.recordSchema : (rec.schema === 2 ? 2 : 1);   /* fix705 と同じ導出。schema 2 でなければ開く時に取り直せない */
+    if (schema !== 2) return { why: 'server-schema' };
+    if (!HEX64.test(String(j.serverHash || ''))) return { why: 'server-hash' };
+    if (!mk || j.rev !== mk.rev) return { why: (mk && j.rev > mk.rev) ? 'server-rev-ahead' : 'server-rev-behind' };
+    if (String(j.serverHash) !== mk.fp) return { why: 'server-hash-changed' };
+    if (!b || !isArr(b.turns) || b.turns.length < 1) return { why: 'server-body-not-held' };
+    if (!(pl && pl.body === 'present' && isArr(pl.tstr))) return { why: 'local-body-unreadable' };
+    if (b.turns.length < pl.tstr.length) return { why: 'server-body-behind' };
+    if (b.turns.length > pl.tstr.length) return { why: 'server-body-ahead' };
+    var dig = [];
+    try { for (var i = 0; i < pl.tstr.length; i++) { var sv = stable(b.turns[i]); if (sv !== pl.tstr[i]) return { why: 'content-mismatch' }; dig.push(h53(sv)); } }
+    catch (eC) { return { why: 'content-mismatch' }; }
+    return { why: null, rev: j.rev, authority: j.authority, serverTurns: b.turns.length, localTurns: pl.tstr.length, digest: h53(dig.join(',')), serverHash: String(j.serverHash),
+             memKey: !!(rec.sidecar && typeof rec.sidecar === 'object' && Object.prototype.hasOwnProperty.call(rec.sidecar, 'memoryV1')) };
+  }
+  /* 1 物語の判定（下見と実行が同じ関数を通る）。evLocal を通った物語だけで呼ぶ。何も消さない・書かない。
+     返り値 { why } か { why:null, pl, pk, se, mk }（pk = 実際に消すキー）。opt.inLock = その物語の Lock を exclusive で持っている・opt.pl0 = 計画と同じか */
+  function evJudge(id, env, ctx, opt) {
+    opt = opt || {};
+    var pl = planOne(id, env);
+    if (opt.pl0) { var sp = samePlan(opt.pl0, pl); if (sp) return Promise.resolve({ why: sp }); }
+    if (pl.refused) return Promise.resolve({ why: 'refused-keys' });
+    if (pl.body === 'absent') return Promise.resolve({ why: pl.keys.length ? 'local-body-missing' : 'nothing-left' });
+    if (pl.body !== 'present') return Promise.resolve({ why: 'local-body-unreadable' });
+    var xw = evExtra(id, env); if (xw) return Promise.resolve({ why: xw });
+    var mk = evMarker(id, env); if (mk.why) return Promise.resolve({ why: mk.why });
+    return Promise.resolve(ctx.getStory(id)).then(function (r) {
+      var se = evServer(id, r, pl, mk);
+      if (se.why) return { why: se.why };
+      var ow = evOriginSame(id, env, r); if (ow) return { why: ow };   /* ★r1b */
+      if (typeof env.liveProof !== 'function') return { why: 'hash-unproven' };
+      return Promise.resolve().then(function () { return env.liveProof(id, se.serverHash, dpo(se)); }).then(function (hw) {
+        if (hw != null) return { why: hw === 'content-differs' ? 'hash-mismatch' : 'hash-unproven' };
+        var pk = evPick(id, env, pl, se.memKey === true);
+        if (!pk.keys.length) return { why: 'nothing-left' };
+        if (opt.inLock) return { why: null, pl: pl, pk: pk, se: se, mk: mk };
+        return Promise.resolve(ctx.lockHeld(id)).then(function (h) {
+          if (h !== false) return { why: h === true ? 'open-in-tab' : 'locks-unavailable' };
+          return { why: null, pl: pl, pk: pk, se: se, mk: mk };
+        });
+      }, function () { return { why: 'hash-unproven' }; });
+    }, function () { return { why: 'server-unreachable' }; });
+  }
+  /* 下見（何も消さない・書かない）。対象になり得る物語の数・字数・理由コードの件数だけ（id・題名は返さない）。最近開いていない順に EV_MAX_ASK 本まで getstory
+     （opt.max で 20 本まで・opt.skip で先頭を飛ばす。1 本ずつ順に聞く） */
+  function evDry(env, ctx, opt) {
+    var max = (opt && typeof opt.max === 'number' && opt.max >= 1) ? Math.min(Math.floor(opt.max), EV_MAX_DRY) : EV_MAX_ASK, skip = (opt && typeof opt.skip === 'number' && opt.skip >= 1) ? Math.floor(opt.skip) : 0;   /* 続きを見るとき: evictDry({ skip: 6 }) */
+    var out = { v: EV_VERSION, at: env.now(), on: env.evict === true, candidates: 0, localPass: 0, asked: 0, capped: 0,
+                eligible: { stories: 0, keys: 0, chars: 0, keptKeys: 0, keptChars: 0, snapshots: 0, snapshotChars: 0 }, skipped: {}, global: null };
+    if (env.evict !== true) { out.global = 'off'; return Promise.resolve(out); }
+    var gb = globalBlock(env); if (gb) { out.global = gb; return Promise.resolve(out); }
+    var meta = metaRows(env); if (!meta) { out.global = 'meta-unreadable'; return Promise.resolve(out); }
+    var seen = {}, pass = [];
+    for (var i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e)) continue; var id = String(e.id); if (seen[id]) continue; seen[id] = 1; out.candidates++;
+      var w = evLocal(id, env); if (w) { bump(out.skipped, w); continue; }
+      pass.push({ id: id, t: Math.max(evTime(e.lastOpenedAt), evTime(e.updatedAt)) }); }
+    out.localPass = pass.length;
+    if (!pass.length) return Promise.resolve(out);
+    pass.sort(function (a, b) { return a.t - b.t; });                       /* 最近開いていない順 */
+    if (skip) pass = pass.slice(skip);
+    if (pass.length > max) { out.capped = pass.length - max; pass = pass.slice(0, max); }
+    if (!pass.length) return Promise.resolve(out);
+    return Promise.resolve(ctx.who()).then(function (a0) {
+      if (!a0) { out.global = 'no-account'; return out; }
+      var rows = [], chain = Promise.resolve();
+      pass.forEach(function (p) { chain = chain.then(function () { out.asked++; return evJudge(p.id, env, ctx).then(function (x) {
+        if (x.why) { bump(out.skipped, x.why); return; }
+        var sn = evSnap(p.id, env); rows.push({ keys: x.pk.keys.length, chars: x.pk.chars, keptKeys: x.pk.keptKeys, keptChars: x.pk.keptChars, snapshots: sn.n, snapshotChars: sn.chars }); }, function () { bump(out.skipped, 'threw'); }); }); });
+      return chain.then(function () { return ctx.who(); }).then(function (a1) {
+        if (!a1 || a1 !== a0) { out.global = 'principal-changed'; return out; }
+        rows.forEach(function (x) { out.eligible.stories++; for (var k in x) if (Object.prototype.hasOwnProperty.call(x, k)) out.eligible[k] += x[k]; });
+        return out;
+      });
+    }).then(null, function () { out.global = 'threw'; return out; });
+  }
+  /* meta からその id の生きた行だけを外した文字列を作る（書かない）。ほかの行は 1 文字も変えない: いまの値が JSON.stringify の形そのままのときだけ。
+     返り値 { raw, out } か { why } */
+  function evMetaPlan(id, env, row0) {
+    var raw = g(env, 'chr6_slots_meta'); if (raw == null) return { why: 'meta-unreadable' };
+    var a = J(raw, null); if (!isArr(a)) return { why: 'meta-unreadable' };
+    var same = false; try { same = JSON.stringify(a) === raw; } catch (eS) { same = false; }
+    if (!same) return { why: 'meta-not-canonical' };
+    var ix = -1, n = 0;
+    for (var i = 0; i < a.length; i++) if (a[i] && String(a[i].id) === id) { n++; ix = i; }
+    if (n !== 1 || evTombLike(a[ix]) || stable(a[ix]) !== row0) return { why: 'meta-changed' };
+    if (a.length < 2) return { why: 'meta-would-empty' };
+    var b = a.slice(0, ix).concat(a.slice(ix + 1)), out = null;
+    try { out = JSON.stringify(b); } catch (eO) { return { why: 'meta-unreadable' }; }
+    return { raw: raw, out: out };
+  }
+  /* 1 物語の端末の写しを外す（手動の口だけ）。順番は d1One と同じ: 関門 → 計画 → me → locks.query → [story-open exclusive] me → 関門 → 判定（getstory・hash）→
+     待っている人がいないか → me → [materialization exclusive] 同期で: 関門・計画・meta をもう一度 → proof → 本体 → サイド → 印 → meta の行 */
+  function evictOne(id, env, ctx) {
+    id = String(id);
+    var out = { ok: false, code: null, id: id, keys: 0, chars: 0, metaRemoved: false };
+    function fin(c) { out.code = c; return out; }
+    if (!env || env.evict !== true) return Promise.resolve(fin('off'));
+    var gb = globalBlock(env); if (gb) return Promise.resolve(fin(gb));
+    var lb = evLocal(id, env); if (lb) return Promise.resolve(fin(lb));
+    var pl = planOne(id, env); if (!pl.keys.length) return Promise.resolve(fin('nothing-left'));
+    var row0 = evRowStr(id, env); if (row0 == null) return Promise.resolve(fin('meta-changed'));
+    var seq0 = (typeof env.otherTab === 'function') ? env.otherTab(id) : null;
+    function syncEvict(a0, a2, x, issuedAt) {
+      /* materialization も持っている。ここから先は同期だけ（await なし） */
+      var gb3 = globalBlock(env) || evLocal(id, env); if (gb3) return fin(gb3);
+      var sp3 = samePlan(pl, planOne(id, env)); if (sp3) return fin(sp3);
+      if (typeof env.otherTab === 'function' && env.otherTab(id) !== seq0) return fin('other-tab-write');
+      if (evRowStr(id, env) !== row0) return fin('meta-changed');
+      var xw = evExtra(id, env); if (xw) return fin(xw);
+      var mk3 = evMarker(id, env); if (mk3.why) return fin(mk3.why);
+      if (mk3.rev !== x.se.rev || mk3.fp !== x.se.serverHash) return fin('marker-changed');
+      var mp = evMetaPlan(id, env, row0); if (mp.why) return fin(mp.why);          /* meta を書ける形か、消す前に確かめる */
+      var pk = evPick(id, env, pl, x.se.memKey === true); if (!pk.keys.length) return fin('nothing-left');
+      var I = env.inv, G = env.gate, se = x.se;
+      if (!I || typeof I.deletePolicy !== 'function' || typeof I.evict1Arm !== 'function' || typeof I.evict1Disarm !== 'function' || typeof I._hash !== 'function') return fin('policy-unavailable');
+      if (!G || typeof G.tryDeleteExact !== 'function') return fin('gate-unavailable');
+      var proof = { v: 1, kind: 'EVICT1', runId: 'ev1-' + issuedAt + '-' + (++runSeq), storyId: id, accountId: a0, accountIdAfter: a2,
+                    serverRev: se.rev, serverDeleted: false, serverLocked: false, authority: se.authority, recordSchema: 2, serverBodyHeld: true, issuedAt: issuedAt,
+                    contentMatched: true, localTurns: se.localTurns, serverTurns: se.serverTurns, contentDigest: se.digest,
+                    hashMatched: true, serverHash: se.serverHash, markerClean: true, markerRev: mk3.rev, markerHash: mk3.fp,
+                    keys: pk.keys.map(function (k, j) { return { key: k, bytes: pk.vals[j].length, hash: I._hash(pk.vals[j]), value: pk.vals[j] }; }) };
+      var armed = I.evict1Arm(proof); if (!armed) return fin('arm-refused');
+      try {
+        for (var q = 0; q < pk.keys.length; q++) {
+          var k = pk.keys[q], cur = g(env, k);
+          if (cur == null) continue;
+          if (cur !== pk.vals[q]) return fin('value-changed-mid');
+          var pol = I.deletePolicy({ key: k, value: cur, intent: 'device-evict', evict1Proof: armed });
+          if (!pol || pol.allow !== true || pol.code !== 'device-evict-verified') { out.policyWhy = pol && (pol.evictWhy || pol.code); return fin('policy-refused'); }
+          var b = pol.binding || {};
+          if (b.key !== k || b.bytes !== cur.length || b.hash !== I._hash(cur) || b.storyId !== id || b.runId !== armed.runId) return fin('binding-mismatch');
+          var rr = null; try { rr = G.tryDeleteExact({ key: k, expectedBytes: cur.length, expectedHash: b.hash, intent: 'device-evict', path: 'EVICT1', reason: 'device-evict' }); } catch (eG) { rr = null; }
+          if (!rr || rr.ok !== true || rr.deleted !== true || g(env, k) != null) { out.gateCode = rr && rr.code; return fin('gate-refused'); }
+          out.keys++; out.chars += k.length + cur.length;
+        }
+      } finally { try { I.evict1Disarm(); } catch (eD) {} }
+      out.keptKeys = pk.keptKeys; out.keptChars = pk.keptChars; out.snapshotsKept = pl.snapshots; out.backupKept = pl.backupKept; out.unknownKept = pl.unknownKept; out.turnsMatched = se.localTurns;
+      /* meta の行を外す（墓標は立てない・deleted を書かない）。同じ同期の区間なので、上で確かめた値のままのはず。違えば書かない */
+      if (g(env, 'chr6_slots_meta') !== mp.raw) { out.metaWhy = 'meta-changed'; return fin('meta-not-removed'); }
+      try { env.ls.setItem('chr6_slots_meta', mp.out); } catch (eW) { out.metaWhy = 'meta-write-failed'; return fin('meta-not-removed'); }
+      if (g(env, 'chr6_slots_meta') !== mp.out) { out.metaWhy = 'meta-write-failed'; return fin('meta-not-removed'); }
+      out.metaRemoved = true; out.ok = true;
+      return fin('evicted');
+    }
+    return Promise.resolve(ctx.who()).then(function (a0) {
+      if (!a0) return fin('no-account');
+      return Promise.resolve(ctx.lockHeld(id)).then(function (h) {
+        if (h !== false) return fin(h === true ? 'open-in-tab' : 'locks-unavailable');
+        return Promise.resolve(ctx.withOpenLock(id, function () {
+          return Promise.resolve(ctx.who()).then(function (a1) {
+            if (!a1 || a1 !== a0) return fin('principal-changed');
+            var gb2 = globalBlock(env) || evLocal(id, env); if (gb2) return fin(gb2);
+            return evJudge(id, env, ctx, { inLock: true, pl0: pl }).then(function (x) {
+              if (x.why) return fin(x.why);
+              /* いま exclusive で持っているのは自分だけ・待っている人（開こうとしている物語画面）がいない */
+              return Promise.resolve(typeof ctx.lockInfo === 'function' ? ctx.lockInfo(id) : null).then(function (li) {
+                if (!li || typeof li !== 'object') return fin('locks-unavailable');
+                if (li.pending !== 0 || li.held !== 1) return fin('open-in-tab');
+                var issuedAt = env.now();
+                return Promise.resolve(ctx.who()).then(function (a2) {
+                  if (!a2 || a2 !== a0) return fin('principal-changed');
+                  return Promise.resolve(ctx.withMatLock(function () { return syncEvict(a0, a2, x, issuedAt); })).then(function (m) {
+                    if (!m || m.granted !== true) return fin(m && m.api === false ? 'locks-unavailable' : 'lock-busy');
+                    if (m.threw) return fin(out.keys ? 'threw-mid' : 'threw');
+                    return m.value;
+                  });
+                });
+              }, function () { return fin('locks-unavailable'); });
+            });
+          });
+        })).then(function (x) { if (!x || x.granted !== true) return fin(x && x.api === false ? 'locks-unavailable' : 'open-in-tab'); if (x.threw) return fin(out.code || 'threw'); return x.value; });
+      });
+    }).then(null, function () { return fin(out.keys ? 'threw-mid' : 'threw'); });
+  }
   var api = { version: VERSION, NOTICE: NOTICE, ID_RE: ID_RE, MAX_MULTI: MAX_MULTI, OPEN_LOCK: OPEN_LOCK, MAT_LOCK: MAT_LOCK, keysFor: keysFor, purgeList: purgeList, localBlock: localBlock, candidates: candidates,
               serverEval: serverEval, survey: survey, freeOne: freeOne, freeMany: freeMany, lockCtx: lockCtx, stable: stable,
               writeLog: writeLog, logOfSurvey: logOfSurvey, _memLog: function () { return memLog.slice(); },
@@ -1953,6 +2271,7 @@
               /* ★AUTOCLEAN1 */ acRunOnce: acRunOnce, AC_DEFAULT_ON: AC_DEFAULT_ON, /* ★r5 */ acDaysGet: acDaysGet, acDaysTxt: acDaysTxt, AC_DAYS_MAX: AC_DAYS_MAX, /* ★r6 */ acDaysParse: acDaysParse, acQaDays: acQaDays, AC_QA_ACK: AC_QA_ACK, /* ★VAULTGUARD1 */ VG_OFF: 'v292DfixVAULTGUARD1Off', /* ★VCLEAN1 */ vcOnGet: vcOnGet, vcCheck: vcCheck, vcHidden: vcHidden, vcDry: vcDry, vaultBlock: vaultBlock, /* ★r4 */ acEarly: acEarly, acPace: acPace, acDayQ: acDayQ, acDryWhy: acDryWhy, acWhyName: acWhyName, AC_DAY_QMAX: AC_DAY_QMAX, AC_PACE_MIN_MS: AC_PACE_MIN_MS, AC_KEEP_DETAIL: AC_KEEP_DETAIL, acOnGet: acOnGet, acServerAge: acServerAge, AC_QMAX: AC_QMAX, AC_DAYS: AC_DAYS, AC_MIN_AGE_MS: AC_MIN_AGE_MS, AC_GAP_MS: AC_GAP_MS, AC_MAX: AC_MAX, d2LocalAt: d2LocalAt,
               /* ★DISCARD2 */ d2Owners: d2Owners, d2Plan: d2Plan, d2Local: d2Local, d2Survey: d2Survey, d2One: d2One, d2Run: d2Run, d2Server: d2Server, D2_SKIP: D2_SKIP,
               /* ★DISCARD1 */ d1Local: d1Local, d1Server: d1Server, d1Survey: d1Survey, d1One: d1One, d1Run: d1Run, d1Cat: d1Cat, D1_ACK: D1_ACK, D1_OVERRIDE: D1_OVERRIDE,
+              /* ★EVICT1 */ EV_ON: EV_ON, EV_OFF: EV_OFF, EV_ORIGIN: EV_ORIGIN, EV_VERSION: EV_VERSION, EV_MAX_ASK: EV_MAX_ASK, evOnGet: evOnGet, evLocal: evLocal, evExtra: evExtra, evPick: evPick, evServer: evServer, evJudge: evJudge, evDry: evDry, evMetaPlan: evMetaPlan, evictOne: evictOne,
               /* ★FREE2c */ judgeOne: judgeOne, /* ★FREE2d */ _memoClear: function () { MEMO = {}; }, tombHashCheck: tombHashCheck, F2_VERSION: F2_VERSION };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 
@@ -2094,7 +2413,10 @@
   }
   function dirtyProofB(id, title, serverHash, o) { return free2HashB(id, title, o).then(function (r) { return r.why ? r.why : (r.h === serverHash ? null : 'content-differs'); }); }
   /* この端末の全体（projectionV2＋deleted＋title）の canonicalString の SHA-256。{ h } か { why }。読むだけ */
-  function free2HashB(id, title, o) {
+  function free2HashB(id, title, o) { return hashCoreB(id, title, o, false); }
+  /* ★EVICT1: live === true のときは deleted / title を足さない（生きている物語のサーバーの hash と比べる）。false は今までの free2HashB と同じ */
+  function evLiveProofB(id, serverHash, o) { return hashCoreB(id, null, o, true).then(function (r) { return r.why ? r.why : (r.h === serverHash ? null : 'content-differs'); }); }
+  function hashCoreB(id, title, o, live) {
     return new Promise(function (res0) {
       var res = function (w) { res0({ why: w }); };
       loadCC2(function (ok) {
@@ -2103,7 +2425,7 @@
         var c = null; try { c = W.projectionV2(id); } catch (e) { c = null; }
         if (!c || c.schema !== 2 || String(c.id) !== String(id)) return res('no-projection');
         var t = {}; for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) t[k] = c[k];
-        t.deleted = true; t.title = String(title);
+        if (live === true) { if (c.deleted === true) return res('no-projection'); } else { t.deleted = true; t.title = String(title); }
         /* ★FREE2d: サーバーの行が memoryV1 を持つときだけ、この端末の v292Dmem1_slot_<id>（無ければ null）を入れる（HOME には fix793 が無い） */
         if (o && o.mem === true) { var sc = {}; if (t.sidecar && typeof t.sidecar === 'object') for (var k2 in t.sidecar) if (Object.prototype.hasOwnProperty.call(t.sidecar, k2)) sc[k2] = t.sidecar[k2];
           var mr = lsg('v292Dmem1_slot_' + String(id)), mv = null; if (mr != null) { try { mv = JSON.parse(mr); } catch (eM) { return res('mem-unreadable'); } } sc.memoryV1 = mv; t.sidecar = sc; }
@@ -2150,6 +2472,11 @@
     try { if (!(root.navigator && root.navigator.locks && typeof root.navigator.locks.query === 'function')) return false; } catch (e2) { return false; }
     return true;
   }
+
+  /* ★EVICT1: 鍵があるときだけ呼ぶ（benv は変えない） */
+  function evEnv() { var e = benv(); e.evict = evOnGet(lsg); e.liveProof = evLiveProofB; e.evOrigin = lsg(EV_ORIGIN) === '1'; return e; }
+  function evReady() { if (!ready()) return false; var I = root.__v292Dfix562, W = root.__v292Dfix697;
+    return !!(I && typeof I.evict1Arm === 'function' && typeof I.evict1Disarm === 'function' && W && typeof W.projectionV2 === 'function' && typeof W.canonicalString === 'function'); }
 
   /* ======================================================================
    * ★FREE3（GPT #127-WZ ①・2026-11-23・既定 OFF・鍵 v292DfixFREE3On='1'・kill v292DfixFREE3Off='1'。DISCARD1 の kill v292DfixDISCARD1Off・STORE1 の kill も勝つ）
@@ -2590,6 +2917,20 @@
         var ro = { force: opt.force === true }; if (opt.qaDays !== undefined) ro.qaDays = opt.qaDays; if (opt.ack !== undefined) ro.ack = opt.ack;   /* ★r6: QA 操作はその 1 回の引数だけ */
         return acRunOnce(benv(), bctx(), ro).then(function (r) { st.autoclean = { code: r.code, freed: r.freed || 0, stories: r.stories || 0, snapshots: r.snapshots || 0, failed: r.failed || 0, manual: true, gens: r.gens || 0, genChars: r.genChars || 0 }; return r; }); }
       var ds = acDaysGet(lsg); return { days: AC_DAYS, daysKey: ds.key, on: acOnGet(lsg), defaultOn: AC_DEFAULT_ON, last: st.autoclean, log: J(lsg(AC_LOGK) || 'null', null) }; },
+    /* ★EVICT1（手動専用・UI なし・自動では呼ばれない）。鍵が無ければ { ok:false, code:'off' } を返すだけ（何も読まない・通信しない）。
+       evictDry(opt) = 読むだけ（消さない・書かない・記録も書かない。通信は /api/auth/me と、最近開いていない順に 6 本までの getstory。opt = { max: 1〜20, skip: 飛ばす数 }）。数と理由コードだけ返す。
+       evictOne(id) = その 1 件だけ外す。{ ok, code, id, keys, chars, metaRemoved }（残したキーの数・字数も付く）。記録は件数・字数・理由コードだけ（id は書かない）。
+       外した後は fix757 の一覧（listshadow）を取り直して「☁ クラウドにある物語」の行として出す。 */
+    evictDry: function (opt) { if (!evOnGet(lsg)) return Promise.resolve({ ok: false, code: 'off' }); if (!evReady()) return Promise.resolve({ ok: false, code: 'not-ready' });
+      return vgThen(function () { return evDry(evEnv(), bctx(), opt); }).then(function (o) { o.ok = !o.global; o.code = o.global || 'dry'; return o; }, function () { return { ok: false, code: 'threw' }; }); },
+    evictOne: function (id) { if (!evOnGet(lsg)) return Promise.resolve({ ok: false, code: 'off' }); if (!evReady()) return Promise.resolve({ ok: false, code: 'not-ready' });
+      var e = null;
+      return vgThen(function () { e = evEnv(); return evictOne(String(id), e, bctx()); }).then(function (x) {
+        var run = { at: Date.now(), v: EV_VERSION, kind: 'evict', code: x.code, keys: x.keys, chars: x.chars, metaRemoved: x.metaRemoved };
+        if (x.policyWhy) run.policyWhy = String(x.policyWhy); if (x.gateCode) run.gateCode = String(x.gateCode); if (x.metaWhy) run.metaWhy = String(x.metaWhy);
+        writeLog(e, run);
+        if (x.keys > 0) { try { var F7 = root.__v292Dfix757; x.listRefreshed = !!(F7 && typeof F7.refresh === 'function' && F7.refresh()); } catch (eR) { x.listRefreshed = false; } }
+        return x; }, function () { return { ok: false, code: 'threw', id: String(id), keys: 0, chars: 0, metaRemoved: false }; }); },
     status: function () { return JSON.parse(JSON.stringify({ version: VERSION, vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };
   (function () {   /* ★VAULTGUARD1: 判定と実行の入口は、先に Vault v2 の隠した id を読む */

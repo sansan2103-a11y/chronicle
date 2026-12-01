@@ -357,6 +357,24 @@ try {
   check('PLOT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- EVICT1 (default OFF: device copy of a live, server-identical story is removed; no tombstone, no server write) ----------
+try {
+  const ev = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'evict1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(ev.stdout || '');
+  check('EVICT1: key off / kill answer "off" and equal the previous files; tombstoned, unsynced, Vault (no value read), differing turns/content/hash/revision are refused; on a pass only the proven KEY1 keys and the one live meta row go (no tombstone, other stories byte-identical, no server write); the permission never passes without the armed proof', /^OK evict1/m.test(ok) && ev.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ev.stderr || '').slice(0, 200));
+} catch (e) {
+  check('EVICT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
+// ---------- LOWWARN2 (default ON: the low-space notice is not repeated until the free space has halved) ----------
+try {
+  const lw = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'lowwarn2.test.mjs')], { encoding: 'utf8' });
+  const ok = String(lw.stdout || '');
+  check('LOWWARN2: one notice, repeated only below half; danger zone and kill keep the 10-minute cadence; cleared on recovery; nothing written to localStorage', /^OK lowwarn2/m.test(ok) && lw.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('LOWWARN2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

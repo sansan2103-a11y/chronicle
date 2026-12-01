@@ -739,6 +739,14 @@
       if (d1.ok){ out.allow = true; out.code = 'device-discard-verified'; out.binding = d1.binding; return out; }
       out.code = 'device-discard-requires-proof'; out.discardWhy = d1.why; return out;
     }
+    /* ★EVICT1（GPT #127-YV・既定 OFF: v292DfixEVICT1On='1'・kill v292DfixEVICT1Off='1'）: 生きている・同期済みの物語の端末の写しを外す。intent 'device-evict' のときだけ見る。
+       STORE1b の evictOne が同じ実行の中で作り evict1Arm で登録した proof（サーバーで生きている canonical・内容と世代の一致・アカウント・キーと値）の exact key だけ。
+       proof が無い・鍵が無い・kill のときは必ず断る（ほかの intent の判断は 1 行も変わらない）。 */
+    if (intent === E1_INTENT){
+      var e1 = evict1Authorization(req, c);
+      if (e1.ok){ out.allow = true; out.code = 'device-evict-verified'; out.binding = e1.binding; return out; }
+      out.code = 'device-evict-requires-proof'; out.evictWhy = e1.why; return out;
+    }
     if (c.protection === 'review'){ out.code = 'unknown-format-review-only'; return out; }
     if (c.protection === 'releasable'){
       if (intent === 'reclaim' || intent === 'retention' || intent === 'lifecycle-delete'){
@@ -991,6 +999,84 @@
     if (!tombstoneReady()) return no('tombstone-barrier-not-ready');
     return { ok:true, binding: { key: k, bytes: raw.length, hash: hv, storyId: sid, runId: p.runId, serverRev: p.serverRev } };
   }
+  /* ================= ★EVICT1: device-evict の verified 許可（メモリだけ・同時に 1 件・TTL 120 秒） ======================
+   * 対象は「生きている物語」（meta にその id の生きた行がちょうど 1 行・墓標なし）。store1Authorization と同じ形の確かめ
+   * （exact key・計画時の値・KEY1 でその物語のもの・snapshot / Vault / rescue / 未送信の印は不可・分類）に加えて、proof が次を言っていること:
+   *   サーバーの行が生きている（deleted でない）・authority が canonical・locked でない・schema 2（開く時に fix705 が取り直せる形）・
+   *   ターン数が同じで全ターンの内容が一致・端末の全体の hash がサーバーの hash と一致・同期の印が CLEAN でその版がサーバーの版と同じ。
+   * 何も消さない・何も書かない（判断だけ）。既定 OFF: v292DfixEVICT1On='1' のときだけ。kill: v292DfixEVICT1Off='1' / v292DfixSTORE1Off='1' → 常に拒否。 */
+  var E1_INTENT = 'device-evict', E1_HEX64 = /^[0-9a-f]{64}$/, e1Armed = null;
+  function evict1On(){ return lsg('v292DfixSTORE1Off') !== '1' && lsg('v292DfixEVICT1Off') !== '1' && lsg('v292DfixEVICT1On') === '1'; }
+  function evict1Arm(proof){
+    if (!evict1On()) return null;
+    if (!proof || typeof proof !== 'object' || proof.kind !== 'EVICT1') return null;
+    var c = null; try { c = JSON.parse(JSON.stringify(proof)); } catch(e){ return null; }
+    e1Armed = s1Freeze(c);
+    return e1Armed;
+  }
+  function evict1Disarm(){ e1Armed = null; }
+  /* meta にその id の生きた行がちょうど 1 行・墓標（deleted / deleteOpId / deletedAt / serverTombstone のどれか）の行が 0 */
+  function metaLiveOnly(slotId){
+    try {
+      var a = JSON.parse(lsg('chr6_slots_meta') || '[]');
+      if (!Array.isArray(a)) return false;
+      var live = 0;
+      for (var i = 0; i < a.length; i++){
+        var e = a[i];
+        if (!e || String(e.id) !== String(slotId)) continue;
+        if (e.deleted === true || e.deleted || e.deleteOpId != null || e.deletedAt != null || e.serverTombstone != null) return false;
+        live++;
+      }
+      return live === 1;
+    } catch(e){ return false; }
+  }
+  function evict1Authorization(req, c){
+    function no(why){ return { ok:false, why:why }; }
+    if (!evict1On()) return no('evict-off');
+    var K1 = key1(); if (!K1) return no('key1-unavailable');
+    var p = req.evict1Proof;
+    if (!p || !e1Armed || p !== e1Armed) return no('proof-not-armed');
+    if (p.v !== 1 || p.kind !== 'EVICT1' || typeof p.runId !== 'string' || !p.runId) return no('proof-shape');
+    var sid = String(p.storyId == null ? '' : p.storyId);
+    if (!S1_ID_RE.test(sid) || KEY1_LEGACY[sid]) return no('proof-story-shape');
+    if (typeof p.accountId !== 'string' || !p.accountId || p.accountIdAfter !== p.accountId) return no('proof-account');
+    if (p.serverDeleted !== false) return no('proof-server-not-live');
+    if (p.authority !== 'canonical') return no('proof-authority');
+    if (p.serverLocked !== false) return no('proof-locked');
+    if (p.recordSchema !== 2) return no('proof-schema');
+    if (typeof p.serverRev !== 'number' || !isFinite(p.serverRev) || p.serverRev < 1) return no('proof-rev');
+    if (p.serverBodyHeld !== true) return no('proof-server-body-not-held');
+    if (p.contentMatched !== true) return no('proof-content-not-matched');
+    if (typeof p.localTurns !== 'number' || Math.floor(p.localTurns) !== p.localTurns || !(p.localTurns >= 1) || p.serverTurns !== p.localTurns) return no('proof-content-not-matched');
+    if (p.hashMatched !== true || typeof p.serverHash !== 'string' || !E1_HEX64.test(p.serverHash)) return no('proof-hash-not-matched');
+    if (p.markerClean !== true || p.markerRev !== p.serverRev || p.markerHash !== p.serverHash) return no('proof-marker');
+    var at = p.issuedAt, now = Date.now();
+    if (typeof at !== 'number' || !isFinite(at) || at <= 0) return no('proof-timestamp-invalid');
+    if (now - at < 0) return no('proof-timestamp-future');
+    if (now - at > S1_TTL_MS) return no('proof-stale');
+    var k = String(req.key == null ? '' : req.key);
+    if (k !== 'chr6_slot_' + sid && !K1.belongs(k, sid)) return no('key-not-story');
+    var so = K1.storyOf(k);
+    if (!so || so.kind === 'snapshot' || so.kind === 'vault' || so.kind === 'rescue') return no('key-kind-not-allowed');
+    if (so.kind === 'sync' && k !== 'v292Dfix402_f781g_' + sid) return no('key-kind-not-allowed');   /* 未送信の印（f911 / f697p）は消さない。消してよい同期の印は CLEAN の f781g だけ */
+    if (!c || String(c.slotId) !== sid) return no('class-slot-mismatch');
+    if (!((c.protection === 'hard' && (c.family === 'live-story' || c.family === 'live-side-store')) ||
+          (c.protection === 'review' && c.family === 'side-store-not-live') ||
+          (c.protection === 'releasable' && c.family === 'orphan-side-store'))) return no('class-not-allowed');
+    var it = null, ks = p.keys;
+    if (Object.prototype.toString.call(ks) !== '[object Array]') return no('proof-keys-missing');
+    for (var i = 0; i < ks.length; i++){ if (ks[i] && ks[i].key === k){ it = ks[i]; break; } }
+    if (!it) return no('key-not-in-proof');
+    var raw = (req.value !== undefined) ? req.value : lsg(k);
+    if (raw == null) return no('value-missing');
+    if (typeof it.value !== 'string' || raw !== it.value) return no('value-changed');
+    var hv = hash(raw);
+    if (raw.length !== it.bytes || hv !== it.hash) return no('value-changed');
+    if (!metaLiveOnly(sid)) return no('meta-not-live-only');   /* 墓標のある物語・一覧に無い物語はこの許可では消さない（削除済みは device-free の仕事） */
+    if (!tombstoneReady()) return no('tombstone-barrier-not-ready');
+    return { ok:true, binding: { key: k, bytes: raw.length, hash: hv, storyId: sid, runId: p.runId, serverRev: p.serverRev } };
+  }
+
   /* ================= ★DISCARD2: snapshot-discard の verified 許可（メモリだけ・同時に 1 件・TTL 120 秒） ======================
    * 許すのは: proof の keys に載った exact key ∧ KEY1 で kind 'snapshot' かつ id がその物語に完全一致 ∧ その物語の本体 chr6_slot_<id> が無い
    *   ∧ manifest（chr6_snap_）なら値の slotId と id がその物語・その鍵 ∧ 今の値が計画時の値と同じ ∧ meta の墓標 ∧ 墓標の関所。
@@ -1119,7 +1205,7 @@
    * ほかの intent（reclaim / retention / lifecycle-delete ほか）はこの関数を使わない（fix569 は今までどおり protectedSet() を取り直す）。
    * 返り値: { ok:true, protected:bool, why } ／ { ok:false, why }（判断できない＝fix569 は消さない）。何も書かない・何も消さない。
    * kill: fix569 側の localStorage v292DfixP0BOff='1'（今までの protectedSet() の読み方に戻る）。 */
-  var P0B_INTENTS = { 'device-free':1, 'purge-full':1, 'purge-blind':1, 'device-discard':1, 'snapshot-discard':1 };   /* ★DISCARD2 */   /* ★DISCARD1: device-free と同じ名前だけの判断 */
+  var P0B_INTENTS = { 'device-free':1, 'purge-full':1, 'purge-blind':1, 'device-discard':1, 'snapshot-discard':1, 'device-evict':1 };   /* ★EVICT1 */   /* ★DISCARD2 */   /* ★DISCARD1: device-free と同じ名前だけの判断 */
   function p0bKeyNamed(k){ var ks = keys(); for (var i = 0; i < ks.length; i++) if (ks[i] === k) return true; return false; }
   function scopedProtection(req){
     function no(why){ return { ok:false, why:why }; }
@@ -1128,9 +1214,9 @@
     var intent = String(req.intent || '');
     if (P0B_INTENTS[intent] !== 1) return no('intent-not-scoped');
     var K1 = key1(); if (!K1) return no('key1-unavailable');
-    var p = intent === S1_INTENT ? s1Armed : (intent === D1_INTENT ? d1Armed : (intent === D2_INTENT ? d2Armed : p1Armed));
+    var p = intent === S1_INTENT ? s1Armed : (intent === D1_INTENT ? d1Armed : (intent === D2_INTENT ? d2Armed : (intent === E1_INTENT ? e1Armed : p1Armed)));   /* ★EVICT1 */
     if (!p || typeof p !== 'object') return no('proof-not-armed');
-    if (intent !== S1_INTENT && intent !== D1_INTENT && intent !== D2_INTENT && p.mode !== (intent === P1_BLIND ? 'blind' : 'full')) return no('proof-mode');
+    if (intent !== S1_INTENT && intent !== D1_INTENT && intent !== D2_INTENT && intent !== E1_INTENT && p.mode !== (intent === P1_BLIND ? 'blind' : 'full')) return no('proof-mode');
     var sid = String(p.storyId == null ? '' : p.storyId);
     if (!S1_ID_RE.test(sid) || KEY1_LEGACY[sid]) return no('proof-story-shape');
     var k = String(req.key == null ? '' : req.key);
@@ -1147,7 +1233,7 @@
       if (isMan){ var m2 = null; try { m2 = JSON.parse(typeof it.value === 'string' ? it.value : 'null'); } catch(e){ m2 = null; } if (!m2 || String(m2.slotId) !== sid) return yes(true, 'manifest-owner-mismatch'); }
       return yes(false, 'snapshot-of-tombstoned-story'); }
     if (!isBk && !isMan) return yes(false, 'name-never-in-protected-set');
-    if (intent === S1_INTENT || intent === D1_INTENT) return yes(true, 'device-free-backup-or-snapshot');
+    if (intent === S1_INTENT || intent === D1_INTENT || intent === E1_INTENT) return yes(true, 'device-free-backup-or-snapshot');   /* ★EVICT1: 控え・スナップショットの名前は消さない */
     if (p0bKeyNamed('chr6_slot_' + sid)) return yes(true, 'story-body-present');
     var live = liveSlots();
     function liveOther(s){ return s != null && String(s) !== sid && live.indexOf(String(s)) >= 0; }
@@ -1187,6 +1273,7 @@
     store1Arm: store1Arm, store1Disarm: store1Disarm,
     /* ★DISCARD1 */ discard1Arm: discard1Arm, discard1Disarm: discard1Disarm,
     /* ★DISCARD2 */ discard2Arm: discard2Arm, discard2Disarm: discard2Disarm,
+    /* ★EVICT1（既定 OFF） */ evict1Arm: evict1Arm, evict1Disarm: evict1Disarm,
     /* ★PURGE1 段階 1（既定 OFF） */
     purge1Arm: purge1Arm, purge1Disarm: purge1Disarm,
     /* ★P0-B: device-free / purge-* の保護判定（名前と凍結した proof だけ・値は読まない）。fix569 tryDeleteExact が使う */

@@ -224,13 +224,25 @@
     } catch(e){ return ''; }
   }
 
+  var LOW_DANGER = 30 * 1024, LW2_KEY = 'v292Dfix543_lw2', lw2Mem = -1;
+  function lw2Off(){ try { return localStorage.getItem('v292DfixLOWWARN2Off') === '1'; } catch(e){ return false; } }
+  function lw2Get(){ if (lw2Mem >= 0) return lw2Mem; var v = 0; try { v = +(sessionStorage.getItem(LW2_KEY) || 0) || 0; } catch(e){ v = 0; } lw2Mem = (v > 0 && isFinite(v)) ? v : 0; return lw2Mem; }
+  function lw2Set(v){ lw2Mem = (v > 0) ? v : 0; try { if (lw2Mem > 0) sessionStorage.setItem(LW2_KEY, String(lw2Mem)); else sessionStorage.removeItem(LW2_KEY); } catch(e){} }
   function checkLowWater(){
     try {
       if (off()) return;
       var now = Date.now();
       if (now - lowWarnedAt < 10 * 60 * 1000) return;   /* 10分に1回まで */
       var h = headroom(false);
+      /* ★LOWWARN2（GPT #127-YV 3・2026-12-01・既定 ON・kill v292DfixLOWWARN2Off='1'）: 同じ知らせを 10 分ごとに繰り返さない。
+         1 回知らせたら、空きがそのときの半分を下回るまで出さない（タブを開き直しても同じ＝sessionStorage に数字だけ。localStorage には書かない）。
+         危険域（LOW_DANGER 未満）は今までどおり 10 分に 1 回。空きが LOW_WATER 以上に戻ったら覚えを消す（次に減ったらまた 1 回目から）。
+         保存できなかったときの知らせ（fix545・index の「前のターンが保存できていません」）はこの関数を通らない＝今までどおり必ず出る。 */
+      if (h >= LOW_WATER){ if (lw2Get() > 0) lw2Set(0); return; }
       if (h >= 0 && h < LOW_WATER){
+        var lw2 = lw2Get();
+        if (!lw2Off() && lw2 > 0 && h >= LOW_DANGER && h > lw2 / 2){ stats.lowWaterSuppressed = (stats.lowWaterSuppressed || 0) + 1; return; }
+        lw2Set(h);
         lowWarnedAt = now; stats.lowWaterWarnings++;
         try { console.warn(TAG, '★保存領域の空きが少ない:', Math.round(h / 1024) + 'KB'); } catch(e){}
         toast('保存領域の空きが残り約' + Math.round(h / 1024) + 'KBです。古い控えの整理をおすすめします。', true);
