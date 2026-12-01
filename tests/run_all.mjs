@@ -348,6 +348,15 @@ try {
   check('SAYFIX1/META2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- PLOT1 (test-only scene material: present characters' wants + earlier threads, right before deltaInstruction) ----------
+try {
+  const px = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'plot1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(px.stdout || '');
+  check('PLOT1: key off is byte-identical (same object; fix58 output equals the previous fix58); key on adds sceneMaterial right before deltaInstruction within 4 lines / 200 chars and touches nothing else', /^OK plot1/m.test(ok) && px.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('PLOT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

@@ -387,6 +387,7 @@
       try { var PL1 = window.__v292DfixPLACE1; if (PL1 && typeof PL1.on === 'function' && PL1.on()) parsed = PL1.apply(parsed, state) || parsed; } catch(ePL1){}   /* ★PLACE1（lanePLACE1・鍵 v292DfixPLACE1On='1'・kill v292DfixPLACE1Off='1'・既定 OFF）: nowScene の直後に whereNow（物のいまの持ち主・置き場所と、その場にいない人の控え。プレイヤーの入力と本文のはっきりした受け渡しから毎回作る・最大 6 行 360 字）（v292DfixPLACE1-where-now.js）。鍵が無ければ何もしない＝送信バイト同一 */
       try { var R1c = window.__v292DfixREAD1abc; if (R1c && typeof R1c.cOn === 'function' && R1c.cOn()) parsed = R1c.cApply(parsed, state) || parsed; } catch(eR1c){}   /* ★READ1c（既定 OFF・鍵 v292DfixREAD1cOn・kill v292DfixREAD1cOff）: nowScene の直前に sceneNow（いまの場面の 1 行） */
       parsed = castCallSpkApply(parsed, state);   /* ★CAST1 / CALL1 / SPK3（laneCAST1・GPT #127-SU・すべて既定 OFF・鍵は別々）: 鍵が無ければ parsed をそのまま返す＝送信バイト同一 */
+      try { var PT1 = window.__v292DfixPLOT1; if (PT1 && typeof PT1.apply === 'function') parsed = PT1.apply(parsed, state) || parsed; } catch(ePT1){}   /* ★PLOT1（2026-12-01・試験専用・鍵 v292DfixPLOT1On='1'・kill v292DfixPLOT1Off='1'・既定 OFF＝同じオブジェクトを返す）: deltaInstruction の直前に sceneMaterial（場にいる人物の望み・前にあったこと。最大 4 行・200 字） */
 
       return JSON.stringify(parsed, null, 2);
     } catch(e){
