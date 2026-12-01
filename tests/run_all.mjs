@@ -402,6 +402,15 @@ try {
   check('LOWWARN2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- SAVECNT1 (default ON: POSTs to /save are counted per op in memory; nothing else changes) ----------
+try {
+  const sc = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'savecnt1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(sc.stdout || '');
+  check('SAVECNT1: /save POSTs counted per op in memory only; other URLs not counted; nothing written to localStorage; kill turns it off', /^OK savecnt1/m.test(ok) && sc.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('SAVECNT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

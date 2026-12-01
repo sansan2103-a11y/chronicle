@@ -559,6 +559,26 @@
     diag.expectSpliced++;
     return '{"chrOwnerAcct":' + JSON.stringify(acctRaw.slice(5)) + (/^\{\s*\}$/.test(s) ? '' : ',') + s.slice(1);
   }
+  /* ★★SAVECNT1（2026-12-02・GPT #127-YX P0 の下調べ・既定 ON・kill v292DfixSAVECNT1Off='1'）: /save への POST を op 別に数える。
+     実測（台帳 2703）: 保存が止まった物語のページが /api/save を毎秒 1 回強で呼び続けた（112 秒で 176 本）が、どの op かが見えなかった。
+     数えるのはメモリの中だけ（10 秒ごとの升を直近 60 個＝10 分ぶん）。localStorage・通信・送信の判定には触れない。
+     読み方: __v292Diso2.saveCount() → { total, ops: { <op>: { n, last60s, last600s } }, sinceMs }。op が読めない本文は '?' に数える。 */
+  var SC1 = { on: true, t0: Date.now(), total: 0, ops: {} };
+  try { SC1.on = (LS.getItem('v292DfixSAVECNT1Off') !== '1'); } catch(eSC0){ SC1.on = true; }
+  function saveCnt1(op){
+    try {
+      if (!SC1.on) return;
+      var k = (typeof op === 'string' && op && op.length <= 40) ? op : '?', b = Math.floor(Date.now() / 10000);
+      var o = SC1.ops[k]; if (!o){ if (Object.keys(SC1.ops).length >= 60) return; o = SC1.ops[k] = { n: 0, w: {} }; }
+      o.n++; SC1.total++; o.w[b] = (o.w[b] || 0) + 1;
+      if (o.n % 50 === 0){ for (var x in o.w) if (+x < b - 60) delete o.w[x]; }
+    } catch(eSC){}
+  }
+  function saveCount(){
+    var out = { on: SC1.on, total: SC1.total, sinceMs: Date.now() - SC1.t0, ops: {} }, b = Math.floor(Date.now() / 10000);
+    try { for (var k in SC1.ops){ var o = SC1.ops[k], a60 = 0, a600 = 0; for (var x in o.w){ if (+x >= b - 5) a60 += o.w[x]; if (+x >= b - 59) a600 += o.w[x]; } out.ops[k] = { n: o.n, last60s: a60, last600s: a600 }; } } catch(eSC2){}
+    return out;
+  }
   var installed = false;
   (function(){
     try {
@@ -571,6 +591,7 @@
           if (/\/save(\?|$)/.test(u) && init && typeof init.body === 'string'){
             var s = init.body, m = OP_HEAD.exec(s), op = m ? m[1] : null, parsed = null;
             if (!op){ try { parsed = JSON.parse(s); op = parsed && parsed.op; } catch(e){ op = null; } }
+            saveCnt1(op);   /* ★SAVECNT1: /save への送信を op 別に数えるだけ（メモリの中・送信の判定は変えない） */
             var cls = classOf(op);
             if (cls !== 'pass'){
               var F = f946(), deferTo946 = false;
@@ -687,6 +708,7 @@
     owner: function(){ return { doc: doc.tag, docKind: isAcct(doc.raw) ? doc.raw.split(':')[0] : doc.raw, bad: doc.bad, fromAnon: doc.fromAnon, now: tagOf(ownerRaw()) }; },
     stampOf: function(id, kind){ var o = readStamps(); return o ? (o[kind === 'c' ? 'c' : (kind === 'a' ? 'a' : 's')][String(id)] || null) : null; },
     pending: pendingSummary,
+    saveCount: saveCount,   /* ★SAVECNT1 */
     status: function(){ var m = readMarkSt(), I = invNow(); return { build: BUILD, installed: installed, hook: diag.hookMode, doc: doc.tag, bad: doc.bad, consistent: !doc.bad && ownerRaw() === doc.raw,
                                                        mark: m.st === 'ok' ? { o: m.m.o, why: m.m.why, idbFrom: m.m.idbFrom || null } : m.st, stampBroken: stampBroken, expect: expectOn(),
                                                        inv: invBroken ? 'broken' : (I ? { idb: I.idb, n: Object.keys(I.f).length, memOnly: invMemOnly } : null), idbScan: idbScan.st,
