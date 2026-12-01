@@ -1050,6 +1050,8 @@
         /* ---- dedicated apply ---- */
         /* ★fix745: call site で呼び分ける（1関数の runtime-dependent return type を作らない）。
            afterHash の戻り値は caller(classify) で使われないため、どちらの分岐でも影響しない。 */
+        /* ★EVKEEP: 控えがあるのに /api/auth/me の答えがまだ無いときだけ、少し待ってから（控えが無ければ今までと同じ順・同じ呼び方） */
+        if (evkNeedWait()){ evkWaitMe(function(){ if (gwsRequired()){ doApplyGws(j, cb); return; } doApplyInner(j, cb); }); return; }
         if (gwsRequired()){ doApplyGws(j, cb); return; }
         return doApplyInner(j, cb);
         }
@@ -1130,7 +1132,7 @@
       if (typeof nat !== 'function') return { ok: false, reason: 'NO_NATIVE_SETITEM' };
       nat.call(localStorage, 'chr6_slots_meta', out);
       if (lsg('chr6_slots_meta') !== out) return { ok: false, reason: 'META_READBACK_MISMATCH' };
-      return { ok: true };
+      return { ok: true, pre: raw, out: out };   /* ★HYDRB1: 書く前の値と書いた値（巻き戻しで、いまの値が out のままのときだけ pre へ戻す）。既存の呼び手は ok しか見ない */
     } catch(e){ return { ok: false, reason: 'META_REGISTER_THREW' } }
   }
 
@@ -1152,6 +1154,158 @@
     /* ★server 側に無い allowlist field は server 権威に従い落とす（out には local 非 allowlist 分と srv 通過分だけが残る） */
     return out;
   }
+  /* ★★EVKEEP（EVICT1 第 3 段 B-lite・GPT #127-YX）: 外した物語の取り直しで、端末だけの小さな設定と筋書きの印を戻す。
+     STORE1b（HOME）は物語の端末の写しを外す直前に、控え v292Dfix402_evkeep_<id> = { v:2, at, acct, sid, rev, hash, chars, createdAt, origin, cfg } を書く
+     （cfg は白リストの 4 本だけ: artStyle 0〜9 の整数・showInner / simpleMode / aiAvatar の真偽）。schema 2 の正本には cfg のこの 4 本も body.origin も
+     入らないので、取り直した本体からは消える。ここでは、次の全部が成り立つときだけ、これから書く本体（fix743 の書込計画の 1 本目）に足す:
+       ・この取り込みの時点で端末に本体が無い（state.freshLocal かつ本体のキーが無い）＝外した物語か、まっさらな端末
+       ・控えが読める v2 で、sid がこの document の物語・acct がいまのアカウント（fix893.serverMe()＝この page の /api/auth/me の答え。読めなければ戻さない）
+       ・足すのは、白リストの 4 本のうち「作り直す本体の cfg にもサーバーの cfg にも無い鍵」だけ（型と範囲を再検査）と、本体に origin が無いときの
+         控えの origin（f871OriginOf＝既存の whitelist と同じ検査）だけ。既にある値は上書きしない。ほかは 1 文字も変えない
+         （計画の文字列が JSON.parse → JSON.stringify で同じ文字列に戻るときだけ手を入れる）。
+     控えが無い・読めない・一致しない・kill → 計画に触らない（今までと byte 同一）。控えはここでは消さない（途中で失敗して再実行しても同じ結果。消すのは HOME）。
+     足す値は正本の hash に入らない（fix743 buildSchema2Record は cfg を 11 本の allowlist に絞り、body は cfg / cast / scene / turns / mode だけ）ので、
+     取り込み後の V2 hash・同期の印（fix781）・parity は変わらない。
+     kill: v292DfixEVICT1Off='1'（STORE1 の kill v292DfixSTORE1Off='1' も）。localStorage へは書かない（読むだけ）。 */
+  var EVK_PRE = 'v292Dfix402_evkeep_', EVK_CFG = ['artStyle', 'showInner', 'simpleMode', 'aiAvatar'], EVK_WAIT_MS = 3000;
+  function evkOff(){ return lsg('v292DfixEVICT1Off') === '1' || lsg('v292DfixSTORE1Off') === '1'; }
+  function evkPlain(v){ return !!v && typeof v === 'object' && Object.prototype.toString.call(v) !== '[object Array]'; }
+  function evkHas(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
+  function evkCfgOk(k, v){
+    if (k === 'artStyle') return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0 && v <= 9;
+    return (k === 'showInner' || k === 'simpleMode' || k === 'aiAvatar') && typeof v === 'boolean';
+  }
+  /* 控え（v2・この document の物語のもの）。それ以外は null */
+  function evkRead(){
+    try {
+      if (evkOff() || !STORY_ID) return null;
+      var raw = lsg(EVK_PRE + STORY_ID); if (raw == null) return null;
+      var o = JSON.parse(raw);
+      if (!evkPlain(o) || o.v !== 2) return null;
+      if (typeof o.sid !== 'string' || o.sid !== String(STORY_ID)) return null;
+      if (typeof o.acct !== 'string' || !o.acct) return null;
+      return o;
+    } catch(e){ return null; }
+  }
+  /* いまのアカウント（サーバーが答えたもの・メモリだけ。印の写しは使わない）。読めなければ null */
+  function evkMe(){
+    try {
+      var A = window.__v292Dfix893;
+      if (!A || A.active !== true || typeof A.serverMe !== 'function') return null;
+      var me = A.serverMe();
+      return (me && me.accountId != null && String(me.accountId) !== '') ? String(me.accountId) : null;
+    } catch(e){ return null; }
+  }
+  function evkFresh(){ return state.schema === 2 && state.freshLocal === true && lsg(BODY_KEY) == null; }
+  /* 書込計画の本体（1 本目）に、控えの値を足す。足した数を返す（0 = 計画に触っていない） */
+  function evkPatchPlan(plan, rec){
+    try {
+      if (!evkFresh()) return 0;
+      var keep = evkRead(); if (!keep) return 0;
+      var acct = evkMe(); if (!acct || acct !== keep.acct) return 0;
+      var it = plan[0];
+      if (!it || it.field !== 'body' || it.key !== BODY_KEY || typeof it.newValue !== 'string') return 0;
+      var b = JSON.parse(it.newValue);
+      if (!evkPlain(b) || JSON.stringify(b) !== it.newValue) return 0;      /* 同じ文字列に戻らない形には手を入れない */
+      var n = 0, srvCfg = (rec && rec.body && evkPlain(rec.body.cfg)) ? rec.body.cfg : null;
+      if (evkPlain(keep.cfg) && evkPlain(b.cfg)){
+        for (var i = 0; i < EVK_CFG.length; i++){ var k = EVK_CFG[i];
+          if (!evkHas(keep.cfg, k) || !evkCfgOk(k, keep.cfg[k])) continue;
+          if (evkHas(b.cfg, k) || (srvCfg && evkHas(srvCfg, k))) continue;   /* 既にある・サーバーが持つ → 上書きしない */
+          b.cfg[k] = keep.cfg[k]; n++; }
+      }
+      if (!evkHas(b, 'origin')){ var o871 = f871OriginOf(keep.origin); if (o871){ b.origin = o871; n++; } }
+      if (!n) return 0;
+      var out = JSON.stringify(b);
+      it.newValue = out;
+      return n;
+    } catch(e){ return 0; }
+  }
+  /* 控えがあるのに /api/auth/me の答えがまだ届いていないときだけ、取り込みの開始を少し待つ（最大 EVK_WAIT_MS。HOLD は掛かったまま・書込 0）。
+     届かなければ、そのまま進む（戻さない）。控えが無い物語は 1 回も待たない */
+  function evkNeedWait(){
+    try { if (!evkFresh() || !evkRead()) return false;
+      var A = window.__v292Dfix893; if (!A || A.active !== true || typeof A.serverMe !== 'function') return false;
+      return evkMe() == null; } catch(e){ return false; }
+  }
+  function evkWaitMe(fn){
+    var t0 = Date.now();
+    (function tick(){
+      var done = false; try { done = (evkMe() != null) || (Date.now() - t0 >= EVK_WAIT_MS) || evkOff(); } catch(e){ done = true; }
+      if (done){ note({ evkeep: 'WAIT_ME', ms: Date.now() - t0, got: evkMe() != null }); return fn(); }
+      setTimeout(tick, 100);
+    })();
+  }
+
+  /* ★★HYDRB1（GPT #127-YX・P0）: schema 2 の取り込みが書込の途中で失敗したら、この取り込みが書いたキーだけを書く前の値へ戻す。
+     今まで: 本体を書いた後、サイドの途中で容量不足になると APPLY_PARTIAL で止まり、書いた分はそのまま残った。次に開くと
+       「同期の印なし・本体あり・hash 不一致」で fix781 が BOOTSTRAP_HOLD にする（取り直しをやり直せない）。
+     ここ: 書く直前の値（無ければ null）をキーごとに覚え、失敗したら逆順に戻す（新しく作ったキーは消す・上書きしたキーは元の値へ・戻ったことを読み戻す）。
+       全部戻せて、この取り込みが meta の行を登録していた（fix755f）なら、meta もいまの値が自分の書いた値のままのときだけ書く前へ戻す。
+       → まっさらな端末・外した物語では「端末に本体が無い」状態に戻り、次に開けば取り直しを最初からやり直せる。サーバーへは何も送らない。
+     戻す処理が 1 キーでも失敗したら、戻せた分はそのままにして止め、画面に知らせる（HOLD は継続＝この document からは保存しない）。
+     成功した取り込み・書く前に止まった取り込みの動きは変えない（覚えるだけ）。stop の名前は APPLY_PARTIAL のまま（rolledBack / rollback を足すだけ）。
+     kill: v292DfixHYDRB1Off='1' → 覚えない・戻さない・知らせない（今までと byte 同一）。 */
+  var HYDRB1_NOTE = 'v292DfixHYDRB1_note', HYDRB1_NOTICE_ID = 'v292DfixHYDRB1-notice';
+  function hydrb1Off(){ return lsg('v292DfixHYDRB1Off') === '1'; }
+  function hydrb1Notice(text){
+    try {
+      if (document.getElementById(HYDRB1_NOTICE_ID)) return;
+      var d = document.createElement('div');
+      d.id = HYDRB1_NOTICE_ID;
+      d.textContent = String(text);
+      d.setAttribute('style', 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:100000;'
+        + 'background:#2a2438;color:#e8dfff;border:1px solid #6a5ba0;border-radius:10px;'
+        + 'padding:8px 14px;font-size:13px;line-height:1.6;max-width:92vw;box-shadow:0 4px 16px rgba(0,0,0,.5);font-family:system-ui,sans-serif;');
+      (document.body || document.documentElement).appendChild(d);
+    } catch (e) {}
+  }
+  /* meta の登録（fix755f）を戻す。いまの値が自分の書いた値のままのときだけ。'undone' / 'changed' / 'failed' / 'no-native' / 'threw' */
+  function hydrb1MetaUndo(mr){
+    try {
+      if (lsg('chr6_slots_meta') !== mr.out) return 'changed';
+      var f654 = window.__v292Dfix654;
+      if (!f654 || typeof f654._native !== 'function') return 'no-native';
+      if (mr.pre == null){
+        var nr = f654._native('removeItem'); if (typeof nr !== 'function') return 'no-native';
+        nr.call(localStorage, 'chr6_slots_meta');
+        return (lsg('chr6_slots_meta') == null) ? 'undone' : 'failed';
+      }
+      var ns = f654._native('setItem'); if (typeof ns !== 'function') return 'no-native';
+      ns.call(localStorage, 'chr6_slots_meta', String(mr.pre));
+      return (lsg('chr6_slots_meta') === mr.pre) ? 'undone' : 'failed';
+    } catch(e){ return 'threw'; }
+  }
+  /* list = [{ key, pre }]（書いた順）。mr = この取り込みの meta 登録の結果（無ければ null）。fail = 止まった理由。{ ok, undone, failed, meta } */
+  function hydrb1Rollback(list, mr, fail){
+    var out = { ok: false, undone: 0, failed: 0, meta: null };
+    applyWindow = true;
+    try {
+      for (var i = list.length - 1; i >= 0; i--){
+        var e = list[i], cur = lsg(e.key);
+        if (cur === e.pre) continue;                                  /* 書けなかったキー（値は元のまま） */
+        var r = (e.pre === null) ? applyRemove(e.key) : applyWrite(e.key, e.pre);
+        if (r && r.ok && lsg(e.key) === e.pre) out.undone++; else out.failed++;
+      }
+    } catch(e1){ out.failed++; }
+    applyWindow = false;
+    out.ok = (out.failed === 0);
+    if (out.ok && mr && mr.ok === true && typeof mr.out === 'string') out.meta = hydrb1MetaUndo(mr);
+    stats.hydrb1 = stats.hydrb1 || { rolledBack: 0, failed: 0 };
+    if (out.ok) stats.hydrb1.rolledBack++; else stats.hydrb1.failed++;
+    note({ hydrb1: out.ok ? 'ROLLED_BACK' : 'ROLLBACK_FAILED', undone: out.undone, failed: out.failed, meta: out.meta });
+    var quota = !!(fail && fail.reason === 'QUOTA_OR_THROW');
+    if (out.ok){
+      /* HOME へ戻ったとき（暫定 authority の document は stop でホームへ戻る）に 1 回だけ知らせるための印。sessionStorage・数と真偽だけ（id・題名は書かない） */
+      ssSet(HYDRB1_NOTE, JSON.stringify({ at: Date.now(), quota: quota }));
+      hydrb1Notice(quota ? 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。'
+                         : 'この物語の取り込みが途中で止まりました。物語はクラウドに保存されています。ホームからもう一度開いてください。');
+    } else {
+      hydrb1Notice('⚠ この物語の取り込みが途中で止まり、元に戻せませんでした。安全のため、この物語の保存を止めています。物語はクラウドに保存されています。');
+    }
+    return out;
+  }
+
   /* ★★fix745(GWS Phase B): doApply は **applyWindow 開始〜readback/収束判定〜reload 予約**までが
      1つの logical transaction。read-compare(dedupe) → native setItem → 再読取hash照合 が
      ひとつづきでなければ TOCTOU になるため、**transaction 全体**を shared lock で囲う。
@@ -1256,6 +1410,10 @@
       catch(e757){ return cb(stop('APPLY_PARTIAL', { fail: { stage: 'plan', reason: String(e757 && e757.message || e757) } })); }
       if (!plan755 || Object.prototype.toString.call(plan755) !== '[object Array]' || !plan755.length)
         return cb(stop('APPLY_PARTIAL', { fail: { stage: 'plan', reason: 'EMPTY_PLAN' } }));
+      /* ★EVKEEP: 外した物語の取り直し（端末に本体が無い・控えの sid と acct が一致）のときだけ、本体に端末だけの設定と筋書きの印を足す。それ以外は計画に触らない */
+      var evk755 = evkPatchPlan(plan755, rec);
+      if (evk755){ stats.evkeep = (stats.evkeep || 0) + evk755; note({ evkeep: 'RESTORED', fields: evk755 }); }
+      var hy1 = hydrb1Off() ? null : [];   /* ★HYDRB1: この取り込みが書くキーの、書く前の値（kill のときは覚えない） */
       applyWindow = true;
       var wrote755 = 0, skipped755 = 0, fail755 = null;
       try {
@@ -1264,11 +1422,13 @@
           var cur755 = lsg(it.key);
           if (it.newValue === null){
             if (cur755 === null) { skipped755++; continue; }        /* 既に absent */
+            if (hy1) hy1.push({ key: it.key, pre: cur755 });
             var wr = applyRemove(it.key);
             if (!wr.ok){ fail755 = { stage: it.field, reason: wr.reason, detail: wr.detail || null }; break; }
             wrote755++;
           } else {
             if (cur755 === String(it.newValue)) { skipped755++; continue; }
+            if (hy1) hy1.push({ key: it.key, pre: cur755 });
             var ww = applyWrite(it.key, String(it.newValue));
             if (!ww.ok){ fail755 = { stage: it.field, reason: ww.reason, detail: ww.detail || null }; break; }
             wrote755++;
@@ -1278,6 +1438,10 @@
       applyWindow = false;
       if (fail755){
         stats.partial++;
+        if (hy1){   /* ★HYDRB1: 書いた分を書く前へ戻してから止める */
+          var rb1 = hydrb1Rollback(hy1, (needMetaRegister755 && mr755) ? mr755 : null, fail755);
+          return cb(stop('APPLY_PARTIAL', { schema: 2, wrote: wrote755, skipped: skipped755, fail: fail755, rolledBack: rb1.ok, rollback: rb1 }));
+        }
         return cb(stop('APPLY_PARTIAL', { schema: 2, wrote: wrote755, skipped: skipped755, fail: fail755 }));
       }
       /* ■fix916: fix793 の in-memory memoryV1 を server record に揃えてから V2 hash を取る */

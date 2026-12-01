@@ -147,6 +147,9 @@
  *   関門・消すキー・順番は下の「★EVICT1」の説明。鍵が無いときは、2 つの口が鍵を読んで { ok:false, code:'off' } を返すだけ（読み込み時には何も動かない・削除済み用の判断は 1 文字も変えていない）。
  * ■★EVICT1 第 2 段（GPT #127-YW・自動化）: HOME で、AUTOCLEAN1 の後に 1 回だけ。アカウントで決まる ON（サーバーが答えた entitlement 'owner'。全員 ON は EV_AUTO_ALL の 1 行）。
  *   この端末の空きが 200KB 未満のときだけ、関門を通った物語を最近開いていない順に最大 2 本外す。条件・上限・観測は下の「★EVICT1 第 2 段」の説明。
+ * ■★EVICT1 第 3 段（GPT #127-YX）: (1) 控えを v2 にして、端末だけの設定 4 本（artStyle・showInner・simpleMode・aiAvatar）と筋書きの印を、取り直しの時に
+ *   fix705 が戻せるようにした（B-lite。関門 evExtra はこの 4 本を型と範囲で通す）。役目を終えた控えは HOME で消す（evKeepClear）。
+ *   (2) 外した物語を開く前に、取り直せるだけの空きがあるかを確かめる（evictOpenCheck。HOME の openStory が呼ぶ）。自動の入口（EV_AUTO_OWNER_GO）は false のまま。
  *   鍵も owner も無いアカウントでは、入口が localStorage の鍵 3 本と fix893.serverMe() を読んで終わる（測定・通信・書き込み 0）。
  * ===================================================================== */
 (function (root) {
@@ -1966,6 +1969,7 @@
    *     S5  端末の全体（fix697.projectionV2＝本体の 5 欄・サイド 13 本・サーバーが持つときは memoryV1）の SHA-256 が getstory の serverHash と 1 文字も違わない
    *     X   hash に入らない本体の部分が、取り直した後と同じになる値だけ（cfg は既定値とコードが強制する値・_spiceT・cast.av2 は EXTRA1 r6 の部分集合の規則）。
    *         利用者が選んだ設定（モデル・画風の番号・表示の切替）・body.origin（筋書きの印）・知らない欄がある物語は外さない（local-only-*）。
+   *         ★第 3 段: 画風の番号と表示の切替 3 本（EV_KEEP_CFG）は、控えに入れて取り直しの時に戻すので通す。2 つの欄だけの origin も控えから戻る。
    *   消すキー: サーバーにあると証明できたものだけ＝本体・FAMILY_CLASS 'a'（fix743 keysFor）・memoryV1（サーバーが持ち hash が一致したとき）と、本体の古い世代 __gen_・最後に同期の印。
    *     この端末にしか無いかもしれないもの（長期記憶 fix135〜137・MEM4・準登録 fix277・ロスター fix298・外見 capp・av2 の登録待ち）と派生・表示の印は消さない（数だけ返す）。
    *     snapshot・控え（chr6_bk_）・形の分からないキーも消さない（数だけ）。
@@ -2047,16 +2051,28 @@
       if (typeof c !== 'object' || isArr(c)) return 'local-only-cfg:not-object';
       for (var k2 in c) { if (!ztHas(c, k2) || ZT_CFG_HASHED[k2] === 1) continue;
         if (k2 === '_spiceT') { if (nT >= 0 && ex1Int(c[k2], 0, nT)) continue; return 'local-only-cfg:_spiceT'; }   /* fix192 の間隔の数え（4 ターン）。失っても間隔が数え直されるだけ */
-        var al = (k2 === 'orModel') ? [''].concat(isArr(env.zt1Models) ? env.zt1Models : []) : (k2 === 'artStyle' ? EV_ART_OK : (ztHas(ZT_CFG_DEFAULT, k2) ? ZT_CFG_DEFAULT[k2] : null)), ok = false;   /* ★第 2 段 (B'): artStyle は「無い」か 3 だけ（下の EV_ART_OK） */
+        if (EV_KEEP_CFG[k2] === 1) { if (evKeepCfgOk(k2, c[k2])) continue; return 'local-only-cfg:' + k2; }   /* ★第 3 段 (B-lite): 控えに入れて取り直しの時に戻す 4 本（型と範囲が合うときだけ。下の EV_KEEP_CFG） */
+        var al = (k2 === 'orModel') ? [''].concat(isArr(env.zt1Models) ? env.zt1Models : []) : (ztHas(ZT_CFG_DEFAULT, k2) ? ZT_CFG_DEFAULT[k2] : null), ok = false;
         if (al) for (var i = 0; i < al.length; i++) if (al[i] === c[k2]) { ok = true; break; }
         if (!ok) return 'local-only-cfg:' + (ztHas(EX1_NAMES, k2) ? k2 : 'unknown'); }
     }
     var ca = b.cast; if (ca && typeof ca === 'object' && !isArr(ca) && ztHas(ca, 'av2') && ex1Av2(id, ca)) return 'local-only-av2';
     return null;
   }
-  /* ★第 2 段 (B'・GPT #127-YW 3): 取り直すと cfg.artStyle は消え、無いときの既定は 3。6 を持つ物語を外すと画風の番号が 3 に戻るので、
-     EVICT1 の中だけ 3（と「無い」）に絞る（6 → local-only-cfg:artStyle）。ZT_CFG_DEFAULT の [3, 6] は削除済み用の判断なので変えない */
-  var EV_ART_OK = [3];
+  /* ★第 3 段 (B-lite・GPT #127-YX): 取り直すと消える「この端末だけの cfg」のうち、次の 4 本だけは控え（evKeepPlan）に入れて、取り直しの時に
+     fix705 が戻す。だから既定値でなくても通す（第 2 段の「artStyle は無いか 3 だけ」は外した）。通すのは型と範囲が合う値だけ:
+     artStyle = 0〜9 の整数・showInner / simpleMode / aiAvatar = 真偽。外れた値はその物語を止める（local-only-cfg:<鍵>）。
+     それ以外の端末だけの cfg（provider・key 系・orModel・model・debug・知らない鍵）は今までどおり既定値のときだけ通す（控えには絶対に入れない）。
+     ZT_CFG_DEFAULT は削除済み用の判断なので変えない */
+  var EV_KEEP_CFG = { artStyle: 1, showInner: 1, simpleMode: 1, aiAvatar: 1 }, EV_KEEP_CFG_KEYS = ['artStyle', 'showInner', 'simpleMode', 'aiAvatar'];
+  function evKeepCfgOk(k, v) { if (k === 'artStyle') return ex1Int(v, 0, 9); return (k === 'showInner' || k === 'simpleMode' || k === 'aiAvatar') && typeof v === 'boolean'; }
+  /* cfg から白リストの 4 本（型と範囲が合うもの）だけを、決まった順で取り出す。1 本も無ければ null */
+  function evKeepCfgOf(c) {
+    if (!c || typeof c !== 'object' || isArr(c)) return null;
+    var out = null;
+    for (var i = 0; i < EV_KEEP_CFG_KEYS.length; i++) { var k = EV_KEEP_CFG_KEYS[i]; if (ztHas(c, k) && evKeepCfgOk(k, c[k])) { if (!out) out = {}; out[k] = c[k]; } }
+    return out;
+  }
   /* 消すキー（本体 → サイド → 同期の印）と、残すキーの数。pl = planOne（その物語の KEY1 のキーと値の全部） */
   function evPick(id, env, pl, memProven) {
     var K = env.key1, bK = 'chr6_slot_' + id, mkK = 'v292Dfix402_f781g_' + id, memK = 'v292Dmem1_slot_' + id, genK = '__gen_chr6_slot_' + id;
@@ -2066,7 +2082,7 @@
       var s = K && K.storyOf(k), del = false;
       if (s && s.id === id) { if (k === genK) del = true; else if (k === memK) del = memProven === true; else del = (s.kind === 'side' && FAMILY_CLASS[s.family] === 'a'); }
       if (del) side.push([k, v]); else { o.keptKeys++; o.keptChars += k.length + v.length; } }
-    var list = (body ? [body] : []).concat(side, mk ? [mk] : []);
+    var list = (body ? [body] : []).concat(mk ? [mk] : [], side);   /* ★r3（統括・2026-12-02）: 本体 → 同期の印 → サイド。本体を消した直後に印も消すので、途中で止まっても「行あり・印 CLEAN・本体なし」（開くと DIVERGED）が残らず、「行あり・本体なし・印なし」＝fix755d が取り直せる形になる */
     for (var j = 0; j < list.length; j++) { o.keys.push(list[j][0]); o.vals.push(list[j][1]); o.chars += list[j][0].length + list[j][1].length; }
     return o;
   }
@@ -2198,7 +2214,7 @@
       if (mk3.rev !== x.se.rev || mk3.fp !== x.se.serverHash) return fin('marker-changed');
       var mp = evMetaPlan(id, env, row0); if (mp.why) return fin(mp.why);          /* meta を書ける形か、消す前に確かめる */
       var pk = evPick(id, env, pl, x.se.memKey === true); if (!pk.keys.length) return fin('nothing-left');
-      var kp = evKeepPlan(id, env); if (kp.why) return fin(kp.why);                /* ★第 2 段: 外すと端末から消える createdAt / origin の控え（書くのは下・消す直前） */
+      var kp = evKeepPlan(id, env, { acct: a0, rev: x.se.rev, hash: x.se.serverHash, chars: pk.chars }); if (kp.why) return fin(kp.why);   /* ★第 2 段 / 第 3 段: 外すと端末から消える createdAt / origin / 白リストの cfg の控え（書くのは下・消す直前） */
       var I = env.inv, G = env.gate, se = x.se;
       if (!I || typeof I.deletePolicy !== 'function' || typeof I.evict1Arm !== 'function' || typeof I.evict1Disarm !== 'function' || typeof I._hash !== 'function') return fin('policy-unavailable');
       if (!G || typeof G.tryDeleteExact !== 'function') return fin('gate-unavailable');
@@ -2209,7 +2225,7 @@
                     keys: pk.keys.map(function (k, j) { return { key: k, bytes: pk.vals[j].length, hash: I._hash(pk.vals[j]), value: pk.vals[j] }; }) };
       var armed = I.evict1Arm(proof); if (!armed) return fin('arm-refused');
       try {
-        if (kp.raw != null) {   /* ★第 2 段: 控えを書けなかったら外さない（1 本も消していない） */
+        if (kp.raw != null) {   /* ★第 2 段: 控えを書けなかったら外さない（1 本も消していない）。★第 3 段: 書いた直後に読み戻して同じ文字列のときだけ消し始める */
           var kw = false; try { env.ls.setItem(EV_KEEP_PRE + id, kp.raw); kw = g(env, EV_KEEP_PRE + id) === kp.raw; } catch (eK) { kw = false; }
           if (!kw) return fin('keep-write-failed');
           out.keep = true;
@@ -2286,13 +2302,18 @@
    *     「端末だけ・運ばない」として既に除いているため（新しい名前にすると 3 つの部品の除外リストを直す必要がある）。KEY1 では family 'v292Dfix402_evkeep_'（kind 'flag'）、
    *     この部品の分類は 'b'（削除済みの片づけ FREE2 / PURGE1 では物語と一緒に消える）。
    *   戻す（evKeepRestore）: HOME で、生きた行に createdAt が無く控えにあるとき、その行の createdAt だけを足す（meta が JSON.stringify の形のときだけ・ほかは 1 文字も変えない）。
-   *     origin を本体へ戻す処理は無い（控えに残すだけ）。控えは戻した後も消さない。
+   *     ★第 3 段 (B-lite・GPT #127-YX): 控えは v2 = { v:2, at, acct, sid, rev, hash, chars, createdAt, origin, cfg }（400 字以内）。
+   *       acct = 外した時のアカウント・sid = 物語 id・rev / hash = 外した時に確かめたサーバーの版と hash・chars = 外して空く字数（開く前の空きの確認に使う）・
+   *       cfg = 白リストの 4 本だけ（artStyle 0〜9 の整数・showInner / simpleMode / aiAvatar の真偽。API の鍵・provider・モデル・debug・本文・題名は入れない）。
+   *       v1 の控えがあれば、いま無い欄（createdAt / origin）は v2 に引き継ぐ。前の v2 の cfg も、いまの本体に無い鍵は引き継ぐ。別のアカウントの v2 は上書きしない（外さない）。
+   *       origin と cfg は、取り直しの時に fix705 が本体へ戻す（端末に本体が無かった・控えの sid と acct が一致するときだけ。fix705 の「★EVKEEP」）。
+   *       控えを消すのは HOME（evKeepClear）: 取り直した本体があり、同期の印が CLEAN で lastConfirmed があり、createdAt・origin・cfg が戻っているとき。失敗時は残す。
    *   試験用の上書き（evQa）: 試験の鍵 v292DfixEVICT1On='1' があるときだけ読む。v292DfixEVICT1QaLowKB / QaStopKB（200KB / 400KB の置き換え）・
    *     v292DfixEVICT1QaOnly（対象にしてよい id をカンマ区切り。あるときは「新しい方から 2 本」の保護を外す）・v292DfixEVICT1QaAgeMin（24 時間の置き換え・分）。
    *   記録: v292DfixSTORE1Log の evAuto（前回の時刻・24 時間の getstory の数・前回の結果）と runs の 1 行（kind 'evict-auto'）。数と理由コードだけ（id・題名は書かない）。
    * ====================================================================== */
   var EV_AUTO_ALL = false;   /* ★全員 ON に切り替えるときは、この 1 行を true にする（fix562 の evict1Acct も __v292DfixSTORE1b.evictAutoAll でこの値を読む） */
-  var EV_KEEP_PRE = 'v292Dfix402_evkeep_', EV_KEEP_MAX = 200, EV_PROBE = '__v543hp';   /* 測定用の一時キーは fix543 と同じ名前（fix228 / fix562 が測定用と知っている） */
+  var EV_KEEP_PRE = 'v292Dfix402_evkeep_', EV_KEEP_MAX = 400, EV_PROBE = '__v543hp';   /* 測定用の一時キーは fix543 と同じ名前（fix228 / fix562 が測定用と知っている） */
   var EV_LOW = 200 * 1024, EV_STOP = 400 * 1024, EV_STOP_X = 1.2, EV_AUTO_MAX = 2, EV_AUTO_KEEP_NEW = 2, EV_AUTO_AGE_MS = 24 * 3600 * 1000,
       EV_AUTO_GAP_MS = 10 * 60 * 1000, EV_AUTO_QMAX = 3, EV_AUTO_DAY_QMAX = 6, EV_AUTO_DAY_MS = 24 * 3600 * 1000, EV_QA_MAX_KB = 6000;
   var EV_QA_LOW = 'v292DfixEVICT1QaLowKB', EV_QA_STOP = 'v292DfixEVICT1QaStopKB', EV_QA_ONLY = 'v292DfixEVICT1QaOnly', EV_QA_AGE = 'v292DfixEVICT1QaAgeMin';
@@ -2348,23 +2369,43 @@
   /* ---- 控え（createdAt / origin） ---- */
   function evKeepTime(v) { if (typeof v === 'string' && v.length >= 1 && v.length <= 40 && evTime(v) > 0) return v; if (typeof v === 'number' && isFinite(v) && v > 0) return v; return null; }
   function evOriginHas(o) { return !!(o && typeof o === 'object' && !isArr(o) && evOriginOk(o) && (o.scenarioId != null || o.scenarioRev != null)); }
-  /* 控えを読む。null = 無い / { bad:true } = 読めない形 / { createdAt, origin } */
+  /* 控えを読む。null = 無い / { bad:true } = 読めない形 / { v, createdAt, origin, cfg, acct, sid, rev, hash, chars }（v1 は createdAt / origin だけ・ほかは null）。
+     v2 は sid がその物語・acct が空でない文字のときだけ読める形（違えば bad＝上書きしない） */
   function evKeepRead(id, env) {
     var raw = g(env, EV_KEEP_PRE + id); if (raw == null) return null;
-    var o = J(raw, null); if (!o || typeof o !== 'object' || isArr(o) || o.v !== 1) return { bad: true };
-    return { createdAt: evKeepTime(o.createdAt), origin: evOriginHas(o.origin) ? { scenarioId: o.origin.scenarioId == null ? null : o.origin.scenarioId, scenarioRev: o.origin.scenarioRev == null ? null : o.origin.scenarioRev } : null };
+    var o = J(raw, null); if (!o || typeof o !== 'object' || isArr(o) || (o.v !== 1 && o.v !== 2)) return { bad: true };
+    var out = { v: o.v, createdAt: evKeepTime(o.createdAt), origin: evOriginHas(o.origin) ? { scenarioId: o.origin.scenarioId == null ? null : o.origin.scenarioId, scenarioRev: o.origin.scenarioRev == null ? null : o.origin.scenarioRev } : null,
+                cfg: null, acct: null, sid: null, rev: null, hash: null, chars: null };
+    if (o.v === 2) {
+      if (typeof o.sid !== 'string' || o.sid !== String(id) || typeof o.acct !== 'string' || !o.acct) return { bad: true };
+      out.sid = o.sid; out.acct = o.acct; out.cfg = evKeepCfgOf(o.cfg);
+      out.rev = (typeof o.rev === 'number' && isFinite(o.rev) && o.rev >= 1) ? o.rev : null;
+      out.hash = HEX64.test(String(o.hash || '')) ? String(o.hash) : null;
+      out.chars = ex1Int(o.chars, 0, 1e9) ? o.chars : null;
+    }
+    return out;
   }
-  /* 外す前に書く控えを作る（書かない）。{ raw } = 書く / { raw: null } = 書く物が無い・同じ控えがもうある / { why } = 外さない */
-  function evKeepPlan(id, env) {
+  /* 外す前に書く控え（v2）を作る（書かない）。x = { acct, rev, hash, chars }（外すと決めた時のアカウント・確かめたサーバーの版と hash・消す字数）。
+     { raw } = 書く / { raw: null } = 同じ中身の控えがもうある / { why } = 外さない。
+     中身は決まった欄だけ（この関数が 1 つずつ組み立てる）: cfg は evKeepCfgOf を通った 4 本だけ・origin は 2 つの欄だけ。本体のほかの値は読んでも入れない */
+  function evKeepPlan(id, env, x) {
+    if (!x || typeof x.acct !== 'string' || !x.acct) return { why: 'keep-no-account' };
     var rr = evRow(id, env); if (rr.why) return { why: 'meta-changed' };
     var b = J(g(env, 'chr6_slot_' + id), null), old = evKeepRead(id, env);
     if (old && old.bad) return { why: 'keep-unreadable' };                       /* 形の分からない控えは上書きしない */
-    var ca = evKeepTime(rr.row.createdAt), or = (b && typeof b === 'object' && !isArr(b) && evOriginHas(b.origin)) ? { scenarioId: b.origin.scenarioId == null ? null : b.origin.scenarioId, scenarioRev: b.origin.scenarioRev == null ? null : b.origin.scenarioRev } : null;
-    if (ca == null && old) ca = old.createdAt;                                   /* いま無い欄は前の控えから引き継ぐ */
+    if (old && old.v === 2 && old.acct !== x.acct) return { why: 'keep-other-account' };   /* 別のアカウントが外した時の控えは上書きしない */
+    var bo = (b && typeof b === 'object' && !isArr(b)) ? b : null;
+    var ca = evKeepTime(rr.row.createdAt), or = (bo && evOriginHas(bo.origin)) ? { scenarioId: bo.origin.scenarioId == null ? null : bo.origin.scenarioId, scenarioRev: bo.origin.scenarioRev == null ? null : bo.origin.scenarioRev } : null;
+    if (ca == null && old) ca = old.createdAt;                                   /* いま無い欄は前の控えから引き継ぐ（v1 からも） */
     if (or == null && old) or = old.origin;
-    if (ca == null && or == null) return { raw: null };
-    if (old && stable(old.createdAt) === stable(ca) && stable(old.origin) === stable(or)) return { raw: null };
-    var raw = null; try { raw = JSON.stringify({ v: 1, at: env.now(), createdAt: ca, origin: or }); } catch (eS) { return { why: 'keep-write-failed' }; }
+    var cur = bo ? evKeepCfgOf(bo.cfg) : null, cf = null;
+    for (var i = 0; i < EV_KEEP_CFG_KEYS.length; i++) { var k = EV_KEEP_CFG_KEYS[i], v;
+      if (cur && ztHas(cur, k)) v = cur[k]; else if (old && old.cfg && ztHas(old.cfg, k)) v = old.cfg[k]; else continue;   /* いまの本体に無い鍵は前の控えから */
+      if (!cf) cf = {}; cf[k] = v; }
+    var rev = (typeof x.rev === 'number' && isFinite(x.rev) && x.rev >= 1) ? x.rev : null, hash = HEX64.test(String(x.hash || '')) ? String(x.hash) : null, chars = ex1Int(x.chars, 0, 1e9) ? x.chars : null;
+    if (rev == null || hash == null || chars == null) return { why: 'keep-write-failed' };
+    if (old && old.v === 2 && old.rev === rev && old.hash === hash && old.chars === chars && stable(old.createdAt) === stable(ca) && stable(old.origin) === stable(or) && stable(old.cfg) === stable(cf)) return { raw: null };
+    var raw = null; try { raw = JSON.stringify({ v: 2, at: env.now(), acct: x.acct, sid: String(id), rev: rev, hash: hash, chars: chars, createdAt: ca, origin: or, cfg: cf }); } catch (eS) { return { why: 'keep-write-failed' }; }
     if (raw.length > EV_KEEP_MAX) return { why: 'keep-too-large' };
     return { raw: raw };
   }
@@ -2400,6 +2441,45 @@
     try { env.ls.setItem('chr6_slots_meta', txt); } catch (eW) { out.why = 'meta-write-failed'; return out; }
     if (g(env, 'chr6_slots_meta') !== txt) { out.why = 'meta-write-failed'; return out; }
     out.restored = n; return out;
+  }
+  /* ---- ★第 3 段: 控えを消す（HOME・createdAt を戻す処理の後） ----
+     消してよいのは「取り直しが済み、その物語の保存がサーバーで確定した」と端末だけで確かめられたとき:
+       生きた行がちょうど 1 行・本体がある・同期の印が CLEAN で lastConfirmed がある（evMarker）・控えの createdAt が行に戻っている・
+       控えの origin / cfg の鍵が本体にある（fix705 が戻した・または利用者がその後に選び直した）・控えの acct がいまのアカウント（env.evAcct があるとき）。
+     1 つでも欠ければ残す（次に外す時に引き継がれる）。Vault の判定は控えを読む前 */
+  function evKeepDone(id, env) {
+    var rr = evRow(id, env); if (rr.why) return false;
+    try { if (env.iso2Foreign && env.iso2Foreign(id)) return false; } catch (e3) { return false; }
+    var kp = evKeepRead(id, env); if (!kp || kp.bad) return false;
+    if (kp.acct != null && env.evAcct != null && kp.acct !== env.evAcct) return false;
+    if (kp.createdAt != null && evKeepTime(rr.row.createdAt) == null) return false;
+    var mk = evMarker(id, env); if (mk.why) return false;
+    var b = J(g(env, 'chr6_slot_' + id), null); if (!b || typeof b !== 'object' || isArr(b)) return false;
+    if (kp.origin && !evOriginHas(b.origin)) return false;
+    if (kp.cfg) { var c = b.cfg; if (!c || typeof c !== 'object' || isArr(c)) return false; for (var k in kp.cfg) if (ztHas(kp.cfg, k) && !ztHas(c, k)) return false; }
+    return true;
+  }
+  function evKeepDoneIds(env) {
+    var meta = metaRows(env), out = []; if (!meta) return out;
+    for (var i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e)) continue;
+      var id = String(e.id); if (!ID_RE.test(id) || PROTECT[id] === 1 || out.indexOf(id) >= 0) continue;
+      if (vaultBlock(id, env)) continue;
+      if (g(env, EV_KEEP_PRE + id) == null) continue;                            /* 控えの無い物語はここで終わり（読むのはこの 1 キーだけ） */
+      if (evKeepDone(id, env)) out.push(id); }
+    return out;
+  }
+  /* 控えを消す（同期）。ids = Lock を確かめた後のもの。条件はここでもう一度確かめる。消すのは控えの 1 キーだけ・消えたことを読み戻す。返り値 { cleared, why } */
+  function evKeepClear(env, ids) {
+    var out = { cleared: 0, why: null };
+    if (!isArr(ids) || !ids.length) return out;
+    var gb = globalBlock(env); if (gb) { out.why = gb; return out; }
+    for (var i = 0; i < ids.length; i++) { var id = String(ids[i]);
+      if (!ID_RE.test(id) || PROTECT[id] === 1 || vaultBlock(id, env) || !evKeepDone(id, env)) continue;
+      var k = EV_KEEP_PRE + id;
+      try { env.ls.removeItem(k); } catch (eR) { out.why = 'keep-remove-failed'; continue; }
+      if (g(env, k) != null) { out.why = 'keep-remove-failed'; continue; }
+      out.cleared++; }
+    return out;
   }
   /* ---- 記録（v292DfixSTORE1Log の evAuto。前回の時刻・24 時間の getstory の数・前回の結果） ---- */
   function evAutoState(env) {
@@ -2447,14 +2527,15 @@
   /* ---- 始めてよいか（同期・通信 0）。読むのは記録と試験の鍵、測るのは空きだけ。{ go, code, qa, s, budget, head } ---- */
   function evAutoPre(env, opt) {
     opt = opt || {};
-    var out = { go: false, code: null, qa: null, s: null, budget: 0, head: null };
+    var out = { go: false, code: null, qa: null, s: null, budget: 0, head: null, need: 0 };
     if (!env || env.evict !== true) { out.code = 'off'; return out; }
     var get = function (k) { return g(env, k); }, now = env.now();
+    if (typeof opt.need === 'number' && isFinite(opt.need) && opt.need >= 1) out.need = Math.floor(opt.need);   /* ★第 3 段: 開く前の確認から呼ぶとき、要る空き（字数）。無ければ 0＝今までと同じ */
     out.qa = evQa(get); out.s = evAutoState(env);
     if (opt.force !== true && out.s.lastTry > 0 && !(now - out.s.lastTry >= EV_AUTO_GAP_MS)) { out.code = 'too-soon'; return out; }   /* 時計が戻ったときもここ */
     var dq = evAutoDayQ(out.s, now); if (dq >= EV_AUTO_DAY_QMAX) { out.code = 'day-cap'; return out; }
     out.budget = Math.min(EV_AUTO_QMAX, EV_AUTO_DAY_QMAX - dq);
-    out.head = evHead(env, out.qa.low);
+    out.head = evHead(env, Math.max(out.qa.low, out.need));
     if (!out.head) { out.code = 'space-unknown'; return out; }
     if (out.head.lower) { out.code = 'space-ok'; return out; }
     out.go = true; return out;
@@ -2507,7 +2588,7 @@
         }).then(function (x) {
           if (x && x.ok === true) {
             res.stories++; res.chars += x.chars || 0;
-            var target = Math.max(qa.stop, Math.ceil((x.chars || 0) * EV_STOP_X)), h = evHead(env, target);
+            var target = Math.max(qa.stop, Math.ceil((x.chars || 0) * EV_STOP_X), pre.need || 0), h = evHead(env, target);
             if (!h) { res.headAfter = null; res.failed = 'space-unknown'; return fin('stopped'); }
             res.headAfter = h.v; res.headAfterLower = h.lower === true;
             return h.lower ? fin('recovered') : next();
@@ -2538,7 +2619,7 @@
               /* ★DISCARD1 */ d1Local: d1Local, d1Server: d1Server, d1Survey: d1Survey, d1One: d1One, d1Run: d1Run, d1Cat: d1Cat, D1_ACK: D1_ACK, D1_OVERRIDE: D1_OVERRIDE,
               /* ★EVICT1 */ EV_ON: EV_ON, EV_OFF: EV_OFF, EV_ORIGIN: EV_ORIGIN, EV_VERSION: EV_VERSION, EV_MAX_ASK: EV_MAX_ASK, evOnGet: evOnGet, evLocal: evLocal, evExtra: evExtra, evPick: evPick, evServer: evServer, evJudge: evJudge, evDry: evDry, evMetaPlan: evMetaPlan, evictOne: evictOne,
               /* ★EVICT1 第 2 段 */ EV_AUTO_ALL: EV_AUTO_ALL, EV_KEEP_PRE: EV_KEEP_PRE, EV_LOW: EV_LOW, EV_STOP: EV_STOP, EV_AUTO_MAX: EV_AUTO_MAX, EV_AUTO_GAP_MS: EV_AUTO_GAP_MS, EV_AUTO_QMAX: EV_AUTO_QMAX, EV_AUTO_DAY_QMAX: EV_AUTO_DAY_QMAX,
-              evAutoWho: evAutoWho, evQa: evQa, evHead: evHead, evKeepRead: evKeepRead, evKeepPlan: evKeepPlan, evKeepTargets: evKeepTargets, evKeepRestore: evKeepRestore, evAutoState: evAutoState, evAutoPick: evAutoPick, evAutoPre: evAutoPre, evAutoRun: evAutoRun, evAutoOnce: evAutoOnce,
+              evAutoWho: evAutoWho, evQa: evQa, evHead: evHead, evKeepRead: evKeepRead, evKeepPlan: evKeepPlan, evKeepTargets: evKeepTargets, evKeepRestore: evKeepRestore, /* ★第 3 段 */ EV_KEEP_MAX: EV_KEEP_MAX, EV_KEEP_CFG_KEYS: EV_KEEP_CFG_KEYS, evKeepCfgOk: evKeepCfgOk, evKeepCfgOf: evKeepCfgOf, evKeepDone: evKeepDone, evKeepDoneIds: evKeepDoneIds, evKeepClear: evKeepClear, evAutoState: evAutoState, evAutoPick: evAutoPick, evAutoPre: evAutoPre, evAutoRun: evAutoRun, evAutoOnce: evAutoOnce,
               /* ★FREE2c */ judgeOne: judgeOne, /* ★FREE2d */ _memoClear: function () { MEMO = {}; }, tombHashCheck: tombHashCheck, F2_VERSION: F2_VERSION };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 
@@ -2756,21 +2837,22 @@
   function evAutoEnv(w) { var e = evEnv(); e.evict = true; e.evAcct = w.acct; return e; }   /* 自動: 鍵が無くても、アカウントで ON と決まったときだけ呼ぶ */
   st.evict = { why: null, last: null, keep: null, runs: 0 };
   var evAutoBusy = false;
-  /* createdAt を戻す（対象があるときだけ。無ければ読むだけで終わる＝通信 0・書き込み 0）。開いている物語は飛ばす。書くのは materialization の Lock の中 */
+  /* createdAt を戻す（対象があるときだけ。無ければ読むだけで終わる＝通信 0・書き込み 0）。開いている物語は飛ばす。書くのは materialization の Lock の中。
+     ★第 3 段: 同じ Lock の中で、役目を終えた控えを消す（evKeepClear。取り直しが済み・保存がサーバーで確定・createdAt / origin / cfg が戻っているものだけ） */
   function evKeepRestoreB(w) {
-    var ids0 = []; try { ids0 = evKeepTargets(evAutoEnv(w)); } catch (e0) { ids0 = []; }
-    if (!ids0.length) return Promise.resolve({ restored: 0, why: null });
+    var all0 = []; try { var e0 = evAutoEnv(w), a1 = evKeepTargets(e0), a2 = evKeepDoneIds(e0); all0 = a1.slice(); for (var q = 0; q < a2.length; q++) if (all0.indexOf(a2[q]) < 0) all0.push(a2[q]); } catch (e0x) { all0 = []; }
+    if (!all0.length) return Promise.resolve({ restored: 0, cleared: 0, why: null });
     var cx = bctx();
     return vgThen(function () {
       var ids = [], chain = Promise.resolve();
-      ids0.forEach(function (id) { chain = chain.then(function () { return Promise.resolve(cx.lockHeld(id)).then(function (h) { if (h === false) ids.push(id); }, function () {}); }); });
+      all0.forEach(function (id) { chain = chain.then(function () { return Promise.resolve(cx.lockHeld(id)).then(function (h) { if (h === false) ids.push(id); }, function () {}); }); });
       return chain.then(function () {
-        if (!ids.length) return { restored: 0, why: 'open-in-tab' };
-        return Promise.resolve(cx.withMatLock(function () { return evKeepRestore(evAutoEnv(w), ids); })).then(function (m) {
-          if (!m || m.granted !== true) return { restored: 0, why: m && m.api === false ? 'locks-unavailable' : 'lock-busy' };
-          return m.threw ? { restored: 0, why: 'threw' } : m.value; });
+        if (!ids.length) return { restored: 0, cleared: 0, why: 'open-in-tab' };
+        return Promise.resolve(cx.withMatLock(function () { var e1 = evAutoEnv(w), r = evKeepRestore(e1, ids), c = evKeepClear(e1, ids); return { restored: r.restored || 0, cleared: c.cleared || 0, why: r.why || c.why || null }; })).then(function (m) {
+          if (!m || m.granted !== true) return { restored: 0, cleared: 0, why: m && m.api === false ? 'locks-unavailable' : 'lock-busy' };
+          return m.threw ? { restored: 0, cleared: 0, why: 'threw' } : m.value; });
       });
-    }).then(null, function () { return { restored: 0, why: 'threw' }; });
+    }).then(null, function () { return { restored: 0, cleared: 0, why: 'threw' }; });
   }
   function evAutoLock(fn) {
     try { var L = root.navigator.locks; return Promise.resolve(L.request('chronicle:evict1-auto', { mode: 'exclusive', ifAvailable: true }, function (lk) { return lk ? fn() : { code: 'busy' }; })).then(function (x) { return x || { code: 'busy' }; }); }
@@ -2787,11 +2869,11 @@
     if (!acIdle() || acBusyN > 0) return Promise.resolve(why('busy'));
     evAutoBusy = true;
     return evKeepRestoreB(w).then(function (kr) {
-      st.evict.keep = { restored: kr.restored || 0, why: kr.why || null };
+      st.evict.keep = { restored: kr.restored || 0, cleared: kr.cleared || 0, why: kr.why || null };
       if (!acIdle() || acBusyN > 0) return { code: 'busy' };
       /* 同じ端末のほかのタブの HOME と重ならないよう、1 回分は Web Lock の中で（取れなければこの表示では動かない）。前回の時刻・空きは Lock の中で読む */
       return evAutoLock(function () {
-        var pre = evAutoPre(evAutoEnv(w), { force: !!(opt && opt.force === true) });
+        var pre = evAutoPre(evAutoEnv(w), { force: !!(opt && opt.force === true), need: (opt && opt.need) || 0 });
         if (!pre.go) return { code: pre.code, headBefore: pre.head ? pre.head.v : null };
         var cx = bctx(); cx.evWho = evMeFresh;
         return vgThen(function () { var e = evAutoEnv(w); e.evFresh = function () { return vgThen(function () { return evAutoEnv(w); }); }; return evAutoRun(e, cx, pre); });
@@ -2805,6 +2887,44 @@
       }
       r.ok = r.stories > 0; return r;
     }, function () { evAutoBusy = false; return why('threw'); });
+  }
+
+  /* ======================================================================
+   * ★EVICT1 第 3 段 (3)（GPT #127-YX）: 開く前に空きを確かめる（HOME の openStory が呼ぶ。kill v292DfixEVICT1Off / STORE1 の kill）
+   *   対象: 端末に本体が無く、外した時の控え（v2・chars あり）がある物語だけ＝この端末で外した物語を取り直そうとしているとき。
+   *     控えが無い（別の端末で作った物語・鍵も owner の入口も無い普通の利用者）・chars が無い（v1）・Vault の判定が通らない → null（今までどおり開く）。
+   *   要る空き = chars × 1.2 ＋ 50KB（取り直しの間の一時領域の余裕）。evHead で測り、足りる・測れない → null（今までどおり開く）。
+   *   足りないとき: 自動の部品が使える（試験の鍵があるか、owner の入口が開いている）なら、自動と同じ処理を 1 回だけ（10 分の間隔だけ見ない。
+   *     関門・保護・1 回 2 本・1 日の上限はそのまま。開こうとしている物語は端末に本体が無いので候補にならない）→ 測り直して足りたら開く。
+   *     それでも足りない・部品が使えない → 開かずに知らせる（NOTICE_EV_OPEN）。
+   *   返り値: null（同期・今までどおり開く）か Promise<{ go: true | false, code, need }>。書くのは測定用の一時キーだけ（毎回消す）。
+   * ====================================================================== */
+  var EV_OPEN_X = 1.2, EV_OPEN_PAD = 50 * 1024;
+  var NOTICE_EV_OPEN = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。', NOTICE_EV_OPEN_WAIT = '端末の空きを確保しています…';
+  function evOpenNote(t) { try { return typeof root.__v292DhomeNoteAdd === 'function' && root.__v292DhomeNoteAdd(t, 'evict1open') === true; } catch (e) { return false; } }
+  function evOpenNeed(id) {
+    if (lsg(KILL) === '1' || lsg(EV_OFF) === '1') return null;
+    if (!ID_RE.test(id) || PROTECT[id] === 1) return null;
+    var e = evEnv();
+    if (vaultBlock(id, e)) return null;                                      /* Vault の判定は控えを読む前 */
+    if (lsg('chr6_slot_' + id) != null) return null;                          /* 本体がある＝取り直しではない */
+    var kp = evKeepRead(id, e); if (!kp || kp.bad || kp.chars == null) return null;
+    return Math.ceil(kp.chars * EV_OPEN_X) + EV_OPEN_PAD;
+  }
+  function evOpenCheck(id) {
+    var need = null; try { need = evOpenNeed(String(id)); } catch (e0) { need = null; }
+    if (need == null) return null;
+    var h = null; try { h = evHead({ ls: root.localStorage }, need); } catch (e1) { h = null; }
+    if (!h || h.lower) { st.evict.open = { at: Date.now(), need: need, head: h ? h.v : null, code: h ? 'space-ok' : 'space-unknown' }; return null; }
+    function deny(c) { st.evict.open = { at: Date.now(), need: need, head: h.v, code: c }; evOpenNote(NOTICE_EV_OPEN); return { go: false, code: c, need: need }; }
+    var w = { on: false }; try { w = evWhoNow(); } catch (e2) { w = { on: false }; }
+    if (!(w.on && !evOwnerHold(w))) return Promise.resolve(deny('space-short'));   /* 自動の部品が使えない端末 */
+    evOpenNote(NOTICE_EV_OPEN_WAIT);
+    return evAutoGo({ force: true, need: need }).then(function (r) {
+      var h2 = null; try { h2 = evHead({ ls: root.localStorage }, need); } catch (e3) { h2 = null; }
+      if (h2 && h2.lower) { st.evict.open = { at: Date.now(), need: need, head: h2.v, code: 'made-room', stories: (r && r.stories) || 0 }; return { go: true, code: 'made-room', need: need }; }
+      return deny('space-short-after');
+    }, function () { return deny('space-short'); });
   }
 
   /* ======================================================================
@@ -3264,6 +3384,8 @@
        ほかの条件（誰に効くか・HOME・表に出ている・保存中でない・空き・1 日の上限・関門）はそのまま。 */
     evictAuto: function (opt) { if (!evOnGet(lsg)) return Promise.resolve({ ok: false, code: 'off' }); return evAutoGo({ force: !!(opt && opt.force === true) }); },
     evictAutoAll: EV_AUTO_ALL,   /* fix562 の evict1Acct が読む（全員 ON かどうか） */
+    /* ★EVICT1 第 3 段 (3): HOME の openStory が、開く直前に呼ぶ。null = 今までどおり開く / Promise<{ go }> = 答えを待ってから（go:false は開かない・知らせは出し済み） */
+    evictOpenCheck: function (id) { try { return evOpenCheck(id); } catch (e) { return null; } },
     status: function () { return JSON.parse(JSON.stringify({ version: VERSION, evict: evStatus(), vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };
   (function () {   /* ★VAULTGUARD1: 判定と実行の入口は、先に Vault v2 の隠した id を読む */
@@ -3276,7 +3398,7 @@
     var w = { on: false, why: 'threw' }, last = st.evict.last;
     try { w = evWhoNow(); } catch (e) {}
     if (!last && w.on) { try { var s0 = evAutoState({ ls: root.localStorage }); if (s0.last) last = { at: s0.last.at, code: s0.last.code, stories: s0.last.stories, chars: s0.last.chars, headBefore: s0.last.headBefore, headAfter: s0.last.headAfter }; } catch (e2) {} }
-    return { v: EV_VERSION, auto: w.on === true, by: w.on ? w.why : null, why: w.on ? st.evict.why : w.why, last: last || null, keep: st.evict.keep, all: EV_AUTO_ALL === true };
+    return { v: EV_VERSION, auto: w.on === true, by: w.on ? w.why : null, why: w.on ? st.evict.why : w.why, last: last || null, keep: st.evict.keep, open: st.evict.open || null, all: EV_AUTO_ALL === true };
   }
   function boot() {
     decorate();
@@ -3292,7 +3414,8 @@
   var acBusyN = 0, evKicked = false, evAutoDone = false, evTries = 0, EV_TRIES = 4, EV_AFTER_AC_MS = 8000;
   /* ★統括の保留（2026-12-02）: owner のアカウントでも、鍵なしの「自動の入口」はまだ開けない（EV_AUTO_OWNER_GO = false）。
      理由: 外した物語を後で開くとき、端末の空きが足りないと取り直しが途中で止まり得る（fix705 は本体を書いた後のサイドの失敗を巻き戻さない）。
-     その手当て（開く前に空きを確かめる）と PC の実機確認が済んだら、この 1 行を true にする。試験用の鍵（v292DfixEVICT1On）の端末では今のまま動く。 */
+     その手当て（開く前に空きを確かめる）と PC の実機確認が済んだら、この 1 行を true にする。試験用の鍵（v292DfixEVICT1On）の端末では今のまま動く。
+     ★第 3 段（2026-12-02）: 手当ては入った（開く前の確認 evictOpenCheck と、fix705 の途中失敗の巻き戻し HYDRB1）。PC の実機確認がまだなので、この行は false のまま。 */
   var EV_AUTO_OWNER_GO = false;
   function evOwnerHold(w) { return !!(w && w.on && w.why === 'owner' && EV_AUTO_OWNER_GO !== true); }
   function evAutoAfterAc() { if (evKicked) return; evKicked = true;

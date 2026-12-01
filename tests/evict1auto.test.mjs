@@ -233,32 +233,42 @@ for (const [name, me] of [['beta account', BETA], ['no server answer', null]]) {
 { const X = boot(CUR, fixture(), noAC); X.S.free(50 * KB); X.S.hooks.failSet = k => k === LOGK; const b = X.S.dump();
   const r = await X.api.evAutoOnce(X.env, X.ctx); A(r.code === 'log-unwritable' && X.ops.length === 0 && same(b, X.S.dump()), 'the record cannot be written: nothing runs (' + r.code + ')'); }
 
-// ===== 7. device-only settings: artStyle 3 or absent passes, 6 stops; favorites and other choices stay out =====
+// ===== 7. device-only settings (stage 3): the four whitelisted settings pass when their value is in range (they go into the keep record); out-of-range values, favorites and other choices stay out =====
 { const F = fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, cfg: { artStyle: 6 } }); F.list[3] = story(ID.s2, '2', { age: 30 * DAY, cfg: { artStyle: 3 } }); F.list[0] = story(ID.s3, '3', { age: 20 * DAY, favorite: true }); }), X = boot(CUR, F, noAC); X.S.free(50 * KB);
-  A(X.api.evExtra(ID.s1, X.env) === 'local-only-cfg:artStyle' && X.api.evExtra(ID.s2, X.env) === null && X.api.evExtra(ID.s4, X.env) === null, 'artStyle 6 is refused, 3 and absent pass: ' + [ID.s1, ID.s2, ID.s4].map(i => X.api.evExtra(i, X.env)).join(' / '));
+  A(X.api.evExtra(ID.s1, X.env) === null && X.api.evExtra(ID.s2, X.env) === null && X.api.evExtra(ID.s4, X.env) === null, 'artStyle 6, 3 and absent pass: ' + [ID.s1, ID.s2, ID.s4].map(i => X.api.evExtra(i, X.env)).join(' / '));
   A(X.api.ZT_CFG_DEFAULT.artStyle.join() === '3,6', 'the rule for deleted stories (ZT_CFG_DEFAULT) is unchanged');
   const r = await X.api.evAutoOnce(X.env, X.ctx);
-  A(has(X, ID.s1) && !has(X, ID.s2) && has(X, ID.s3) && !has(X, ID.s4) && r.stories === 2 && r.why['local-only-cfg:artStyle'] === 1 && r.why['l:meta-favorite'] === 1, 'run: artStyle 6 and the favorite stay, the next ones go: ' + JSON.stringify(r.why));
-  const m = await X.api.evictOne(ID.s1, X.env, X.ctx); A(m.ok === false && m.code === 'local-only-cfg:artStyle', 'manual evictOne refuses artStyle 6 too (' + m.code + ')'); }
+  A(!has(X, ID.s1) && !has(X, ID.s2) && has(X, ID.s3) && has(X, ID.s4) && r.stories === 2 && r.why['l:meta-favorite'] === 1, 'run: the artStyle 6 story goes (oldest first), the favorite stays: ' + JSON.stringify(r.why));
+  A(JSON.parse(X.S.data.get(KEEP + ID.s1)).cfg.artStyle === 6 && JSON.parse(X.S.data.get(KEEP + ID.s2)).cfg.artStyle === 3, 'run: each keep record holds that story\'s artStyle'); }
+{ // type and range: a value outside the whitelist stops the story with the name of the key; the other device-only settings keep the old rule
+  const bad = [['artStyle', 10], ['artStyle', -1], ['artStyle', 2.5], ['artStyle', '6'], ['showInner', 1], ['simpleMode', 'true'], ['aiAvatar', null]];
+  for (const [k, v] of bad) { const X = boot(CUR, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, cfg: { [k]: v } }); }), noAC), b = X.S.dump();
+    const m = await X.api.evictOne(ID.s1, X.env, X.ctx); A(m.ok === false && m.code === 'local-only-cfg:' + k && same(b, X.S.dump()), 'out of the whitelist (' + k + ' = ' + JSON.stringify(v) + '): refused, nothing changed (' + m.code + ')'); }
+  for (const [k, v, code] of [['orModel', 'm/other', 'local-only-cfg:orModel'], ['model', 'x', 'local-only-cfg:model'], ['debug', true, 'local-only-cfg:debug'], ['provider', 'novelai', 'local-only-cfg:provider'], ['orKey', 'sk-secret', 'local-only-cfg:orKey'], ['mystery', 1, 'local-only-cfg:unknown']]) {
+    const X = boot(CUR, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, cfg: { [k]: v } }); }), noAC);
+    const m = await X.api.evictOne(ID.s1, X.env, X.ctx); A(m.ok === false && m.code === code && !X.S.data.has(KEEP + ID.s1), 'device-only ' + k + ' that is not the default: still refused, no keep record (' + m.code + ')'); }
+  for (const cfg of [{ artStyle: 0 }, { artStyle: 9 }, { showInner: false, simpleMode: true, aiAvatar: false }]) { const X = boot(CUR, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, cfg }); }), noAC);
+    const m = await X.api.evictOne(ID.s1, X.env, X.ctx), k = JSON.parse(X.S.data.get(KEEP + ID.s1) || 'null'); A(m.ok === true && k && Object.keys(cfg).every(c => k.cfg[c] === cfg[c]), 'in range ' + JSON.stringify(cfg) + ': removed, the values are in the keep record: ' + JSON.stringify(k && k.cfg)); } }
 
-// ===== 8. the keep record: four fields, written before anything is removed; no record, no removal =====
+// ===== 8. the keep record (v2): fixed fields, whitelisted cfg only, written and read back before anything is removed; no record, no removal =====
 { const F = fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, origin: { scenarioId: 'sc1', scenarioRev: 2 } }); }), X = boot(CUR, F, noAC); X.S.free(50 * KB);
   const order = []; const G = X.env.gate; X.env.gate = { tryDeleteExact(q) { order.push('rem:' + q.key); return G.tryDeleteExact(q); } }; const set0 = X.S.ls.setItem;
   const r = await X.api.evictOne(ID.s1, X.env, X.ctx), raw = X.S.data.get(KEEP + ID.s1), k = JSON.parse(raw || 'null');
-  A(r.ok === true && r.keep === true && k && Object.keys(k).sort().join() === 'at,createdAt,origin,v' && k.v === 1 && k.createdAt === F.list[1].row.createdAt && same(k.origin, { scenarioId: 'sc1', scenarioRev: 2 }) && raw.length <= 200, 'keep record: exactly v / at / createdAt / origin: ' + raw);
-  A(X.S.log.set.indexOf(KEEP + ID.s1) === 0 && !/メモ|openrouter|__proxy__|本文|凪/.test(raw), 'keep record: written first; no cfg, key, text or name in it');
+  A(r.ok === true && r.keep === true && k && Object.keys(k).sort().join() === 'acct,at,cfg,chars,createdAt,hash,origin,rev,sid,v' && k.v === 2 && k.acct === 'acc1' && k.sid === ID.s1 && k.rev === 7 && /^[0-9a-f]{64}$/.test(k.hash) && k.chars === r.chars
+    && k.createdAt === F.list[1].row.createdAt && same(k.origin, { scenarioId: 'sc1', scenarioRev: 2 }) && same(k.cfg, { aiAvatar: true }) && raw.length <= 400, 'keep record v2: exactly v / at / acct / sid / rev / hash / chars / createdAt / origin / cfg: ' + raw);
+  A(X.S.log.set.indexOf(KEEP + ID.s1) === 0 && order.length > 0 && !/メモ|openrouter|__proxy__|本文|凪|provider|orKey/.test(raw), 'keep record: written first; no secret-capable setting, text or name in it');
   const so = X.win.__v292DfixKEY1.storyOf(KEEP + ID.s1); A(so && so.id === ID.s1 && so.kind === 'flag' && X.api.familyClass(so.family) === 'b', 'keep record: KEY1 knows the key as that story\'s (kind ' + (so && so.kind) + ', class ' + (so && X.api.familyClass(so.family)) + ')'); }
 { const X = boot(CUR, fixture(), noAC); X.S.hooks.failSet = k => k.indexOf(KEEP) === 0; const b = X.S.dump();
   const r = await X.api.evictOne(ID.s1, X.env, X.ctx);
   A(r.ok === false && r.code === 'keep-write-failed' && r.keys === 0 && r.metaRemoved === false && same(b, X.S.dump()) && X.S.log.rem.length === 0, 'keep record cannot be written: the story is not removed, nothing changed (' + r.code + ')');
   A(X.win.__v292Dfix562.deletePolicy({ key: 'chr6_slot_' + ID.s1, intent: 'device-evict' }).allow === false, 'keep record cannot be written: the proof is disarmed');
   X.S.free(50 * KB); const r2 = await X.api.evAutoOnce(X.env, X.ctx); A(r2.code === 'stopped' && r2.failed === 'keep-write-failed' && r2.stories === 0 && r2.q === 1, 'automatic run: stops at the first story whose record cannot be written (' + JSON.stringify([r2.code, r2.failed, r2.q]) + ')'); }
-{ // nothing to keep -> no record; a second removal does not lose what the first record holds
+{ // nothing device-only to keep -> the record still carries account / id / revision / hash / chars (the open-time space check needs chars); a second removal does not lose what the first record holds
   const F = fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, noCreated: true }); }), X = boot(CUR, F, noAC);
-  const r = await X.api.evictOne(ID.s1, X.env, X.ctx); A(r.ok === true && r.keep === undefined && !X.S.data.has(KEEP + ID.s1), 'no createdAt and no scenario stamp: no record is written');
+  const r = await X.api.evictOne(ID.s1, X.env, X.ctx), k0 = JSON.parse(X.S.data.get(KEEP + ID.s1) || 'null'); A(r.ok === true && r.keep === true && k0 && k0.v === 2 && k0.createdAt === null && k0.origin === null && k0.chars === r.chars, 'no createdAt and no scenario stamp: the record is written with nulls: ' + JSON.stringify(k0));
   const F2 = fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, noCreated: true }); F.init[KEEP + ID.s1] = JSON.stringify({ v: 1, at: 5, createdAt: '2026-01-02T03:04:05.000Z', origin: { scenarioId: 'sc9', scenarioRev: 4 } }); }), X2 = boot(CUR, F2, noAC);
   const r2 = await X2.api.evictOne(ID.s1, X2.env, X2.ctx), k2 = JSON.parse(X2.S.data.get(KEEP + ID.s1));
-  A(r2.ok === true && k2.createdAt === '2026-01-02T03:04:05.000Z' && same(k2.origin, { scenarioId: 'sc9', scenarioRev: 4 }) && k2.at === 5, 'removed again after a re-fetch (row without createdAt, body without the stamp): the earlier record is kept as it is: ' + JSON.stringify(k2));
+  A(r2.ok === true && k2.v === 2 && k2.createdAt === '2026-01-02T03:04:05.000Z' && same(k2.origin, { scenarioId: 'sc9', scenarioRev: 4 }) && k2.acct === 'acc1' && k2.sid === ID.s1, 'removed again after a re-fetch (row without createdAt, body without the stamp): the v1 record is carried into v2 without losing a field: ' + JSON.stringify(k2));
   const X3 = boot(CUR, fixture(F => { F.init[KEEP + ID.s1] = '{broken'; }), noAC), b3 = X3.S.dump(), r3 = await X3.api.evictOne(ID.s1, X3.env, X3.ctx);
   A(r3.ok === false && r3.code === 'keep-unreadable' && same(b3, X3.S.dump()), 'an unreadable record is not overwritten and the story stays (' + r3.code + ')'); }
 { // deleted later: the record goes with the story in the device clean-up (it is not an unknown key)

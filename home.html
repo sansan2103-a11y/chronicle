@@ -4,7 +4,7 @@
 <script src="v292DfixNDI1-no-direct-image.js?cb=20261103-bundle91-b"></script><!-- ★NDI1 (GPT #127-QK): 画像サービスへブラウザから直接つながない。最初に読む（ほかのラッパより内側）。kill なし -->
 <script src="v292Dvault2-sendgate.js?cb=20261122-vaultsend1r2"></script>
 <script src="v292Dvault2-copygate.js?cb=20261011-ab8"></script>
-<script src="v292DfixKEY1-story-key.js?cb=20261202-evict2"></script><!-- ★KEY1 (GPT #127-SG Q10): キーの持ち主を完全一致で決める共通判定（書込 0・通信 0）。OFF=localStorage v292DfixKEY1Off=1 --><script src="v292DfixE64-save-tap.js?cb=20261112-key1"></script>
+<script src="v292DfixKEY1-story-key.js?cb=20261202-evict3"></script><!-- ★KEY1 (GPT #127-SG Q10): キーの持ち主を完全一致で決める共通判定（書込 0・通信 0）。OFF=localStorage v292DfixKEY1Off=1 --><script src="v292DfixE64-save-tap.js?cb=20261112-key1"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <meta name="robots" content="noindex">
@@ -274,7 +274,7 @@
    → version.txt を no-store で見て、このHTMLの BUILT と違えば一度だけ ?vr=1&v=最新 で置換リロードする。
    ?vr=1 でループ防止。fetch 失敗時は現状維持（安全側）。 */
 (function(){
-  var HOME_BUILT = '20261202-evict2';   /* ★ux3(2026-09-16): このHTMLのHOME_BUILTとversion.txtが食い違うと
+  var HOME_BUILT = '20261202-evict3';   /* ★ux3(2026-09-16): このHTMLのHOME_BUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -334,10 +334,10 @@
      匿名経路の実行 model は worker が CHR_PUBLIC_MODEL へ強制する（client の model は捨てられる）。 -->
 <script src="v292Dsmrc1-model-registry.js?cb=20261122-allonb"></script>
 <script src="v292Dfix698-mutation-bus.js?cb=20260908-fix837"></script>
-<script src="v292Dfix569-gc-shadow.js?cb=20261202-evict2"></script>
+<script src="v292Dfix569-gc-shadow.js?cb=20261202-evict3"></script>
 <!-- ★fix660(A): DeleteGateway。物理削除の唯一の実行者（fix569 が捕捉済みの native を借りる） -->
 <script src="v292Dfix660-delete-gateway.js?cb=v292Dfix680"></script>
-<script src="v292Dfix562-backup-inventory.js?cb=20261202-evict2"></script>
+<script src="v292Dfix562-backup-inventory.js?cb=20261202-evict3"></script>
 <script src="v292Dfix564-snapshot.js?cb=20261112-key1"></script>
 <!-- v292Dfix721(STEP4F): SAFE RESTORE ENGINE。fix291のimportAllを委譲で受け、
      NON-DESTRUCTIVE MERGE + default-deny + durable journal + boot rollbackで復元する。
@@ -391,7 +391,7 @@
 <script src="v292Dfix710-home-delete-autoresume.js?cb=20261020-bundle34-a"></script>
 <!-- ★★DL2 (S-2 / GPT #127-FJ): 物語を一覧から削除する（サーバの版を基準にした削除・確認は画面内のシート・受け取り側の片づけ・止まっている削除の一覧）。
      fix587 / fix697 / fix933 / fix710 より後。下の inline script が window.__v292DhomeDL2（render / all）を出す。kill = localStorage v292DfixDL2Off=1 -->
-<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261202-evict2"></script><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
+<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261202-evict3"></script><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
 <!-- ★B37-D (GPT #127-HF D): 物語カードの「…」→「この物語を削除」= DL2 の確認シート（openDelete）をそのまま開くだけ。OFF=localStorage v292DfixB37dOff=1 -->
 <script src="v292DfixB37-home-menu.js?cb=20261021-bundle37-a"></script>
 <!-- ★JR1 (GPT #127-HC): サーバーで削除済み（墓標）と確かめた物語を指す fix750 journal だけを退避する（写して読み戻し一致 → 元キーを消す）。サーバー書込 0・UI 変更 0。OFF=localStorage v292DfixJR1Off=1 -->
@@ -492,7 +492,7 @@
     var hero = (d.cast && d.cast.hero) || null;
     var npcs = (d.cast && Array.isArray(d.cast.npcs)) ? d.cast.npcs : [];
     var upd = m.updatedAt ? Date.parse(m.updatedAt) : 0;
-    return {
+    var x = {
       id: String(m.id), name: String(m.name||'（無題）'),
       summary: m.summary || clean(d.scene && d.scene.lore).slice(0,44) || clean(d.scene && d.scene.loc),
       loc: clean(d.scene && d.scene.loc), hero: hero, npcs: npcs, turns: turns,
@@ -500,6 +500,18 @@
       opened: m.lastOpenedAt ? Date.parse(m.lastOpenedAt) : (upd||0),
       favorite: !!m.favorite, scene: d.scene || null, meta: m
     };
+    /* ★EVICT1 第 3 段 (4)（GPT #127-YX・表示だけ・データは書かない）: 一覧に生きた行があるのに、この端末に本体が無い物語
+       （端末の写しを外す途中で止まった・取り直しが途中で止まった）は、本体から数えると「0 ターン・未開始」に見えていた。
+       クラウドの一覧（fix757 の listshadow）に同じ物語があるときだけ、ターン数はクラウドの値を出し、説明を「クラウドに保存済み」にする。
+       開くと fix705（fix755d）が取り直す。クラウドの一覧がまだ無い・その物語が載っていない → 今までどおり。kill: v292DfixEVICT1Off='1'。 */
+    try { var c3 = ev3CloudRow(x.id); if (c3){ x.refetch = true; x.turns = c3.turnCount; if (!m.summary) x.summary = 'クラウドに保存済み（開くと自動で取り込みます）'; } } catch(e3){}
+    return x;
+  }
+  function ev3CloudRow(id){
+    if (id === 'default' || g('v292DfixEVICT1Off') === '1' || !F757 || !F757.ok || f757off()) return null;
+    if (g(slotKey(id)) != null) return null;                 /* 本体がある */
+    for (var i = 0; i < F757.stories.length; i++){ var c = F757.stories[i]; if (c && c.id === id) return c; }
+    return null;
   }
   /* ★fix588: 墓標(tombstone)が立った物語は一覧に出さない。
      ここが抜けていた（fix587で墓標を立て始めたのに、表示側が墓標を知らなかった）:
@@ -885,7 +897,7 @@
         var chars = [].concat(x.hero?[x.hero]:[], x.npcs).filter(Boolean).slice(0,4);
         return '<div class="card'+(SEL===x.id?' sel':'')+'" data-id="'+esc(x.id)+'"'+(u4?' tabindex="0"':'')+'>'+
           '<div class="cover" style="background:'+gradient(x.name)+'"'+(u?' data-cover="'+esc(u)+'"':'')+'>'+
-            '<div class="badge" style="z-index:2">'+(x.cloud?'☁ クラウド':(x.turns>0?'進行中':'未開始'))+'</div>'+f889OnlyBadge(x)+
+            '<div class="badge" style="z-index:2">'+((x.cloud||x.refetch)?'☁ クラウド':(x.turns>0?'進行中':'未開始'))+'</div>'+f889OnlyBadge(x)+
             (u4?'<button type="button" class="ui4det" data-ui4-det="'+esc(x.id)+'" aria-label="詳細を見る（開かない）" title="詳細を見る（物語は開きません）">ⓘ 詳細</button>':'')+'</div>'+
           '<div class="cbody"><div class="ctitle">'+esc(x.name)+'</div>'+
           '<div class="csum">'+esc(x.summary||'')+'</div>'+
@@ -947,7 +959,7 @@
       '<div class="drow"><span>最終更新</span><b>'+dt(x.updated)+'</b></div>'+
       '<div class="drow"><span>総ターン数</span><b>'+esc(String(x.turns))+'</b></div>'+
       '<div class="drow"><span>場所</span><b>'+esc(x.loc||'—')+'</b></div>'+
-      '<button class="play" id="playBtn">'+(f759Cloud(x)?'開いてこの端末へ取り込む':(x.turns>0?'続きから始める':'この物語を始める'))+'</button>'+
+      '<button class="play" id="playBtn">'+((f759Cloud(x)||x.refetch)?'開いてこの端末へ取り込む':(x.turns>0?'続きから始める':'この物語を始める'))+'</button>'+
       /* ★P3 (ASSET_PORTRAIT_OFFICIAL_INSPECTION = READ_ONLY_SURFACE): plain navigation to the read-only portrait page.
          Not a button of the delegated handler (openStory / newStory write chr6_active_slot and boot the engine); the handler
          short-circuits on <a data-p3> so a click never falls through to the card's 2nd-click open. No write, no engine. */
@@ -1008,8 +1020,22 @@
   }
 
   // ---------- 操作 ----------
+  /* ★EVICT1 第 3 段 (3)（GPT #127-YX）: この端末で写しを外した物語（控えがある）を開く前に、取り直せるだけの空きがあるかを STORE1b に聞く。
+     答えが null（控えが無い・空きが足りる・測れない・部品が無い・kill）→ 今までどおり、その場で開く。
+     Promise のとき → 答えを待ち、go:false なら開かない（知らせは STORE1b が出す）。待っている間の二度押しは受け付けない。 */
+  var ev3Opening = false;
   function openStory(id){
     var u = 'index.html' + (BUILD ? ('?v='+encodeURIComponent(BUILD)+'&story=') : '?story=') + encodeURIComponent(id);
+    try {
+      var S1 = window.__v292DfixSTORE1b, pc = (S1 && typeof S1.evictOpenCheck === 'function') ? S1.evictOpenCheck(String(id)) : null;
+      if (pc && typeof pc.then === 'function'){
+        if (ev3Opening) return;
+        ev3Opening = true;
+        pc.then(function(r){ ev3Opening = false; if (r && r.go === false) return; location.href = u; },
+                function(){ ev3Opening = false; location.href = u; });
+        return;
+      }
+    } catch(eO){}
     location.href = u;
   }
   /* ★fix667(M1): 連打で slot が二重にできないようにする。作成が始まったら
@@ -3568,6 +3594,14 @@
   render();
   deletedNotice();
   pendingDeleteNotice();
+  /* ★HYDRB1（GPT #127-YX）: 物語の取り込みが途中で止まり、fix705 が書いた分を元に戻してホームへ戻したとき、理由を 1 回だけ知らせる。
+     印は sessionStorage（fix705 が書く・数と真偽だけ）。読んだら消す。2 分より古い印・読めない印は出さない。 */
+  try { var hy1Raw = sessionStorage.getItem('v292DfixHYDRB1_note');
+    if (hy1Raw != null){ sessionStorage.removeItem('v292DfixHYDRB1_note');
+      var hy1 = J(hy1Raw, null);
+      if (hy1 && typeof hy1.at === 'number' && Date.now() - hy1.at >= 0 && Date.now() - hy1.at < 120000 && typeof window.__v292DhomeNoteAdd === 'function')
+        window.__v292DhomeNoteAdd(hy1.quota === true ? 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。'
+                                                     : '物語の取り込みが途中で止まりました。物語はクラウドに保存されています。もう一度開いてください。', 'hydrb1'); } } catch(eH1){}
 })();
 </script>
 <!-- v292Dfix247（HOME_AI_TRANSPORT_BRIDGE_V1・GPT 裁定 2026-09-06(29)）: index と同じ proxy transport owner を home にも載せる。

@@ -370,9 +370,27 @@ try {
 try {
   const ea = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'evict1auto.test.mjs')], { encoding: 'utf8' });
   const ok = String(ea.stdout || '');
-  check('EVICT1 auto: no key and not the owner (or no server answer) equals the stage-1 files; owner with enough space only measures (no network, no record, no probe key left); short of space removes the least recently opened first, at most two, keeps the newest two and the last 24 hours, stops at max(400KB, 1.2 x); 10-minute gap and 6 getstory a day; artStyle 6 refused; keep record (4 fields) written first or nothing is removed; createdAt restored with the rest of the meta byte-identical; test overrides read only with the test key; kill wins', /^OK evict1auto/m.test(ok) && ea.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ea.stderr || '').slice(0, 200));
+  check('EVICT1 auto: no key and not the owner (or no server answer) equals the stage-1 files; owner with enough space only measures (no network, no record, no probe key left); short of space removes the least recently opened first, at most two, keeps the newest two and the last 24 hours, stops at max(400KB, 1.2 x); 10-minute gap and 6 getstory a day; whitelisted settings in range pass (others refused); keep record written first or nothing is removed; createdAt restored with the rest of the meta byte-identical; test overrides read only with the test key; kill wins', /^OK evict1auto/m.test(ok) && ea.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ea.stderr || '').slice(0, 200));
 } catch (e) {
   check('EVICT1 auto: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
+// ---------- EVICT1 stage 3, HOME side (keep record v2, its clean-up, the space check before a re-fetch is opened, rows without a body) ----------
+try {
+  const ek = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'evict1keep.test.mjs')], { encoding: 'utf8' });
+  const ok = String(ek.stdout || '');
+  check('EVICT1 keep: the record v2 has fixed fields, whitelisted settings in range only (never a key, provider, model, text or title), at most 400 chars; it is read back before anything is removed; earlier records are carried over; it is dropped on HOME only after a confirmed re-fetch; before a re-fetch is opened the free space is checked (enough: opened as before; short: one automatic run when available, else not opened with a notice; no record: unchanged); a row without a body shows the cloud turn count', /^OK evict1keep/m.test(ok) && ek.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ek.stderr || '').slice(0, 200));
+} catch (e) {
+  check('EVICT1 keep: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
+// ---------- HYDRB1 + EVKEEP (fix705: a re-fetch that fails in the middle is rolled back; the keep record restores device-only settings and the scenario stamp) ----------
+try {
+  const hb = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'hydrb1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(hb.stdout || '');
+  check('HYDRB1/EVKEEP: a successful re-fetch is byte-identical to the previous file; a write that runs out of space puts every key this run wrote back (device as before the open, next open succeeds; kill equals the previous file; a failed roll-back stops with a warning); with a matching keep record (story id + account) the rebuilt body gets artStyle / the switches / the scenario stamp back without changing the content hash; no record, other id, other account, kill or a body on the device equal the previous file', /^OK hydrb1/m.test(ok) && hb.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(hb.stderr || '').slice(0, 200));
+} catch (e) {
+  check('HYDRB1/EVKEEP: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
 // ---------- LOWWARN2 (default ON: the low-space notice is not repeated until the free space has halved) ----------

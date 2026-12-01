@@ -1,0 +1,283 @@
+// EVICT1 stage 3 (HOME side): the keep record v2 (B-lite), its clean-up after a re-fetch, the space check before a re-fetch is opened,
+// and the display of a row whose body is not on the device. The fix705 side (restore + roll-back) is in tests/hydrb1.test.mjs.
+// Synthetic data only. No network. The real KEY1 / fix569 / fix562 / STORE1b files run in a vm sandbox with a fake localStorage that has a quota;
+// the two small functions of home.html are cut out of the page text and run with stubs.
+import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
+import { execSync } from 'node:child_process';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } };
+const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292DfixSTORE1b-device-free.js'];
+const HOLD = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));   // exactly as shipped: the owner's keyless entry is closed
+const OPEN = Object.assign({}, HOLD); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = false;'; if (HOLD[k].split(a).length !== 2) throw new Error('EV_AUTO_OWNER_GO line not found exactly once'); OPEN[k] = HOLD[k].replace(a, 'var EV_AUTO_OWNER_GO = true;'); }
+const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+const NOW = Date.now(), DAY = 86400000, iso = ms => new Date(NOW - ms).toISOString();
+const KB = 1024, PROBE = '__v543hp', KEEP = 'v292Dfix402_evkeep_';
+const OWNER = { accountId: 'acc1', entitlement: 'owner', status: 'active' }, BETA = { accountId: 'acc1', entitlement: 'beta', status: 'active' };
+const NOTICE = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。';
+
+// ---------- fake Storage with a quota (same as tests/evict1auto.test.mjs) ----------
+function mkStorage(init) {
+  const data = new Map(Object.entries(init || {})), log = { get: [], set: [], rem: [] }, hooks = { quota: Infinity }, over = {};
+  const used = () => { let n = 0; for (const [k, v] of data) n += k.length + v.length; return n; };
+  const methods = {
+    getItem(k) { k = String(k); log.get.push(k); return data.has(k) ? data.get(k) : null; },
+    setItem(k, v) { k = String(k); v = String(v);
+      const next = used() - (data.has(k) ? k.length + data.get(k).length : 0) + k.length + v.length;
+      if ((hooks.failSet && hooks.failSet(k)) || next > hooks.quota) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; }
+      log.set.push(k); data.set(k, v); },
+    removeItem(k) { k = String(k); log.rem.push(k); data.delete(k); },
+    key(i) { const a = [...data.keys()]; return i < a.length ? a[i] : null; },
+    clear() { data.clear(); }
+  };
+  const px = new Proxy({}, {
+    get(t, p) { if (p === 'length') return data.size; if (typeof p === 'string' && Object.prototype.hasOwnProperty.call(methods, p)) return over[p] || methods[p]; return (typeof p === 'string' && data.has(p)) ? data.get(p) : undefined; },
+    set(t, p, v) { if (typeof v === 'function' && Object.prototype.hasOwnProperty.call(methods, p)) { over[p] = v; return true; } data.set(String(p), String(v)); return true; },
+    ownKeys() { return [...data.keys()]; },
+    getOwnPropertyDescriptor(t, p) { return (typeof p === 'string' && data.has(p)) ? { value: data.get(p), enumerable: true, configurable: true, writable: true } : undefined; },
+    has(t, p) { return data.has(p) || Object.prototype.hasOwnProperty.call(methods, p); },
+    deleteProperty(t, p) { data.delete(p); return true; }
+  });
+  return { ls: px, data, log, hooks, used, free: n => { hooks.quota = used() + n; }, dump: () => Object.fromEntries(data) };
+}
+function mkLocks() {
+  const held = [], pending = [];
+  return { held, pending,
+    request(name, opts, cb) { const mode = (opts && opts.mode) || 'exclusive';
+      const busy = held.some(h => h.name === name && (mode === 'exclusive' || h.mode === 'exclusive'));
+      if (busy) return Promise.resolve(cb(null));
+      const h = { name, mode }; held.push(h);
+      return Promise.resolve().then(() => cb(h)).then(v => { held.splice(held.indexOf(h), 1); return v; }, e => { held.splice(held.indexOf(h), 1); throw e; }); },
+    query() { return Promise.resolve({ held: held.map(h => ({ name: h.name, mode: h.mode })), pending: pending.map(h => ({ name: h.name, mode: h.mode })) }); } };
+}
+const CFG_ALLOW = ['authorNote', 'bannedPhrases', 'creepyMode', 'dialogueLevel', 'dramaLevel', 'engineMode', 'genrePresets', 'outLen', 'reactionLevel', 'toneKey', 'artPreset'];
+const stable = v => { if (v === undefined) return 'null'; if (v === null || typeof v !== 'object') return JSON.stringify(v); if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}'; };
+const SIDE_A = id => ({ ['chr6_relations_' + id]: '{"千代":"友"}', ['v292Dfix77States_slot_' + id]: '{"千代":{"mokuteki":"x"}}', ['v292aiInstr_slot_' + id]: '指示' });
+function projOf(id, title, body, side) {
+  const cfg = {}; for (const k of CFG_ALLOW) if (body.cfg && body.cfg[k] !== undefined) cfg[k] = body.cfg[k];
+  const sc = { relations: JSON.parse(side['chr6_relations_' + id] || '{}'), states77: JSON.parse(side['v292Dfix77States_slot_' + id] || '{}'), aiInstr: side['v292aiInstr_slot_' + id] ?? null };
+  return { schema: 2, id, title, deleted: false, body: { cfg, cast: body.cast ?? null, scene: body.scene ?? null, turns: body.turns, mode: body.mode ?? null }, sidecar: sc, turnCount: body.turns.length };
+}
+function localProj(S, id) { const d = S.data, body = JSON.parse(d.get('chr6_slot_' + id)); const side = {}; for (const k of Object.keys(SIDE_A(id))) if (d.has(k)) side[k] = d.get(k);
+  const meta = JSON.parse(d.get('chr6_slots_meta')), row = meta.find(r => r && r.id === id && !r.deleted);
+  return projOf(id, row ? String(row.name ?? '') : '', body, side); }
+function story(id, name, o) {
+  o = o || {};
+  const body = { cfg: Object.assign({ authorNote: 'メモ', provider: 'openrouter', orKey: '__proxy__', aiAvatar: true }, o.cfg || {}), cast: { hero: { name: '凪' }, npcs: [] }, scene: { loc: '港' },
+    turns: [{ inputType: 'DO', playerText: '行動', narrative: '本文の場面。' + (o.big ? 'あ'.repeat(o.big) : '') }], mode: 'x' };
+  if (o.origin) body.origin = o.origin;
+  const side = SIDE_A(id), keys = {};
+  keys['chr6_slot_' + id] = JSON.stringify(body); Object.assign(keys, side);
+  const rec = projOf(id, name, body, side), hash = sha(stable(rec));
+  keys['v292Dfix402_f781g_' + id] = JSON.stringify({ v: 1, storyId: id, state: 'CLEAN', localGeneration: 3, lastConfirmed: { serverRev: 7, fingerprint: hash }, inFlightSave: null, updatedAt: 1 });
+  const t = iso(o.age == null ? 30 * DAY : o.age), row = { id, name, key: 'chr6_slot_' + id, updatedAt: t, lastOpenedAt: t };
+  if (!o.noCreated) row.createdAt = iso(100 * DAY);
+  const server = { status: 200, j: { ok: true, id, authority: 'canonical', locked: false, deleted: false, rev: 7, recordSchema: 2, serverHash: hash,
+    record: { schema: 2, title: name, deleted: false, body: JSON.parse(JSON.stringify(rec.body)), sidecar: JSON.parse(JSON.stringify(rec.sidecar)) } } };
+  return { id, keys, row, server, hash };
+}
+const ID = { s1: 'smkeep0001', s2: 'smkeep0002', s3: 'smkeep0003', s4: 'smkeep0004', s5: 'smkeep0005', s6: 'smkeep0006', v: 'smvault009', gone: 'smgone0001' };
+function fixture(mut) {
+  const list = [story(ID.s3, '物語3', { age: 20 * DAY }), story(ID.s1, '物語1', { age: 40 * DAY }), story(ID.s5, '物語5', { age: 2 * 3600000 }), story(ID.s2, '物語2', { age: 30 * DAY }),
+                story(ID.s6, '物語6', { age: 5 * DAY }), story(ID.s4, '物語4', { age: 10 * DAY })];
+  const F = { list, init: {}, meta: [], server: {}, me: OWNER };
+  if (mut) mut(F);
+  for (const s of F.list) { Object.assign(F.init, s.keys); F.meta.push(s.row); F.server[s.id] = s.server; }
+  if (F.after) F.after(F);
+  F.init.chr6_slots_meta = JSON.stringify(F.meta);
+  return F;
+}
+function boot(src, F, lsKeys) {
+  const S = mkStorage(Object.assign({}, F.init, lsKeys || {})), SS = mkStorage({}), L = mkLocks(), calls = { fetch: [], getstory: [], forbidden: [], refresh: 0, notes: [] }, timers = [];
+  const trap = name => new Proxy({}, { get(t, p) { if (typeof p === 'symbol' || p === 'then') return undefined; calls.forbidden.push(name + '.' + String(p)); return () => { throw new Error('forbidden ' + name + '.' + String(p)); }; } });
+  const noop = () => 0; let own = false;
+  const win = { console: { log: noop, warn: noop, error: noop }, localStorage: S.ls, sessionStorage: SS.ls, Storage: function Storage() {},
+    setTimeout: (fn, ms) => { if (own && typeof fn === 'function') timers.push({ fn, ms }); return timers.length; }, clearTimeout: noop, setInterval: noop,
+    addEventListener: noop, removeEventListener: noop, JSON, Math, Date, Promise, Object, Array, RegExp, String, Number, Error, Uint8Array, TextEncoder, crypto: crypto.webcrypto,
+    performance: { now: () => 0 }, navigator: { locks: L, onLine: true }, location: { search: '' },
+    document: { readyState: 'complete', hidden: false, addEventListener: noop, getElementById: () => null, createElement: () => ({ style: {}, appendChild: noop, addEventListener: noop }), head: { appendChild: noop }, body: {}, documentElement: {} },
+    module: { exports: {} }, __chronicleStoryLifecycle: { tombstoneBarrierReady: true },
+    __v292Dfix889: { isHidden: id => id === ID.v, hiddenIds: () => [ID.v], canonState: () => 'ready' },
+    __v292Dfix893: { active: true, serverMe: () => (F.me ? JSON.parse(JSON.stringify(F.me)) : null) },
+    __v292DfixCC2: { buildSchema2Record: noop }, __v292Dfix757: { refresh() { calls.refresh++; return true; } },
+    __v292DhomeNoteAdd: (t, m) => { calls.notes.push([String(t), String(m)]); return true; },
+    __v292Dfix587: trap('fix587'), __v292DfixDL2: trap('DL2'), __v292Dfix579: trap('fix579'), __v292Dfix602: trap('fix602') };
+  const f697 = { getStoryV2Once(id, cb) { calls.getstory.push(String(id)); const r = F.server[id]; Promise.resolve().then(() => cb(r === undefined ? { status: 404, j: { ok: false } } : JSON.parse(JSON.stringify(r)), null)); },
+    projectionV2(id) { try { return localProj(S, String(id)); } catch (e) { return null; } }, canonicalString: stable, status: () => ({ storyId: null, inFlight: false }) };
+  win.__v292Dfix697 = new Proxy(f697, { get(t, p) { if (typeof p === 'symbol' || Object.prototype.hasOwnProperty.call(t, p)) return t[p]; calls.forbidden.push('fix697.' + String(p)); return undefined; } });
+  win.fetch = (url, opt) => { let op = null; try { op = opt && opt.body ? JSON.parse(opt.body).op : null; } catch (e) {} calls.fetch.push(String(opt && opt.method || 'GET') + ' ' + url + (op ? ' ' + op : ''));
+    if (url === '/api/auth/me') return Promise.resolve({ ok: !!F.me, headers: { get: () => null }, json: () => Promise.resolve(F.me ? Object.assign({ ok: true }, F.me) : { ok: false }) });
+    if (url === '/api/save' && op === 'vault2status') return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, hasVault: false, unlocked: false }) });
+    return Promise.reject(new Error('unexpected fetch')); };
+  win.window = win; win.self = win; vm.createContext(win);
+  for (const f of FILES) { own = f === 'v292DfixSTORE1b-device-free.js'; vm.runInContext(src[f], win, { filename: f }); }
+  const api = win.module.exports, lc = api.lockCtx(L), ops = [];
+  const env = { ls: S.ls, ss: SS.ls, now: () => Date.now(), key1: win.__v292DfixKEY1, vault: win.__v292Dfix889, inv: win.__v292Dfix562, gate: win.__v292Dfix569, multi: true, zt1Models: ['m/primary'],
+    saveBusy: () => false, otherTab: () => '0:0', iso2Foreign: () => false, evict: true, evAcct: 'acc1',
+    liveProof: (id, h) => Promise.resolve().then(() => sha(stable(localProj(S, id))) === h ? null : 'content-differs') };
+  const ctx = { who: () => { ops.push('me'); return Promise.resolve((F.me || {}).accountId || null); }, evWho: () => { ops.push('me'); return Promise.resolve(F.me); },
+    getStory: id => { ops.push('getstory'); calls.getstory.push(String(id)); const r = F.server[id]; return Promise.resolve(r === undefined ? { status: 404, j: { ok: false } } : JSON.parse(JSON.stringify(r))); },
+    lockHeld: lc.lockHeld, lockInfo: lc.lockInfo, withOpenLock: lc.withOpenLock, withMatLock: lc.withMatLock };
+  return { win, S, L, api, env, ctx, calls, ops, timers, pub: win.__v292DfixSTORE1b };
+}
+const tick = () => new Promise(r => setTimeout(r, 4));
+const sig = X => [X.calls.fetch.length, X.calls.getstory.length, X.S.log.set.length, X.S.log.rem.length, X.S.log.get.length, X.timers.length, X.L.held.length].join();
+async function settle(X) { let last = sig(X), quiet = 0; for (let i = 0; i < 1500 && quiet < 15; i++) { await tick(); const s = sig(X); if (s === last) quiet++; else { quiet = 0; last = s; } } }
+async function drain(X, max) { let n = 0; while (X.timers.length && n < (max || 40)) { const t = X.timers.shift(); n++; try { t.fn(); } catch (e) {} await settle(X); } await settle(X); return n; }
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const minus = (o, ks) => { const r = Object.assign({}, o); for (const k of ks) delete r[k]; return r; };
+const has = (X, id) => X.S.data.has('chr6_slot_' + id);
+const noAC = { v292DfixAUTOCLEAN1Off: '1' }, ON = { v292DfixEVICT1On: '1' };
+const K2 = 'acct,at,cfg,chars,createdAt,hash,origin,rev,sid,v';
+const SECRET = /sk-|secret|__proxy__|openrouter|anthropic|claude-|メモ|本文|凪|物語|provider|orKey|naiKey|pollKey|orModel|"model"|"key"|debug/;
+
+// ===== 1. the keep record v2: fixed fields, types, ranges, never a secret-capable setting, at most 400 chars =====
+{ const cfg = { artStyle: 6, showInner: false, simpleMode: true, aiAvatar: false, key: '', naiKey: '', pollKey: '__proxy__', model: 'claude-haiku-4-5-20251001', debug: false, orModel: 'm/primary', _spiceT: 1 };
+  const F = fixture(F => { F.list[1] = story(ID.s1, '物語1', { age: 40 * DAY, cfg, origin: { scenarioId: 'sc-harbor', scenarioRev: 12 } }); }), X = boot(HOLD, F, noAC);
+  const r = await X.api.evictOne(ID.s1, X.env, X.ctx), raw = X.S.data.get(KEEP + ID.s1), k = JSON.parse(raw || 'null');
+  A(r.ok === true && r.keep === true && k && Object.keys(k).sort().join() === K2, 'v2: the keys are exactly ' + K2 + ': ' + raw);
+  A(k.v === 2 && typeof k.at === 'number' && k.acct === 'acc1' && k.sid === ID.s1 && k.rev === 7 && k.hash === F.list[1].hash && k.chars === r.chars && k.createdAt === F.list[1].row.createdAt && same(k.origin, { scenarioId: 'sc-harbor', scenarioRev: 12 }), 'v2: account, id, proven revision and hash, the chars that went, createdAt and the two-field stamp');
+  A(same(k.cfg, { artStyle: 6, showInner: false, simpleMode: true, aiAvatar: false }) && same(Object.keys(k.cfg), X.api.EV_KEEP_CFG_KEYS), 'v2: cfg holds the four whitelisted settings and nothing else: ' + JSON.stringify(k.cfg));
+  A(raw.length <= 400 && X.api.EV_KEEP_MAX === 400 && !SECRET.test(raw), 'v2: at most 400 chars (' + raw.length + '); no key, provider, model, debug, text, name or title in it');
+  A(X.S.log.set[0] === KEEP + ID.s1 && X.S.log.rem.length > 0, 'v2: written before the first removal'); }
+{ // the builder itself never copies anything but the whitelist, whatever the body holds (the gate normally stops such a body earlier)
+  const F = fixture(F => { F.list[1] = story(ID.s1, '物語1', { age: 40 * DAY }); F.after = F => { const b = JSON.parse(F.init['chr6_slot_' + ID.s1]); Object.assign(b.cfg, { key: 'sk-ant-secret', naiKey: 'sk-nai-secret', orKey: 'sk-or-secret', pollKey: 'sk-poll-secret', provider: 'anthropic', orModel: 'm/secret', model: 'claude-secret', debug: true, artStyle: 4, weird: { deep: 'sk-deep-secret' } }); b.secret = 'sk-top-secret'; F.init['chr6_slot_' + ID.s1] = JSON.stringify(b); }; }), X = boot(HOLD, F, noAC);
+  const p = X.api.evKeepPlan(ID.s1, X.env, { acct: 'acc1', rev: 7, hash: 'a'.repeat(64), chars: 10 }), k = JSON.parse(p.raw);
+  A(p.raw && !SECRET.test(p.raw) && same(k.cfg, { artStyle: 4, aiAvatar: true }) && Object.keys(k).sort().join() === K2, 'builder: a body full of keys and other settings yields only the whitelist: ' + p.raw);
+  const m = await X.api.evictOne(ID.s1, X.env, X.ctx); A(m.ok === false && /^local-only-/.test(m.code) && !X.S.data.has(KEEP + ID.s1), 'gate: such a story is refused before any record is written (' + m.code + ')');
+  A(X.api.evKeepPlan(ID.s1, X.env, null).why === 'keep-no-account' && X.api.evKeepPlan(ID.s1, X.env, { acct: '', rev: 7, hash: 'a'.repeat(64), chars: 1 }).why === 'keep-no-account' && X.api.evKeepPlan(ID.s1, X.env, { acct: 'acc1', rev: 0, hash: 'x', chars: -1 }).why === 'keep-write-failed', 'builder: no account, or no proven revision / hash / size -> no record (the story is not removed)'); }
+{ // type and range of the whitelist
+  const X = boot(HOLD, fixture(), noAC), ok = X.api.evKeepCfgOk;
+  A([0, 3, 9].every(v => ok('artStyle', v)) && [-1, 10, 2.5, '6', null, true, NaN].every(v => !ok('artStyle', v)), 'artStyle: integers 0 to 9 only');
+  A(['showInner', 'simpleMode', 'aiAvatar'].every(k => ok(k, true) && ok(k, false) && !ok(k, 1) && !ok(k, 'true') && !ok(k, null)) && !ok('orKey', '') && !ok('debug', false) && !ok('provider', 'openrouter'), 'the three switches: booleans only; no other key is ever accepted');
+  A(same(X.api.evKeepCfgOf({ artStyle: 12, showInner: 'x', simpleMode: false, orKey: 'sk', aiAvatar: 1 }), { simpleMode: false }) && X.api.evKeepCfgOf({ orKey: 'sk' }) === null && X.api.evKeepCfgOf([1]) === null, 'evKeepCfgOf drops values out of range and every other key'); }
+{ // size: a long account id, a scenario id of the shape the app makes ('sc-xxxxxxxx-xx') and all four settings fit; an absurd one stops the story instead of being cut
+  const X = boot(HOLD, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, cfg: { artStyle: 6, showInner: false, simpleMode: false }, origin: { scenarioId: 'sc-abcdefgh-zz', scenarioRev: 2147483647 } }); }), noAC);
+  const p = X.api.evKeepPlan(ID.s1, X.env, { acct: 'a'.repeat(48), rev: 123456, hash: 'a'.repeat(64), chars: 4999999 }); A(p.raw && p.raw.length <= 400, 'a 48-char account id, an app-made scenario id and all four settings fit in 400 chars (' + (p.raw && p.raw.length) + ')');
+  const X2 = boot(HOLD, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, origin: { scenarioId: 's'.repeat(300), scenarioRev: 2 } }); }), noAC), b2 = X2.S.dump();
+  const m = await X2.api.evictOne(ID.s1, X2.env, X2.ctx); A(m.ok === false && m.code === 'keep-too-large' && same(b2, X2.S.dump()), 'a record over 400 chars: the story is not removed, nothing changed (' + m.code + ')'); }
+
+// ===== 2. written, read back, and only then the removal starts =====
+{ const X = boot(HOLD, fixture(), noAC); X.S.ls.setItem = (k, v) => { k = String(k); v = String(v); X.S.log.set.push(k); X.S.data.set(k, k.indexOf(KEEP) === 0 ? v.slice(0, -1) : v); };   // the device stores something else than what was written
+  const b = X.S.dump(), r = await X.api.evictOne(ID.s1, X.env, X.ctx);
+  A(r.ok === false && r.code === 'keep-write-failed' && r.keys === 0 && r.metaRemoved === false && X.S.log.rem.length === 0 && same(minus(b, [KEEP + ID.s1]), minus(X.S.dump(), [KEEP + ID.s1])), 'read-back differs: the story is not removed (' + r.code + ')');
+  A(X.win.__v292Dfix562.deletePolicy({ key: 'chr6_slot_' + ID.s1, intent: 'device-evict' }).allow === false, 'read-back differs: the proof is disarmed'); }
+{ const X = boot(HOLD, fixture(), noAC); X.S.hooks.failSet = k => k.indexOf(KEEP) === 0; const b = X.S.dump(), r = await X.api.evictOne(ID.s1, X.env, X.ctx);
+  A(r.code === 'keep-write-failed' && same(b, X.S.dump()) && X.S.log.rem.length === 0, 'the record cannot be written (quota): nothing changed (' + r.code + ')'); }
+
+// ===== 3. an earlier record is carried over (v1 -> v2, v2 -> v2); another account's record is never overwritten =====
+{ const v1 = JSON.stringify({ v: 1, at: 5, createdAt: '2026-01-02T03:04:05.000Z', origin: { scenarioId: 'sc9', scenarioRev: 4 } });
+  const X = boot(HOLD, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, noCreated: true, cfg: { artStyle: 6 } }); F.init[KEEP + ID.s1] = v1; }), noAC);
+  const r = await X.api.evictOne(ID.s1, X.env, X.ctx), k = JSON.parse(X.S.data.get(KEEP + ID.s1));
+  A(r.ok && k.v === 2 && k.createdAt === '2026-01-02T03:04:05.000Z' && same(k.origin, { scenarioId: 'sc9', scenarioRev: 4 }) && same(k.cfg, { artStyle: 6, aiAvatar: true }) && k.acct === 'acc1' && k.sid === ID.s1, 'v1 record + a re-fetched copy without createdAt / stamp: v2 keeps both and adds the settings: ' + JSON.stringify(k));
+  const old = JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.s1, rev: 5, hash: 'b'.repeat(64), chars: 99, createdAt: '2026-01-02T03:04:05.000Z', origin: { scenarioId: 'sc9', scenarioRev: 4 }, cfg: { artStyle: 6, showInner: false } });
+  const X2 = boot(HOLD, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, noCreated: true, cfg: { showInner: true } }); F.init[KEEP + ID.s1] = old; }), noAC);
+  const r2 = await X2.api.evictOne(ID.s1, X2.env, X2.ctx), k2 = JSON.parse(X2.S.data.get(KEEP + ID.s1));
+  A(r2.ok && k2.rev === 7 && k2.chars === r2.chars && same(k2.cfg, { artStyle: 6, showInner: true, aiAvatar: true }) && k2.createdAt === '2026-01-02T03:04:05.000Z', 'v2 record + a copy that lost artStyle: artStyle is carried over, a setting the body has now wins, revision / hash / chars are the new ones: ' + JSON.stringify(k2));
+  const X3 = boot(HOLD, fixture(F => { F.init[KEEP + ID.s1] = old.replace('"acct":"acc1"', '"acct":"acc2"'); }), noAC), b3 = X3.S.dump(), r3 = await X3.api.evictOne(ID.s1, X3.env, X3.ctx);
+  A(r3.ok === false && r3.code === 'keep-other-account' && same(b3, X3.S.dump()), 'a record written under another account: not overwritten, the story stays (' + r3.code + ')');
+  const X4 = boot(HOLD, fixture(F => { F.init[KEEP + ID.s1] = old.replace('"sid":"' + ID.s1 + '"', '"sid":"' + ID.s2 + '"'); }), noAC), r4 = await X4.api.evictOne(ID.s1, X4.env, X4.ctx);
+  A(r4.ok === false && r4.code === 'keep-unreadable', 'a record that names another story: treated as unreadable, the story stays (' + r4.code + ')'); }
+
+// ===== 4. an artStyle 6 story (made on this device from a scenario) can go, and the record holds 6 and the stamp =====
+{ const X = boot(HOLD, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, cfg: { artStyle: 6 }, origin: { scenarioId: 'sc1', scenarioRev: 2 } }); }), Object.assign({}, noAC, ON));
+  const r = await X.pub.evictOne(ID.s1), k = JSON.parse(X.S.data.get(KEEP + ID.s1) || 'null');
+  A(r.ok === true && r.code === 'evicted' && !has(X, ID.s1) && k && k.cfg.artStyle === 6 && same(k.origin, { scenarioId: 'sc1', scenarioRev: 2 }), 'public evictOne (test key): artStyle 6 + scenario stamp is removed, both are in the record: ' + JSON.stringify(k)); }
+
+// ===== 5. the record is dropped on HOME only after the re-fetch is complete and confirmed by the server =====
+{ const keep = o => JSON.stringify(Object.assign({ v: 2, at: 5, acct: 'acc1', sid: ID.s1, rev: 7, hash: 'a'.repeat(64), chars: 900, createdAt: '2026-01-02T03:04:05.000Z', origin: { scenarioId: 'sc9', scenarioRev: 4 }, cfg: { artStyle: 6 } }, o || {}));
+  const mk = (st, extra) => fixture(F => { F.list[1] = story(ID.s1, '1', Object.assign({ age: 40 * DAY, cfg: { artStyle: 6 }, origin: { scenarioId: 'sc9', scenarioRev: 4 } }, st || {})); F.init[KEEP + ID.s1] = keep(); if (extra) F.after = extra; });
+  const X = boot(HOLD, mk(), noAC), b = X.S.dump();
+  A(same(X.api.evKeepDoneIds(X.env), [ID.s1]) && X.api.evKeepDone(ID.s1, X.env) === true, 're-fetched (body with the settings and the stamp, row with createdAt, marker CLEAN with a confirmed revision): the record may go');
+  const c = X.api.evKeepClear(X.env, [ID.s1]); A(c.cleared === 1 && !X.S.data.has(KEEP + ID.s1) && same(minus(b, [KEEP + ID.s1]), X.S.dump()) && X.S.log.rem.join() === KEEP + ID.s1 && X.S.log.set.length === 0, 'clear: only the record key is removed, nothing else is written or removed');
+  const stays = async (name, st, extra, envMut) => { const Y = boot(HOLD, mk(st, extra), noAC); if (envMut) envMut(Y.env); const d = Y.S.dump(); const c2 = Y.api.evKeepClear(Y.env, [ID.s1]);
+    A(Y.api.evKeepDoneIds(Y.env).length === 0 && c2.cleared === 0 && same(d, Y.S.dump()), name + ': the record stays'); };
+  await stays('createdAt not restored yet', { noCreated: true });
+  await stays('the body has no scenario stamp (restore did not happen)', { origin: null });
+  await stays('the body has no artStyle (restore did not happen)', { cfg: {} });
+  await stays('marker DIRTY_LOCAL (the save is not confirmed)', null, F => { const k = 'v292Dfix402_f781g_' + ID.s1, m = JSON.parse(F.init[k]); m.state = 'DIRTY_LOCAL'; F.init[k] = JSON.stringify(m); });
+  await stays('no marker yet (the page has not confirmed the re-fetch)', null, F => { delete F.init['v292Dfix402_f781g_' + ID.s1]; });
+  await stays('marker without a confirmed revision', null, F => { const k = 'v292Dfix402_f781g_' + ID.s1, m = JSON.parse(F.init[k]); m.lastConfirmed = null; F.init[k] = JSON.stringify(m); });
+  await stays('no body on the device (not re-fetched yet)', null, F => { delete F.init['chr6_slot_' + ID.s1]; });
+  await stays('another account is logged in', null, null, e => { e.evAcct = 'acc2'; });
+  await stays('another account stamp on the story', null, null, e => { e.iso2Foreign = () => true; });
+  const Z = boot(HOLD, fixture(F => { F.list[1] = story(ID.v, '隠した物語', { age: 40 * DAY }); F.init[KEEP + ID.v] = keep({ sid: ID.v, origin: null, cfg: null }); }), noAC); Z.S.log.get.length = 0;
+  A(Z.api.evKeepDoneIds(Z.env).length === 0 && Z.api.evKeepClear(Z.env, [ID.v]).cleared === 0 && Z.S.data.has(KEEP + ID.v) && !Z.S.log.get.some(k => k.indexOf(ID.v) >= 0), 'a Vault story: skipped before any of its keys is read');
+  // through the page (test key): createdAt is put back and, in the same pass, the record is dropped; no getstory
+  const P = boot(HOLD, mk({ noCreated: true }), Object.assign({}, noAC, ON)); P.S.free(300 * KB); const r = await P.pub.evictAuto({ force: true }), st = P.pub.status().evict;
+  A(JSON.parse(P.S.data.get('chr6_slots_meta')).find(x => x.id === ID.s1).createdAt === '2026-01-02T03:04:05.000Z' && !P.S.data.has(KEEP + ID.s1) && st.keep.restored === 1 && st.keep.cleared === 1 && P.calls.getstory.length === 0 && r.code === 'space-ok', 'HOME (test key): createdAt restored and the record dropped in one pass: ' + JSON.stringify(st.keep));
+  const Q = boot(HOLD, mk({ origin: null }), Object.assign({}, noAC, ON)); Q.S.free(300 * KB); await Q.pub.evictAuto({ force: true });
+  A(Q.S.data.has(KEEP + ID.s1) && Q.calls.fetch.length === 0, 'HOME: a record that cannot go yet costs no request (no vault2status, no lock)'); }
+
+// ===== 6. before a re-fetch is opened: is there room for it? =====
+const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.gone, rev: 7, hash: 'a'.repeat(64), chars, createdAt: null, origin: null, cfg: null });
+{ // nothing to check: the answer is null (HOME opens the story as before) and nothing is written, not even the probe
+  for (const [name, mut, keys, id] of [['no keep record (a story made on another device, or an ordinary user)', null, {}, ID.gone], ['v1 record (no size)', F => { F.init[KEEP + ID.gone] = JSON.stringify({ v: 1, at: 5, createdAt: null, origin: { scenarioId: 'a', scenarioRev: 1 } }); }, {}, ID.gone],
+      ['kill v292DfixEVICT1Off', F => { F.init[KEEP + ID.gone] = goneKeep(900 * KB); }, { v292DfixEVICT1Off: '1' }, ID.gone], ['the body is on the device', F => { F.init[KEEP + ID.s1] = goneKeep(900 * KB).replace(ID.gone, ID.s1); }, {}, ID.s1],
+      ['an id of another shape', null, {}, 'default'], ['unreadable record', F => { F.init[KEEP + ID.gone] = '{broken'; }, {}, ID.gone]]) {
+    const X = boot(HOLD, fixture(mut), Object.assign({}, noAC, keys)); X.S.free(10 * KB); const b = X.S.dump(), r = X.pub.evictOpenCheck(id);
+    A(r === null && same(b, X.S.dump()) && X.S.log.set.length === 0 && X.S.log.rem.length === 0 && X.calls.fetch.length === 0 && X.calls.notes.length === 0, 'open check, ' + name + ': null, no write, no probe, no request, no notice'); }
+  const V = boot(HOLD, fixture(F => { F.init[KEEP + ID.v] = goneKeep(900 * KB).replace(ID.gone, ID.v); }), noAC); V.S.free(10 * KB); V.S.log.get.length = 0;
+  A(V.pub.evictOpenCheck(ID.v) === null && !V.S.log.get.some(k => k.indexOf(ID.v) >= 0) && V.S.log.set.length === 0, 'open check, a Vault story: null before any of its keys is read'); }
+{ // enough room -> null (opened at once); the probe key is gone; need = chars x 1.2 + 50KB
+  const X = boot(HOLD, fixture(F => { F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), noAC), need = Math.ceil(100 * KB * 1.2) + 50 * KB;
+  X.S.free(need + PROBE.length); const r = X.pub.evictOpenCheck(ID.gone), st = X.pub.status().evict.open;
+  A(r === null && !X.S.data.has(PROBE) && X.S.log.set.every(k => k === PROBE) && st && st.need === need && st.code === 'space-ok' && X.calls.notes.length === 0 && X.calls.fetch.length === 0, 'open check, exactly enough room: null; only the probe was written and removed: ' + JSON.stringify(st));
+  X.S.free(need + PROBE.length - 1); const r2 = X.pub.evictOpenCheck(ID.gone); A(r2 && typeof r2.then === 'function', 'open check, one char short: an answer has to be waited for');
+  const X3 = boot(HOLD, fixture(F => { F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), noAC); X3.S.ls.setItem = (k, v) => { if (k === PROBE) { const e = new Error('blocked'); e.name = 'SecurityError'; throw e; } X3.S.data.set(String(k), String(v)); };
+  A(X3.pub.evictOpenCheck(ID.gone) === null && X3.calls.notes.length === 0, 'open check, the space cannot be measured: null (opened as before)'); }
+{ // short of room, the automatic parts are not available (as shipped: owner without the test key; or any other account): not opened, one notice, nothing removed, no request
+  for (const [name, me] of [['owner, as shipped (entry held closed)', OWNER], ['another account', BETA], ['no server answer', null]]) {
+    const X = boot(HOLD, fixture(F => { F.me = me; F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), noAC); X.S.free(50 * KB); const b = X.S.dump();
+    const r = await X.pub.evictOpenCheck(ID.gone);
+    A(r && r.go === false && r.code === 'space-short' && same(b, X.S.dump()) && X.calls.fetch.length === 0 && X.calls.getstory.length === 0 && X.S.log.rem.every(k => k === PROBE), 'open check, short, ' + name + ': not opened, nothing removed, no request: ' + JSON.stringify(r));
+    A(X.calls.notes.length === 1 && X.calls.notes[0][0] === NOTICE && X.calls.notes[0][1] === 'evict1open' && !/smgone|smkeep/.test(JSON.stringify(X.pub.status().evict)), 'open check, short, ' + name + ': one notice with the fixed text; status carries no id'); } }
+{ // short of room, the automatic parts are available (test key): one automatic run makes room, then the story is opened
+  const mut = F => { F.me = BETA; F.list[1] = story(ID.s1, '大きい物語', { age: 40 * DAY, big: 300 * KB }); F.init[KEEP + ID.gone] = goneKeep(100 * KB); };
+  const X = boot(HOLD, fixture(mut), Object.assign({}, noAC, ON)); X.S.free(50 * KB); const p = X.pub.evictOpenCheck(ID.gone); A(p && typeof p.then === 'function', 'open check with the test key, short: asynchronous');
+  const r = await p, st = X.pub.status().evict;
+  A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && has(X, ID.s5) && has(X, ID.s6) && X.S.data.get(KEEP + ID.gone) === goneKeep(100 * KB), 'open check with the test key: the oldest story is removed, the newest two stay, the story being opened is untouched: ' + JSON.stringify(r));
+  A(st.open.code === 'made-room' && st.last && st.last.stories >= 1 && st.last.stories <= 2 && X.calls.notes.some(n => n[1] === 'evict1open' && n[0] === '端末の空きを確保しています…') && !X.calls.notes.some(n => n[0] === NOTICE), 'open check with the test key: the waiting note was shown, the refusal was not: ' + JSON.stringify(st.open));
+  // the need is larger than the usual 200KB threshold: the run still starts and stops once the need is met
+  const X2 = boot(HOLD, fixture(F => { mut(F); F.init[KEEP + ID.gone] = goneKeep(400 * KB); }), Object.assign({}, noAC, ON)), need2 = Math.ceil(400 * KB * 1.2) + 50 * KB; X2.S.free(300 * KB);
+  const r2 = await X2.pub.evictOpenCheck(ID.gone), st2 = X2.pub.status().evict;
+  A(r2.go === true && !has(X2, ID.s1) && has(X2, ID.s2) && st2.last.stories === 1 && st2.last.code === 'recovered' && st2.last.headAfter === need2, 'open check, 300KB free but ' + Math.round(need2 / KB) + 'KB needed: one story is removed and the run stops at the need: ' + JSON.stringify(st2.last));
+  // nothing can be removed safely: not opened
+  const X3 = boot(HOLD, fixture(F => { F.me = BETA; F.list.forEach(s => { s.row.lastOpenedAt = s.row.updatedAt = iso(3600000); }); F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), Object.assign({}, noAC, ON)); X3.S.free(50 * KB); const b3 = X3.S.dump();
+  const r3 = await X3.pub.evictOpenCheck(ID.gone);
+  A(r3.go === false && r3.code === 'space-short-after' && X3.calls.getstory.length === 0 && same(minus(b3, ['v292DfixSTORE1Log']), minus(X3.S.dump(), ['v292DfixSTORE1Log'])) && X3.calls.notes.some(n => n[0] === NOTICE), 'open check with the test key, every story opened lately: nothing removed, not opened, notice shown: ' + JSON.stringify(r3));
+  // the owner once the entry is opened (EV_AUTO_OWNER_GO = true): the same as with the test key
+  const X4 = boot(OPEN, fixture(F => { mut(F); F.me = OWNER; }), noAC); X4.S.free(50 * KB); const r4 = await X4.pub.evictOpenCheck(ID.gone);
+  A(r4.go === true && !has(X4, ID.s1), 'open check, owner with the entry opened (not shipped yet): makes room and opens'); }
+
+// ===== 7. home.html: openStory waits for the answer; a row without a body shows what the cloud says =====
+const HOME = fs.readFileSync(path.join(root, 'home.html'), 'utf8'), HOME_PREV = execSync('git show d4ce314:home.html', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
+function cut(html, head) { const i = html.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0, j = html.indexOf('{', i); for (let k = j; k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}') { d--; if (d === 0) return html.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); }
+{ const mk = (s1b, html) => { const w = { location: { href: '' }, encodeURIComponent, window: null, Promise }; w.window = w; if (s1b) w.__v292DfixSTORE1b = s1b; vm.createContext(w);
+    vm.runInContext('var BUILD = "b1"; var ev3Opening = false; ' + cut(html || HOME, 'function openStory(id){'), w); return w; };
+  const URL1 = 'index.html?v=b1&story=' + ID.gone, t2 = () => new Promise(r => setTimeout(r, 5));
+  const p0 = mk(null, HOME_PREV); p0.openStory(ID.gone); const w0 = mk(null); w0.openStory(ID.gone); A(w0.location.href === URL1 && p0.location.href === URL1, 'openStory without STORE1b: opens at once, the same address as before');
+  const w1 = mk({ evictOpenCheck: () => null }); w1.openStory(ID.gone); A(w1.location.href === URL1, 'openStory, answer null: opens at once (synchronously)');
+  const w2 = mk({ evictOpenCheck: () => { throw new Error('x'); } }); w2.openStory(ID.gone); A(w2.location.href === URL1, 'openStory, the check throws: opens as before');
+  let n3 = 0; const w3 = mk({ evictOpenCheck: () => { n3++; return new Promise(r => setTimeout(() => r({ go: false }), 2)); } }); w3.openStory(ID.gone); w3.openStory(ID.gone); await t2();
+  A(w3.location.href === '' && n3 === 2, 'openStory, go:false: the story is not opened');
+  w3.openStory(ID.gone); await t2(); A(w3.location.href === '', 'openStory, go:false: a later press asks again (not stuck)');
+  const w4 = mk({ evictOpenCheck: () => Promise.resolve({ go: true }) }); w4.openStory(ID.gone); A(w4.location.href === '', 'openStory, go:true: waits for the answer'); await t2(); A(w4.location.href === URL1, 'openStory, go:true: then opens');
+  const w5 = mk({ evictOpenCheck: () => Promise.reject(new Error('x')) }); w5.openStory(ID.gone); await t2(); A(w5.location.href === URL1, 'openStory, the answer fails: opens as before');
+  A((HOME.match(/evictOpenCheck/g) || []).length === 2 && /evictOpenCheck: function \(id\)/.test(HOLD['v292DfixSTORE1b-device-free.js']), 'home.html asks STORE1b through the one public entry'); }
+{ const mk = (html, ls, f757) => { const w = { Date, JSON, String, Array, LS: ls, F757: f757 }; vm.createContext(w);
+    vm.runInContext('function g(k){ return (k in LS) ? LS[k] : null; } function J(v,d){ try { return JSON.parse(v); } catch(e){ return d; } } function clean(s){ return String(s||""); } function f757off(){ return g("v292Dfix757Off") === "1"; }'
+      + 'function slotKey(id){ return (id==="default"||id==="chr6") ? "chr6" : ("chr6_slot_"+id); } function slotData(id){ var raw=g(slotKey(id)); return raw?J(raw,null):null; }'
+      + cut(html, 'function story(m){') + (html === HOME ? cut(html, 'function ev3CloudRow(id){') : ''), w); return w; };
+  const row = { id: ID.s1, name: '物語1', key: 'chr6_slot_' + ID.s1, updatedAt: iso(DAY), createdAt: iso(9 * DAY), lastOpenedAt: iso(DAY) }, bodyRaw = JSON.stringify({ turns: [1, 2, 3], scene: { loc: '港', lore: '古い港町' }, cast: { hero: { name: '凪' }, npcs: [] } });
+  const cloud = { ok: true, stories: [{ id: ID.s1, title: '物語1', turnCount: 42, updatedAt: 5 }] };
+  const a = mk(HOME, { ['chr6_slot_' + ID.s1]: bodyRaw }, cloud).story(row), b = mk(HOME_PREV, { ['chr6_slot_' + ID.s1]: bodyRaw }, cloud).story(row);
+  A(same(a, b) && a.turns === 3 && a.refetch === undefined, 'story(): a row whose body is on the device is exactly as before');
+  const c = mk(HOME, {}, cloud).story(row), c0 = mk(HOME_PREV, {}, cloud).story(row);
+  A(c0.turns === 0 && c.turns === 42 && c.refetch === true && c.summary === 'クラウドに保存済み（開くと自動で取り込みます）' && c.cloud === undefined && c.meta === row && c.favorite === false, 'story(): row present, body absent, the cloud list has it: turns come from the cloud and the text says it is saved in the cloud (before: 0 turns): ' + JSON.stringify([c.turns, c.summary]));
+  A(same(Object.assign({}, c, { turns: 0, summary: c0.summary, refetch: undefined }), Object.assign({}, c0, { refetch: undefined })), 'story(): nothing else of the row object differs');
+  for (const [name, ls, f] of [['the cloud list is not loaded', {}, { ok: false, stories: [] }], ['the cloud list does not have the story', {}, { ok: true, stories: [{ id: ID.s2, turnCount: 9 }] }], ['kill v292DfixEVICT1Off', { v292DfixEVICT1Off: '1' }, cloud], ['fix757 is off', { v292Dfix757Off: '1' }, cloud]])
+    A(same(mk(HOME, ls, f).story(row), c0), 'story(): ' + name + ' -> as before (0 turns)');
+  A(/\(x\.cloud\|\|x\.refetch\)\?'☁ クラウド'/.test(HOME) && /\(f759Cloud\(x\)\|\|x\.refetch\)\?'開いてこの端末へ取り込む'/.test(HOME), 'home.html: the badge and the button of such a row say cloud / fetch'); }
+
+console.log(fail ? ('FAILED ' + fail) : 'OK evict1keep'); process.exit(fail ? 1 : 0);
