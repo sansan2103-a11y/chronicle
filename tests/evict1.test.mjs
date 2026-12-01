@@ -192,7 +192,7 @@ await refuses('server row is schema 1 (cannot be re-fetched on open)', F => { F.
 await refuses('server has no body', F => { F.server[ID.a].j.record.body.turns = []; }, ID.a, 'server-body-not-held');
 await refuses('server 404', F => { delete F.server[ID.a]; }, ID.a, 'server-404');
 await refuses('another id answered', F => { F.server[ID.a].j.id = ID.b; }, ID.a, 'server-id-mismatch');
-await refuses('device-only scenario stamp', F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.origin = { scenarioId: 'sc1', scenarioRev: 2 }; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); }, ID.a, 'local-only-origin');
+await refuses('scenario stamp with an unknown field', F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.origin = { scenarioId: 'sc1', scenarioRev: 2, extra: 1 }; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); }, ID.a, 'local-only-origin');
 await refuses('device-only model choice', F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.cfg.orModel = 'm/other'; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); }, ID.a, 'local-only-cfg:orModel');
 await refuses('unknown top-level field', F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.extra = 1; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); }, ID.a, 'local-only-top');
 await refuses('account changes during the run', null, ID.a, 'principal-changed', { env: (e, X) => { let n = 0; X.ctx.who = () => { X.ops.push('me'); return Promise.resolve(++n > 1 ? 'acc2' : 'acc1'); }; } });
@@ -248,15 +248,9 @@ await refuses('meta is not in the plain JSON.stringify form (other rows could ch
   const mut = F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.origin = { scenarioId: 'sc1', scenarioRev: 2 }; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); };
   const X = boot(CUR, fixture(mut), ON); X.env.evOrigin = true; const r = await X.api.evictOne(ID.a, X.env, X.ctx); A(r.ok === true, 'scenario stamp with v292DfixEVICT1OriginOk: allowed (' + r.code + ')'); }
 
-{ // ★r1b: scenario stamp is allowed without the extra key only when the server record carries the same stamp
+{ // ★r1c: the two-field scenario stamp is not part of the schema-2 server record; it is allowed to go (same rule as ORIGIN1 for deleted stories)
   const mut = F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.origin = { scenarioId: 'sc1', scenarioRev: 2 }; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); };
-  { const F = fixture(mut); F.server[ID.a].j.record.body.origin = { scenarioRev: 2, scenarioId: 'sc1' };
-    const X = boot(CUR, F, ON); const r = await X.api.evictOne(ID.a, X.env, X.ctx); A(r.ok === true && r.code === 'evicted', 'same scenario stamp on the server: allowed (' + r.code + ')'); }
-  { const F = fixture(mut); F.server[ID.a].j.record.body.origin = { scenarioId: 'sc1', scenarioRev: 3 };
-    const X = boot(CUR, F, ON); const before = X.S.dump(); const r = await X.api.evictOne(ID.a, X.env, X.ctx); A(r.ok === false && r.code === 'local-only-origin' && same(before, X.S.dump()), 'different scenario stamp on the server: refused, nothing changed (' + r.code + ')'); }
-  { const F = fixture(mut); F.server[ID.a].j.record.body.origin = { scenarioId: 'sc1', scenarioRev: 2, extra: 1 }; const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.origin.extra = 1; F.init['chr6_slot_' + ID.a] = JSON.stringify(b);
-    const X = boot(CUR, F, ON); const r = await X.api.evictOne(ID.a, X.env, X.ctx); A(r.ok === false && r.code === 'local-only-origin', 'unknown field in the stamp: refused (' + r.code + ')'); }
-}
+  const X = boot(CUR, fixture(mut), ON); const r = await X.api.evictOne(ID.a, X.env, X.ctx); A(r.ok === true && r.code === 'evicted', 'two-field scenario stamp only on the device: allowed (' + r.code + ')'); }
 
 // ===== 5. the permission never passes without the armed proof =====
 { const F = fixture(), X = boot(CUR, F, ON), I = X.win.__v292Dfix562, G = X.win.__v292Dfix569, kb = 'chr6_slot_' + ID.b, vb = X.S.data.get(kb);

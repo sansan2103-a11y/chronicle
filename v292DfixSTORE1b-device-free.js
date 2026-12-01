@@ -1970,7 +1970,7 @@
    *   許可: fix562 evict1Arm → deletePolicy intent 'device-evict'（proof が無ければ必ず断る）→ fix569 tryDeleteExact → finally で evict1Disarm。
    *   記録・戻り値は件数・字数・理由コードだけ（本文・題名・外さなかった物語の id は入れない）。
    * ====================================================================== */
-  var EV_ON = 'v292DfixEVICT1On', EV_OFF = 'v292DfixEVICT1Off', EV_ORIGIN = 'v292DfixEVICT1OriginOk', EV_VERSION = 'EVICT1-r1b', EV_MAX_ASK = 6, EV_MAX_DRY = 20;   /* getstory は 1 回の下見で 6 本まで（AUTOCLEAN1 の AC_QMAX と同じ） */
+  var EV_ON = 'v292DfixEVICT1On', EV_OFF = 'v292DfixEVICT1Off', EV_ORIGIN = 'v292DfixEVICT1OriginOk', EV_VERSION = 'EVICT1-r1c', EV_MAX_ASK = 6, EV_MAX_DRY = 20;   /* getstory は 1 回の下見で 6 本まで（AUTOCLEAN1 の AC_QMAX と同じ） */
   function evOnGet(get) { return get(KILL) !== '1' && get(EV_OFF) !== '1' && get(EV_ON) === '1'; }
   function evTime(v) { if (typeof v === 'number' && isFinite(v) && v > 0) return v; if (typeof v === 'string' && v) { var t = Date.parse(v); return (isFinite(t) && t > 0) ? t : 0; } return 0; }
   function evTombLike(e) { return !!(e && (e.deleted === true || e.deleted || e.deleteOpId != null || e.deletedAt != null || e.serverTombstone != null)); }
@@ -2026,25 +2026,17 @@
   }
   function evOriginOk(o) { if (o === null) return true; if (!o || typeof o !== 'object' || isArr(o)) return false;
     for (var q in o) { if (!ztHas(o, q)) continue; if (q !== 'scenarioId' && q !== 'scenarioRev') return false; var tq = typeof o[q]; if (o[q] !== null && tq !== 'string' && tq !== 'number') return false; } return true; }
-  /* ★r1b（統括の確認・2026-12-01）: 筋書きの印 body.origin は fix871 で schema 2 の正本に入る（fix697 projectionV2 が載せ、fix705 が取り直す）。
-     端末の印とサーバーの record.body.origin が同じ文字列のときだけ通す（どちらも無いのは同じ扱い）。違う・サーバーに無い → local-only-origin。
-     v292DfixEVICT1OriginOk='1' の端末では比べずに通す（失ってよいと明示した場合・試験用）。null = 通過 */
-  function evOriginSame(id, env, r) {
-    if (env.evOrigin === true) return null;
-    var b = J(g(env, 'chr6_slot_' + id), null); if (!b || typeof b !== 'object' || isArr(b)) return 'local-body-unreadable';
-    var lo = ztHas(b, 'origin') ? b.origin : null; if (lo == null) lo = null;
-    var sb = r && r.j && r.j.record && r.j.record.body, so = (sb && typeof sb === 'object' && ztHas(sb, 'origin')) ? sb.origin : null; if (so == null) so = null;
-    if (lo === null) return null;                                   /* 端末に印が無ければ失うものは無い（サーバーにだけある印は取り直しで付く） */
-    if (so === null) return 'local-only-origin';
-    var ls1 = null, ss1 = null; try { ls1 = stable(lo); ss1 = stable(so); } catch (eO) { return 'local-only-origin'; }
-    return ls1 === ss1 ? null : 'local-only-origin';
-  }
+  /* ★r1c（2026-12-01・実機 E1 の結果）: 筋書きの印 body.origin = {scenarioId, scenarioRev} は schema 2 の正本に入らない
+     （Worker chrCanonicalStoryContentV2 の body に origin は無い。fix871 が載せるのは schema 1 の projection だけ）。
+     この端末で筋書きから始めた物語だけが持ち、別の端末で開いた写しにはもともと無い＝外して取り直すと「別の端末で開いたとき」と同じになる。
+     削除済み用の ORIGIN1（11-24）と同じ規則で、この 2 つの欄だけ・文字か数だけの origin は通す（知らない欄があれば local-only-origin で止める）。
+     r1b の「サーバーに同じ印があれば通す」は前提が誤り（サーバーには無い）だったので外した。 */
   /* X: hash に入らない本体の部分。null = 取り直した後と同じ（失うものが無い）/ 理由コード（鍵の名前の種類だけ。値は入れない） */
   function evExtra(id, env) {
     var b = J(g(env, 'chr6_slot_' + id), null);
     if (!b || typeof b !== 'object' || isArr(b)) return 'local-body-unreadable';
     for (var k in b) { if (!ztHas(b, k) || ZT_TOP[k] === 1) continue;
-      if (k === 'origin') { if (evOriginOk(b[k])) continue; return 'local-only-origin'; }   /* ★r1b: 形が正しければここでは通し、evOriginSame がサーバーの正本に同じ印があることを確かめる */   /* 筋書きの印（scenarioId / scenarioRev）は schema 2 の正本に入らない。v292DfixEVICT1OriginOk='1' のときだけ失ってよい */
+      if (k === 'origin') { if (evOriginOk(b[k])) continue; return 'local-only-origin'; }   /* ★r1c: 2 つの欄だけの印は通す（上の説明） */   /* 筋書きの印（scenarioId / scenarioRev）は schema 2 の正本に入らない。v292DfixEVICT1OriginOk='1' のときだけ失ってよい */
       return 'local-only-top'; }
     var c = b.cfg, nT = isArr(b.turns) ? b.turns.length : -1;
     if (c != null) {
@@ -2116,7 +2108,6 @@
     return Promise.resolve(ctx.getStory(id)).then(function (r) {
       var se = evServer(id, r, pl, mk);
       if (se.why) return { why: se.why };
-      var ow = evOriginSame(id, env, r); if (ow) return { why: ow };   /* ★r1b */
       if (typeof env.liveProof !== 'function') return { why: 'hash-unproven' };
       return Promise.resolve().then(function () { return env.liveProof(id, se.serverHash, dpo(se)); }).then(function (hw) {
         if (hw != null) return { why: hw === 'content-differs' ? 'hash-mismatch' : 'hash-unproven' };
