@@ -1004,9 +1004,22 @@
    * （exact key・計画時の値・KEY1 でその物語のもの・snapshot / Vault / rescue / 未送信の印は不可・分類）に加えて、proof が次を言っていること:
    *   サーバーの行が生きている（deleted でない）・authority が canonical・locked でない・schema 2（開く時に fix705 が取り直せる形）・
    *   ターン数が同じで全ターンの内容が一致・端末の全体の hash がサーバーの hash と一致・同期の印が CLEAN でその版がサーバーの版と同じ。
-   * 何も消さない・何も書かない（判断だけ）。既定 OFF: v292DfixEVICT1On='1' のときだけ。kill: v292DfixEVICT1Off='1' / v292DfixSTORE1Off='1' → 常に拒否。 */
+   * 何も消さない・何も書かない（判断だけ）。ON: v292DfixEVICT1On='1'（試験用の鍵）か、アカウントで決まる ON（下の evict1Acct）。kill: v292DfixEVICT1Off='1' / v292DfixSTORE1Off='1' → 常に拒否。 */
   var E1_INTENT = 'device-evict', E1_HEX64 = /^[0-9a-f]{64}$/, e1Armed = null;
-  function evict1On(){ return lsg('v292DfixSTORE1Off') !== '1' && lsg('v292DfixEVICT1Off') !== '1' && lsg('v292DfixEVICT1On') === '1'; }
+  /* ★EVICT1 第 2 段（GPT #127-YW）: 端末の鍵が無くても、アカウントで決まる ON。この page の /api/auth/me の答え（fix893.serverMe()・メモリだけ）が
+     entitlement 'owner'・status 'active' のアカウント（STORE1b の EV_AUTO_ALL〔__v292DfixSTORE1b.evictAutoAll〕が true のときは、答えのある active のアカウント全部）。
+     返り値 = そのアカウント id / null（答えが無い・読めない・owner でない → OFF）。kill（v292DfixEVICT1Off / v292DfixSTORE1Off）は今までどおり先に勝つ。
+     鍵も owner も無いアカウントでは今までと同じ（常に拒否）。 */
+  function evict1Acct(){
+    try {
+      var A = window.__v292Dfix893, me = (A && typeof A.serverMe === 'function') ? A.serverMe() : null;
+      if (!me || me.accountId == null || String(me.accountId) === '' || me.status !== 'active') return null;
+      if (me.entitlement === 'owner') return String(me.accountId);
+      var S = window.__v292DfixSTORE1b;
+      return (S && S.evictAutoAll === true) ? String(me.accountId) : null;
+    } catch(e){ return null; }
+  }
+  function evict1On(){ if (lsg('v292DfixSTORE1Off') === '1' || lsg('v292DfixEVICT1Off') === '1') return false; return lsg('v292DfixEVICT1On') === '1' || evict1Acct() != null; }
   function evict1Arm(proof){
     if (!evict1On()) return null;
     if (!proof || typeof proof !== 'object' || proof.kind !== 'EVICT1') return null;
@@ -1040,6 +1053,7 @@
     var sid = String(p.storyId == null ? '' : p.storyId);
     if (!S1_ID_RE.test(sid) || KEY1_LEGACY[sid]) return no('proof-story-shape');
     if (typeof p.accountId !== 'string' || !p.accountId || p.accountIdAfter !== p.accountId) return no('proof-account');
+    if (lsg('v292DfixEVICT1On') !== '1' && p.accountId !== evict1Acct()) return no('proof-account');   /* ★第 2 段: 鍵なし（アカウントで決まる ON）のときは、proof のアカウント＝いまの答えのアカウント */
     if (p.serverDeleted !== false) return no('proof-server-not-live');
     if (p.authority !== 'canonical') return no('proof-authority');
     if (p.serverLocked !== false) return no('proof-locked');

@@ -216,11 +216,13 @@ await refuses('account changes during the run', null, ID.a, 'principal-changed',
   A(gone.every(k => !(k in after)), 'pass: body, hashed side stores, old generation and the marker are gone');
   const kept = ['chr6_v292Dfix135_sum_slot_' + ID.a, 'v292Dfix298_slot_' + ID.a, 'chr6_v292Dfix104_dlg_slot_' + ID.a, 'v292Dfix844On_slot_' + ID.a, 'chr6_snap_' + ID.a + '_1700000000000', 'chr6_snapd_' + ID.a + '_1700000000000_0', 'chr6_bk_guard_chr6_slot_' + ID.a + '_1700000000001'];
   A(kept.every(k => after[k] === before[k]) && r.keptKeys === 4 && r.snapshotsKept === 2 && r.backupKept === 1, 'pass: device-only stores, flags, snapshots and backups stay: ' + JSON.stringify([r.keptKeys, r.snapshotsKept, r.backupKept]));
-  A(same(minus(before, gone.concat('chr6_slots_meta')), minus(after, ['chr6_slots_meta'])), 'pass: every other key of the device is byte-identical (other stories included)');
+  const keepK = 'v292Dfix402_evkeep_' + ID.a, keep = JSON.parse(after[keepK] || 'null');   // stage 2: the small record of what a re-fetch cannot bring back (createdAt / origin)
+  A(same(minus(before, gone.concat('chr6_slots_meta')), minus(after, ['chr6_slots_meta', keepK])), 'pass: every other key of the device is byte-identical (other stories included)');
+  A(keep && Object.keys(keep).sort().join() === 'at,createdAt,origin,v' && keep.v === 1 && keep.createdAt === OLD && keep.origin === null && after[keepK].length <= 200 && r.keep === true, 'pass: the keep record has exactly v / at / createdAt / origin (no cfg, key, text or title): ' + after[keepK]);
   A(after.chr6_slots_meta === JSON.stringify(metaBefore.filter(x => x.id !== ID.a)), 'pass: the meta is the old meta minus that one row, byte for byte');
   A(!JSON.parse(after.chr6_slots_meta).some(x => x.id === ID.a) && after.chr6_slots_meta.indexOf(ID.a) < 0, 'pass: no row and no tombstone of that story is left in the meta');
   A(X.calls.forbidden.length === 0 && X.ops.every(o => o === 'me' || o === 'getstory') && X.ops.filter(o => o === 'getstory').length === 1, 'pass: the only server calls are /auth/me and one getstory (no delete plan, tombstone, DL2, put/delete op): ' + X.ops.join(',') + ' ' + X.calls.forbidden.join(','));
-  A(X.S.log.set.filter(k => k !== 'chr6_slots_meta').length === 0 && X.S.log.rem.sort().join() === gone.slice().sort().join(), 'pass: the only write is the meta, the only removals are the proven keys');
+  A(X.S.log.set.join() === keepK + ',chr6_slots_meta' && X.S.log.rem.sort().join() === gone.slice().sort().join(), 'pass: the only writes are the keep record (before any removal) and the meta, the only removals are the proven keys: ' + X.S.log.set.join());
   A(X.L.held.length === 0, 'pass: both locks are released');
   const again = await X.api.evictOne(ID.a, X.env, X.ctx); A(again.code === 'no-live-row' && same(after, X.S.dump()), 'pass: a second call finds nothing to do (' + again.code + ')');
   A(X.win.__v292Dfix562.deletePolicy({ key: 'chr6_slot_' + ID.b, intent: 'device-evict' }).allow === false, 'pass: the proof is disarmed afterwards'); }

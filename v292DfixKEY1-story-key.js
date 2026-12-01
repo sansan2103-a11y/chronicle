@@ -39,6 +39,7 @@
     ['v292Dav2_mig_', 'side'], ['v292Dav2_reg_', 'side'], ['v292Dav2_blk_', 'side'], ['v292Dav2_cfl_', 'side'],
     ['v292DfixB37onb_', 'flag'],
     ['v292Dfix402_f781g_', 'sync'], ['v292Dfix402_f911_', 'sync'], ['v292Dfix402_f697p_', 'sync'],
+    ['v292Dfix402_evkeep_', 'flag'],   /* ★EVICT1 第 2 段: 端末の写しを外した物語の createdAt / origin の控え（200 字以内・STORE1b が書く・端末だけ。'sync' ではない＝未送信の印として扱わない） */
     ['v292Dfix945_rescue_', 'rescue'],
     ['chr6_storysess_', 'vault'],
     ['__gen_chr6_slot_', 'gen']

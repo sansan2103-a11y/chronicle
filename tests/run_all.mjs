@@ -366,6 +366,15 @@ try {
   check('EVICT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- EVICT1 stage 2 (automatic on HOME, decided by the account: owner on, others off; only when the device is short of space) ----------
+try {
+  const ea = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'evict1auto.test.mjs')], { encoding: 'utf8' });
+  const ok = String(ea.stdout || '');
+  check('EVICT1 auto: no key and not the owner (or no server answer) equals the stage-1 files; owner with enough space only measures (no network, no record, no probe key left); short of space removes the least recently opened first, at most two, keeps the newest two and the last 24 hours, stops at max(400KB, 1.2 x); 10-minute gap and 6 getstory a day; artStyle 6 refused; keep record (4 fields) written first or nothing is removed; createdAt restored with the rest of the meta byte-identical; test overrides read only with the test key; kill wins', /^OK evict1auto/m.test(ok) && ea.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ea.stderr || '').slice(0, 200));
+} catch (e) {
+  check('EVICT1 auto: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- LOWWARN2 (default ON: the low-space notice is not repeated until the free space has halved) ----------
 try {
   const lw = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'lowwarn2.test.mjs')], { encoding: 'utf8' });

@@ -145,6 +145,9 @@
  * ■★EVICT1（GPT #127-YV・第 1 段。既定 OFF: localStorage v292DfixEVICT1On='1' のときだけ。kill v292DfixEVICT1Off='1'）
  *   生きている・同期済みの物語の端末の写しを外す手動の口（__v292DfixSTORE1b.evictDry() / .evictOne(id)）。自動では動かない。
  *   関門・消すキー・順番は下の「★EVICT1」の説明。鍵が無いときは、2 つの口が鍵を読んで { ok:false, code:'off' } を返すだけ（読み込み時には何も動かない・削除済み用の判断は 1 文字も変えていない）。
+ * ■★EVICT1 第 2 段（GPT #127-YW・自動化）: HOME で、AUTOCLEAN1 の後に 1 回だけ。アカウントで決まる ON（サーバーが答えた entitlement 'owner'。全員 ON は EV_AUTO_ALL の 1 行）。
+ *   この端末の空きが 200KB 未満のときだけ、関門を通った物語を最近開いていない順に最大 2 本外す。条件・上限・観測は下の「★EVICT1 第 2 段」の説明。
+ *   鍵も owner も無いアカウントでは、入口が localStorage の鍵 3 本と fix893.serverMe() を読んで終わる（測定・通信・書き込み 0）。
  * ===================================================================== */
 (function (root) {
   'use strict';
@@ -349,6 +352,7 @@
     'v292Dfix970Log_': 'b',                  /* 観測ログ（shadow・最大 40 件） */
     'v292Dav2_blk_': 'b', 'v292Dav2_cfl_': 'b',   /* 登録の断り／競合の印（中身なし・取り直しで消える） */
     'v292Dfix640PgOn_slot_': 'b', 'v292Dfix844On_slot_': 'b', 'v292Dfix845On_slot_': 'b', 'v292DfixCmfOn_slot_': 'b',
+    'v292Dfix402_evkeep_': 'b',              /* ★EVICT1 第 2 段: 外した物語の createdAt / origin の控え（削除済みの片づけでは物語と一緒に消える） */
     'v292Dfix382Touched_slot_': 'b', 'v292Dfix374Chosen_chr6_slot_': 'b', 'v292DfixB37onb_': 'b',   /* 表示・機能の印 */
     'chr6_v292Dfix135_sum_slot_': 'c', 'chr6_v292Dfix135_last_slot_': 'c', 'chr6_v292Dfix136_wi_slot_': 'c', 'chr6_v292Dfix137_ev_slot_': 'c', 'v292DfixMEM4_slot_': 'c',   /* ★MEM4: 記憶の印は記憶と同じ扱い */   /* 長期記憶（AI 生成） */
     'v292Dfix277Quasi_slot_': 'c', 'v292Dfix298_slot_': 'c',   /* 準登録カルテ・ロスター（手動の退場を含む） */
@@ -1970,7 +1974,7 @@
    *   許可: fix562 evict1Arm → deletePolicy intent 'device-evict'（proof が無ければ必ず断る）→ fix569 tryDeleteExact → finally で evict1Disarm。
    *   記録・戻り値は件数・字数・理由コードだけ（本文・題名・外さなかった物語の id は入れない）。
    * ====================================================================== */
-  var EV_ON = 'v292DfixEVICT1On', EV_OFF = 'v292DfixEVICT1Off', EV_ORIGIN = 'v292DfixEVICT1OriginOk', EV_VERSION = 'EVICT1-r1c', EV_MAX_ASK = 6, EV_MAX_DRY = 20;   /* getstory は 1 回の下見で 6 本まで（AUTOCLEAN1 の AC_QMAX と同じ） */
+  var EV_ON = 'v292DfixEVICT1On', EV_OFF = 'v292DfixEVICT1Off', EV_ORIGIN = 'v292DfixEVICT1OriginOk', EV_VERSION = 'EVICT1-r2', EV_MAX_ASK = 6, EV_MAX_DRY = 20;   /* getstory は 1 回の下見で 6 本まで（AUTOCLEAN1 の AC_QMAX と同じ） */
   function evOnGet(get) { return get(KILL) !== '1' && get(EV_OFF) !== '1' && get(EV_ON) === '1'; }
   function evTime(v) { if (typeof v === 'number' && isFinite(v) && v > 0) return v; if (typeof v === 'string' && v) { var t = Date.parse(v); return (isFinite(t) && t > 0) ? t : 0; } return 0; }
   function evTombLike(e) { return !!(e && (e.deleted === true || e.deleted || e.deleteOpId != null || e.deletedAt != null || e.serverTombstone != null)); }
@@ -2043,13 +2047,16 @@
       if (typeof c !== 'object' || isArr(c)) return 'local-only-cfg:not-object';
       for (var k2 in c) { if (!ztHas(c, k2) || ZT_CFG_HASHED[k2] === 1) continue;
         if (k2 === '_spiceT') { if (nT >= 0 && ex1Int(c[k2], 0, nT)) continue; return 'local-only-cfg:_spiceT'; }   /* fix192 の間隔の数え（4 ターン）。失っても間隔が数え直されるだけ */
-        var al = (k2 === 'orModel') ? [''].concat(isArr(env.zt1Models) ? env.zt1Models : []) : (ztHas(ZT_CFG_DEFAULT, k2) ? ZT_CFG_DEFAULT[k2] : null), ok = false;
+        var al = (k2 === 'orModel') ? [''].concat(isArr(env.zt1Models) ? env.zt1Models : []) : (k2 === 'artStyle' ? EV_ART_OK : (ztHas(ZT_CFG_DEFAULT, k2) ? ZT_CFG_DEFAULT[k2] : null)), ok = false;   /* ★第 2 段 (B'): artStyle は「無い」か 3 だけ（下の EV_ART_OK） */
         if (al) for (var i = 0; i < al.length; i++) if (al[i] === c[k2]) { ok = true; break; }
         if (!ok) return 'local-only-cfg:' + (ztHas(EX1_NAMES, k2) ? k2 : 'unknown'); }
     }
     var ca = b.cast; if (ca && typeof ca === 'object' && !isArr(ca) && ztHas(ca, 'av2') && ex1Av2(id, ca)) return 'local-only-av2';
     return null;
   }
+  /* ★第 2 段 (B'・GPT #127-YW 3): 取り直すと cfg.artStyle は消え、無いときの既定は 3。6 を持つ物語を外すと画風の番号が 3 に戻るので、
+     EVICT1 の中だけ 3（と「無い」）に絞る（6 → local-only-cfg:artStyle）。ZT_CFG_DEFAULT の [3, 6] は削除済み用の判断なので変えない */
+  var EV_ART_OK = [3];
   /* 消すキー（本体 → サイド → 同期の印）と、残すキーの数。pl = planOne（その物語の KEY1 のキーと値の全部） */
   function evPick(id, env, pl, memProven) {
     var K = env.key1, bK = 'chr6_slot_' + id, mkK = 'v292Dfix402_f781g_' + id, memK = 'v292Dmem1_slot_' + id, genK = '__gen_chr6_slot_' + id;
@@ -2191,6 +2198,7 @@
       if (mk3.rev !== x.se.rev || mk3.fp !== x.se.serverHash) return fin('marker-changed');
       var mp = evMetaPlan(id, env, row0); if (mp.why) return fin(mp.why);          /* meta を書ける形か、消す前に確かめる */
       var pk = evPick(id, env, pl, x.se.memKey === true); if (!pk.keys.length) return fin('nothing-left');
+      var kp = evKeepPlan(id, env); if (kp.why) return fin(kp.why);                /* ★第 2 段: 外すと端末から消える createdAt / origin の控え（書くのは下・消す直前） */
       var I = env.inv, G = env.gate, se = x.se;
       if (!I || typeof I.deletePolicy !== 'function' || typeof I.evict1Arm !== 'function' || typeof I.evict1Disarm !== 'function' || typeof I._hash !== 'function') return fin('policy-unavailable');
       if (!G || typeof G.tryDeleteExact !== 'function') return fin('gate-unavailable');
@@ -2201,6 +2209,11 @@
                     keys: pk.keys.map(function (k, j) { return { key: k, bytes: pk.vals[j].length, hash: I._hash(pk.vals[j]), value: pk.vals[j] }; }) };
       var armed = I.evict1Arm(proof); if (!armed) return fin('arm-refused');
       try {
+        if (kp.raw != null) {   /* ★第 2 段: 控えを書けなかったら外さない（1 本も消していない） */
+          var kw = false; try { env.ls.setItem(EV_KEEP_PRE + id, kp.raw); kw = g(env, EV_KEEP_PRE + id) === kp.raw; } catch (eK) { kw = false; }
+          if (!kw) return fin('keep-write-failed');
+          out.keep = true;
+        }
         for (var q = 0; q < pk.keys.length; q++) {
           var k = pk.keys[q], cur = g(env, k);
           if (cur == null) continue;
@@ -2224,6 +2237,7 @@
     }
     return Promise.resolve(ctx.who()).then(function (a0) {
       if (!a0) return fin('no-account');
+      if (env.evAcct != null && a0 !== env.evAcct) return fin('principal-changed');   /* ★第 2 段: 自動のときは、ON を決めたアカウント＝いまのアカウント */
       return Promise.resolve(ctx.lockHeld(id)).then(function (h) {
         if (h !== false) return fin(h === true ? 'open-in-tab' : 'locks-unavailable');
         return Promise.resolve(ctx.withOpenLock(id, function () {
@@ -2252,6 +2266,266 @@
       });
     }).then(null, function () { return fin(out.keys ? 'threw-mid' : 'threw'); });
   }
+  /* ======================================================================
+   * ★EVICT1 第 2 段（GPT #127-YW）＝自動化。第 1 段の関門（evLocal → evJudge → evictOne）は 1 つも緩めない。足すのは「いつ・どれを・何本」だけ。
+   *   誰に効くか: アカウントで決まる（端末ごとの鍵にしない）。この page の /api/auth/me の答え（fix893.serverMe()）が entitlement 'owner'・status 'active' なら ON
+   *     （PC でも iPhone でも同じ）。それ以外のアカウントは OFF。全員 ON は下の EV_AUTO_ALL の 1 行。答えが無い・読めない → OFF。
+   *     kill v292DfixEVICT1Off='1'（と STORE1 の kill）が勝つ。試験用の鍵 v292DfixEVICT1On='1' は、owner でないアカウントでも自動を有効にする（答えは要る）。
+   *     実行の直前に /api/auth/me を取り直し、同じアカウント・同じ判定のときだけ進む（fix562 の evict1Acct も同じ読み方で、proof のアカウントと突き合わせる）。
+   *   いつ: HOME だけ・AUTOCLEAN1 の後・表に出ている・オンライン・シートが開いていない・保存中でない（acIdle）・1 つの表示で 1 回・前回の実行から 10 分以上。
+   *   始める条件: この端末の空きが 200KB 未満（evHead。測れない → 動かさない）。200KB 以上なら、測るだけで終わる（通信 0・記録 0）。
+   *   選び方（evAutoPick）: 生きた行のうち、新しい方から 2 本（lastOpenedAt / updatedAt）と、直近 24 時間以内に開いた／更新したもの・時刻の無いものは必ず残す。
+   *     残りで evLocal を通ったものを、最近開いていない順に。安全な候補が無ければ何もしない（除外は緩めない）。
+   *   何本: 1 回に外すのは 2 本まで・getstory は 3 本まで・24 時間で 6 本まで（本文ごと届くため。AUTOCLEAN1 と同じ考えの上限）。
+   *     1 本外すごとに空きを測り直し、max(400KB, 直前に外した物語で空いた字数 × 1.2) 以上なら止める（外した物語を取り直せる空きを残す）。
+   *     断られた物語は、その回ではやり直さない。サーバー・Lock・門の拒否・途中で止まった（キーが減ったのに終わらなかった）→ その回は全部止める。
+   *   端末から消える情報の控え（evKeepPlan）: meta の行の createdAt と本体の origin（2 つの欄だけの筋書きの印）は取り直しでは戻らない。
+   *     外す直前（Lock の中）に v292Dfix402_evkeep_<id> へ { v:1, at, createdAt, origin } だけを書く（200 字以内。cfg・鍵・本文・題名は入れない）。
+   *     書けなかったら外さない（keep-write-failed）。前の控えがあれば、いま無い欄はそこから引き継ぐ（2 回目に外しても origin を失わない）。控える物が無ければ書かない。
+   *     鍵の名前が v292Dfix402_ で始まるのは、旧パッケージの同期（home / fix402 / fix399 の collectLS と home の g2KeyCheck）が、この接頭辞を
+   *     「端末だけ・運ばない」として既に除いているため（新しい名前にすると 3 つの部品の除外リストを直す必要がある）。KEY1 では family 'v292Dfix402_evkeep_'（kind 'flag'）、
+   *     この部品の分類は 'b'（削除済みの片づけ FREE2 / PURGE1 では物語と一緒に消える）。
+   *   戻す（evKeepRestore）: HOME で、生きた行に createdAt が無く控えにあるとき、その行の createdAt だけを足す（meta が JSON.stringify の形のときだけ・ほかは 1 文字も変えない）。
+   *     origin を本体へ戻す処理は無い（控えに残すだけ）。控えは戻した後も消さない。
+   *   試験用の上書き（evQa）: 試験の鍵 v292DfixEVICT1On='1' があるときだけ読む。v292DfixEVICT1QaLowKB / QaStopKB（200KB / 400KB の置き換え）・
+   *     v292DfixEVICT1QaOnly（対象にしてよい id をカンマ区切り。あるときは「新しい方から 2 本」の保護を外す）・v292DfixEVICT1QaAgeMin（24 時間の置き換え・分）。
+   *   記録: v292DfixSTORE1Log の evAuto（前回の時刻・24 時間の getstory の数・前回の結果）と runs の 1 行（kind 'evict-auto'）。数と理由コードだけ（id・題名は書かない）。
+   * ====================================================================== */
+  var EV_AUTO_ALL = false;   /* ★全員 ON に切り替えるときは、この 1 行を true にする（fix562 の evict1Acct も __v292DfixSTORE1b.evictAutoAll でこの値を読む） */
+  var EV_KEEP_PRE = 'v292Dfix402_evkeep_', EV_KEEP_MAX = 200, EV_PROBE = '__v543hp';   /* 測定用の一時キーは fix543 と同じ名前（fix228 / fix562 が測定用と知っている） */
+  var EV_LOW = 200 * 1024, EV_STOP = 400 * 1024, EV_STOP_X = 1.2, EV_AUTO_MAX = 2, EV_AUTO_KEEP_NEW = 2, EV_AUTO_AGE_MS = 24 * 3600 * 1000,
+      EV_AUTO_GAP_MS = 10 * 60 * 1000, EV_AUTO_QMAX = 3, EV_AUTO_DAY_QMAX = 6, EV_AUTO_DAY_MS = 24 * 3600 * 1000, EV_QA_MAX_KB = 6000;
+  var EV_QA_LOW = 'v292DfixEVICT1QaLowKB', EV_QA_STOP = 'v292DfixEVICT1QaStopKB', EV_QA_ONLY = 'v292DfixEVICT1QaOnly', EV_QA_AGE = 'v292DfixEVICT1QaAgeMin';
+  /* この回を全部止める理由（それ以外の断りは、その物語だけ飛ばして次へ） */
+  var EV_AUTO_HALT = { 'off': 1, 'no-account': 1, 'principal-changed': 1, 'server-unreachable': 1, 'locks-unavailable': 1, 'lock-busy': 1, 'policy-unavailable': 1, 'gate-unavailable': 1,
+                       'arm-refused': 1, 'policy-refused': 1, 'gate-refused': 1, 'binding-mismatch': 1, 'value-changed-mid': 1, 'meta-not-removed': 1, 'keep-write-failed': 1, 'hash-unproven': 1,
+                       'threw': 1, 'threw-mid': 1, 'meta-unreadable': 1, 'meta-not-canonical': 1, 'meta-would-empty': 1,
+                       'key1-unavailable': 1, 'vaultguard-off-vault2': 1, 'vault2-ids-unknown': 1, 'vault-unavailable': 1, 'vault-state-unknown': 1, 'open-lock-off': 1, 'restore-hold': 1 };
+  /* 誰に効くか。me = fix893.serverMe()（サーバーの答え。無ければ null）。{ on, why, acct } */
+  function evAutoWho(get, me) {
+    if (get(KILL) === '1' || get(EV_OFF) === '1') return { on: false, why: 'off', acct: null };
+    if (!me || typeof me !== 'object' || me.accountId == null || String(me.accountId) === '' || typeof me.entitlement !== 'string' || !me.entitlement) return { on: false, why: 'no-entitlement', acct: null };
+    var acct = String(me.accountId);
+    if (get(EV_ON) === '1') return { on: true, why: 'key', acct: acct };                                  /* 試験用の鍵 */
+    if (me.status === 'active' && me.entitlement === 'owner') return { on: true, why: 'owner', acct: acct };
+    if (me.status === 'active' && EV_AUTO_ALL === true) return { on: true, why: 'all', acct: acct };
+    return { on: false, why: 'not-owner', acct: null };
+  }
+  /* 試験用の上書き。試験の鍵が無ければ 1 本も読まない */
+  function evQa(get) {
+    var o = { low: EV_LOW, stop: EV_STOP, only: null, ageMs: EV_AUTO_AGE_MS, qa: false };
+    if (get(EV_ON) !== '1') return o;
+    function num(k) { var v = get(k); return (v != null && /^\d{1,7}$/.test(String(v))) ? +v : null; }
+    var lo = num(EV_QA_LOW), sp = num(EV_QA_STOP), ag = num(EV_QA_AGE), on = get(EV_QA_ONLY);
+    if (lo != null && lo >= 1) { o.low = Math.min(lo, EV_QA_MAX_KB) * 1024; o.qa = true; }
+    if (sp != null && sp >= 1) { o.stop = Math.min(sp, EV_QA_MAX_KB) * 1024; o.qa = true; }
+    if (ag != null) { o.ageMs = ag * 60000; o.qa = true; }
+    if (on != null && String(on) !== '') { o.only = {}; var a = String(on).split(','); for (var i = 0; i < a.length; i++) { var id = a[i].replace(/^\s+|\s+$/g, ''); if (ID_RE.test(id)) o.only[id] = 1; } o.qa = true; }   /* 形の違う id は入れない（1 つも無ければ対象なし） */
+    return o;
+  }
+  function evQuotaErr(e) { try { return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); } catch (x) { return false; } }
+  /* この端末の空き（字数）。HOME は fix543 を読まないので、同じ方式をここに小さく持つ: 一時キーに n 字を書けるかを試し、毎回その場で消す。
+     cap ちょうどを 1 回 → 書ければ { v: cap, lower: true }（cap 以上。それ以上は測らない＝一時の占有は cap まで）。書けなければ 0..cap-1 を二分探索 → { v, lower: false }。
+     測れない（容量以外の理由で書けない・一時キーを消せない）→ null。一時キーは残さない */
+  function evHead(env, cap) {
+    var ls = env && env.ls, bad = false;
+    if (!ls || !(typeof cap === 'number' && cap >= 1)) return null;
+    cap = Math.floor(cap);
+    function clean() { try { ls.removeItem(EV_PROBE); } catch (e) {} try { return ls.getItem(EV_PROBE) == null; } catch (e2) { return false; } }
+    function probe(n) {
+      try { ls.setItem(EV_PROBE, new Array(n + 1).join('x')); } catch (e) { if (!evQuotaErr(e)) bad = true; if (!clean()) bad = true; return false; }
+      if (!clean()) { bad = true; return false; }
+      return true;
+    }
+    if (!clean()) return null;
+    if (probe(cap)) return { v: cap, lower: true };
+    if (bad) return null;
+    var ok = -1, lo = 0, hi = cap - 1;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (probe(mid)) { ok = mid; lo = mid + 1; } else { if (bad) return null; hi = mid - 1; } }
+    if (!clean()) return null;
+    return { v: ok < 0 ? 0 : ok, lower: false };
+  }
+  /* ---- 控え（createdAt / origin） ---- */
+  function evKeepTime(v) { if (typeof v === 'string' && v.length >= 1 && v.length <= 40 && evTime(v) > 0) return v; if (typeof v === 'number' && isFinite(v) && v > 0) return v; return null; }
+  function evOriginHas(o) { return !!(o && typeof o === 'object' && !isArr(o) && evOriginOk(o) && (o.scenarioId != null || o.scenarioRev != null)); }
+  /* 控えを読む。null = 無い / { bad:true } = 読めない形 / { createdAt, origin } */
+  function evKeepRead(id, env) {
+    var raw = g(env, EV_KEEP_PRE + id); if (raw == null) return null;
+    var o = J(raw, null); if (!o || typeof o !== 'object' || isArr(o) || o.v !== 1) return { bad: true };
+    return { createdAt: evKeepTime(o.createdAt), origin: evOriginHas(o.origin) ? { scenarioId: o.origin.scenarioId == null ? null : o.origin.scenarioId, scenarioRev: o.origin.scenarioRev == null ? null : o.origin.scenarioRev } : null };
+  }
+  /* 外す前に書く控えを作る（書かない）。{ raw } = 書く / { raw: null } = 書く物が無い・同じ控えがもうある / { why } = 外さない */
+  function evKeepPlan(id, env) {
+    var rr = evRow(id, env); if (rr.why) return { why: 'meta-changed' };
+    var b = J(g(env, 'chr6_slot_' + id), null), old = evKeepRead(id, env);
+    if (old && old.bad) return { why: 'keep-unreadable' };                       /* 形の分からない控えは上書きしない */
+    var ca = evKeepTime(rr.row.createdAt), or = (b && typeof b === 'object' && !isArr(b) && evOriginHas(b.origin)) ? { scenarioId: b.origin.scenarioId == null ? null : b.origin.scenarioId, scenarioRev: b.origin.scenarioRev == null ? null : b.origin.scenarioRev } : null;
+    if (ca == null && old) ca = old.createdAt;                                   /* いま無い欄は前の控えから引き継ぐ */
+    if (or == null && old) or = old.origin;
+    if (ca == null && or == null) return { raw: null };
+    if (old && stable(old.createdAt) === stable(ca) && stable(old.origin) === stable(or)) return { raw: null };
+    var raw = null; try { raw = JSON.stringify({ v: 1, at: env.now(), createdAt: ca, origin: or }); } catch (eS) { return { why: 'keep-write-failed' }; }
+    if (raw.length > EV_KEEP_MAX) return { why: 'keep-too-large' };
+    return { raw: raw };
+  }
+  /* createdAt を戻す対象（端末だけで分かる分・読むのは meta と控え）。Vault の判定は控えを読む前 */
+  function evKeepTargets(env) {
+    var meta = metaRows(env), out = []; if (!meta) return out;
+    for (var i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e) || evKeepTime(e.createdAt) != null) continue;
+      var id = String(e.id); if (!ID_RE.test(id) || PROTECT[id] === 1 || out.indexOf(id) >= 0) continue;
+      if (vaultBlock(id, env)) continue;
+      var rr = evRow(id, env); if (rr.why) continue;
+      try { if (env.iso2Foreign && env.iso2Foreign(id)) continue; } catch (e3) { continue; }
+      var kp = evKeepRead(id, env); if (!kp || kp.bad || kp.createdAt == null) continue;
+      out.push(id); }
+    return out;
+  }
+  /* meta の、その id の生きた行に createdAt だけを足す（同期・1 回の書き込み）。ほかの行と欄は 1 文字も変えない: いまの値が JSON.stringify の形そのままのときだけ。
+     返り値 { restored, why }。ids = evKeepTargets の結果（Lock を確かめた後のもの） */
+  function evKeepRestore(env, ids) {
+    var out = { restored: 0, why: null };
+    if (!isArr(ids) || !ids.length) return out;
+    var gb = globalBlock(env); if (gb) { out.why = gb; return out; }
+    var raw = g(env, 'chr6_slots_meta'); if (raw == null) { out.why = 'meta-unreadable'; return out; }
+    var a = J(raw, null); if (!isArr(a)) { out.why = 'meta-unreadable'; return out; }
+    var same = false; try { same = JSON.stringify(a) === raw; } catch (eS) { same = false; }
+    if (!same) { out.why = 'meta-not-canonical'; return out; }
+    var now = evKeepTargets(env), n = 0;
+    for (var i = 0; i < ids.length; i++) { var id = String(ids[i]); if (now.indexOf(id) < 0) continue;
+      var kp = evKeepRead(id, env); if (!kp || kp.bad || kp.createdAt == null) continue;
+      for (var j = 0; j < a.length; j++) if (a[j] && String(a[j].id) === id && !evTombLike(a[j])) { a[j].createdAt = kp.createdAt; n++; break; } }
+    if (!n) return out;
+    var txt = null; try { txt = JSON.stringify(a); } catch (eO) { out.why = 'meta-unreadable'; return out; }
+    if (g(env, 'chr6_slots_meta') !== raw) { out.why = 'meta-changed'; return out; }
+    try { env.ls.setItem('chr6_slots_meta', txt); } catch (eW) { out.why = 'meta-write-failed'; return out; }
+    if (g(env, 'chr6_slots_meta') !== txt) { out.why = 'meta-write-failed'; return out; }
+    out.restored = n; return out;
+  }
+  /* ---- 記録（v292DfixSTORE1Log の evAuto。前回の時刻・24 時間の getstory の数・前回の結果） ---- */
+  function evAutoState(env) {
+    var o = J(g(env, LOGK) || 'null', null), a = (o && typeof o === 'object' && !isArr(o) && o.evAuto && typeof o.evAuto === 'object' && !isArr(o.evAuto)) ? o.evAuto : null, s = { lastTry: 0, q: [], last: null };
+    if (!a) return s;
+    if (typeof a.lastTry === 'number' && isFinite(a.lastTry) && a.lastTry > 0) s.lastTry = a.lastTry;
+    if (isArr(a.q)) for (var i = 0; i < a.q.length; i++) { var x = a.q[i]; if (isArr(x) && typeof x[0] === 'number' && isFinite(x[0]) && typeof x[1] === 'number' && x[1] >= 0) s.q.push([x[0], x[1]]); }
+    if (a.last && typeof a.last === 'object' && !isArr(a.last)) s.last = a.last;
+    return s;
+  }
+  function evAutoQ24(s, now) { var out = []; for (var i = 0; i < s.q.length; i++) if (s.q[i][0] > now || now - s.q[i][0] < EV_AUTO_DAY_MS) out.push(s.q[i]); return out.slice(-12); }   /* 先の時刻（時計が戻った）も数える */
+  function evAutoDayQ(s, now) { var q = evAutoQ24(s, now), n = 0; for (var i = 0; i < q.length; i++) n += q[i][1]; return n; }
+  function evAutoWrite(env, s, run) {
+    if (run) { memLog.push(run); while (memLog.length > LOG_RUNS) memLog.shift(); }
+    try {
+      var o = J(g(env, LOGK) || 'null', null); if (!o || typeof o !== 'object' || isArr(o) || !isArr(o.runs)) o = { v: 1, runs: [] };
+      o.evAuto = { v: 1, lastTry: s.lastTry, q: s.q, last: s.last };
+      if (run) { o.runs.push(run); while (o.runs.length > LOG_RUNS) o.runs.shift(); }
+      var txt = JSON.stringify(o); env.ls.setItem(LOGK, txt);
+      return g(env, LOGK) === txt;
+    } catch (e) { return false; }
+  }
+  /* ---- 選び方（端末だけ・読むのは meta と関門の鍵）。{ order: [id…]（最近開いていない順）, candidates, why: { 理由: 数 }, global } ---- */
+  function evAutoPick(env, qa) {
+    var out = { order: [], candidates: 0, why: {}, global: null }, meta = metaRows(env);
+    if (!meta) { out.global = 'meta-unreadable'; return out; }
+    var seen = {}, rows = [], now = env.now(), i;
+    for (i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e)) continue; var id = String(e.id); if (seen[id]) continue; seen[id] = 1;
+      rows.push({ id: id, t: Math.max(evTime(e.lastOpenedAt), evTime(e.updatedAt)), ix: rows.length }); }
+    out.candidates = rows.length;
+    var keep = {};
+    if (!qa.only) { var byNew = rows.slice().sort(function (a, b) { return (b.t - a.t) || (a.ix - b.ix); }); for (i = 0; i < byNew.length && i < EV_AUTO_KEEP_NEW; i++) keep[byNew[i].id] = 1; }   /* 新しい方から 2 本（QaOnly のときは外す） */
+    var pass = [];
+    for (i = 0; i < rows.length; i++) { var r = rows[i];
+      if (qa.only && qa.only[r.id] !== 1) { bump(out.why, 'qa-not-listed'); continue; }
+      if (keep[r.id] === 1) { bump(out.why, 'keep-newest'); continue; }
+      if (!r.t) { bump(out.why, 'no-time'); continue; }                           /* いつ開いたか分からない物語は自動では外さない */
+      if (!(now - r.t >= qa.ageMs)) { bump(out.why, 'recent'); continue; }        /* 直近 24 時間（先の時刻もここ） */
+      var w = evLocal(r.id, env); if (w) { bump(out.why, w); continue; }
+      pass.push(r); }
+    pass.sort(function (a, b) { return (a.t - b.t) || (a.ix - b.ix); });
+    for (i = 0; i < pass.length; i++) out.order.push(pass[i].id);
+    return out;
+  }
+  /* ---- 始めてよいか（同期・通信 0）。読むのは記録と試験の鍵、測るのは空きだけ。{ go, code, qa, s, budget, head } ---- */
+  function evAutoPre(env, opt) {
+    opt = opt || {};
+    var out = { go: false, code: null, qa: null, s: null, budget: 0, head: null };
+    if (!env || env.evict !== true) { out.code = 'off'; return out; }
+    var get = function (k) { return g(env, k); }, now = env.now();
+    out.qa = evQa(get); out.s = evAutoState(env);
+    if (opt.force !== true && out.s.lastTry > 0 && !(now - out.s.lastTry >= EV_AUTO_GAP_MS)) { out.code = 'too-soon'; return out; }   /* 時計が戻ったときもここ */
+    var dq = evAutoDayQ(out.s, now); if (dq >= EV_AUTO_DAY_QMAX) { out.code = 'day-cap'; return out; }
+    out.budget = Math.min(EV_AUTO_QMAX, EV_AUTO_DAY_QMAX - dq);
+    out.head = evHead(env, out.qa.low);
+    if (!out.head) { out.code = 'space-unknown'; return out; }
+    if (out.head.lower) { out.code = 'space-ok'; return out; }
+    out.go = true; return out;
+  }
+  /* ---- 1 回分（evAutoPre が go のときだけ）。ctx.evWho() = いまの /api/auth/me の答え（{ accountId, entitlement, status }）。
+     返り値 { code, stories, chars, q, headBefore, headAfter, headAfterLower, why, failed }。数と理由コードだけ ---- */
+  function evAutoRun(env, ctx, pre) {
+    var now = env.now(), s = pre.s, qa = pre.qa;
+    var res = { v: EV_VERSION, at: now, code: null, stories: 0, chars: 0, q: 0, candidates: 0, passed: 0, headBefore: pre.head.v, headAfter: pre.head.v, headAfterLower: false, why: {}, failed: null, qa: qa.qa === true };
+    var booked = false;
+    function fin(c) {
+      res.code = c;
+      if (booked) {   /* 試みた回だけ記録する */
+        s.q[s.q.length - 1] = [now, res.q];
+        s.last = { at: now, code: String(c), stories: res.stories, chars: res.chars, headBefore: res.headBefore, headAfter: res.headAfter };
+        var run = { at: now, v: EV_VERSION, kind: 'evict-auto', code: String(c), stories: res.stories, chars: res.chars, q: res.q, candidates: res.candidates, passed: res.passed,
+                    headBefore: res.headBefore, headAfter: res.headAfter, headAfterLower: res.headAfterLower, why: acWhyOut(res.why) };
+        if (res.failed) run.failed = String(res.failed); if (res.qa) run.qa = true;
+        res.logWritten = evAutoWrite(env, s, run);
+      }
+      return res;
+    }
+    if (env.evict !== true) return Promise.resolve(fin('off'));
+    var gb = globalBlock(env); if (gb) return Promise.resolve(fin(gb));
+    var pk = evAutoPick(env, qa); res.candidates = pk.candidates; res.passed = pk.order.length;
+    for (var w0 in pk.why) if (Object.prototype.hasOwnProperty.call(pk.why, w0)) acWhy(res, 'l:' + w0, pk.why[w0]);
+    if (pk.global) return Promise.resolve(fin(pk.global));
+    if (!pk.order.length) return Promise.resolve(fin('no-candidate'));           /* 安全な候補が無い → 何もしない（記録も書かない） */
+    /* ここから通信する。試みる前に記録する（途中で閉じても、10 分以内・上限を超えては動かない）。getstory は上限いっぱい使ったと数えておき、終わりに実数へ直す */
+    s.lastTry = now; s.q = evAutoQ24(s, now).concat([[now, pre.budget]]);
+    if (!evAutoWrite(env, s, null)) return Promise.resolve(fin('log-unwritable'));   /* 記録できなければ動かない（開くたびに動くのを防ぐ） */
+    booked = true;
+    var c2 = {}; for (var k2 in ctx) if (Object.prototype.hasOwnProperty.call(ctx, k2)) c2[k2] = ctx[k2];
+    c2.getStory = function (id) { res.q++; return ctx.getStory(id); };
+    return Promise.resolve(typeof ctx.evWho === 'function' ? ctx.evWho() : null).then(function (me1) {
+      var w1 = evAutoWho(function (kk) { return g(env, kk); }, me1);             /* 実行の直前の答えでも同じ判定・同じアカウント */
+      if (!w1.on) return fin(w1.why);
+      if (env.evAcct != null && w1.acct !== env.evAcct) return fin('principal-changed');
+      var i = 0;
+      function next() {
+        if (res.stories >= EV_AUTO_MAX) return fin('max-stories');
+        if (i >= pk.order.length) return fin(res.stories ? 'no-more-candidate' : 'none-passed');
+        if (res.q >= pre.budget) return fin('q-cap');
+        var id = pk.order[i++];
+        /* 物語ごとに env を作り直す（手動の evictOne と同じ: Vault v2 の隠した id を読み直してから。env.evFresh が無ければ同じ env） */
+        return Promise.resolve(typeof env.evFresh === 'function' ? env.evFresh() : null).then(function (ef) {
+          var src = (ef && typeof ef === 'object') ? ef : env, e2 = {}; for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) e2[k] = src[k];
+          e2.evict = true; e2.evAcct = w1.acct;
+          return evictOne(id, e2, c2);
+        }).then(function (x) {
+          if (x && x.ok === true) {
+            res.stories++; res.chars += x.chars || 0;
+            var target = Math.max(qa.stop, Math.ceil((x.chars || 0) * EV_STOP_X)), h = evHead(env, target);
+            if (!h) { res.headAfter = null; res.failed = 'space-unknown'; return fin('stopped'); }
+            res.headAfter = h.v; res.headAfterLower = h.lower === true;
+            return h.lower ? fin('recovered') : next();
+          }
+          var c = String((x && x.code) || 'threw'); acWhy(res, c);
+          if ((x && x.keys > 0) || EV_AUTO_HALT[c] === 1) { res.failed = c; return fin('stopped'); }
+          return next();                                                          /* この物語は、この回ではやり直さない */
+        }, function () { res.failed = 'threw'; return fin('stopped'); });
+      }
+      return next();
+    }).then(null, function () { res.failed = 'threw'; return fin('stopped'); });
+  }
+  /* 試験・下見用: evAutoPre → evAutoRun を続けて（始めない理由は code に）。返り値は evAutoRun と同じ形 */
+  function evAutoOnce(env, ctx, opt) {
+    var pre = evAutoPre(env, opt);
+    if (!pre.go) return Promise.resolve({ v: EV_VERSION, at: env && env.now ? env.now() : 0, code: pre.code, stories: 0, chars: 0, q: 0, headBefore: pre.head ? pre.head.v : null, headAfter: pre.head ? pre.head.v : null, why: {} });
+    return evAutoRun(env, ctx, pre);
+  }
   var api = { version: VERSION, NOTICE: NOTICE, ID_RE: ID_RE, MAX_MULTI: MAX_MULTI, OPEN_LOCK: OPEN_LOCK, MAT_LOCK: MAT_LOCK, keysFor: keysFor, purgeList: purgeList, localBlock: localBlock, candidates: candidates,
               serverEval: serverEval, survey: survey, freeOne: freeOne, freeMany: freeMany, lockCtx: lockCtx, stable: stable,
               writeLog: writeLog, logOfSurvey: logOfSurvey, _memLog: function () { return memLog.slice(); },
@@ -2263,6 +2537,8 @@
               /* ★DISCARD2 */ d2Owners: d2Owners, d2Plan: d2Plan, d2Local: d2Local, d2Survey: d2Survey, d2One: d2One, d2Run: d2Run, d2Server: d2Server, D2_SKIP: D2_SKIP,
               /* ★DISCARD1 */ d1Local: d1Local, d1Server: d1Server, d1Survey: d1Survey, d1One: d1One, d1Run: d1Run, d1Cat: d1Cat, D1_ACK: D1_ACK, D1_OVERRIDE: D1_OVERRIDE,
               /* ★EVICT1 */ EV_ON: EV_ON, EV_OFF: EV_OFF, EV_ORIGIN: EV_ORIGIN, EV_VERSION: EV_VERSION, EV_MAX_ASK: EV_MAX_ASK, evOnGet: evOnGet, evLocal: evLocal, evExtra: evExtra, evPick: evPick, evServer: evServer, evJudge: evJudge, evDry: evDry, evMetaPlan: evMetaPlan, evictOne: evictOne,
+              /* ★EVICT1 第 2 段 */ EV_AUTO_ALL: EV_AUTO_ALL, EV_KEEP_PRE: EV_KEEP_PRE, EV_LOW: EV_LOW, EV_STOP: EV_STOP, EV_AUTO_MAX: EV_AUTO_MAX, EV_AUTO_GAP_MS: EV_AUTO_GAP_MS, EV_AUTO_QMAX: EV_AUTO_QMAX, EV_AUTO_DAY_QMAX: EV_AUTO_DAY_QMAX,
+              evAutoWho: evAutoWho, evQa: evQa, evHead: evHead, evKeepRead: evKeepRead, evKeepPlan: evKeepPlan, evKeepTargets: evKeepTargets, evKeepRestore: evKeepRestore, evAutoState: evAutoState, evAutoPick: evAutoPick, evAutoPre: evAutoPre, evAutoRun: evAutoRun, evAutoOnce: evAutoOnce,
               /* ★FREE2c */ judgeOne: judgeOne, /* ★FREE2d */ _memoClear: function () { MEMO = {}; }, tombHashCheck: tombHashCheck, F2_VERSION: F2_VERSION };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 
@@ -2468,6 +2744,68 @@
   function evEnv() { var e = benv(); e.evict = evOnGet(lsg); e.liveProof = evLiveProofB; e.evOrigin = lsg(EV_ORIGIN) === '1'; return e; }
   function evReady() { if (!ready()) return false; var I = root.__v292Dfix562, W = root.__v292Dfix697;
     return !!(I && typeof I.evict1Arm === 'function' && typeof I.evict1Disarm === 'function' && W && typeof W.projectionV2 === 'function' && typeof W.canonicalString === 'function'); }
+  /* ★EVICT1 第 2 段: 自動の入口の部品（HOME）。誰に効くかは、この page の /api/auth/me の答え（fix893.serverMe()・メモリだけ。印の写しは使わない）で決める */
+  var NOTICE_EV = function (n) { return '端末の空きを確保するため、しばらく開いていない物語 ' + n + ' 件の、この端末の中の写しだけを整理しました。物語は削除されていません（クラウドにあり、開くと自動で取り込みます）。'; };
+  function evMe() { try { var A = root.__v292Dfix893; return (A && typeof A.serverMe === 'function') ? A.serverMe() : null; } catch (e) { return null; } }
+  function evWhoNow() { return evAutoWho(lsg, evMe()); }
+  function evMeFresh() {   /* 実行の直前に取り直す（読むだけ） */
+    try { return root.fetch('/api/auth/me', { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: { 'x-chronicle-csrf': '1' } })
+      .then(function (r) { return r && r.ok ? r.json() : null; }, function () { return null; })
+      .then(function (j) { return (j && j.ok === true && j.accountId) ? { accountId: String(j.accountId), entitlement: j.entitlement, status: j.status } : null; }, function () { return null; }); } catch (e) { return Promise.resolve(null); }
+  }
+  function evAutoEnv(w) { var e = evEnv(); e.evict = true; e.evAcct = w.acct; return e; }   /* 自動: 鍵が無くても、アカウントで ON と決まったときだけ呼ぶ */
+  st.evict = { why: null, last: null, keep: null, runs: 0 };
+  var evAutoBusy = false;
+  /* createdAt を戻す（対象があるときだけ。無ければ読むだけで終わる＝通信 0・書き込み 0）。開いている物語は飛ばす。書くのは materialization の Lock の中 */
+  function evKeepRestoreB(w) {
+    var ids0 = []; try { ids0 = evKeepTargets(evAutoEnv(w)); } catch (e0) { ids0 = []; }
+    if (!ids0.length) return Promise.resolve({ restored: 0, why: null });
+    var cx = bctx();
+    return vgThen(function () {
+      var ids = [], chain = Promise.resolve();
+      ids0.forEach(function (id) { chain = chain.then(function () { return Promise.resolve(cx.lockHeld(id)).then(function (h) { if (h === false) ids.push(id); }, function () {}); }); });
+      return chain.then(function () {
+        if (!ids.length) return { restored: 0, why: 'open-in-tab' };
+        return Promise.resolve(cx.withMatLock(function () { return evKeepRestore(evAutoEnv(w), ids); })).then(function (m) {
+          if (!m || m.granted !== true) return { restored: 0, why: m && m.api === false ? 'locks-unavailable' : 'lock-busy' };
+          return m.threw ? { restored: 0, why: 'threw' } : m.value; });
+      });
+    }).then(null, function () { return { restored: 0, why: 'threw' }; });
+  }
+  function evAutoLock(fn) {
+    try { var L = root.navigator.locks; return Promise.resolve(L.request('chronicle:evict1-auto', { mode: 'exclusive', ifAvailable: true }, function (lk) { return lk ? fn() : { code: 'busy' }; })).then(function (x) { return x || { code: 'busy' }; }); }
+    catch (e) { return Promise.resolve({ code: 'busy' }); }
+  }
+  /* 自動と同じ 1 回分。始めない理由は code に（off / no-entitlement / not-owner / not-home / not-ready / busy / too-soon / day-cap / space-ok / space-unknown / no-candidate …）。
+     空きが足りているとき・誰にも効かないときは、通信も記録の書き込みもしない */
+  function evAutoGo(opt) {
+    function why(c) { st.evict.why = c; return { ok: false, code: c }; }
+    var w = evWhoNow(); if (!w.on) return Promise.resolve(why(w.why));
+    try { if (/[?&]story=/.test(String(root.location.search || ''))) return Promise.resolve(why('not-home')); } catch (eL) {}
+    if (evAutoBusy) return Promise.resolve(why('busy'));
+    if (!evReady()) return Promise.resolve(why('not-ready'));
+    if (!acIdle() || acBusyN > 0) return Promise.resolve(why('busy'));
+    evAutoBusy = true;
+    return evKeepRestoreB(w).then(function (kr) {
+      st.evict.keep = { restored: kr.restored || 0, why: kr.why || null };
+      if (!acIdle() || acBusyN > 0) return { code: 'busy' };
+      /* 同じ端末のほかのタブの HOME と重ならないよう、1 回分は Web Lock の中で（取れなければこの表示では動かない）。前回の時刻・空きは Lock の中で読む */
+      return evAutoLock(function () {
+        var pre = evAutoPre(evAutoEnv(w), { force: !!(opt && opt.force === true) });
+        if (!pre.go) return { code: pre.code, headBefore: pre.head ? pre.head.v : null };
+        var cx = bctx(); cx.evWho = evMeFresh;
+        return vgThen(function () { var e = evAutoEnv(w); e.evFresh = function () { return vgThen(function () { return evAutoEnv(w); }); }; return evAutoRun(e, cx, pre); });
+      });
+    }).then(function (r) {
+      evAutoBusy = false; st.evict.why = r.code;
+      if (r.logWritten !== undefined) { st.evict.runs++; st.evict.last = { at: r.at, code: r.code, stories: r.stories, chars: r.chars, headBefore: r.headBefore, headAfter: r.headAfter }; }
+      if (r.stories > 0) {
+        try { var F7 = root.__v292Dfix757; r.listRefreshed = !!(F7 && typeof F7.refresh === 'function' && F7.refresh()); } catch (eR) { r.listRefreshed = false; }
+        try { r.noticed = typeof root.__v292DhomeNoteAdd === 'function' && root.__v292DhomeNoteAdd(NOTICE_EV(r.stories), 'evict1') === true; } catch (eN) { r.noticed = false; }   /* 1 回だけ・外した数だけ（id・題名は出さない） */
+      }
+      r.ok = r.stories > 0; return r;
+    }, function () { evAutoBusy = false; return why('threw'); });
+  }
 
   /* ======================================================================
    * ★FREE3（GPT #127-WZ ①・2026-11-23・既定 OFF・鍵 v292DfixFREE3On='1'・kill v292DfixFREE3Off='1'。DISCARD1 の kill v292DfixDISCARD1Off・STORE1 の kill も勝つ）
@@ -2922,13 +3260,24 @@
         writeLog(e, run);
         if (x.keys > 0) { try { var F7 = root.__v292Dfix757; x.listRefreshed = !!(F7 && typeof F7.refresh === 'function' && F7.refresh()); } catch (eR) { x.listRefreshed = false; } }
         return x; }, function () { return { ok: false, code: 'threw', id: String(id), keys: 0, chars: 0, metaRemoved: false }; }); },
-    status: function () { return JSON.parse(JSON.stringify({ version: VERSION, vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
+    /* ★EVICT1 第 2 段: 自動と同じ処理を手で 1 回だけ走らせる口（試験の鍵 v292DfixEVICT1On があるときだけ）。{ force:true } は 10 分の間隔だけを見ない。
+       ほかの条件（誰に効くか・HOME・表に出ている・保存中でない・空き・1 日の上限・関門）はそのまま。 */
+    evictAuto: function (opt) { if (!evOnGet(lsg)) return Promise.resolve({ ok: false, code: 'off' }); return evAutoGo({ force: !!(opt && opt.force === true) }); },
+    evictAutoAll: EV_AUTO_ALL,   /* fix562 の evict1Acct が読む（全員 ON かどうか） */
+    status: function () { return JSON.parse(JSON.stringify({ version: VERSION, evict: evStatus(), vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };
   (function () {   /* ★VAULTGUARD1: 判定と実行の入口は、先に Vault v2 の隠した id を読む */
     var A = root.__v292DfixSTORE1b; ['explain', 'planByReason', 'discard2DryRun', 'discard2Run', 'discard1DryRun', 'discard1Run', 'free2DryRun'].forEach(function (k) {
       var f = A[k]; if (typeof f !== 'function') return; A[k] = function () { var a = arguments, s = this; return vgThen(function () { return f.apply(s, a); }); }; });
     var ac = A.autoclean; A.autoclean = function (opt) { if (opt && (opt.dryRun === true || opt.run === true)) { var s = this; return vgThen(function () { return ac.call(s, opt); }); } return ac.call(this, opt); };
   })();
+  /* ★EVICT1 第 2 段の観測（数と理由コードだけ。id・題名は入れない）。auto = いまの答えで自動が効くか・why = 動かなかった（または終わった）理由・last = 最後に試みた回 */
+  function evStatus() {
+    var w = { on: false, why: 'threw' }, last = st.evict.last;
+    try { w = evWhoNow(); } catch (e) {}
+    if (!last && w.on) { try { var s0 = evAutoState({ ls: root.localStorage }); if (s0.last) last = { at: s0.last.at, code: s0.last.code, stories: s0.last.stories, chars: s0.last.chars, headBefore: s0.last.headBefore, headAfter: s0.last.headAfter }; } catch (e2) {} }
+    return { v: EV_VERSION, auto: w.on === true, by: w.on ? w.why : null, why: w.on ? st.evict.why : w.why, last: last || null, keep: st.evict.keep, all: EV_AUTO_ALL === true };
+  }
   function boot() {
     decorate();
     try { var mo = new root.MutationObserver(function () { if (!root.document.getElementById('s1bBtn')) decorate(); }); mo.observe(root.document.body, { childList: true, subtree: true }); } catch (e) {}
@@ -2938,6 +3287,28 @@
   /* ★AUTOCLEAN1 の自動の入口（HOME だけ: この部品は home.html だけが読む。念のため ?story= の画面でも動かない）。
      読み込みから AC_DELAY_MS 後、アイドルのときに 1 回だけ試す。条件が合わなければ少し待って最大 AC_TRIES 回まで見直す。画面には何も出さない。 */
   var AC_DELAY_MS = 30000, AC_TRIES = 6, AC_RETRY_MS = 20000, acTries = 0, acDone = false;
+  /* ★EVICT1 第 2 段: 自動は AUTOCLEAN1 の後で（この表示で 1 回だけ）。AUTOCLEAN1 が走っている間（acBusyN）は始めない。
+     誰にも効かない（鍵も owner も無い）と分かったら、そこで終わる（timer・測定・通信・書き込み 0）。答えがまだ無い・忙しいときは少し待って最大 EV_TRIES 回まで見直す */
+  var acBusyN = 0, evKicked = false, evAutoDone = false, evTries = 0, EV_TRIES = 4, EV_AFTER_AC_MS = 8000;
+  /* ★統括の保留（2026-12-02）: owner のアカウントでも、鍵なしの「自動の入口」はまだ開けない（EV_AUTO_OWNER_GO = false）。
+     理由: 外した物語を後で開くとき、端末の空きが足りないと取り直しが途中で止まり得る（fix705 は本体を書いた後のサイドの失敗を巻き戻さない）。
+     その手当て（開く前に空きを確かめる）と PC の実機確認が済んだら、この 1 行を true にする。試験用の鍵（v292DfixEVICT1On）の端末では今のまま動く。 */
+  var EV_AUTO_OWNER_GO = false;
+  function evOwnerHold(w) { return !!(w && w.on && w.why === 'owner' && EV_AUTO_OWNER_GO !== true); }
+  function evAutoAfterAc() { if (evKicked) return; evKicked = true;
+    var w = evWhoNow(); if (!w.on && w.why !== 'no-entitlement') { evAutoDone = true; st.evict.why = w.why; return; }   /* 誰にも効かない: timer も置かない */
+    if (evOwnerHold(w)) { evAutoDone = true; st.evict.why = 'owner-hold'; return; }   /* ★保留中: timer も置かない */
+    root.setTimeout(evAutoKick, EV_AFTER_AC_MS); }
+  function evAutoKick() {
+    if (evAutoDone) return;
+    var w = evWhoNow();
+    if (!w.on) { st.evict.why = w.why; if (w.why === 'no-entitlement' && ++evTries <= EV_TRIES) root.setTimeout(evAutoKick, AC_RETRY_MS); else evAutoDone = true; return; }
+    if (evOwnerHold(w)) { evAutoDone = true; st.evict.why = 'owner-hold'; return; }   /* ★保留中 */
+    try { if (/[?&]story=/.test(String(root.location.search || ''))) { evAutoDone = true; st.evict.why = 'not-home'; return; } } catch (e) {}
+    if (!evReady() || !acIdle() || acBusyN > 0 || evAutoBusy) { st.evict.why = evReady() ? 'busy' : 'not-ready'; if (++evTries <= EV_TRIES) root.setTimeout(evAutoKick, AC_RETRY_MS); else evAutoDone = true; return; }
+    evAutoDone = true;
+    evAutoGo({});
+  }
   st.autoclean = null;
   function acIdle() {
     try { if (root.document.hidden) return false; } catch (e) {}
@@ -2949,12 +3320,12 @@
   }
   function acTick() {
     if (acDone) return;
-    if (!acOnGet(lsg)) { acDone = true; st.autoclean = { code: 'off' }; return; }
+    if (!acOnGet(lsg)) { acDone = true; st.autoclean = { code: 'off' }; evAutoAfterAc(); return; }
     try { if (/[?&]story=/.test(String(root.location.search || ''))) { acDone = true; return; } } catch (e) {}
-    if (!ready() || !acIdle()) { if (++acTries < AC_TRIES) root.setTimeout(acTick, AC_RETRY_MS); else st.autoclean = { code: 'not-idle' }; return; }
+    if (!ready() || !acIdle()) { if (++acTries < AC_TRIES) root.setTimeout(acTick, AC_RETRY_MS); else { st.autoclean = { code: 'not-idle' }; evAutoAfterAc(); } return; }
     acDone = true;
     var vuRerunDone = false;   /* ★VAULTUNI1 r2: やり直しはこのページで 1 回だけ */
-    var go = function (ro) { vgThen(function () { return acRunOnce(benv(), bctx(), ro); }).then(function (r) {
+    var go = function (ro) { acBusyN++; vgThen(function () { return acRunOnce(benv(), bctx(), ro); }).then(function (r) { acBusyN--; evAutoAfterAc(); return r; }, function (e) { acBusyN--; evAutoAfterAc(); throw e; }).then(function (r) {   /* ★EVICT1 第 2 段: AUTOCLEAN1 の 1 回目が終わってから */
         if (ro && ro.vuRerun && (!r || r.code === 'not-due' || r.code === 'day-cap' || r.code === 'off')) { st.vuRerunNotRun = (st.vuRerunNotRun || 0) + 1; st.vuRerunLast = r && r.code; return; }   /* ★VAULTUNI1 r2: 走らなかったやり直しは前の回の診断を上書きしない */
         st.autoclean = { code: r.code, freed: r.freed || 0, stories: r.stories || 0, snapshots: r.snapshots || 0, failed: r.failed || 0, gens: r.gens || 0, genChars: r.genChars || 0 }; if (ro && ro.vuRerun) st.autoclean.vuRerun = true; acChain(r);
         try { var U = root.__v292DfixVAULTUNI1; if (U && U.on() && !vuRerunDone) U.hold('store1b', function () { if (!vuRerunDone && acOnGet(lsg) && ready() && acIdle()) { vuRerunDone = true; st.vuRerun = (st.vuRerun || 0) + 1; go({ vuRerun: true }); } }); } catch (eH) {} }, function () { st.autoclean = { code: 'threw' }; }); };   /* ★VAULTUNI1: 分からなかった物語は、判定が取れてから入口（acRunOnce の全部の確かめ）をやり直す。r2: 24 時間の間隔に当たらないよう 1 回だけ印を渡す */   /* ★VAULTUNI1: 分からなかった物語は、判定が取れてから入口（acRunOnce の全部の確かめ）をやり直す */
@@ -2965,8 +3336,8 @@
     if (!r || r.code !== 'done' || r.failed || r.more !== true || ((r.freed || 0) + (r.stories || 0)) < 1) return;
     var pc = acPace(benv()); if (!pc.b || !acOnGet(lsg)) return;
     root.setTimeout(function () { if (!acOnGet(lsg) || !ready() || !acIdle()) return;
-      vgThen(function () { return acRunOnce(benv(), bctx(), { chain: true }); }).then(function (r2) { if (r2 && r2.code !== 'not-due') st.autoclean = { code: r2.code, freed: r2.freed || 0, stories: r2.stories || 0, snapshots: r2.snapshots || 0, failed: r2.failed || 0, gens: r2.gens || 0, genChars: r2.genChars || 0, chain: true }; }, function () {}); }, 5000);
+      acBusyN++; vgThen(function () { return acRunOnce(benv(), bctx(), { chain: true }); }).then(function (r2) { acBusyN--; return r2; }, function (e) { acBusyN--; throw e; }).then(function (r2) { if (r2 && r2.code !== 'not-due') st.autoclean = { code: r2.code, freed: r2.freed || 0, stories: r2.stories || 0, snapshots: r2.snapshots || 0, failed: r2.failed || 0, gens: r2.gens || 0, genChars: r2.genChars || 0, chain: true }; }, function () {}); }, 5000);
   }
-  function acSchedule() { if (!acOnGet(lsg)) return;   /* r3: OFF の端末では timer も置かない（土台と同じ） */ root.setTimeout(acTick, (+lsg('v292DfixAUTOCLEAN1DelayMs') > 0 ? +lsg('v292DfixAUTOCLEAN1DelayMs') : AC_DELAY_MS)); }
+  function acSchedule() { if (!acOnGet(lsg)) { root.setTimeout(evAutoAfterAc, AC_DELAY_MS); return; }   /* r3: OFF の端末では AUTOCLEAN1 の timer は置かない。★EVICT1 第 2 段: 自動の入口だけ同じ遅れで 1 回 */ root.setTimeout(acTick, (+lsg('v292DfixAUTOCLEAN1DelayMs') > 0 ? +lsg('v292DfixAUTOCLEAN1DelayMs') : AC_DELAY_MS)); }
   if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', function () { root.setTimeout(boot, 1500); }); else root.setTimeout(boot, 1500);
 })(typeof window !== 'undefined' ? window : null);
