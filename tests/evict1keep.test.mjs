@@ -8,7 +8,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } };
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292DfixSTORE1b-device-free.js'];
 // ★r5: the shipped file has the owner's keyless entry open and capped at 1 story per page view. OPEN = shipped file with the cap lifted to 2 (keeps the multi-story paths covered); HOLD = the entry closed again.
-const SHIP = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
+const SHIP0 = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));   // as shipped (r7: all accounts ON, 1 story per automatic run)
+/* r7: the sections below were written for the owner-only stage. They keep testing that gating on a copy with EV_AUTO_ALL = false and the earlier
+   automatic cap of 2; the all-accounts behaviour of the shipped file is tested in the "r7 ALL1" section. */
+const SHIP = Object.assign({}, SHIP0); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_ALL = true;', m = 'EV_STOP_X = 1.2, EV_AUTO_MAX = 1,';
+  if (SHIP0[k].split(a).length !== 2 || SHIP0[k].split(m).length !== 2) throw new Error('EV_AUTO_ALL / EV_AUTO_MAX line not found exactly once');
+  SHIP[k] = SHIP0[k].replace(a, 'var EV_AUTO_ALL = false;').replace(m, 'EV_STOP_X = 1.2, EV_AUTO_MAX = 2,'); }
 const HOLD = Object.assign({}, SHIP), OPEN = Object.assign({}, SHIP); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = true;', c = 'var EV_AUTO_MAX_OWNER = 1;'; if (SHIP[k].split(a).length !== 2 || SHIP[k].split(c).length !== 2) throw new Error('EV_AUTO_OWNER_GO / EV_AUTO_MAX_OWNER line not found exactly once'); HOLD[k] = SHIP[k].replace(a, 'var EV_AUTO_OWNER_GO = false;'); OPEN[k] = SHIP[k].replace(c, 'var EV_AUTO_MAX_OWNER = 2;'); }
 const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const NOW = Date.now(), DAY = 86400000, iso = ms => new Date(NOW - ms).toISOString();
@@ -265,7 +270,7 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
   // nothing can be removed safely: not opened
   const X3 = boot(HOLD, fixture(F => { F.me = BETA; F.list.forEach(s => { s.row.lastOpenedAt = s.row.updatedAt = iso(30 * 60000); }); F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), Object.assign({}, noAC, ON)); X3.S.free(50 * KB); const b3 = X3.S.dump();
   const r3 = await X3.pub.evictOpenCheck(ID.gone);
-  A(r3.go === false && r3.code === 'space-short-after' && X3.calls.getstory.length === 0 && same(minus(b3, ['v292DfixSTORE1Log']), minus(X3.S.dump(), ['v292DfixSTORE1Log'])) && X3.calls.notes.some(n => n[0] === NOTICE), 'open check with the test key, every story opened within the hour: nothing removed, not opened, notice shown: ' + JSON.stringify(r3));
+  A(r3.go === false && r3.code === 'space-short-after' && X3.calls.getstory.length === 0 && same(minus(b3, ['v292DfixSTORE1Log']), minus(X3.S.dump(), ['v292DfixSTORE1Log'])) && X3.calls.notes.some(n => n[0].indexOf(NOTICE) === 0), 'open check with the test key, every story opened within the hour: nothing removed, not opened, notice shown: ' + JSON.stringify(r3));
   // r6: a story last opened 2 hours ago may be removed for an open (the automatic run keeps 24 hours)
   const X3b = boot(HOLD, fixture(F => { F.me = BETA; F.list.forEach(s => { s.row.lastOpenedAt = s.row.updatedAt = iso(2 * 3600000); }); F.list[1] = story(ID.s1, '大きい物語', { age: 2 * 3600000 + 1000, big: 300 * KB }); F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), Object.assign({}, noAC, ON)); X3b.S.free(50 * KB);
   const r3b = await X3b.pub.evictOpenCheck(ID.gone);
@@ -396,6 +401,24 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
   { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; F.init.v292DfixSTORE1Log = JSON.stringify({ v: 1, runs: [], evAuto: { v: 1, lastTry: Date.now() - 1000, q: [[Date.now() - 1000, 6]], last: null } }); })), noAC); X.S.free(60 * KB);
     const r = await X.pub.evictOpenCheck(ID.gone);
     A(r.go === true && !has(X, ID.s1), 'r6: the automatic day cap (6) and the 10-minute gap do not stop an open: ' + JSON.stringify(r)); }
+}
+
+// ===== r7 ALL1: the shipped file (all accounts ON, 1 story per automatic run) =====
+{ const big = story(ID.gone, '雲の物語', { big: 100 * KB });
+  const fx = me => fixture(F => { F.me = me; F.list[1] = story(ID.s1, '大きい物語', { age: 40 * DAY, big: 300 * KB }); F.after = G => { G.server[ID.gone] = big.server; }; });
+  { const X = boot(SHIP0, fx(BETA), noAC); X.S.free(60 * KB); const st0 = X.pub.status().evict;
+    A(st0.auto === true && st0.by === 'all' && X.pub.evictAutoAll === true, 'r7: another account is ON without a key (by all): ' + JSON.stringify({ auto: st0.auto, by: st0.by }));
+    const r = await X.pub.evictOpenCheck(ID.gone), last = X.calls.notes[X.calls.notes.length - 1];
+    A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && X.calls.getstory.filter(i => i === ID.gone).length === 1, 'r7: another account, cloud row, short: room made, opened: ' + JSON.stringify(r)); }
+  { const X = boot(SHIP0, fx(BETA), noAC); X.S.free(60 * KB); X.win.__v292DfixISO1 = { verdict: () => 'unknown' }; const r = await X.pub.evictOpenCheck(ID.gone), last = X.calls.notes[X.calls.notes.length - 1][0];
+    A(r.go === false && has(X, ID.s1) && /［記録 space-short-after/.test(last) && /not-mine/.test(last) && last.indexOf(ID.gone) < 0, 'r7: another account also sees the short record (no id): ' + last); }
+  { const X = boot(SHIP0, fx(null), noAC); X.S.free(60 * KB); const p0 = X.pub.evictOpenCheck(ID.gone); let r = null; p0.then(v => { r = v; }); await settle(X);
+    const RD = Date; X.win.Date = class extends RD { static now() { return RD.now() + 9000; } }; await drain(X); await settle(X); X.win.Date = RD; await p0;
+    A(r && r.go === false && has(X, ID.s1) && X.calls.getstory.every(i => i === ID.gone), 'r7: no account answer -> nothing removed, no other story asked about: ' + JSON.stringify(r)); }
+  { const X = boot(SHIP0, fx(BETA), Object.assign({}, noAC, { v292DfixEVICT1Off: '1' })); X.S.free(60 * KB); const st0 = X.pub.status().evict; const r = X.pub.evictOpenCheck(ID.gone);
+    A(st0.auto !== true && r === null && has(X, ID.s1), 'r7: the device kill still wins for every account'); }
+  { const X = boot(SHIP0, fx(BETA), Object.assign({}, noAC, ON)); X.S.free(60 * KB); const r = await X.pub.evictAuto({ force: true });
+    A(r && r.stories <= 1, 'r7: an automatic run removes at most 1 story for any account: ' + JSON.stringify(r && { code: r.code, stories: r.stories })); }
 }
 
 // ===== 7. home.html: openStory waits for the answer; a row without a body shows what the cloud says =====

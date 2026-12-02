@@ -2331,9 +2331,10 @@
    *   記録: v292DfixSTORE1Log の evAuto（前回の時刻・24 時間の getstory の数・前回の結果）と runs の 1 行（kind 'evict-auto'）。数と理由コードだけ（id・題名は書かない）。
    * ====================================================================== */
   var EV_AUTO_MAX_OWNER = 1;   /* ★r5（2026-12-02）: owner のアカウントで鍵なしに動く段階では、1 回のホームの表示で外すのは 1 本まで（試験の鍵・全員 ON のときは EV_AUTO_MAX） */
-  var EV_AUTO_ALL = false;   /* ★全員 ON に切り替えるときは、この 1 行を true にする（fix562 の evict1Acct も __v292DfixSTORE1b.evictAutoAll でこの値を読む） */
+  var EV_AUTO_ALL = true;    /* ★r7 ALL1（2026-12-02・GPT #127-ZD の 5 関門 PASS・Owner の iPhone の実機 2 回）: 全アカウント ON。全体を止めるときはこの 1 行を false にして出荷（約 1 分）。端末ごとは kill v292DfixEVICT1Off。 */
+  /* ★全員 ON に切り替えるときは、この 1 行を true にする（fix562 の evict1Acct も __v292DfixSTORE1b.evictAutoAll でこの値を読む） */
   var EV_KEEP_PRE = 'v292Dfix402_evkeep_', EV_KEEP_MAX = 400, EV_PROBE = '__v543hp';   /* 測定用の一時キーは fix543 と同じ名前（fix228 / fix562 が測定用と知っている） */
-  var EV_LOW = 200 * 1024, EV_STOP = 400 * 1024, EV_STOP_X = 1.2, EV_AUTO_MAX = 2, EV_AUTO_KEEP_NEW = 2, EV_AUTO_AGE_MS = 24 * 3600 * 1000,
+  var EV_LOW = 200 * 1024, EV_STOP = 400 * 1024, EV_STOP_X = 1.2, EV_AUTO_MAX = 1,   /* ★r7: 全員 1 回 1 本（Owner で確かめた値） */ EV_AUTO_KEEP_NEW = 2, EV_AUTO_AGE_MS = 24 * 3600 * 1000,
       EV_AUTO_GAP_MS = 10 * 60 * 1000, EV_AUTO_QMAX = 3, EV_AUTO_DAY_QMAX = 6, EV_AUTO_DAY_MS = 24 * 3600 * 1000, EV_QA_MAX_KB = 6000;
   var EV_QA_LOW = 'v292DfixEVICT1QaLowKB', EV_QA_STOP = 'v292DfixEVICT1QaStopKB', EV_QA_ONLY = 'v292DfixEVICT1QaOnly', EV_QA_AGE = 'v292DfixEVICT1QaAgeMin';
   /* この回を全部止める理由（それ以外の断りは、その物語だけ飛ばして次へ） */
@@ -3002,13 +3003,13 @@
     return new Promise(function (res) { (function poll() { if (evOpenIdle()) return res(true); if (Date.now() - t0 >= EV_OPEN_WAIT_MS) return res(false); root.setTimeout(poll, EV_OPEN_POLL_MS); })(); });
   }
   function evOpenSet(o) { o.at = Date.now(); st.evict.open = o;
-    try { var w = evWhoNow(); if (w && w.why === 'owner') root.sessionStorage.setItem('v292DfixEVICT1_open', JSON.stringify({ at: o.at, owner: true, code: String(o.code || ''), src: String(o.src || ''), need: o.need == null ? null : o.need, head: o.head == null ? null : o.head, stories: o.stories || 0 }));
+    try { var w = evWhoNow(); if (w && w.on === true) root.sessionStorage.setItem('v292DfixEVICT1_open', JSON.stringify({ at: o.at, owner: true, code: String(o.code || ''), src: String(o.src || ''), need: o.need == null ? null : o.need, head: o.head == null ? null : o.head, stories: o.stories || 0 }));
       else root.sessionStorage.removeItem('v292DfixEVICT1_open'); } catch (e) {} }   /* ★r6c: 記録（このタブだけ・Owner のアカウントのときだけ・id や題名は持たない）。r6d: owner の印を書いた時点で残す（取り込み失敗の後の HOME はまだアカウントの答えが無い） */
   function evTimed(p, ms, v) { return new Promise(function (res) { var done = false; var t = root.setTimeout(function () { if (!done) { done = true; res(v); } }, ms);
       Promise.resolve(p).then(function (x) { if (!done) { done = true; try { root.clearTimeout(t); } catch (e) {} res(x); } }, function () { if (!done) { done = true; try { root.clearTimeout(t); } catch (e) {} res(v); } }); }); }   /* ★r6d: 上限つきで待つ */
   var EV_OPEN_VG_MS = 10000, EV_OPEN_RUN_MS = 90000, EV_OPEN_ME_MS = 8000;
   function evOpenTag() {   /* ★r6c: Owner のアカウントでだけ、知らせの末尾に短い記録を付ける（次に何が起きたかを画面写しだけで分かるように） */
-    try { var w = evWhoNow(); if (!w || w.why !== 'owner') return ''; var o = st.evict.open || {};
+    try { var w = evWhoNow(); if (!w || w.on !== true) return ''; var o = st.evict.open || {};   /* ★r7: 記録は EVICT1 が動く全員に（コードと数だけ） */
       return '［記録 ' + String(o.code || '-') + '・要る ' + (o.need == null ? '-' : Math.round(o.need / 1024) + 'K') + '・空き ' + (o.head == null ? '-' : Math.round(o.head / 1024) + 'K') +
              '・外した ' + (o.stories || 0) + '・候補 ' + (o.passed == null ? '-' : o.passed) + '/' + (o.cand == null ? '-' : o.cand) + '・止まり ' + String(o.stop || '-') + evWhyTop(o.why) + '］'; } catch (e) { return ''; } }
   function evWhyTop(w) { try { if (!w || typeof w !== 'object') return ''; var k = Object.keys(w).filter(function (x) { return typeof w[x] === 'number' && w[x] > 0; }).sort(function (a, b) { return w[b] - w[a]; }).slice(0, 3);

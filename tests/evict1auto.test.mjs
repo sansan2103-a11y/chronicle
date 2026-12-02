@@ -8,7 +8,12 @@ let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } 
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292DfixSTORE1b-device-free.js'];
 // ★r5: the shipped file has the owner's keyless entry open (EV_AUTO_OWNER_GO = true) and caps the owner stage at 1 story per page view (EV_AUTO_MAX_OWNER = 1).
 // SHIP = the files exactly as shipped; CUR = shipped with the owner cap lifted to 2 (keeps the 2-story paths covered); HOLD = shipped with the entry closed again (must keep doing nothing).
-const SHIP = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
+const SHIP0 = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));   // as shipped (r7: all accounts ON, 1 story per automatic run)
+/* r7: the sections below were written for the owner-only stage. They keep testing that gating on a copy with EV_AUTO_ALL = false and the earlier
+   automatic cap of 2; the all-accounts behaviour of the shipped file is tested in the "r7 ALL1" section. */
+const SHIP = Object.assign({}, SHIP0); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_ALL = true;', m = 'EV_STOP_X = 1.2, EV_AUTO_MAX = 1,';
+  if (SHIP0[k].split(a).length !== 2 || SHIP0[k].split(m).length !== 2) throw new Error('EV_AUTO_ALL / EV_AUTO_MAX line not found exactly once');
+  SHIP[k] = SHIP0[k].replace(a, 'var EV_AUTO_ALL = false;').replace(m, 'EV_STOP_X = 1.2, EV_AUTO_MAX = 2,'); }
 const CUR = Object.assign({}, SHIP), HOLD = Object.assign({}, SHIP); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = true;', c = 'var EV_AUTO_MAX_OWNER = 1;'; if (SHIP[k].split(a).length !== 2 || SHIP[k].split(c).length !== 2) throw new Error('EV_AUTO_OWNER_GO / EV_AUTO_MAX_OWNER line not found exactly once'); HOLD[k] = SHIP[k].replace(a, 'var EV_AUTO_OWNER_GO = false;'); CUR[k] = SHIP[k].replace(c, 'var EV_AUTO_MAX_OWNER = 2;'); }
 const PREV = Object.fromEntries(FILES.map(f => [f, execSync('git show ce05e9d:' + f, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 })]));   // stage 1 as shipped
 const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');

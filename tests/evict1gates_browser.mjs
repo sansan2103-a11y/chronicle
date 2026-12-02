@@ -6,7 +6,7 @@
 //
 // Account mode (--acct=all|owner, default all):
 //   all   : /api/auth/me answers entitlement 'beta' (not the owner) and v292DfixSTORE1b-device-free.js is SERVED with
-//           `var EV_AUTO_ALL = false;` replaced by `var EV_AUTO_ALL = true;` (in the route handler only; the file on disk is unchanged)
+//           `var EV_AUTO_ALL = false;` replaced by `var EV_AUTO_ALL = true;` (in the route handler only; the file on disk is unchanged). Since r7 the file is ON as shipped.
 //           = the behaviour "EVICT1 on for all accounts" that the gates are for.
 //   owner : entitlement 'owner', STORE1b served unchanged (today's production behaviour).
 // "Another device played on" is SIMULATED: the server copy is replaced by a newer real schema-2 record (rev+2, one more turn, its real
@@ -128,8 +128,10 @@ function mkServer(srv) {   // one server shared by every context of a scenario
     if (!f.startsWith(site) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
     let buf = fs.readFileSync(f);
     if (MODE === 'all' && path.basename(f) === STORE1B) {   // served copy only: EVICT1 for all accounts
-      const t = buf.toString('utf8'), n = t.split('var EV_AUTO_ALL = false;').length - 1; if (n !== 1) throw new Error('EV_AUTO_ALL line not found exactly once: ' + n);
-      buf = Buffer.from(t.replace('var EV_AUTO_ALL = false;', 'var EV_AUTO_ALL = true;'), 'utf8'); patchCount++; }
+      const t = buf.toString('utf8'), n = t.split('var EV_AUTO_ALL = false;').length - 1, nOn = t.split('var EV_AUTO_ALL = true;').length - 1;
+      if (n === 1) { buf = Buffer.from(t.replace('var EV_AUTO_ALL = false;', 'var EV_AUTO_ALL = true;'), 'utf8'); patchCount++; }
+      else if (nOn === 1) patchCount++;   // r7 (20261202-evict10): the file itself is all-accounts ON; served as is
+      else throw new Error('EV_AUTO_ALL line not found exactly once: ' + n + '/' + nOn); }
     return route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', headers: { 'Cache-Control': 'no-store' }, body: buf });
   };
   return W;
