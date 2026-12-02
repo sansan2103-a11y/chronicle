@@ -2349,13 +2349,13 @@
   /* この端末の空き（字数）。HOME は fix543 を読まないので、同じ方式をここに小さく持つ: 一時キーに n 字を書けるかを試し、毎回その場で消す。
      cap ちょうどを 1 回 → 書ければ { v: cap, lower: true }（cap 以上。それ以上は測らない＝一時の占有は cap まで）。書けなければ 0..cap-1 を二分探索 → { v, lower: false }。
      測れない（容量以外の理由で書けない・一時キーを消せない）→ null。一時キーは残さない */
-  function evHead(env, cap) {
-    var ls = env && env.ls, bad = false;
+  function evHead(env, cap, wide) {   /* ★r6b: wide=true は 2 バイトの字で測る（WebKit はラテン 1 以外の字を 2 バイトで数える＝日本語の物語の大きさと同じ単位。Chromium では 'x' と同じ） */
+    var ls = env && env.ls, bad = false, ch = wide === true ? '\u3042' : 'x';
     if (!ls || !(typeof cap === 'number' && cap >= 1)) return null;
     cap = Math.floor(cap);
     function clean() { try { ls.removeItem(EV_PROBE); } catch (e) {} try { return ls.getItem(EV_PROBE) == null; } catch (e2) { return false; } }
     function probe(n) {
-      try { ls.setItem(EV_PROBE, new Array(n + 1).join('x')); } catch (e) { if (!evQuotaErr(e)) bad = true; if (!clean()) bad = true; return false; }
+      try { ls.setItem(EV_PROBE, new Array(n + 1).join(ch)); } catch (e) { if (!evQuotaErr(e)) bad = true; if (!clean()) bad = true; return false; }
       if (!clean()) { bad = true; return false; }
       return true;
     }
@@ -2503,12 +2503,12 @@
     var o = J(g(env, LOGK) || 'null', null), a = (o && typeof o === 'object' && !isArr(o) && o.evAuto && typeof o.evAuto === 'object' && !isArr(o.evAuto)) ? o.evAuto : null, s = { lastTry: 0, q: [], last: null };
     if (!a) return s;
     if (typeof a.lastTry === 'number' && isFinite(a.lastTry) && a.lastTry > 0) s.lastTry = a.lastTry;
-    if (isArr(a.q)) for (var i = 0; i < a.q.length; i++) { var x = a.q[i]; if (isArr(x) && typeof x[0] === 'number' && isFinite(x[0]) && typeof x[1] === 'number' && x[1] >= 0) s.q.push([x[0], x[1]]); }
+    if (isArr(a.q)) for (var i = 0; i < a.q.length; i++) { var x = a.q[i]; if (isArr(x) && typeof x[0] === 'number' && isFinite(x[0]) && typeof x[1] === 'number' && x[1] >= 0) s.q.push(x[2] === 'o' ? [x[0], x[1], 'o'] : [x[0], x[1]]); }   /* ★r6b: 'o' = 開くための回 */
     if (a.last && typeof a.last === 'object' && !isArr(a.last)) s.last = a.last;
     return s;
   }
-  function evAutoQ24(s, now) { var out = []; for (var i = 0; i < s.q.length; i++) if (s.q[i][0] > now || now - s.q[i][0] < EV_AUTO_DAY_MS) out.push(s.q[i]); return out.slice(-12); }   /* 先の時刻（時計が戻った）も数える */
-  function evAutoDayQ(s, now) { var q = evAutoQ24(s, now), n = 0; for (var i = 0; i < q.length; i++) n += q[i][1]; return n; }
+  function evAutoQ24(s, now) { var out = []; for (var i = 0; i < s.q.length; i++) if (s.q[i][0] > now || now - s.q[i][0] < EV_AUTO_DAY_MS) out.push(s.q[i]); return out.slice(-60); }   /* ★r6b: 12 → 60（開くための回が多い日も 24 時間の数が抜けない） */   /* 先の時刻（時計が戻った）も数える */
+  function evAutoDayQ(s, now, open) { var q = evAutoQ24(s, now), n = 0; for (var i = 0; i < q.length; i++) if (open === true || q[i][2] !== 'o') n += q[i][1]; return n; }   /* ★r6b: 自動の回の上限は自動の回だけで数える（開くための回は全部で数える） */
   function evAutoWrite(env, s, run) {
     if (run) { memLog.push(run); while (memLog.length > LOG_RUNS) memLog.shift(); }
     try {
@@ -2520,8 +2520,8 @@
     } catch (e) { return false; }
   }
   /* ---- 選び方（端末だけ・読むのは meta と関門の鍵）。{ order: [id…]（最近開いていない順）, candidates, why: { 理由: 数 }, global } ---- */
-  function evAutoPick(env, qa) {
-    var out = { order: [], candidates: 0, why: {}, global: null }, meta = metaRows(env);
+  function evAutoPick(env, qa, open) {
+    var out = { order: [], candidates: 0, why: {}, global: null }, meta = metaRows(env), ageMs = open === true ? Math.min(qa.ageMs, EV_OPEN_AGE_MS) : qa.ageMs;   /* ★r6: 開くための回は「1 時間開いていない」まで */
     if (!meta) { out.global = 'meta-unreadable'; return out; }
     var seen = {}, rows = [], now = env.now(), i;
     for (i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e)) continue; var id = String(e.id); if (seen[id]) continue; seen[id] = 1;
@@ -2534,7 +2534,7 @@
       if (qa.only && qa.only[r.id] !== 1) { bump(out.why, 'qa-not-listed'); continue; }
       if (keep[r.id] === 1) { bump(out.why, 'keep-newest'); continue; }
       if (!r.t) { bump(out.why, 'no-time'); continue; }                           /* いつ開いたか分からない物語は自動では外さない */
-      if (!(now - r.t >= qa.ageMs)) { bump(out.why, 'recent'); continue; }        /* 直近 24 時間（先の時刻もここ） */
+      if (!(now - r.t >= ageMs)) { bump(out.why, 'recent'); continue; }           /* 直近 24 時間（開くための回は 1 時間。先の時刻もここ） */
       var w = evLocal(r.id, env); if (w) { bump(out.why, w); continue; }
       pass.push(r); }
     pass.sort(function (a, b) { return (a.t - b.t) || (a.ix - b.ix); });
@@ -2548,11 +2548,12 @@
     if (!env || env.evict !== true) { out.code = 'off'; return out; }
     var get = function (k) { return g(env, k); }, now = env.now();
     if (typeof opt.need === 'number' && isFinite(opt.need) && opt.need >= 1) out.need = Math.floor(opt.need);   /* ★第 3 段: 開く前の確認から呼ぶとき、要る空き（字数）。無ければ 0＝今までと同じ */
+    out.open = opt.open === true && out.need > 0;                                 /* ★r6 OPENROOM1: 利用者が開こうとした物語のための回（上限と選び方が違う） */
     out.qa = evQa(get); out.s = evAutoState(env);
     if (opt.force !== true && out.s.lastTry > 0 && !(now - out.s.lastTry >= EV_AUTO_GAP_MS)) { out.code = 'too-soon'; return out; }   /* 時計が戻ったときもここ */
-    var dq = evAutoDayQ(out.s, now); if (dq >= EV_AUTO_DAY_QMAX) { out.code = 'day-cap'; return out; }
-    out.budget = Math.min(EV_AUTO_QMAX, EV_AUTO_DAY_QMAX - dq);
-    out.head = evHead(env, Math.max(out.qa.low, out.need));
+    var dq = evAutoDayQ(out.s, now, out.open), dqMax = out.open ? EV_OPEN_DAY_QMAX : EV_AUTO_DAY_QMAX; if (dq >= dqMax) { out.code = 'day-cap'; return out; }
+    out.budget = Math.min(out.open ? EV_OPEN_QMAX : EV_AUTO_QMAX, dqMax - dq);
+    out.head = evHead(env, Math.max(out.qa.low, out.need), out.open);
     if (!out.head) { out.code = 'space-unknown'; return out; }
     if (out.head.lower) { out.code = 'space-ok'; return out; }
     out.go = true; return out;
@@ -2566,9 +2567,9 @@
     function fin(c) {
       res.code = c;
       if (booked) {   /* 試みた回だけ記録する */
-        s.q[s.q.length - 1] = [now, res.q];
+        s.q[s.q.length - 1] = pre.open === true ? [now, res.q, 'o'] : [now, res.q];
         s.last = { at: now, code: String(c), stories: res.stories, chars: res.chars, headBefore: res.headBefore, headAfter: res.headAfter };
-        var run = { at: now, v: EV_VERSION, kind: 'evict-auto', code: String(c), stories: res.stories, chars: res.chars, q: res.q, candidates: res.candidates, passed: res.passed,
+        var run = { at: now, v: EV_VERSION, kind: res.open ? 'evict-open' : 'evict-auto', code: String(c), stories: res.stories, chars: res.chars, q: res.q, candidates: res.candidates, passed: res.passed,
                     headBefore: res.headBefore, headAfter: res.headAfter, headAfterLower: res.headAfterLower, why: acWhyOut(res.why) };
         if (res.failed) run.failed = String(res.failed); if (res.qa) run.qa = true;
         res.logWritten = evAutoWrite(env, s, run);
@@ -2577,12 +2578,13 @@
     }
     if (env.evict !== true) return Promise.resolve(fin('off'));
     var gb = globalBlock(env); if (gb) return Promise.resolve(fin(gb));
-    var pk = evAutoPick(env, qa); res.candidates = pk.candidates; res.passed = pk.order.length;
+    var pk = evAutoPick(env, qa, pre.open === true); res.candidates = pk.candidates; res.passed = pk.order.length; if (pre.open === true) res.open = true;
     for (var w0 in pk.why) if (Object.prototype.hasOwnProperty.call(pk.why, w0)) acWhy(res, 'l:' + w0, pk.why[w0]);
     if (pk.global) return Promise.resolve(fin(pk.global));
     if (!pk.order.length) return Promise.resolve(fin('no-candidate'));           /* 安全な候補が無い → 何もしない（記録も書かない） */
     /* ここから通信する。試みる前に記録する（途中で閉じても、10 分以内・上限を超えては動かない）。getstory は上限いっぱい使ったと数えておき、終わりに実数へ直す */
-    s.lastTry = now; s.q = evAutoQ24(s, now).concat([[now, pre.budget]]);
+    if (pre.open !== true) s.lastTry = now;   /* ★r6b: 開くための回は自動の回の 10 分の間隔を動かさない */
+    s.q = evAutoQ24(s, now).concat([pre.open === true ? [now, pre.budget, 'o'] : [now, pre.budget]]);
     if (!evAutoWrite(env, s, null)) return Promise.resolve(fin('log-unwritable'));   /* 記録できなければ動かない（開くたびに動くのを防ぐ） */
     booked = true;
     var c2 = {}; for (var k2 in ctx) if (Object.prototype.hasOwnProperty.call(ctx, k2)) c2[k2] = ctx[k2];
@@ -2593,7 +2595,7 @@
       if (env.evAcct != null && w1.acct !== env.evAcct) return fin('principal-changed');
       var i = 0;
       function next() {
-        if (res.stories >= ((w1.why === 'owner') ? EV_AUTO_MAX_OWNER : EV_AUTO_MAX)) return fin('max-stories');   /* ★r5: owner のアカウントの段階（iPhone の実機の確認中）は 1 回の表示で 1 本まで */
+        if (res.stories >= (pre.open === true ? EV_OPEN_MAX : (w1.why === 'owner') ? EV_AUTO_MAX_OWNER : EV_AUTO_MAX)) return fin('max-stories');   /* ★r6: 開くための回は EV_OPEN_MAX まで */   /* ★r5: owner のアカウントの段階（iPhone の実機の確認中）は 1 回の表示で 1 本まで */
         if (i >= pk.order.length) return fin(res.stories ? 'no-more-candidate' : 'none-passed');
         if (res.q >= pre.budget) return fin('q-cap');
         var id = pk.order[i++];
@@ -2605,7 +2607,7 @@
         }).then(function (x) {
           if (x && x.ok === true) {
             res.stories++; res.chars += x.chars || 0;
-            var target = Math.max(qa.stop, Math.ceil((x.chars || 0) * EV_STOP_X), pre.need || 0), h = evHead(env, target);
+            var target = pre.open === true ? Math.max(qa.stop, pre.need + EV_OPEN_PLAY) : Math.max(qa.stop, Math.ceil((x.chars || 0) * EV_STOP_X), pre.need || 0), h = evHead(env, target, pre.open === true);   /* ★r6: 開くための回は「取り込む分＋遊ぶ分」まで */
             if (!h) { res.headAfter = null; res.failed = 'space-unknown'; return fin('stopped'); }
             res.headAfter = h.v; res.headAfterLower = h.lower === true;
             return h.lower ? fin('recovered') : next();
@@ -2890,7 +2892,7 @@
       if (!acIdle() || acBusyN > 0) return { code: 'busy' };
       /* 同じ端末のほかのタブの HOME と重ならないよう、1 回分は Web Lock の中で（取れなければこの表示では動かない）。前回の時刻・空きは Lock の中で読む */
       return evAutoLock(function () {
-        var pre = evAutoPre(evAutoEnv(w), { force: !!(opt && opt.force === true), need: (opt && opt.need) || 0 });
+        var pre = evAutoPre(evAutoEnv(w), { force: !!(opt && opt.force === true), need: (opt && opt.need) || 0, open: !!(opt && opt.open === true) });
         if (!pre.go) return { code: pre.code, headBefore: pre.head ? pre.head.v : null };
         var cx = bctx(); cx.evWho = evMeFresh;
         return vgThen(function () { var e = evAutoEnv(w); e.evFresh = function () { return vgThen(function () { return evAutoEnv(w); }); }; return evAutoRun(e, cx, pre); });
@@ -2917,31 +2919,93 @@
    *   返り値: null（同期・今までどおり開く）か Promise<{ go: true | false, code, need }>。書くのは測定用の一時キーだけ（毎回消す）。
    * ====================================================================== */
   var EV_OPEN_X = 1.2, EV_OPEN_PAD = 50 * 1024;
-  var NOTICE_EV_OPEN = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。', NOTICE_EV_OPEN_WAIT = '端末の空きを確保しています…';
+  /* ★EVICT1 r6 OPENROOM1（2026-12-02・Owner の iPhone の実機で「この物語をいま取り込めません」が出た件。kill v292DfixOPENROOM1Off＝r5 と同じ動き）
+     r5 までの穴: (1) 控えの無い物語（この端末で外したのではない☁の行＝別の端末で作った・一度もこの端末に入っていない）は、開く前の確認をせずにそのまま開いていた
+       → 取り込みが容量で止まり、HYDRB1 が元に戻して知らせを出す（データは無事だが、開けない）。
+       (2) 空けるときも、自動の回と同じ上限（owner は 1 回 1 本・getstory 3 回・1 日 6 回・24 時間以内に開いた物語と新しい 2 本は残す）で、大きな物語には足りなかった。
+     r6: (1) 控えが無く端末に本体も無い物語は、まず大きめの空き（EV_OPEN_QUICK）が書けるかを 1 回だけ試し、書ければ今までどおり開く。
+           書けないときだけ、サーバーの写しを 1 回読んで大きさ（字数）を知り、必要な空き＝字数×1.2＋50KB を出す（読むのは大きさだけ。中身は保存しない・記録しない）。
+       (2) 空けるのは「利用者が開こうとした」ときだけの回（open）。外す本数は EV_OPEN_MAX まで・getstory は EV_OPEN_QMAX まで（24 時間で EV_OPEN_DAY_QMAX まで）・
+           1 時間以内に開いた物語と新しい 2 本は残す・目標は「取り込む分＋遊ぶ分（EV_OPEN_PLAY）」。外すときの証明（同期済み・サーバーと一致・Vault 除外・Lock・関門）は第 1 段のまま。
+       (3) 自動の整理（HOME の 40 秒後）が走っている間は、終わるまで最大 EV_OPEN_WAIT_MS 待つ（r5 は忙しいと即「取り込めません」）。
+     変わらないもの: 空ける部品が使えないアカウント（いまは owner 以外）は、足りなければ開かない（取り込みは HYDRB1 で戻るので結果は同じ・早く分かるだけ）。大きさが分からないときは今までどおり開く。 */
+  var EV_OPEN_QUICK = 1536 * 1024, EV_OPEN_PLAY = 300 * 1024, EV_OPEN_QMAX = 8, EV_OPEN_MAX = 8, EV_OPEN_DAY_QMAX = 40, EV_OPEN_AGE_MS = 3600 * 1000,
+      EV_OPEN_WAIT_MS = 25000, EV_OPEN_POLL_MS = 500, EV_OPEN_OFF = 'v292DfixOPENROOM1Off';
+  var NOTICE_EV_OPEN = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。', NOTICE_EV_OPEN_WAIT = '端末の空きを確保しています…',
+ NOTICE_EV_OPEN_SIZE = '物語を開く準備をしています…',
+      NOTICE_EV_OPEN_BUSY = '端末の整理が終わらなかったため、この物語をいま開けませんでした。少し待ってから、もう一度開いてください。物語はクラウドに保存されています。';
   function evOpenNote(t) { try { return typeof root.__v292DhomeNoteAdd === 'function' && root.__v292DhomeNoteAdd(t, 'evict1open') === true; } catch (e) { return false; } }
-  function evOpenNeed(id) {
+  function evOpenR6() { return lsg(EV_OPEN_OFF) !== '1'; }
+  /* 開く前の確認の対象か。null＝対象外（今までどおり開く） / { need }＝控えから必要な空きが分かる / { need: null }＝控えが無い（r6: サーバーで大きさを知る） */
+  function evOpenBase(id) {
     if (lsg(KILL) === '1' || lsg(EV_OFF) === '1') return null;
     if (!ID_RE.test(id) || PROTECT[id] === 1) return null;
     var e = evEnv();
-    if (vaultBlock(id, e)) return null;                                      /* Vault の判定は控えを読む前 */
+    if (vaultBlock(id, e)) return null;                                      /* Vault の判定は控えを読む前・サーバーに聞く前 */
     if (lsg('chr6_slot_' + id) != null) return null;                          /* 本体がある＝取り直しではない */
-    var kp = evKeepRead(id, e); if (!kp || kp.bad || kp.chars == null) return null;
-    return Math.ceil(kp.chars * EV_OPEN_X) + EV_OPEN_PAD;
+    var raw = lsg(EV_KEEP_PRE + id);
+    if (raw != null) { var kp = evKeepRead(id, e); if (!kp || kp.bad || kp.chars == null) return null; return { need: Math.ceil(kp.chars * EV_OPEN_X) + EV_OPEN_PAD, src: 'keep' }; }
+    return evOpenR6() ? { need: null, src: 'server' } : null;
+  }
+  /* n 字を 1 回だけ書いてみる（すぐ消す）。true＝書けた / false＝容量で書けない / null＝測れない */
+  function evFits(ls, n) {
+    if (!ls || !(typeof n === 'number' && n >= 1)) return null;
+    try { ls.removeItem(EV_PROBE); } catch (e0) {}
+    try { ls.setItem(EV_PROBE, new Array(Math.floor(n) + 1).join('\u3042')); }   /* ★r6b: 2 バイトの字で測る */
+    catch (e) { var q = evQuotaErr(e); try { ls.removeItem(EV_PROBE); } catch (e2) {} return q ? false : null; }
+    try { ls.removeItem(EV_PROBE); } catch (e3) { return null; }
+    try { return ls.getItem(EV_PROBE) == null ? true : null; } catch (e4) { return null; }
+  }
+  /* サーバーの写しの大きさ（字数）。読むのは数だけ（中身はどこにも残さない）。分からなければ null */
+  function evOpenSize(id) {
+    try { var cx = bctx();
+      return Promise.resolve(cx.getStory(id)).then(function (x) {
+        if (!x || x.status !== 200 || !x.j || x.j.ok !== true || x.j.deleted === true || !x.j.record || typeof x.j.record !== 'object') return null;
+        var n = 0; try { n = JSON.stringify(x.j.record).length; } catch (eJ) { return null; }
+        return n > 0 ? n : null;
+      }, function () { return null; }); } catch (e) { return Promise.resolve(null); }
+  }
+  function evOpenIdle() { try { return !evAutoBusy && acBusyN === 0 && acIdle() && evReady(); } catch (e) { return false; } }
+  function evOpenWaitIdle() {
+    if (evOpenIdle()) return Promise.resolve(true);
+    try { if (!evReady()) return Promise.resolve(true); } catch (eR) { return Promise.resolve(true); }   /* ★r6b: 待っても直らない（部品が無い）→ 待たずに進む（evAutoGo が not-ready で断る） */
+    var t0 = Date.now();
+    return new Promise(function (res) { (function poll() { if (evOpenIdle()) return res(true); if (Date.now() - t0 >= EV_OPEN_WAIT_MS) return res(false); root.setTimeout(poll, EV_OPEN_POLL_MS); })(); });
+  }
+  function evOpenSet(o) { o.at = Date.now(); st.evict.open = o; }
+  /* 必要な空き need が分かったあと。null＝足りる（すぐ開く）/ Promise<{ go, code }> */
+  function evOpenDecide(need, src) {
+    var h = null; try { h = evHead({ ls: root.localStorage }, need, true); } catch (e1) { h = null; }
+    if (!h || h.lower) { evOpenSet({ need: need, head: h ? h.v : null, code: h ? 'space-ok' : 'space-unknown', src: src }); return null; }
+    function deny(c, text) { evOpenSet({ need: need, head: h.v, code: c, src: src }); evOpenNote(text || NOTICE_EV_OPEN); return { go: false, code: c, need: need }; }
+    var w = { on: false }; try { w = evWhoNow(); } catch (e2) { w = { on: false }; }
+    if (!(w.on && !evOwnerHold(w))) return Promise.resolve(deny('space-short'));   /* 空ける部品が使えない端末 */
+    evOpenNote(NOTICE_EV_OPEN_WAIT);
+    var r6 = evOpenR6();
+    return (r6 ? evOpenWaitIdle() : Promise.resolve(true)).then(function (idle) {
+      if (!idle) return deny('busy', NOTICE_EV_OPEN_BUSY);
+      return evAutoGo({ force: true, need: need, open: r6 }).then(function (r) {
+        var h2 = null; try { h2 = evHead({ ls: root.localStorage }, need, true); } catch (e3) { h2 = null; }
+        if (h2 && h2.lower) { evOpenSet({ need: need, head: h2.v, code: 'made-room', stories: (r && r.stories) || 0, src: src }); return { go: true, code: 'made-room', need: need }; }
+        if (r6 && r && r.code === 'busy') return deny('busy', NOTICE_EV_OPEN_BUSY);
+        return deny('space-short-after');
+      }, function () { return deny('space-short'); });
+    });
   }
   function evOpenCheck(id) {
-    var need = null; try { need = evOpenNeed(String(id)); } catch (e0) { need = null; }
-    if (need == null) return null;
-    var h = null; try { h = evHead({ ls: root.localStorage }, need); } catch (e1) { h = null; }
-    if (!h || h.lower) { st.evict.open = { at: Date.now(), need: need, head: h ? h.v : null, code: h ? 'space-ok' : 'space-unknown' }; return null; }
-    function deny(c) { st.evict.open = { at: Date.now(), need: need, head: h.v, code: c }; evOpenNote(NOTICE_EV_OPEN); return { go: false, code: c, need: need }; }
-    var w = { on: false }; try { w = evWhoNow(); } catch (e2) { w = { on: false }; }
-    if (!(w.on && !evOwnerHold(w))) return Promise.resolve(deny('space-short'));   /* 自動の部品が使えない端末 */
-    evOpenNote(NOTICE_EV_OPEN_WAIT);
-    return evAutoGo({ force: true, need: need }).then(function (r) {
-      var h2 = null; try { h2 = evHead({ ls: root.localStorage }, need); } catch (e3) { h2 = null; }
-      if (h2 && h2.lower) { st.evict.open = { at: Date.now(), need: need, head: h2.v, code: 'made-room', stories: (r && r.stories) || 0 }; return { go: true, code: 'made-room', need: need }; }
-      return deny('space-short-after');
-    }, function () { return deny('space-short'); });
+    id = String(id);
+    var b = null; try { b = evOpenBase(id); } catch (e0) { b = null; }
+    if (!b) return null;
+    if (b.need != null) return evOpenDecide(b.need, b.src);                   /* 控えあり（r5 と同じ入口） */
+    /* ★r6: 控えが無い☁の行。大きめの空きが書けるなら今までどおり開く（サーバーにも聞かない） */
+    var q = null; try { q = evFits(root.localStorage, EV_OPEN_QUICK); } catch (e1) { q = null; }
+    if (q !== false) { evOpenSet({ need: null, head: null, code: q ? 'space-ok-quick' : 'space-unknown', src: 'server' }); return null; }
+    evOpenNote(NOTICE_EV_OPEN_SIZE);
+    return evOpenSize(id).then(function (chars) {
+      if (chars == null) { evOpenSet({ need: null, head: null, code: 'size-unknown', src: 'server' }); return { go: true, code: 'size-unknown' }; }   /* 今までどおり開く（足りなければ HYDRB1 が戻す） */
+      var r = evOpenDecide(Math.ceil(chars * EV_OPEN_X) + EV_OPEN_PAD, 'server');
+      return r === null ? { go: true, code: 'space-ok' } : r;
+    }, function () { return { go: true, code: 'size-unknown' }; });
   }
 
   /* ======================================================================
