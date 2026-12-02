@@ -237,7 +237,7 @@ async function a1(browser, Q, perTurn) {
     const rs2 = await page.evaluate(k => window.__v292DfixARCHIVE1.restoreToLocal(k), GEN(X)); A('a1: restoreToLocal refuses when the key is already there', rs2.code === 'local-exists', rs2);
     await sleep(800);   // Chromium: another page of the same origin sees a localStorage write a moment later
     // add a newer generation to the restored list, then move again -> merged newest 3 (no duplicate)
-    await insp.evaluate(([k, t]) => { const a = JSON.parse(localStorage.getItem(k)); a.unshift({ t, turns: 30, data: 'newer#' + t }); localStorage.setItem(k, JSON.stringify(a)); }, [GEN(X), NOW - 2 * HOUR]);
+    await page.evaluate(([k, t]) => { const a = JSON.parse(localStorage.getItem(k)); a.unshift({ t, turns: 30, data: 'newer#' + t }); localStorage.setItem(k, JSON.stringify(a)); }, [GEN(X), NOW - 2 * HOUR]);
     const r2 = await arRun(page); await sleep(800); const M2 = await idbMap(page), a2 = await dumpLS(insp);
     const gv = M2[GEN(X)] && JSON.parse(M2[GEN(X)].value);
     A('a1: second run moved the generation again and merged it (3 entries, newest first, no duplicate)', a2[GEN(X)] == null && gv && gv.length === 3 && gv[0].data.indexOf('newer#') === 0 && new Set(gv.map(x => x.t)).size === 3, { r2, gv: gv && gv.map(x => x.t) });
