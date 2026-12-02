@@ -2089,7 +2089,7 @@
   function evSnap(id, env) { var K = env.key1, o = { n: 0, chars: 0 }, ks = allKeys(env); if (!K) return o;
     for (var i = 0; i < ks.length; i++) { var s = K.storyOf(ks[i]); if (s && s.id === id && s.kind === 'snapshot') { var v = g(env, ks[i]); o.n++; o.chars += ks[i].length + (v == null ? 0 : v.length); } } return o; }
   /* サーバー（S2〜S4）。pl = planOne。mk = evMarker の { rev, fp } */
-  function evServer(id, r, pl, mk) {
+  function evServer(id, r, pl, mk, stale) {
     if (!r || typeof r !== 'object') return { why: 'server-unreachable' };
     if (r.status === 404) return { why: 'server-404' };
     if (r.status !== 200) return { why: 'server-unreachable' };
@@ -2105,7 +2105,18 @@
     var schema = (typeof j.recordSchema === 'number') ? j.recordSchema : (rec.schema === 2 ? 2 : 1);   /* fix705 と同じ導出。schema 2 でなければ開く時に取り直せない */
     if (schema !== 2) return { why: 'server-schema' };
     if (!HEX64.test(String(j.serverHash || ''))) return { why: 'server-hash' };
-    if (!mk || j.rev !== mk.rev) return { why: (mk && j.rev > mk.rev) ? 'server-rev-ahead' : 'server-rev-behind' };
+    if (!mk || j.rev !== mk.rev) {
+      /* ★r6e STALE1（開くための回だけ・kill v292DfixEVSTALE1Off）: 端末の写しがサーバーより古い（別の端末で進めた物語）。同期の印は CLEAN で版 N を確かめ済み・
+         いまサーバーは N より新しい（生きている・canonical・schema 2・本文あり）。端末の写しが版 N のときから変わっていないこと（中身の hash＝印の hash）を
+         evJudge が確かめれば、端末にしか無いものは無い（開けばサーバーの新しい版で置き換わる写し）。 */
+      if (stale === true && mk && j.rev > mk.rev) {
+        if (!b || !isArr(b.turns) || b.turns.length < 1) return { why: 'server-body-not-held' };
+        if (!(pl && pl.body === 'present' && isArr(pl.tstr) && pl.tstr.length >= 1)) return { why: 'local-body-unreadable' };
+        return { why: null, stale: true, rev: j.rev, authority: j.authority, serverTurns: b.turns.length, localTurns: pl.tstr.length, digest: null, serverHash: String(j.serverHash),
+                 markerRev: mk.rev, markerHash: mk.fp, memKey: !!(rec.sidecar && typeof rec.sidecar === 'object' && Object.prototype.hasOwnProperty.call(rec.sidecar, 'memoryV1')) };
+      }
+      return { why: (mk && j.rev > mk.rev) ? 'server-rev-ahead' : 'server-rev-behind' };
+    }
     if (String(j.serverHash) !== mk.fp) return { why: 'server-hash-changed' };
     if (!b || !isArr(b.turns) || b.turns.length < 1) return { why: 'server-body-not-held' };
     if (!(pl && pl.body === 'present' && isArr(pl.tstr))) return { why: 'local-body-unreadable' };
@@ -2129,10 +2140,14 @@
     var xw = evExtra(id, env); if (xw) return Promise.resolve({ why: xw });
     var mk = evMarker(id, env); if (mk.why) return Promise.resolve({ why: mk.why });
     return Promise.resolve(ctx.getStory(id)).then(function (r) {
-      var se = evServer(id, r, pl, mk);
+      var se = evServer(id, r, pl, mk, env.evStale === true && lsg(EV_STALE_OFF) !== '1');
       if (se.why) return { why: se.why };
       if (typeof env.liveProof !== 'function') return { why: 'hash-unproven' };
-      return Promise.resolve().then(function () { return env.liveProof(id, se.serverHash, dpo(se)); }).then(function (hw) {
+      return Promise.resolve().then(function () {
+        if (se.stale !== true) return env.liveProof(id, se.serverHash, dpo(se));
+        /* ★r6e STALE1: 端末の中身が、印が確かめた版 N の hash と同じか（memoryV1 を含む形・含まない形のどちらかで一致すればよい） */
+        return Promise.resolve(env.liveProof(id, se.markerHash, { mem: true })).then(function (h1) { return h1 == null ? null : env.liveProof(id, se.markerHash, undefined); });
+      }).then(function (hw) {
         if (hw != null) return { why: hw === 'content-differs' ? 'hash-mismatch' : 'hash-unproven' };
         var pk = evPick(id, env, pl, se.memKey === true);
         if (!pk.keys.length) return { why: 'nothing-left' };
@@ -2211,7 +2226,7 @@
       if (evRowStr(id, env) !== row0) return fin('meta-changed');
       var xw = evExtra(id, env); if (xw) return fin(xw);
       var mk3 = evMarker(id, env); if (mk3.why) return fin(mk3.why);
-      if (mk3.rev !== x.se.rev || mk3.fp !== x.se.serverHash) return fin('marker-changed');
+      if (x.se.stale === true ? (mk3.rev !== x.se.markerRev || mk3.fp !== x.se.markerHash || !(x.se.rev > mk3.rev)) : (mk3.rev !== x.se.rev || mk3.fp !== x.se.serverHash)) return fin('marker-changed');   /* ★r6e: 古い写しは「印が判定のときのまま」 */
       var mp = evMetaPlan(id, env, row0); if (mp.why) return fin(mp.why);          /* meta を書ける形か、消す前に確かめる */
       var pk = evPick(id, env, pl, x.se.memKey === true); if (!pk.keys.length) return fin('nothing-left');
       var kp = evKeepPlan(id, env, { acct: a0, rev: x.se.rev, hash: x.se.serverHash, chars: pk.chars }); if (kp.why) return fin(kp.why);   /* ★第 2 段 / 第 3 段: 外すと端末から消える createdAt / origin / 白リストの cfg の控え（書くのは下・消す直前） */
@@ -2220,8 +2235,9 @@
       if (!G || typeof G.tryDeleteExact !== 'function') return fin('gate-unavailable');
       var proof = { v: 1, kind: 'EVICT1', runId: 'ev1-' + issuedAt + '-' + (++runSeq), storyId: id, accountId: a0, accountIdAfter: a2,
                     serverRev: se.rev, serverDeleted: false, serverLocked: false, authority: se.authority, recordSchema: 2, serverBodyHeld: true, issuedAt: issuedAt,
-                    contentMatched: true, localTurns: se.localTurns, serverTurns: se.serverTurns, contentDigest: se.digest,
-                    hashMatched: true, serverHash: se.serverHash, markerClean: true, markerRev: mk3.rev, markerHash: mk3.fp,
+                    contentMatched: se.stale !== true, localTurns: se.localTurns, serverTurns: se.serverTurns, contentDigest: se.digest,
+                    hashMatched: se.stale !== true, serverHash: se.serverHash, markerClean: true, markerRev: mk3.rev, markerHash: mk3.fp,
+                    stale: se.stale === true, markerHashMatched: se.stale === true,   /* ★r6e STALE1: 端末の中身＝印の版 N の hash・サーバーは N より新しい */
                     keys: pk.keys.map(function (k, j) { return { key: k, bytes: pk.vals[j].length, hash: I._hash(pk.vals[j]), value: pk.vals[j] }; }) };
       var armed = I.evict1Arm(proof); if (!armed) return fin('arm-refused');
       try {
@@ -2528,7 +2544,7 @@
       rows.push({ id: id, t: Math.max(evTime(e.lastOpenedAt), evTime(e.updatedAt)), ix: rows.length }); }
     out.candidates = rows.length;
     var keep = {};
-    if (!qa.only) { var byNew = rows.slice().sort(function (a, b) { return (b.t - a.t) || (a.ix - b.ix); }); for (i = 0; i < byNew.length && i < EV_AUTO_KEEP_NEW; i++) keep[byNew[i].id] = 1; }   /* 新しい方から 2 本（QaOnly のときは外す） */
+    if (!qa.only) { var byNew = rows.slice().sort(function (a, b) { return (b.t - a.t) || (a.ix - b.ix); }), keepN = open === true ? EV_OPEN_KEEP_NEW : EV_AUTO_KEEP_NEW; for (i = 0; i < byNew.length && i < keepN; i++) keep[byNew[i].id] = 1; }   /* ★r6e: 開くための回は 1 本だけ残す（Owner の iPhone 19:48: 候補 7 本のうち 2 本がこれで残り、空けられなかった） */   /* 新しい方から 2 本（QaOnly のときは外す） */
     var pass = [];
     for (i = 0; i < rows.length; i++) { var r = rows[i];
       if (qa.only && qa.only[r.id] !== 1) { bump(out.why, 'qa-not-listed'); continue; }
@@ -2895,7 +2911,7 @@
         var pre = evAutoPre(evAutoEnv(w), { force: !!(opt && opt.force === true), need: (opt && opt.need) || 0, open: !!(opt && opt.open === true) });
         if (!pre.go) return { code: pre.code, headBefore: pre.head ? pre.head.v : null };
         var cx = bctx(); cx.evWho = evMeFresh;
-        return vgThen(function () { var e = evAutoEnv(w); e.evFresh = function () { return vgThen(function () { return evAutoEnv(w); }); }; return evAutoRun(e, cx, pre); });
+        return vgThen(function () { var st1 = pre.open === true; var e = evAutoEnv(w); e.evStale = st1; e.evFresh = function () { return vgThen(function () { var e2 = evAutoEnv(w); e2.evStale = st1; return e2; }); }; return evAutoRun(e, cx, pre); });   /* ★r6e: 古い写しを外してよいのは開くための回だけ */
       });
     }).then(function (r) {
       evAutoBusy = false; st.evict.why = r.code;
@@ -2929,6 +2945,7 @@
            1 時間以内に開いた物語と新しい 2 本は残す・目標は「取り込む分＋遊ぶ分（EV_OPEN_PLAY）」。外すときの証明（同期済み・サーバーと一致・Vault 除外・Lock・関門）は第 1 段のまま。
        (3) 自動の整理（HOME の 40 秒後）が走っている間は、終わるまで最大 EV_OPEN_WAIT_MS 待つ（r5 は忙しいと即「取り込めません」）。
      変わらないもの: 空ける部品が使えないアカウント（いまは owner 以外）は、足りなければ開かない（取り込みは HYDRB1 で戻るので結果は同じ・早く分かるだけ）。大きさが分からないときは今までどおり開く。 */
+  var EV_OPEN_KEEP_NEW = 1, EV_STALE_OFF = 'v292DfixEVSTALE1Off';   /* ★r6e */
   var EV_OPEN_QUICK = 1536 * 1024, EV_OPEN_PLAY = 300 * 1024, EV_OPEN_QMAX = 8, EV_OPEN_MAX = 8, EV_OPEN_DAY_QMAX = 40, EV_OPEN_AGE_MS = 3600 * 1000,
       EV_OPEN_WAIT_MS = 25000, EV_OPEN_POLL_MS = 500, EV_OPEN_OFF = 'v292DfixOPENROOM1Off';
   var NOTICE_EV_OPEN = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。', NOTICE_EV_OPEN_WAIT = '端末の空きを確保しています…',
