@@ -27,8 +27,8 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixARCHIVE1) return;
-  var VERSION = 'ARCHIVE1-r2b', DBN = 'chronicle-archive1', IDX = 'idx', VAL = 'val', ON = 'v292DfixARCHIVE1On', OFF = 'v292DfixARCHIVE1Off';
-  var AR_OWNER_GO = true, AR_ALL = false;   /* 段階: 鍵 → owner → 全員（GPT #127-ZE (c)）。★r2 出荷（2026-12-02）: Owner のアカウントで ON（PC・iPhone 共通）。全員は Owner の iPhone で前後を確かめてから AR_ALL を true に */
+  var VERSION = 'ARCHIVE1-r2c', DBN = 'chronicle-archive1', IDX = 'idx', VAL = 'val', ON = 'v292DfixARCHIVE1On', OFF = 'v292DfixARCHIVE1Off';
+  var AR_OWNER_GO = false, AR_ALL = false;   /* 段階: 鍵 → owner → 全員（GPT #127-ZE (c)）。★r2c（2026-12-02 23:10・GPT #127-ZG G3）: 端末だけの控えは唯一の戻し点なので新しく移すのは HOLD＝Owner のアカウントでも OFF に戻した（移した分は IndexedDB に残し、整理・削除もしない＝この回は動かない）。読む側（get・restoreToLocal）は残す。再開は CLOUDHIST1（戻し点をクラウドへ）の後 */
   var AGE_MS = 10 * 60 * 1000, AR_MAX = 6, GAP_MS = 1200, DELAY_MS = 60000, RETRY_MS = 15000, TRIES = 6, BK_KEEP = 2, GEN_KEEP = 3,
       DEL_GRACE_MS = 24 * 3600 * 1000, IDB_TIMEOUT_MS = 8000;
   var LASTK = 'v292DfixARCHIVE1Last';

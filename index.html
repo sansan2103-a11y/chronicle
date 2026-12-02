@@ -5,8 +5,8 @@
 (function(){try{if(localStorage.getItem('v292DfixBOOTERR1Off')==='1')return;}catch(e){}var K='v292DbootErr';function rd(){try{return JSON.parse(sessionStorage.getItem(K)||'[]')||[];}catch(e){return[];}}function add(o){try{var a=rd();if(a.length>=20)return;o.t=Date.now();a.push(o);sessionStorage.setItem(K,JSON.stringify(a));}catch(e){}}function cl(x){try{return String(x==null?'':x).replace(/[^\x20-\x7e]+/g,'~').replace(/[A-Za-z0-9_\-+\/=]{20,}/g,'#').slice(0,120);}catch(e){return'';}}function bn(u){try{return String(u||'').split('?')[0].split('/').pop().slice(0,80);}catch(e){return'';}}try{window.addEventListener('error',function(ev){try{var t=ev&&ev.target;if(t&&t!==window&&t.tagName==='SCRIPT'){add({k:'load',f:bn(t.src)});return;}if(t&&t!==window)return;add({k:'err',f:bn(ev.filename),l:ev.lineno|0,m:cl(ev.message)});}catch(e){}},true);window.addEventListener('unhandledrejection',function(ev){try{var r=ev&&ev.reason;add({k:'rej',m:cl((r&&(r.name||''))+': '+(r&&r.message||r||''))});}catch(e){}});}catch(e){}try{window.__v292DbootErr=function(){return rd();};}catch(e){}})();</script>
 <script src="v292DfixNDI1-no-direct-image.js?cb=20261103-bundle91-b"></script><!-- ★NDI1 (GPT #127-QK): 画像サービスへブラウザから直接つながない。最初に読む（ほかのラッパより内側）。kill なし -->
 <script src="v292Dvault2-sendgate.js?cb=20261122-vaultsend1r2"></script>
-<script src="v292Dvault2-copygate.js?cb=20261202-archive1d"></script>
-<script src="v292DfixLEAN1-lean-sys.js?cb=20261202-archive1d"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
+<script src="v292Dvault2-copygate.js?cb=20261202-archive1e"></script>
+<script src="v292DfixLEAN1-lean-sys.js?cb=20261202-archive1e"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
 <script src="v292DfixCP1-final-tap.js?cb=20261023-bundle43a-r5"></script><!-- CP1 tap r43e (GPT #127-JY/#127-KA/#127-KK/#127-LA/#127-LC): 送信直前の body を CP1 に見せる観測口（送る中身は不変）。読み込み時に v292DfixCP1On='1'（かつ v292DfixCP1Off≠'1'）のときだけ fetch を包む。OFF/kill は何もしない。CP1 を使ったターンの途中でアカウント・物語・Owner 権限が変わった・kill されたときは、その送信を出さない／送信後に変わったら応答を捨てる。止めたターンは自動で送り直さない -->
 <script src="v292DfixHEROVOICE1-hero-voice.js?cb=20261127-hva1"></script><!-- ★HEROVOICE1（laneHV2・2026-11-14）: 物語ごとの「主人公はどれくらい喋る？」（おまかせ＝既定・今までの動き／よく喋る・反応する／自分からは喋らない）。送信直前に sys の決まった文だけ置き換える（おまかせは触らない＝送信バイト同一）。出口は parsePlan の主人公ロックが lockMode() を聞く。保存は この端末の localStorage v292DfixHEROVOICE1:<物語キー>（物語本体・クラウドには書かない）。kill: v292DfixHEROVOICE1Off='1'。ACTOR1 の内側・CP1-final-tap の外側に置く（CP1 tap は置き換え後を見る）。 -->
 <script src="v292DfixCONTRACT1-scene-contract.js?cb=20261126-lean1r2"></script><!-- ★CONTRACT1（laneCONTRACT1・2026-11-15・GPT #127-UP）: 送信直前に user へ「今回の場面の契約」（直前の台詞・まだ返事が出ていない相手・断った／引き受けた・設定で確定した関係）を数行足す。既定 OFF・v292DfixCONTRACT1On=1 で ON・kill v292DfixCONTRACT1Off -->
@@ -16,7 +16,7 @@
 <script src="v292DfixACTOR1-input-actor.js?cb=20261114-hv1"></script><!-- ★ACTOR1（laneQUALA・2026-11-12・GPT #127-SG §D の D5/D4）: 送信直前（fetch 境界）に入力の説明行だけを直す。(a) DO の入力で「登録キャラ名＋が」が主語の部分を「…の主語は美羽（主人公ではない）」と明示し、「他キャラの行動にしない」を外す（証明できないときは何もしない）。STORY の腕は v292DfixACTOR1aStoryOn="1" の端末だけ。(b) 既定 OFF（v292DfixACTOR1bOn="1"）: 台詞の入力が無い回に「主人公の台詞を書かない」1 行を user 末尾の SAY の行の位置へ・食い違う 2 文を sys から外す。kill = localStorage v292DfixACTOR1Off / aOff / bOff ="1"（毎回評価・送信バイト同一）。CP1 tap の直後・PRUNE2 の前（＝PRUNE1/PRUNE2 の後に当たる） -->
 <script src="v292DfixPRUNE2-sys-prune2.js?cb=20261122-spknew1"></script><!-- ★PRUNE2（lanePRUNE2・2026-11-11）: 最終 sys／user の整理・第 2 弾。送信直前（fetch 境界）で決まった文だけを差し替える。P2a＝<say> の決まりを末尾の【話者タグの徹底】1 か所に（【出力の形式】2 項・【出力の掟】1 項・【話者】2 項の重複を外す。見出しと解析が依存する形式は変えない）／P2b＝見本 A を外す・【プレイヤーの種】【NPCの登場】を短く・「先輩」の例文を呼称に依らない文へ／P2c＝user 末尾の逐語反映を短く・psychAnchors の注記から決まり文句の列挙を外す。既定は P2c だけ ON（P2a・P2b は v292DfixPRUNE2aOn / bOn="1" の端末だけ）。kill = localStorage v292DfixPRUNE2aOff / v292DfixPRUNE2bOff / v292DfixPRUNE2cOff（個別）・v292DfixPRUNE2Off（全部）＝"1"（毎回評価・送信バイト同一）。PRUNE1 の直前に置く（PRUNE1 の後・CP1 tap の前に当たる。順が逆でも結果は同じ） -->
 <script src="v292DfixPRUNE1-sys-prune.js?cb=20261122-scene1"></script><!-- ★PRUNE1（lanePRUNE1・2026-11-11）: 最終 sys の当て布の整理。fix459 ほか sys を書き換える部品がすべて済んだ後（fetch を包む部品の内側）で、決まった文だけを外す／差し替える（重複 6 文を外す・食い違いと受け身の強制 7 文を言い換える・進行エンジンを 1 つの規則に・【自発】の定型を 1 行に・【危機のとき】を新設・user 側の「0.5〜3 秒」「直後だけ」を言い換える）。安全・出力形式・<say>/<state> の契約・話者・見本・状態の文は触らない。見つからない文はその 1 手だけ何もしない。kill = localStorage v292DfixPRUNE1Off='1'（毎回評価・送信バイト同一）。CP1-final-tap の直後に置く（tap が整理後の body を見る） -->
-<script src="v292DfixSOL1-story-open-lock.js?cb=20261112-store1b"></script><!-- ★SOL1 (GPT #127-SG Q9): 物語を開いている間 Web Lock chronicle:story-open:&lt;id&gt; を持つ（書込 0・通信 0）。OFF=localStorage v292DfixSOL1Off=1 --><script src="v292DfixKEY1-story-key.js?cb=20261202-archive1d"></script><!-- ★KEY1 (GPT #127-SG Q10): キーの持ち主を完全一致で決める共通判定（書込 0・通信 0）。OFF=localStorage v292DfixKEY1Off=1 --><script src="v292DfixE64-save-tap.js?cb=20261112-key1"></script><!-- E6-4 r4 (GPT #127-MG): E64Stop がある物語の state を /save へ送らない保存の出口。印なしかつ OFF/kill なら何もしない -->
+<script src="v292DfixSOL1-story-open-lock.js?cb=20261112-store1b"></script><!-- ★SOL1 (GPT #127-SG Q9): 物語を開いている間 Web Lock chronicle:story-open:&lt;id&gt; を持つ（書込 0・通信 0）。OFF=localStorage v292DfixSOL1Off=1 --><script src="v292DfixKEY1-story-key.js?cb=20261202-archive1e"></script><!-- ★KEY1 (GPT #127-SG Q10): キーの持ち主を完全一致で決める共通判定（書込 0・通信 0）。OFF=localStorage v292DfixKEY1Off=1 --><script src="v292DfixE64-save-tap.js?cb=20261112-key1"></script><!-- E6-4 r4 (GPT #127-MG): E64Stop がある物語の state を /save へ送らない保存の出口。印なしかつ OFF/kill なら何もしない -->
 <script src="v292Dfix953-card-canary-gate.js?cb=20261015-bundle1-cardA-f957on"></script><!-- v292Dfix953: card canary gate (fix952/fix951/fix444g run ONLY when localStorage v292Dfix953On=1 AND this document story id is in the baked allowlist; otherwise byte-identical to production) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -38,7 +38,7 @@
 <script src="v292DfixS1-entry-notice.js?cb=20261019-bundle31-a"></script><!-- v292DfixS1: github.io でだけ正式な入口の案内（自動転送なし）。OFF=localStorage v292DfixS1Off=1 -->
 <!-- ★fix946 第1段(2026-10-14 / GPT #125-GR): アイコン画像のアカウント境界だけ（M3）。キーは不変。fix889 より前（fetch の関所）・fix197/346 より前（退避が mem 読込より先）。kill: localStorage v292Dfix946Off=1 -->
 <script src="v292Dfix946-img-isolation.js?cb=20261014-iso1c"></script>
-<script src="v292Diso2-owner-send-guard.js?cb=20261202-archive1d"></script>
+<script src="v292Diso2-owner-send-guard.js?cb=20261202-archive1e"></script>
 <script src="v292Dp8d-image-egress-guard.js?cb=20261009-p8d2"></script>
 <script src="v292DfixIMGSAFE-core.js?cb=20261102-bundle89-r1920-b"></script>
 <script src="v292Dfix905-me-owner-gate.js?cb=20260929-ac17"></script>
@@ -304,13 +304,13 @@
 <script src="v292Dav2-data.js?cb=20261125-startpick1r3"></script>
 <!-- ★fix859 STORY_PASSCODE: story 単位の unlock token supplier。★fix705 より前に読む -->
 <script src="v292Dfix859-story-session.js?cb=20260916-sp2"></script>
-<script src="v292Dfix705-canonical-read-gate.js?cb=20261202-archive1d"></script>
+<script src="v292Dfix705-canonical-read-gate.js?cb=20261202-archive1e"></script>
 <script src="v292Dfix900-hydrate-ui-gate.js?cb=20260928-ac8"></script>
 <!-- ★si1 v292Dfix892 SAVE_INTEGRITY_HELD_INPUT_GUARD（packet SAVE_INTEGRITY_P1_20260927_01 / GPT GO_WITH_FIXES B'）: fix705 HOLD 中は送信を生成前に止める。read-only。★head・fix705 の直後＝送信 UI（#sendBtn 等）より先に同期ロードし、document capture で入口を押さえる（GPT SAVE_INTEGRITY_P1_20260927_02 条件 1 = load-order）。kill=v292Dfix892Off=1 -->
 <script src="v292Dfix892-held-input-guard.js?cb=20261011-s1b"></script>
 <script src="v292DfixLAT1-press-feedback.js?cb=20261112-lat1"></script>
-<script src="v292DfixTOAST1-toast.js?cb=20261202-archive1d"></script><!-- ★TOAST1（既定 ON・kill v292DfixTOAST1Off）: index.html が呼んでいる全体の showToast が未定義だったので 1 つ用意する（表示だけ） -->
-<script src="v292DfixRETRYKEEP1-retry-keep.js?cb=20261202-archive1d"></script><!-- ★RETRYKEEP1（既定 ON・kill v292DfixRETRYKEEP1Off）: 「生成し直す」で消したターンを、新しいターンが確定するまでメモリに預け、止まったままなら「前の文章を戻す」を出す -->
+<script src="v292DfixTOAST1-toast.js?cb=20261202-archive1e"></script><!-- ★TOAST1（既定 ON・kill v292DfixTOAST1Off）: index.html が呼んでいる全体の showToast が未定義だったので 1 つ用意する（表示だけ） -->
+<script src="v292DfixRETRYKEEP1-retry-keep.js?cb=20261202-archive1e"></script><!-- ★RETRYKEEP1（既定 ON・kill v292DfixRETRYKEEP1Off）: 「生成し直す」で消したターンを、新しいターンが確定するまでメモリに預け、止まったままなら「前の文章を戻す」を出す -->
 <script src="v292DfixSTORYSIZE1-story-size.js?cb=20261115-storysize1"></script><!-- ★STORYSIZE1 (GPT #127-UN): 1 物語の大きさの上限（Worker 100 万字・D1 200 万バイト）を保存の直前に測り、注意域は知らせ・危険域は送信と続きを書くを止める・上限を確実に超える本文は送らない（Worker の 413 と同じ形）。kill: v292DfixSTORYSIZE1Off='1' -->
 <script src="v292DfixHOLDNOTE2-hold-kinds.js?cb=20261121-vicon1"></script><!-- ★HOLDNOTE2 (GPT #127-UF): 状態のために保存が止まったとき（404・状態の食い違い・削除済み・av2 BLOCKED）に状態ごとの知らせを 1 回。表示だけ。kill: v292DfixHOLDNOTE2Off='1' -->
 <script src="v292DfixHOLDNOTE1-hold-note.js?cb=20261115-holdnote1"></script><!-- ★HOLDNOTE1: クラウドへの保存が黙って止まったとき（fix697 canonHold の F924_SKIP・av2 登録の衝突 HOLD）に、入力欄の上に消えない知らせを 1 回。表示だけ。kill: v292DfixHOLDNOTE1Off='1' -->
@@ -318,7 +318,7 @@
 <!-- v292Dfix569: 削除の「影監視」(拒否しない・挙動を1バイトも変えない)。
      ★必ず fix246 より【前】に置くこと。fix246 / fix346 / fix472 は読込時に removeItem 参照を
      捕捉するので、後から置くとそれらの削除が監視を迂回する。OFF=v292Dfix569Off -->
-<script src="v292Dfix569-gc-shadow.js?cb=20261202-archive1d"></script>
+<script src="v292Dfix569-gc-shadow.js?cb=20261202-archive1e"></script>
 <!-- fix581: 同期の中央調停役（★影モード＝観測のみ）。★fetch をラップするファイルは実測21本あり、
      後ろに置くと先行ラッパ(fix553/fix247/features.js/fix80/fix84)に迂回される。
      fix569 と同じく最初に置いて native fetch を捕まえる。
@@ -362,7 +362,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261202-archive1d';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261202-archive1e';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4317,7 +4317,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 </script>
 <!-- v292Dfix246: per-storyストア(fix77状態/longmem/会話キャッシュ)をスロット単位に分離。features.js等の前に設置。OFF=v292StoreSlotIsoOff -->
 <script src="v292Dfix246-store-slot-isolation.js?cb=20260901-fix783"></script>
-<script src="v292Dfix543-save-guard.js?cb=20261202-archive1d"></script>
+<script src="v292Dfix543-save-guard.js?cb=20261202-archive1e"></script>
 <!-- v292Dfix802: 3C-3B Refresh Orchestrator (telemetry / write-0). default OFF (opt-in=v292Dfix802On / kill=v292Dfix802Off / story=v292Dfix802Story).
      fix697 (LANDED) / fix670 (RAW_READY) の one-line notify 先なので両者より前に置く。timer 0 / retry 0 / materialize() 0 -->
 <script src="v292Dfix802-refresh-orchestrator.js?cb=20260930-ac24"></script>
@@ -4348,7 +4348,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      それらは new Response で応答を作り直すので、後から読み込むと「出口ガード後の本文」しか見えず
      モデルの生出力が取れない。本文は1文字も書き換えない。OFF=v292Dfix553Off -->
 <script src="v292Dfix553-punct-probe.js?cb=20260913-q119b5"></script>
-<script src="v292Dfix562-backup-inventory.js?cb=20261202-archive1d"></script>
+<script src="v292Dfix562-backup-inventory.js?cb=20261202-archive1e"></script>
 <script src="v292Dfix564-snapshot.js?cb=20261112-key1"></script>
 <!-- v292Dfix721(STEP4F): SAFE RESTORE ENGINE。fix291のimportAllを委譲で受け、
      NON-DESTRUCTIVE MERGE + default-deny + durable journal + boot rollbackで復元する。
@@ -4641,8 +4641,8 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix55-gm-mode.js?cb=v292Dfix55c"></script>
   <script src="v292Dfix56-conversation-log-fix.js?cb=v292Dfix200"></script>
   <script src="v292Dfix57-script-style-dialogue.js?cb=v292Dfix57"></script>
-  <script src="v292DfixPLOT1-scene-material.js?cb=20261202-archive1d"></script><!-- ★PLOT1 (2026-12-01, test-only, default OFF): scene material right before deltaInstruction; key v292DfixPLOT1On -->
-<script src="v292Dfix58-prompt-rebuild.js?cb=20261202-archive1d"></script>
+  <script src="v292DfixPLOT1-scene-material.js?cb=20261202-archive1e"></script><!-- ★PLOT1 (2026-12-01, test-only, default OFF): scene material right before deltaInstruction; key v292DfixPLOT1On -->
+<script src="v292Dfix58-prompt-rebuild.js?cb=20261202-archive1e"></script>
   <script src="v292Dfix60-display-pipeline.js?cb=v292Dfix60"></script>
   <script src="v292Dfix59-hybrid-extractor.js?cb=v292Dfix59"></script>
   <script src="v292Dfix61-alpha-strip-protect.js?cb=20260829-fix748"></script>
@@ -5017,7 +5017,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- CLOUD_CANONICAL C1 client (C1-a builder + C1-b hydrator)。DEPLOY != ENABLE：呼び出し側0本・load時storage読取0。OFF=v292Dfix743Off / feature=v292DfixCC2On (default OFF) -->
 <script src="v292Dfix743-cc2-client.js?cb=20261019-bundle33-b"></script>
 <!-- CLOUD_CANONICAL C1 write path wiring（裁定30/31/32）。DEPLOY != ENABLE：caller 0本・自動実行0・load時storage読取0。prepare()/commitSchema2() は明示呼出のみ。ON=v292Dfix750On / KILL=v292Dfix750Off (default OFF) -->
-<script src="v292Dfix750-c1-materialize.js?cb=20261202-archive1d"></script>
+<script src="v292Dfix750-c1-materialize.js?cb=20261202-archive1e"></script>
 <!-- v292Dfix756(M1 NEW_STORY_SCHEMA2_DEFAULT): server row が無い story(fix705 verdict NOT_FOUND)だけを
      既存 fix750 の prepare→commitSchema2 で schema2 canonical にする。新batch機構/新op/新endpoint 0本。
      ★既定 ON。KILL=v292Dfix756Off=1。失敗時は自分が作った pre-irreversible journal を畳んで legacy 経路へ戻す。 -->
@@ -5087,7 +5087,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixSEVDRV-state-judge.js?cb=20261113-sev3"></script><!-- ★SEVERE1 r2 / DRIVE1 r2 / EX192 (GPT #127-SQ・#127-SU ⑤): 判定の純関数だけ（fix192 が呼ぶたびに探す）。すべて既定 OFF。同じファイルにあった天候・時刻の控えは撤去（laneCAST1）。最後に置く＝ほかの部品の読み込みの順番を動かさない -->
 <script src="v292DfixCAST1-opening-cast.js?cb=20261113-cast1"></script><!-- ★CAST1 (laneCAST1・GPT #127-SU ①): 開始場面にいると確定している NPC の説明を最初の回だけ user の cast.npcs に補う。判定の純関数だけ（fix58 が呼ぶたびに探す）。既定 OFF。ON v292DfixCAST1On=1（比較腕 2）/ kill v292DfixCAST1Off=1 -->
 <script src="v292DfixCALL1-confirmed-speech.js?cb=20261113-cast1"></script><!-- ★CALL1 / SPK3 (laneCAST1・GPT #127-SU ②③): 話者が確定した発話だけから「呼称の先例」1 行（earlierFacts）と recentSpeakers（直近 2 ターンの話者の参照）を作る純関数（fix58 が呼ぶたびに探す）。どちらも既定 OFF・鍵は別々。ON v292DfixCALL1On=1 / v292DfixSPK3On=1・kill v292DfixCALL1Off=1 / v292DfixSPK3Off=1 -->
-<script src="v292DfixLEAK1-nonstory-lines.js?cb=20261202-archive1d"></script><script src="v292DfixLEAK3-internal-lines.js?cb=20261117-leak3r3"></script><!-- ★LEAK3 (GPT #127-VV ■4・既定 OFF): sys 見出しの復唱・内部 JSON の断片の行だけを取り除く（On=v292DfixLEAK3On='1'・kill=v292DfixLEAK3Off='1'）。既定は数えるだけ。--><script src="v292DfixHEROACT1-hero-act-shadow.js?cb=20261122-acct1r3-allona"></script><!-- ★HEROACT1（GPT #127-VB 2(1)・shadow・既定 OFF・On v292DfixHEROACT1On=1・kill v292DfixHEROACT1Off=1）: 入力に無い主人公の発話・行動を数えるだけ（書き換えない・sys 0 字・件数だけ記録） --><!-- ★LEAK1 (laneLEAK1・GPT #127-SW 2): 本文に混ざる物語でない行の検査。影は常時（件数だけ・本文は記録しない）。適用 v292DfixLEAK1Apply='1'（既定 OFF）／kill v292DfixLEAK1Off='1'。保存・sys・送信は変えない。 -->
+<script src="v292DfixLEAK1-nonstory-lines.js?cb=20261202-archive1e"></script><script src="v292DfixLEAK3-internal-lines.js?cb=20261117-leak3r3"></script><!-- ★LEAK3 (GPT #127-VV ■4・既定 OFF): sys 見出しの復唱・内部 JSON の断片の行だけを取り除く（On=v292DfixLEAK3On='1'・kill=v292DfixLEAK3Off='1'）。既定は数えるだけ。--><script src="v292DfixHEROACT1-hero-act-shadow.js?cb=20261122-acct1r3-allona"></script><!-- ★HEROACT1（GPT #127-VB 2(1)・shadow・既定 OFF・On v292DfixHEROACT1On=1・kill v292DfixHEROACT1Off=1）: 入力に無い主人公の発話・行動を数えるだけ（書き換えない・sys 0 字・件数だけ記録） --><!-- ★LEAK1 (laneLEAK1・GPT #127-SW 2): 本文に混ざる物語でない行の検査。影は常時（件数だけ・本文は記録しない）。適用 v292DfixLEAK1Apply='1'（既定 OFF）／kill v292DfixLEAK1Off='1'。保存・sys・送信は変えない。 -->
 <script src="v292DfixOWNERON1-owner-defaults.js?cb=20261122-allonb-mem"></script><!-- ★OWNERON1 (laneOWNERON1): Owner（/auth/me の entitlement owner かつ active）でログイン中の端末だけ、PLACE1・SPKW1 を既定 ON。各機能の on() が呼ぶたびに聞く（読むだけ・書き込み 0）。各機能の Off 鍵が常に優先・全体 kill v292DfixOWNERON1Off=1。Owner 以外・未ログイン・不明 = 従来と同じ -->
 <script src="v292DfixACCT1-owner-account-trial.js?cb=20261122-allonb-mem"></script><!-- ★ACCT1（GPT #127-WN 優先3・#127-WP）: Owner のアカウントでログイン中なら、長期記憶の試し 4 つ（mem）と SCENE1 の b（scene1b・r3 から鍵なし）を端末の鍵なしで ON。kill v292DfixACCT1Off・v292DfixACCT1MemOff・v292DfixACCT1Scene1bOff。Owner の判定は OWNERON1 -->
 <script src="v292DfixPLACE2-hero-move.js?cb=20261123-unseen1"></script><!-- ★PLACE2（既定 OFF・鍵 v292DfixPLACE2On・kill v292DfixPLACE2Off）: 主人公の現在地（STORY の入力・本文）と同行 -->
