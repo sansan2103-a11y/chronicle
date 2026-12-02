@@ -2013,6 +2013,10 @@
     var row = rr.row;
     if (row.favorite) return 'meta-favorite';                              /* お気に入りの印は端末にしか無い */
     try { if (env.iso2Foreign && env.iso2Foreign(id)) return 'foreign'; } catch (e3) { return 'foreign-check-threw'; }   /* L4 */
+    return evLocalTail(id, env, row);
+  }
+  /* ★ARCHIVE1（GPT #127-ZE）: evLocal の L5 以降（開いている・最近開いた・同期の印が CLEAN でない・送信中・計画中など）を、控えの移動の判定にも使うために分けた（evLocal の判断は 1 行も変わらない） */
+  function evLocalTail(id, env, row) {
     var act = g(env, 'chr6_active_slot');                                  /* L5 */
     if (act != null && (act === id || J(act, null) === id)) return 'active-slot';
     var lo = Math.max(evTime(row.lastOpenedAt), evTime(row.updatedAt));
@@ -2646,6 +2650,26 @@
     if (!pre.go) return Promise.resolve({ v: EV_VERSION, at: env && env.now ? env.now() : 0, code: pre.code, stories: 0, chars: 0, q: 0, headBefore: pre.head ? pre.head.v : null, headAfter: pre.head ? pre.head.v : null, why: {} });
     return evAutoRun(env, ctx, pre);
   }
+  /* ★ARCHIVE1（GPT #127-ZE・第 1 段）: その物語の端末だけの控え（chr6_bk_guard_／saveto_・__gen_）を IndexedDB へ移してよいか（読むだけ・値は読まない）。
+     null＝よい / 理由コード。evLocal から「お気に入り」「一覧が空になる」（写しを外すとき専用の条件）を除き、いまのアカウントのものか（evMine）を足した。
+     Vault で隠した・判定待ち・持ち主の分からない・同期の済んでいない・開いている・10 分以内に開いた物語は移さない。 */
+  function arLocal(id, env) {
+    id = String(id);
+    if (!ID_RE.test(id)) return 'id-shape';
+    if (PROTECT[id] === 1) return 'protected';
+    var vb = vaultBlock(id, env); if (vb) return vb;
+    var rr = evRow(id, env); if (rr.why) return rr.why;
+    try { if (env.iso2Foreign && env.iso2Foreign(id)) return 'foreign'; } catch (e3) { return 'foreign-check-threw'; }
+    var mo = evMine(id); if (mo) return 'not-mine';
+    return evLocalTail(id, env, rr.row);
+  }
+  /* ids → Promise<{ id: null | 理由 }>。Vault の答えを待ってから（vgThen）判定する。準備ができていない画面では全部 'not-ready'。 */
+  function archiveCheck(ids) {
+    var out = {}; ids = isArr(ids) ? ids : [];
+    if (!ready()) { for (var i = 0; i < ids.length; i++) out[String(ids[i])] = 'not-ready'; return Promise.resolve(out); }
+    return vgThen(function () { var env = benv();
+      for (var j = 0; j < ids.length; j++) { var id = String(ids[j]), w = null; try { w = arLocal(id, env); } catch (e) { w = 'check-threw'; } out[id] = w; }
+      return out; }); }
   var api = { version: VERSION, NOTICE: NOTICE, ID_RE: ID_RE, MAX_MULTI: MAX_MULTI, OPEN_LOCK: OPEN_LOCK, MAT_LOCK: MAT_LOCK, keysFor: keysFor, purgeList: purgeList, localBlock: localBlock, candidates: candidates,
               serverEval: serverEval, survey: survey, freeOne: freeOne, freeMany: freeMany, lockCtx: lockCtx, stable: stable,
               writeLog: writeLog, logOfSurvey: logOfSurvey, _memLog: function () { return memLog.slice(); },
@@ -3570,6 +3594,12 @@
     /* ★EVICT1 第 3 段 (3): HOME の openStory が、開く直前に呼ぶ。null = 今までどおり開く / Promise<{ go }> = 答えを待ってから（go:false は開かない・知らせは出し済み） */
     evictOpenCheck: function (id) { try { return evOpenCheck(id); } catch (e) { return null; } },
     census: function () { try { return census1(); } catch (e) { return { v: 1, err: 'threw' }; } },
+    /* ★ARCHIVE1（GPT #127-ZE）: 控えの移動の判定（読むだけ）と、移してよい時か */
+    archiveCheck: function (ids) { try { return archiveCheck(ids); } catch (e) { return Promise.resolve({}); } },
+    /* 移した控えを読む前の確認（Vault で隠していない・判定待ちでない・いまのアカウントのもの）。Promise<null | 理由> */
+    archiveVault: function (id) { try { id = String(id); if (!ID_RE.test(id)) return Promise.resolve('id-shape'); if (!ready()) return Promise.resolve('not-ready');
+      return vgThen(function () { var env = benv(), vb = null; try { vb = vaultBlock(id, env); } catch (e1) { vb = 'vault-check-threw'; } if (vb) return vb; var mo = evMine(id); return mo ? 'not-mine' : null; }); } catch (e) { return Promise.resolve('threw'); } },
+    archiveIdle: function () { try { return ready() && !evAutoBusy && acBusyN === 0 && acIdle(); } catch (e) { return false; } },
     status: function () { return JSON.parse(JSON.stringify({ version: VERSION, evict: evStatus(), vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };
   (function () {   /* ★VAULTGUARD1: 判定と実行の入口は、先に Vault v2 の隠した id を読む */
