@@ -14,7 +14,7 @@
  *        of a hidden story; any other JSON download naming a hidden story is refused. A vault account whose
  *        state is unknown right now cannot export (fail-closed).
  *   Hidden set = this device's stories that the server currently answers as hidden-locked (op vault2visible,
- *   batches of 50, no metadata). Refreshed at load, every 30 s for vault accounts, on focus / visibility, and
+ *   batches of 50 — or of the size the Worker reports, see VBATCH1 below —, no metadata). Refreshed at load, every 30 s for vault accounts, on focus / visibility, and
  *   immediately when the ExternalSendGate kills a document (event chr:vault2-blocked).
  *   Local writes are synchronous, so K5/K6 use the latest answer (bounded staleness; kill events are immediate).
  *   r2 (_06): kill events add the story synchronously; an overwrite may carry hidden story X only when the old value
@@ -81,6 +81,17 @@
   var st = { state: 'unknown', hidden: [], lastAt: 0, answeredAt: 0, refreshes: 0, unknownDenied: 0, denied: { ls: 0, idb: 0, exportEntries: 0, exportRefused: 0 }, allowedExisting: 0, log: [] };
   function note(k, d) { try { st.log.push([Date.now(), k, d]); if (st.log.length > 200) st.log.shift(); } catch (e) {} }
   var ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+  /* VBATCH1 (GPT #127-ZB, transport only): a device with many story ids (deleted-story rows included) asked the same
+     question in ceil(n / 50) simultaneous requests every tick. A Worker from v46.57 judges up to maxIds ids per request
+     and reports maxIds and judged (how many ids of this request it judged). After one answer that carries both, the
+     next probes are sent in batches of that size. The id set, the tick, the freshness window, the readers and the
+     meaning of an answer are unchanged. An answer to a request of more than 50 ids is adopted only when judged equals
+     the number of ids sent; otherwise (an old Worker, a partial answer) nothing is adopted, the batch size returns to
+     50 and the probe is repeated at once. Ids that were not judged are never treated as visible.
+     Trial: device key v292DfixVBATCH1On='1'. Kill v292DfixVBATCH1Off='1' (always 50 per request, no extra checks). */
+  var VB_BASE = 50, VB_MAX = 1000, vb = { cap: VB_BASE, learnedAt: 0, fallbacks: 0, lastReqs: 0, lastIds: 0 };
+  function vbOn() { try { if (g('v292DfixVBATCH1Off') === '1') return false; return g('v292DfixVBATCH1On') === '1'; } catch (e) { return false; } }
+  function vbInt(v) { return (typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v) ? v : null; }
   var waiters = [];   /* r5: authority waits (declared before the first refresh runs) */
   var scope = { s: 'PENDING', why: null, at: 0, checks: 0, inflight: false, last: null };   /* r5.3-scope */
 
@@ -100,7 +111,7 @@
     return nativeFetch(url, { method: 'POST', credentials: 'same-origin', headers: headers, body: JSON.stringify(scope.acctId && !abOff() ? { op: 'vault2visible', ids: ids, expectAcct: scope.acctId } : { op: 'vault2visible', ids: ids }), signal: ac ? ac.signal : undefined })
       .then(function (r) {
         if (r.status === 400) return r.json().then(function (j) { return (V2_CLIENT_MODE === 'compat' && j && j.errorCode === 'bad-op') ? { ok: true, hasVault: false, visible: ids } : null; }, function () { return null; });
-        return r.ok ? r.json().then(function (j) { return (j && j.ok && Array.isArray(j.visible)) ? { ok: true, hasVault: j.hasVault === true, visible: j.visible, acct: typeof j.acct === 'string' ? j.acct : null } : null; }, function () { return null; }) : null;
+        return r.ok ? r.json().then(function (j) { return (j && j.ok && Array.isArray(j.visible)) ? { ok: true, hasVault: j.hasVault === true, visible: j.visible, acct: typeof j.acct === 'string' ? j.acct : null, maxIds: vbInt(j.maxIds), judged: j.judged === undefined ? null : (vbInt(j.judged) === null ? -1 : j.judged), sent: ids.length } : null; }, function () { return null; }) : null;
       }, function () { return null; });
   }
   /* OD (#125-CE OFF_DEVICE_HIDDEN_SCOPE): stories this device knows as hidden but holds no slot/meta for (kill event, or the
@@ -120,13 +131,15 @@
     if (scope.s !== 'IN_SCOPE') { if (scope.s === 'PENDING' || scope.s === 'SESSION_INVALID') scopeCheck(why); return Promise.resolve(); }   /* r5.3-scope: no probe before acct is confirmed */
     if (refreshing) return refreshing;
     st.refreshes++;
-    var ids = localIds(), odAll = [], reqTag = scope.tag, killSeq0 = st.killSeq || 0;
+    var ids = localIds(), odAll = [], reqTag = scope.tag, killSeq0 = st.killSeq || 0, vbCap = VB_BASE;
     try { odAll = odKnownHidden(ids); } catch (e) {}
     refreshing = abRecheck(odAll.length > 0).then(function (ok) {
       if (scope.tag !== reqTag) { try { odAll = odKnownHidden(ids); } catch (e) { odAll = []; } }   // account switched: the previous account's ids are not this account's
       reqTag = scope.tag;
       var send = ok ? odAll : [];
-      ids = ids.concat(send.slice(0, 200)); var batches = []; for (var i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50)); if (!batches.length) batches.push([]);
+      vbCap = vbOn() ? vb.cap : (vb.cap = VB_BASE);   /* VBATCH1 (off / kill: 50, and the learned size is forgotten) */
+      ids = ids.concat(send.slice(0, 200)); var batches = []; for (var i = 0; i < ids.length; i += vbCap) batches.push(ids.slice(i, i + vbCap)); if (!batches.length) batches.push([]);
+      vb.lastReqs = batches.length; vb.lastIds = ids.length;
       return Promise.all(batches.map(probeBatch));
     }).then(function (res) {
       refreshing = null;
@@ -137,6 +150,13 @@
       if (!abOff() && res.some(function (r) { return r && r.acct != null && acctTag(r.acct) !== reqTag; })) { note('ab-answer-other-principal', why); return; }
       if (!abOff() && (st.killSeq || 0) !== killSeq0) { note('ab-answer-stale-after-hide', why); setTimeout(function () { refresh('after-hide'); }, 0); return; }   // AB: an answer for another account never lands
       if (res.some(function (r) { return !r; })) { note('refresh-unanswered', why); return; }   // keep the deny-list; the TTL decides when authority is lost
+      if (vbCap > VB_BASE || vbOn()) {   /* VBATCH1: every id sent must have been judged; then learn the batch size for the next probe */
+        var vbBad = res.some(function (r) { return r.judged != null ? r.judged !== r.sent : r.sent > VB_BASE; });
+        if (vbBad) { vb.cap = VB_BASE; vb.fallbacks++; note('vb-incomplete', why + ':' + vbCap); return vbCap > VB_BASE ? refresh('vb-retry') : undefined; }   // not adopted; the deny-list stays; asked again 50 at a time, and whoever awaits this refresh gets that answer
+        var vbNext = VB_MAX; res.forEach(function (r) { vbNext = (r.maxIds != null && r.judged != null && r.maxIds >= VB_BASE) ? Math.min(vbNext, r.maxIds) : VB_BASE; });
+        if (!vbOn()) vbNext = VB_BASE;
+        if (vbNext !== vb.cap) { vb.cap = vbNext; vb.learnedAt = Date.now(); note('vb-cap', String(vbNext)); }
+      }
       var hasVault = res.some(function (r) { return r.hasVault; });
       if (!hasVault) { st.state = 'novault'; setHidden([]); }
       else {
@@ -530,7 +550,7 @@
   }
 
   window.__v292Dvault2CopyGate = {
-    status: function () { return { mode: V2_CLIENT_MODE, f1Denied: st.f1Denied || 0, f889Allowed: st.f889Allowed || 0, f697pAllowed: st.f697pAllowed || 0, scope: scope.s, scopeWhy: scope.why, scopeChecks: scope.checks, scopeLast: scope.last, state: st.state, effective: effState(), answeredAt: st.answeredAt, unknownDenied: st.unknownDenied, hidden: st.hidden.slice(), lastAt: st.lastAt, refreshes: st.refreshes, denied: JSON.parse(JSON.stringify(st.denied)), allowedExisting: st.allowedExisting, log: st.log.slice(-40) }; },
+    status: function () { return { vb: { on: vbOn(), cap: vb.cap, learnedAt: vb.learnedAt, fallbacks: vb.fallbacks, lastReqs: vb.lastReqs, lastIds: vb.lastIds }, mode: V2_CLIENT_MODE, f1Denied: st.f1Denied || 0, f889Allowed: st.f889Allowed || 0, f697pAllowed: st.f697pAllowed || 0, scope: scope.s, scopeWhy: scope.why, scopeChecks: scope.checks, scopeLast: scope.last, state: st.state, effective: effState(), answeredAt: st.answeredAt, unknownDenied: st.unknownDenied, hidden: st.hidden.slice(), lastAt: st.lastAt, refreshes: st.refreshes, denied: JSON.parse(JSON.stringify(st.denied)), allowedExisting: st.allowedExisting, log: st.log.slice(-40) }; },
     refresh: refresh,
     whenAuthority: whenAuthority,
     pendingAuthorityWaits: function () { return waiters.length; }
