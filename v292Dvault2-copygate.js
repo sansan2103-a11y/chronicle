@@ -127,7 +127,8 @@
   var IDS1_SHAPE = /^s[0-9a-z]{8,10}$/, IDS1_TOK = /[A-Za-z0-9]+/g, IDS1_TTL = 60000, IDS1_FULL = 60000;
   var IDS1_PINS = ['chr6_active_slot', 'v292Dfix587_pending', 'v292Dfix587_dl2conflict', 'v292Dfix587_blocked', 'v292Dfix750_matTxn', 'v292Dfix721_txn', 'chr6_vault_hidden', 'chr6_vaultsess'];
   var ids1 = { metaRaw: null, cand: null, ok: null, okAt: 0, skip: {}, skipN: 0, boot: null, fullUntil: 0, ever: {}, kick: false, passes: 0, lastCut: 0, demand: 0, denied: 0 };
-  function ids1Off() { return g('v292DfixCGIDS1Off') === '1'; }
+  var IDS1_BUILD = true, HID1_BUILD = true;   /* build constants: false = that part is off for everyone (the file behaves as before it) */
+  function ids1Off() { return !IDS1_BUILD || g('v292DfixCGIDS1Off') === '1'; }
   /* every maximal [A-Za-z0-9]+ run of s that has the id shape -> into (the same word boundary as hiddenRe / KEY1 mentions) */
   function ids1Words(s, into) { if (typeof s !== 'string' || !s) return; var m = s.match(IDS1_TOK); if (m) for (var i = 0; i < m.length; i++) if (IDS1_SHAPE.test(m[i])) into[m[i]] = 1; }
   function ids1Plain(v, d) {   /* true = carries no free text: null / boolean / number / a short token (id, op id, ISO time, hash) / a flat object of those */
@@ -198,7 +199,7 @@
   /* ---- HID1: a hidden, idle page does not probe; shown again it trusts nothing until a new probe is answered (see the header) ---- */
   var HID_ACT = 180000;
   var hid = { skipped: false, gate: false, gateN: 0, actAt: 0, kick: false, skips: 0, resumes: 0 };
-  function hidOff() { return g('v292DfixCGHID1Off') === '1'; }
+  function hidOff() { return !HID1_BUILD || g('v292DfixCGHID1Off') === '1'; }
   function docHidden() { try { return document.hidden === true; } catch (e) { return false; } }
   function hidGated() { return (hid.gate || (hid.skipped && !docHidden())) && !hidOff(); }
   function hidPause() { return !hidOff() && docHidden() && scope.s === 'IN_SCOPE' && st.answeredHere === true && !waiters.length && Date.now() - hid.actAt > HID_ACT && Date.now() >= ids1.fullUntil; }

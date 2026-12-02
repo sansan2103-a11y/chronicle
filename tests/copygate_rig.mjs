@@ -9,7 +9,9 @@ export const AUTH_KEY = 'v292Dvault2_auth';
 /* the file as committed (the behaviour to compare with). null when this tree is not a git checkout: the tests then
    compare with the expectation computed in the test itself only. */
 export function baselineSrc() {
-  try { const r = spawnSync('git', ['-C', root, 'show', 'HEAD:' + FILE], { encoding: 'utf8', maxBuffer: 1 << 24 }); if (r.status === 0 && /v292Dvault2-copygate/.test(r.stdout) && !/IDS1/.test(r.stdout)) return r.stdout; } catch (e) {}
+  for (const rev of ['e289fb7', 'HEAD']) {   // e289fb7 = the last commit before IDS1 / HID1
+    try { const r = spawnSync('git', ['-C', root, 'show', rev + ':' + FILE], { encoding: 'utf8', maxBuffer: 1 << 24 }); if (r.status === 0 && /v292Dvault2-copygate/.test(r.stdout) && !/IDS1/.test(r.stdout)) return r.stdout; } catch (e) {}
+  }
   return null;
 }
 export const flush = () => new Promise(r => setImmediate(r));

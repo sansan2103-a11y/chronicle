@@ -411,6 +411,24 @@ try {
   check('SAVECNT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- CopyGate IDS1 (default ON: a tombstone the device keeps nothing of is left out of the vault2visible probe) ----------
+try {
+  const ci = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_ids1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(ci.stdout || '');
+  check('COPYGATE IDS1: only a text-free tombstone with no key, no state record and no hidden history is left out (anything kept, unreadable or undecidable is still asked); 900 ids go from 18 requests to 2; kill / nothing to leave out send the previous request bodies; nothing written; a left-out id is never treated as visible (new key, story IDB record, JSON download refused and every id asked again; the UNKNOWN guard keeps the full list)', /^OK copygate_ids1/m.test(ok) && ci.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ci.stderr || '').slice(0, 200));
+} catch (e) {
+  check('COPYGATE IDS1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
+// ---------- CopyGate HID1 (default ON: a hidden, idle page does not probe; shown again it trusts no earlier answer) ----------
+try {
+  const ch = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_hid1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(ch.stdout || '');
+  check('COPYGATE HID1: no probe while hidden and idle; one probe at once when shown again; before that answer the state is unknown even inside the TTL (locked elsewhere, network failure, other account, TTL passed while hidden all refuse); a probe already in flight does not lift it; a working page / a pending authority wait / no own answer yet keep probing; kill and the build constants equal the previous file', /^OK copygate_hid1/m.test(ok) && ch.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ch.stderr || '').slice(0, 200));
+} catch (e) {
+  check('COPYGATE HID1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

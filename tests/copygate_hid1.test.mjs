@@ -1,6 +1,6 @@
 // HID1 (CopyGate): a hidden, idle page does not probe; shown again it trusts no earlier answer until a probe started after
 // the return is answered. Synthetic stories only; fake clock, fake server.
-import { boot, baselineSrc, sid, tomb, live } from './copygate_rig.mjs';
+import { boot, baselineSrc, SRC, sid, tomb, live } from './copygate_rig.mjs';
 let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const OLD = baselineSrc();
@@ -101,13 +101,18 @@ for (const how of ['pageshow', 'focus', 'tick']) {
 { const X = boot({ ls: device(), href: 'https://chronicle-test.pages.dev/index.html?story=' + L1 }); X.win.__chrEpoch = 1; await X.settle();
   X.server.mode = 'fail'; await X.advance(45000); A(X.status().effective === 'unknown', '6 pre: authority lost');
   let got = null; X.api().whenAuthority(L1, 1).then(v => { got = v; }); X.setHidden(true);
+  await X.advance(200000);                                       // longer than the 3 min activity window: only the pending wait keeps it going
   const n0 = X.probes().length; await X.advance(30000);
-  A(X.probes().length - n0 >= 2 && got === null && X.api().pendingAuthorityWaits() === 1, '6: a pending authority wait keeps the tick probing while hidden');
+  A(X.probes().length - n0 >= 2 && got === null && X.api().pendingAuthorityWaits() === 1, '6: a pending authority wait keeps the tick probing while hidden: ' + (X.probes().length - n0));
   X.server.mode = 'ok'; await X.advance(15000);
   A(got && got.effective === 'visible', '6: the wait is answered while hidden: ' + JSON.stringify(got)); }
 { const X = boot({ ls: device(), hidden: true }); await X.settle();
   A(X.status().effective === 'vault' && X.probes().length === 1, '6: a page opened in the background still gets its first answer');
   const n0 = X.probes().length; await X.advance(60000); A(X.probes().length === n0, '6: then pauses'); }
+{ const X = boot({ ls: device(), hidden: true }); X.server.mode = 'fail'; await X.settle();
+  await X.advance(60000); A(X.status().effective === 'unknown' && X.probes().length >= 4, '6: opened in the background, no answer yet -> keeps trying every tick: ' + X.probes().length);
+  X.server.mode = 'ok'; await X.advance(15000); A(X.status().effective === 'vault', '6: ... and gets its first answer while hidden');
+  const n0 = X.probes().length; await X.advance(60000); A(X.probes().length === n0, '6: ... then pauses'); }
 
 /* 7. kill: probes while hidden as before, no gate on return; equals the committed file */
 { const ls = device({ v292DfixCGHID1Off: '1' });
@@ -120,5 +125,16 @@ for (const how of ['pageshow', 'focus', 'tick']) {
 /* 7b. a visible page is the committed file with or without the kill (same requests at the same times) */
 if (OLD) { const ls = device(); const run = async src => { const X = boot({ ls, src }); await X.settle(); await X.advance(90000); return X.server.calls.map(c => [c.t, c.url, c.raw || '']); };
   A(same(await run(), await run(OLD)), '7b: visible page equals the committed file over 90 s'); }
+
+/* 8. both build constants false = the committed file (hidden / shown / tombstones kept or not: every request, every stored answer) */
+{ const OFF = SRC.replace('var IDS1_BUILD = true, HID1_BUILD = true;', 'var IDS1_BUILD = false, HID1_BUILD = false;');
+  A(OFF !== SRC, '8: the build constants are where the test expects them');
+  const ls = { chr6_slots_meta: JSON.stringify([live(L1), live(L2), tomb(T1), tomb(sid(2, 't')), tomb(sid(3, 't'))]) }; ls['chr6_slot_' + L1] = '{"turns":[1]}';
+  const run = async src => { const X = boot({ ls, src }); await X.settle(); X.setHidden(true); await X.advance(50000); X.setHidden(false); await X.advance(40000);
+    const r = [X.set(X.LS, 'chr6_slot_' + sid(2, 't'), 'x'), X.set(X.LS, 'chr6_snap_' + L1 + '_1', '{}')];
+    return { calls: X.server.calls.map(c => [c.t, c.url, c.raw || '']), auth: X.LS.getItem('v292Dvault2_auth'), writes: X.writes.length, r }; };
+  const N = await run(OFF);
+  A(N.calls.filter(c => c[1] === '/api/save').length === 8 && N.r.join() === 'ok,ok', '8: constants off: probes every tick with every id, writes as before: ' + N.calls.length);
+  if (OLD) A(same(await run(OLD), N), '8: constants off equals the committed file'); }
 
 if (fail) { console.log('FAILED', fail); process.exit(1); } console.log('OK copygate_hid1' + (OLD ? '' : ' (no committed file to compare with)'));
