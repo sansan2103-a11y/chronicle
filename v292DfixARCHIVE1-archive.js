@@ -27,10 +27,11 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixARCHIVE1) return;
-  var VERSION = 'ARCHIVE1-r2', DBN = 'chronicle-archive1', IDX = 'idx', VAL = 'val', ON = 'v292DfixARCHIVE1On', OFF = 'v292DfixARCHIVE1Off';
+  var VERSION = 'ARCHIVE1-r2b', DBN = 'chronicle-archive1', IDX = 'idx', VAL = 'val', ON = 'v292DfixARCHIVE1On', OFF = 'v292DfixARCHIVE1Off';
   var AR_OWNER_GO = true, AR_ALL = false;   /* 段階: 鍵 → owner → 全員（GPT #127-ZE (c)）。★r2 出荷（2026-12-02）: Owner のアカウントで ON（PC・iPhone 共通）。全員は Owner の iPhone で前後を確かめてから AR_ALL を true に */
   var AGE_MS = 10 * 60 * 1000, AR_MAX = 6, GAP_MS = 1200, DELAY_MS = 60000, RETRY_MS = 15000, TRIES = 6, BK_KEEP = 2, GEN_KEEP = 3,
       DEL_GRACE_MS = 24 * 3600 * 1000, IDB_TIMEOUT_MS = 8000;
+  var LASTK = 'v292DfixARCHIVE1Last';
   var BK_RE = /^chr6_bk_(guard|saveto)_chr6_slot_([0-9a-z]+)_(\d{10,16})$/, GEN_RE = /^__gen_chr6_slot_([0-9a-z]+)$/, ID_RE = /^s[0-9a-z]{8,10}$/;
   var st = { version: VERSION, on: false, why: null, runs: 0, moved: 0, movedChars: 0, pruned: 0, removedDeleted: 0, skipped: {}, last: null, idb: null, count: null, chars: null, otherAcct: null, busy: false };
 
@@ -257,7 +258,9 @@
       });
     }).then(function (r) { st.busy = false; st.moved += r.moved || 0; st.movedChars += r.chars || 0; st.pruned += r.pruned || 0; st.removedDeleted += r.removedDeleted || 0;
       for (var q in r.skipped) if (Object.prototype.hasOwnProperty.call(r.skipped, q)) st.skipped[q] = (st.skipped[q] || 0) + r.skipped[q];
-      st.last = { at: Date.now(), code: r.code, moved: r.moved, chars: r.chars, pruned: r.pruned, removedDeleted: r.removedDeleted }; return r; },
+      st.last = { at: Date.now(), code: r.code, moved: r.moved, chars: r.chars, pruned: r.pruned, removedDeleted: r.removedDeleted };
+      try { root.localStorage.setItem(LASTK, JSON.stringify({ at: st.last.at, code: r.code, moved: r.moved || 0, skipped: r.skipped || {} })); } catch (eL) {}   /* ★r2b: 前回の回の結果（件数と理由コードだけ・id なし・200 字ほど）。?census=1 の行に出す */
+      return r; },
       function () { st.busy = false; st.last = { at: Date.now(), code: 'threw' }; return { code: 'threw' }; });
   }
 
@@ -300,6 +303,7 @@
     runOnce: function (opt) { return runOnce(opt); },
     get: get, restoreToLocal: restoreToLocal, listFor: listFor, refreshCount: refreshCount,
     status: function () { return JSON.parse(JSON.stringify(st)); },
+    lastRun: function () { try { var o = JSON.parse(lsg(LASTK) || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } },
     _t: { genMerge: genMerge, genCovered: genCovered, genParse: genParse, shapeOf: shapeOf, sha256: sha256, idbIdxAll: idbIdxAll, idbGet: idbGet, openElsewhere: openElsewhere, idbPut: idbPut, idbDel: idbDel, consts: { AGE_MS: AGE_MS, AR_MAX: AR_MAX, BK_KEEP: BK_KEEP, GEN_KEEP: GEN_KEEP, DEL_GRACE_MS: DEL_GRACE_MS, AR_OWNER_GO: AR_OWNER_GO, AR_ALL: AR_ALL } }
   };
   try { if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', boot); else boot(); } catch (e) {}
