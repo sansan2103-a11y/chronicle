@@ -411,20 +411,20 @@ try {
   check('SAVECNT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
-// ---------- CopyGate IDS1 (default ON: a tombstone the device keeps nothing of is left out of the vault2visible probe) ----------
+// ---------- CopyGate IDS1 r2 (default ON: a tombstone the device keeps nothing of is asked every 5 min instead of every 15 s) ----------
 try {
   const ci = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_ids1.test.mjs')], { encoding: 'utf8' });
   const ok = String(ci.stdout || '');
-  check('COPYGATE IDS1: only a text-free tombstone with no key, no state record and no hidden history is left out (anything kept, unreadable or undecidable is still asked); 900 ids go from 18 requests to 2; kill / nothing to leave out send the previous request bodies; nothing written; a left-out id is never treated as visible (new key, story IDB record, JSON download refused and every id asked again; the UNKNOWN guard keeps the full list)', /^OK copygate_ids1/m.test(ok) && ci.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ci.stderr || '').slice(0, 200));
+  check('COPYGATE IDS1: the 15 s probe leaves out only text-free tombstones with no key, no state record and no hidden history that the server answered as visible; every id is asked by the first probe of a page / of an account and every 5 min (900 ids: 360 -> 56 requests per 5 min); every reader (status, new key, value, story IDB record, export) returns the value of the previous file at every tick, a hidden cleared tombstone included; new data for such an id or an unanswered 5 min probe suspends authority until a later full probe is answered; nothing new is written; kill / no such id equal the previous file', /^OK copygate_ids1/m.test(ok) && ci.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ci.stderr || '').slice(0, 200));
 } catch (e) {
   check('COPYGATE IDS1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
-// ---------- CopyGate HID1 (default ON: a hidden, idle page does not probe; shown again it trusts no earlier answer) ----------
+// ---------- CopyGate HID1 (NOT ACTIVE: HID1_BUILD = false; tested with the constant turned on, and as built = the previous file) ----------
 try {
   const ch = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_hid1.test.mjs')], { encoding: 'utf8' });
   const ok = String(ch.stdout || '');
-  check('COPYGATE HID1: no probe while hidden and idle; one probe at once when shown again; before that answer the state is unknown even inside the TTL (locked elsewhere, network failure, other account, TTL passed while hidden all refuse); a probe already in flight does not lift it; a working page / a pending authority wait / no own answer yet keep probing; kill and the build constants equal the previous file', /^OK copygate_hid1/m.test(ok) && ch.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ch.stderr || '').slice(0, 200));
+  check('COPYGATE HID1 (build constant off): as built the file probes and answers as the previous file, hidden or shown; with the constant on: no probe while hidden and idle, one probe at once when shown again, unknown before that answer even inside the TTL (locked elsewhere, network failure, other account, TTL passed while hidden all refuse), a probe already in flight does not lift it, a working page / a pending authority wait / no own answer yet keep probing, kill equals the previous file', /^OK copygate_hid1/m.test(ok) && ch.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ch.stderr || '').slice(0, 200));
 } catch (e) {
   check('COPYGATE HID1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }

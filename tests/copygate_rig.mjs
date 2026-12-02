@@ -37,6 +37,7 @@ export function boot(o) {
   const LS = mk(o.ls, 'ls'), SS = mk(o.ss, 'ss');
 
   const server = { acct: 'acct-A', answerAcct: undefined, hasVault: true, hidden: new Set(o.serverHidden || []), mode: 'ok', me: 'ok', calls: [], held: [] };
+  let burst = 0, inBurst = false;   // the requests of one probe are sent in one synchronous run: they share a burst number
   const fetch = (url, init) => {
     url = String(url);
     if (url === '/api/auth/me') {
@@ -45,7 +46,8 @@ export function boot(o) {
       return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, accountId: server.acct }) });
     }
     let b = null; try { b = JSON.parse(init.body); } catch (e) {}
-    const call = { t: clock.t, url, op: b && b.op, ids: b && b.ids, expectAcct: b && b.expectAcct, raw: init && init.body };
+    if (!inBurst) { inBurst = true; burst++; queueMicrotask(() => { inBurst = false; }); }
+    const call = { t: clock.t, url, op: b && b.op, ids: b && b.ids, expectAcct: b && b.expectAcct, raw: init && init.body, burst };
     server.calls.push(call);
     const answer = () => ({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, hasVault: server.hasVault, visible: (b.ids || []).filter(x => !server.hidden.has(x)), acct: server.answerAcct === undefined ? server.acct : server.answerAcct }) });
     if (server.mode === 'fail') return Promise.reject(new Error('net'));
@@ -90,8 +92,10 @@ export function boot(o) {
     },
     async settle() { await flush(); await flush(); await flush(); },
     probes(from) { return server.calls.slice(from || 0).filter(c => c.op === 'vault2visible'); },
-    /* the ids asked by the latest refresh (all its batches, in order) and how many requests it took */
-    lastAsk() { const p = X.probes(); if (!p.length) return { ids: [], n: 0 }; const t = p[p.length - 1].t; const g = p.filter(c => c.t === t); return { ids: [].concat(...g.map(c => c.ids)), n: g.length, bodies: g.map(c => c.raw) }; },
+    /* every probe since call index `from`: { t, ids (all its requests, in order), n (requests), bodies } */
+    asks(from) { const out = []; let cur = null; for (const c of X.probes(from)) { if (!cur || cur.burst !== c.burst) out.push(cur = { burst: c.burst, t: c.t, ids: [], n: 0, bodies: [] }); cur.ids.push(...c.ids); cur.n++; cur.bodies.push(c.raw); } return out; },
+    /* the latest probe */
+    lastAsk() { const a = X.asks(); return a.length ? a[a.length - 1] : { ids: [], n: 0, bodies: [] }; },
     setHidden(h) { document.hidden = !!h; fire(listeners.doc, 'visibilitychange', { type: 'visibilitychange' }); },
     fireWin(type, ev) { fire(listeners.win, type, ev); },
     release() { const h = server.held; server.held = []; h.forEach(f => f()); },
