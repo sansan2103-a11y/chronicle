@@ -2983,7 +2983,8 @@
       } else if (k.indexOf('chr6_bk_') === 0) b = 'backup'; else if (k === 'chr6_slots_meta') b = 'meta'; else b = 'other';
       var v = null; try { v = ls.getItem(k); } catch (eG) { v = null; }
       var sz = k.length + (v == null ? 0 : v.length); add(b, sz);
-      if (b === 'other') { var px = censusPrefix(k), o = out.other || (out.other = {}); o[px] = (o[px] || 0) + sz; } }
+      if (b === 'other') { var px = censusPrefix(k), o = out.other || (out.other = {}); o[px] = (o[px] || 0) + sz; }
+      if (b === 'backup' || b === 'gen') { var bx = censusPrefix(k) + (b === 'gen' ? (String(root.localStorage.getItem('chr6_active_slot') || '') === String(st0 && st0.id || '') ? '(開いている)' : '(ほか)') : ''), bo = out.bk || (out.bk = {}); bo[bx] = (bo[bx] || 0) + sz; } }   /* ★census3: 控えの種類の内訳 */
     if (out.other) { var ob = out.other, top = Object.keys(ob).sort(function (a, c) { return ob[c] - ob[a]; }).slice(0, 8), o2 = {}; for (var t = 0; t < top.length; t++) o2[top[t]] = ob[top[t]]; out.other = o2; }
     out.stories = Object.keys(seen).length;
     try { var h = evHead({ ls: ls }, 2 * 1024 * 1024, true); out.headWide = h ? h.v : null; } catch (eH) { out.headWide = null; }
