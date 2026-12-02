@@ -411,22 +411,13 @@ try {
   check('SAVECNT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
-// ---------- CopyGate IDS1 r3 (owner account only: a tombstone the device keeps nothing of is asked every 5 min instead of every 15 s) ----------
+// ---------- VBATCH1 (trial key: the vault2visible probe is sent in batches of the size the Worker reports; kill / no key = 50 as before) ----------
 try {
-  const ci = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_ids1.test.mjs')], { encoding: 'utf8' });
-  const ok = String(ci.stdout || '');
-  check('COPYGATE IDS1: owner account only (anyone else / unknown equals the previous file); the 15 s probe leaves out only text-free tombstones with no key, no IndexedDB record (keys and story indexes only; unchecked = nobody), no state record, no hidden history; every id is asked first, every 5 min / 20 probes, after an account switch (900 ids: 360 -> 56 requests per 5 min); every reader returns the value of the previous file at every tick; a new carrier by value is refused once and the id stays on the 15 s side; a key / record naming it, a failed due probe or expired answers suspend authority until a later full probe (retried after 1, 2, 4, 8 s); a stored 15 s answer is taken over only inside its full-answer age and id list; kill equals the previous file', /^OK copygate_ids1/m.test(ok) && ci.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ci.stderr || '').slice(0, 200));
+  const vb = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'vbatch1.test.mjs')], { encoding: 'utf8' });
+  const ok = String(vb.stdout || '');
+  check('VBATCH1: same ids / tick / result in fewer requests; incomplete or old-Worker answers are not adopted and are re-asked 50 at a time; no key or kill = shipped behaviour', /^OK vbatch1/m.test(ok) && vb.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
 } catch (e) {
-  check('COPYGATE IDS1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
-}
-
-// ---------- CopyGate HID1 (NOT ACTIVE: HID1_BUILD = false; tested with the constant turned on, and as built = the previous file) ----------
-try {
-  const ch = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_hid1.test.mjs')], { encoding: 'utf8' });
-  const ok = String(ch.stdout || '');
-  check('COPYGATE HID1 (build constant off): as built the file probes and answers as the previous file, hidden or shown; with the constant on: no probe while hidden and idle, one probe at once when shown again, unknown before that answer even inside the TTL (locked elsewhere, network failure, other account, TTL passed while hidden all refuse), a probe already in flight does not lift it, a working page / a pending authority wait / no own answer yet keep probing, kill equals the previous file', /^OK copygate_hid1/m.test(ok) && ch.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ch.stderr || '').slice(0, 200));
-} catch (e) {
-  check('COPYGATE HID1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+  check('VBATCH1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
 // ---------- report ----------

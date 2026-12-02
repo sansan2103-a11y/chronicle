@@ -1,4 +1,4 @@
-// Shared rig for the CopyGate tests (IDS1 / HID1). Synthetic data only: a fake Storage, a fake clock and timers, a fake
+// Shared rig for the CopyGate tests (VBATCH1). Synthetic data only: a fake Storage, a fake clock and timers, a fake
 // server for /api/auth/me and /api/save (op vault2visible). No network, no real saves, no secrets.
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -9,9 +9,7 @@ export const AUTH_KEY = 'v292Dvault2_auth';
 /* the file as committed (the behaviour to compare with). null when this tree is not a git checkout: the tests then
    compare with the expectation computed in the test itself only. */
 export function baselineSrc() {
-  for (const rev of ['e289fb7', 'HEAD']) {   // e289fb7 = the last commit before IDS1 / HID1
-    try { const r = spawnSync('git', ['-C', root, 'show', rev + ':' + FILE], { encoding: 'utf8', maxBuffer: 1 << 24 }); if (r.status === 0 && /v292Dvault2-copygate/.test(r.stdout) && !/IDS1/.test(r.stdout)) return r.stdout; } catch (e) {}
-  }
+  try { const r = spawnSync('git', ['-C', root, 'show', '0ee6d2b:' + FILE], { encoding: 'utf8', maxBuffer: 1 << 24 }); if (r.status === 0 && /v292Dvault2-copygate/.test(r.stdout) && !/VBATCH1/.test(r.stdout)) return r.stdout; } catch (e) {}
   return null;
 }
 export const flush = () => new Promise(r => setImmediate(r));
@@ -50,7 +48,12 @@ export function boot(o) {
     if (!inBurst) { inBurst = true; burst++; queueMicrotask(() => { inBurst = false; }); }
     const call = { t: clock.t, url, op: b && b.op, ids: b && b.ids, expectAcct: b && b.expectAcct, raw: init && init.body, burst };
     server.calls.push(call);
-    const answer = () => ({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, hasVault: server.hasVault, visible: (b.ids || []).filter(x => !server.hidden.has(x)), acct: server.answerAcct === undefined ? server.acct : server.answerAcct }) });
+    /* the Worker model: judges the first server.cap ids (default 50 = the Worker before VBATCH1); with server.vb it also
+       reports maxIds and judged (v46.57). server.judged / server.maxIds override the reported values (broken answers). */
+    const answer = () => { const cap = server.cap || 50, jd = (b.ids || []).slice(0, cap);
+      const out = { ok: true, hasVault: server.hasVault, visible: jd.filter(x => !server.hidden.has(x)), acct: server.answerAcct === undefined ? server.acct : server.answerAcct };
+      if (server.vb) { out.maxIds = server.maxIds === undefined ? cap : server.maxIds; out.judged = server.judged === undefined ? jd.length : server.judged; }
+      return { status: 200, ok: true, json: () => Promise.resolve(out) }; };
     if (server.mode === 'fail') return Promise.reject(new Error('net'));
     if (server.mode === 'http500') return Promise.resolve({ status: 500, ok: false, json: () => Promise.resolve({}) });
     if (server.mode === 'hold') return new Promise(res => server.held.push(() => res(answer())));   // answered later with the server state of that later moment
