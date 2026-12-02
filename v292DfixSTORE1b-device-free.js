@@ -2961,6 +2961,30 @@
   var NOTICE_EV_OPEN = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。', NOTICE_EV_OPEN_WAIT = '端末の空きを確保しています…',
  NOTICE_EV_OPEN_SIZE = '物語を開く準備をしています…',
       NOTICE_EV_OPEN_BUSY = '端末の整理が終わらなかったため、この物語をいま開けませんでした。少し待ってから、もう一度開いてください。物語はクラウドに保存されています。';
+  /* ★CENSUS1（2026-12-02・読むだけ・IndexedDB への移行の設計の第 0 段）: この端末の保存場所の使い方を種類ごとに数える（字数とキーの数だけ。id・題名・中身は返さない）。
+     Vault で隠した物語のキーは値を読まずに数だけ（vaultKeys）。呼ぶのは HOME の ?census=1 のときと、コンソールの __v292DfixSTORE1b.census() だけ（自動では動かない）。 */
+  function census1() {
+    var ls = root.localStorage, K1 = null, e = evEnv(), out = { v: 1, at: Date.now(), total: 0, keys: 0, buckets: {}, vaultKeys: 0, stories: 0, headWide: null }, seen = {}, vc = {};
+    try { K1 = root.__v292DfixKEY1; } catch (eK) { K1 = null; }
+    function add(b, n) { var x = out.buckets[b] || (out.buckets[b] = { n: 0, chars: 0 }); x.n++; x.chars += n; out.total += n; }
+    var n = 0; try { n = ls.length; } catch (eL) { return { v: 1, err: 'ls' }; }
+    var keys = []; for (var i = 0; i < n; i++) { var k0 = null; try { k0 = ls.key(i); } catch (eI) { k0 = null; } if (k0 != null) keys.push(k0); }
+    for (var j = 0; j < keys.length; j++) { var k = keys[j], st0 = null, b; out.keys++;
+      try { st0 = (K1 && typeof K1.storyOf === 'function') ? K1.storyOf(k) : null; } catch (eS) { st0 = null; }
+      if (st0 && st0.id) {
+        if (!Object.prototype.hasOwnProperty.call(vc, st0.id)) { var vb = null; try { vb = vaultBlock(String(st0.id), e); } catch (eV) { vb = 'threw'; } vc[st0.id] = !!vb; }
+        if (vc[st0.id]) { out.vaultKeys++; continue; }                                   /* Vault（や判定待ち）の物語は値を読まない */
+        seen[st0.id] = 1;
+        if (k === 'chr6_slot_' + st0.id) b = 'body'; else if (k.indexOf('__gen_chr6_slot_') === 0) b = 'gen';
+        else if (st0.kind === 'snapshot') b = 'snapshot'; else if (st0.kind === 'side') b = 'side-' + (FAMILY_CLASS[st0.family] || 'x');
+        else b = 'story-' + String(st0.kind || 'other');
+      } else if (k.indexOf('chr6_bk_') === 0) b = 'backup'; else if (k === 'chr6_slots_meta') b = 'meta'; else b = 'other';
+      var v = null; try { v = ls.getItem(k); } catch (eG) { v = null; }
+      add(b, k.length + (v == null ? 0 : v.length)); }
+    out.stories = Object.keys(seen).length;
+    try { var h = evHead({ ls: ls }, 2 * 1024 * 1024, true); out.headWide = h ? h.v : null; } catch (eH) { out.headWide = null; }
+    return out;
+  }
   function evOpenNote(t) { try { return typeof root.__v292DhomeNoteAdd === 'function' && root.__v292DhomeNoteAdd(t, 'evict1open') === true; } catch (e) { return false; } }
   function evOpenR6() { return lsg(EV_OPEN_OFF) !== '1'; }
   /* 開く前の確認の対象か。null＝対象外（今までどおり開く） / { need }＝控えから必要な空きが分かる / { need: null }＝控えが無い（r6: サーバーで大きさを知る） */
@@ -3535,6 +3559,7 @@
     evictAutoAll: EV_AUTO_ALL,   /* fix562 の evict1Acct が読む（全員 ON かどうか） */
     /* ★EVICT1 第 3 段 (3): HOME の openStory が、開く直前に呼ぶ。null = 今までどおり開く / Promise<{ go }> = 答えを待ってから（go:false は開かない・知らせは出し済み） */
     evictOpenCheck: function (id) { try { return evOpenCheck(id); } catch (e) { return null; } },
+    census: function () { try { return census1(); } catch (e) { return { v: 1, err: 'threw' }; } },
     status: function () { return JSON.parse(JSON.stringify({ version: VERSION, evict: evStatus(), vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };
   (function () {   /* ★VAULTGUARD1: 判定と実行の入口は、先に Vault v2 の隠した id を読む */

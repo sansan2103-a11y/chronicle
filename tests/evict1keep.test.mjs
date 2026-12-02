@@ -421,6 +421,13 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
     A(r && r.stories <= 1, 'r7: an automatic run removes at most 1 story for any account: ' + JSON.stringify(r && { code: r.code, stories: r.stories })); }
 }
 
+// ===== CENSUS1: read-only aggregate (no ids, Vault values not read) =====
+{ const X = boot(SHIP0, fixture(F => { F.init['__gen_chr6_slot_' + ID.s1] = 'g'.repeat(5000); F.init['chr6_bk_cloudsync_1'] = 'b'.repeat(3000); F.init['chr6_slot_' + ID.v] = '{"turns":[]}'; F.init.chr6_vault_hidden = JSON.stringify({ hidden: [ID.v] }); }), noAC);
+  X.S.free(500 * KB); const b0 = X.S.dump(); X.S.log.get.length = 0; const c = X.pub.census(), txt = JSON.stringify(c);
+  A(c && c.buckets && c.buckets.body && c.buckets.body.n === 6 && c.buckets.gen && c.buckets.gen.chars >= 5000 && c.buckets.backup && c.buckets.backup.n === 1 && c.buckets.meta, 'census: body / gen / backup / meta buckets counted: ' + Object.keys(c.buckets || {}).join(','));
+  A(c.vaultKeys >= 1 && !X.S.log.get.includes('chr6_slot_' + ID.v), 'census: a Vault story is counted by key only, its value is not read');
+  A(!/smkeep|smvault|物語/.test(txt) && same(minus(b0, []), minus(X.S.dump(), [])), 'census: no id or title in the answer, nothing written (probe removed)'); }
+
 // ===== 7. home.html: openStory waits for the answer; a row without a body shows what the cloud says =====
 const HOME = fs.readFileSync(path.join(root, 'home.html'), 'utf8'), HOME_PREV = execSync('git show d4ce314:home.html', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
 function cut(html, head) { const i = html.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0, j = html.indexOf('{', i); for (let k = j; k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}') { d--; if (d === 0) return html.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); }

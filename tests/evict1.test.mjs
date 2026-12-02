@@ -317,7 +317,7 @@ await refuses('meta is not in the plain JSON.stringify form (other rows could ch
   const run = async src => { const X = boot(src, fixture(mut), {}); delete X.env.evict; delete X.env.liveProof;
     const pol = ['device-free', 'device-discard', 'reclaim', 'lifecycle-delete', 'purge-full', 'snapshot-discard'].map(it => { const p = X.win.__v292Dfix562.deletePolicy({ key: 'chr6_slot_' + ID.a, intent: it }); return [it, p.allow, p.code]; });
     const sv = await X.api.survey(X.env, X.ctx), live = await X.api.freeOne(ID.a, X.env, X.ctx), fr = await X.api.freeOne(ID.t, X.env, X.ctx);
-    return { pol, sv: JSON.stringify(sv).replace(/"at":\d+/, '"at":0'), live: JSON.stringify(live), fr: JSON.stringify(fr).replace(/s1b-\d+-\d+/g, 'run'), dump: X.S.dump(), ops: X.ops.join(','), pubKeys: Object.keys(X.pub).filter(k => !/^evict/.test(k)).sort().join(',') }; };
+    return { pol, sv: JSON.stringify(sv).replace(/"at":\d+/, '"at":0'), live: JSON.stringify(live), fr: JSON.stringify(fr).replace(/s1b-\d+-\d+/g, 'run'), dump: X.S.dump(), ops: X.ops.join(','), pubKeys: Object.keys(X.pub).filter(k => !/^evict/.test(k) && k !== 'census').sort().join(',') }; };   // census: CENSUS1 (read-only aggregate, 20261202)
   const a = await run(prev), b = await run(CUR);
   A(JSON.parse(b.fr).ok === true && JSON.parse(b.live).code === 'live-row', 'previous behaviour harness ran: deleted story freed, live story refused (' + b.fr.slice(0, 60) + ')');
   A(same(a.pol, b.pol) && a.sv === b.sv && a.live === b.live && a.fr === b.fr && a.ops === b.ops, 'key off: deletePolicy, survey and freeOne answer exactly as the previous files');
