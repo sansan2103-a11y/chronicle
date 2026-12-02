@@ -2899,7 +2899,7 @@
       });
     }).then(function (r) {
       evAutoBusy = false; st.evict.why = r.code;
-      if (r.logWritten !== undefined) { st.evict.runs++; st.evict.last = { at: r.at, code: r.code, stories: r.stories, chars: r.chars, headBefore: r.headBefore, headAfter: r.headAfter }; }
+      if (r.logWritten !== undefined) { st.evict.runs++; st.evict.last = { at: r.at, code: r.code, stories: r.stories, chars: r.chars, headBefore: r.headBefore, headAfter: r.headAfter, candidates: r.candidates, passed: r.passed, why: r.why || null }; }   /* ★r6c: 候補の数と外せなかった理由の数も（id は持たない） */
       if (r.stories > 0) {
         try { var F7 = root.__v292Dfix757; r.listRefreshed = !!(F7 && typeof F7.refresh === 'function' && F7.refresh()); } catch (eR) { r.listRefreshed = false; }
         try { r.noticed = typeof root.__v292DhomeNoteAdd === 'function' && root.__v292DhomeNoteAdd(NOTICE_EV(r.stories), 'evict1') === true; } catch (eN) { r.noticed = false; }   /* 1 回だけ・外した数だけ（id・題名は出さない） */
@@ -2940,8 +2940,11 @@
   function evOpenBase(id) {
     if (lsg(KILL) === '1' || lsg(EV_OFF) === '1') return null;
     if (!ID_RE.test(id) || PROTECT[id] === 1) return null;
-    var e = evEnv();
-    if (vaultBlock(id, e)) return null;                                      /* Vault の判定は控えを読む前・サーバーに聞く前 */
+    var e = evEnv(), vb = vaultBlock(id, e);
+    /* ★r6c（Owner の iPhone 19:19・Vault のあるアカウント）: HOME では Vault の答え（vault2status）が新しくないことが多く、VAULTUNI1 は「分からない＝保留」を返す。
+       r6b まではそれを「隠した物語」と同じに扱って確認をやめ、そのまま開いて取り込みが容量で止まっていた。保留のときは、新しい答えを待ってから（vgThen）もう 1 回だけ判定する。 */
+    if (vb === 'vault-v2-pending') return evOpenR6() ? { pending: true } : null;
+    if (vb) return null;                                                      /* Vault の判定は控えを読む前・サーバーに聞く前 */
     if (lsg('chr6_slot_' + id) != null) return null;                          /* 本体がある＝取り直しではない */
     var raw = lsg(EV_KEEP_PRE + id);
     if (raw != null) { var kp = evKeepRead(id, e); if (!kp || kp.bad || kp.chars == null) return null; return { need: Math.ceil(kp.chars * EV_OPEN_X) + EV_OPEN_PAD, src: 'keep' }; }
@@ -2972,30 +2975,61 @@
     var t0 = Date.now();
     return new Promise(function (res) { (function poll() { if (evOpenIdle()) return res(true); if (Date.now() - t0 >= EV_OPEN_WAIT_MS) return res(false); root.setTimeout(poll, EV_OPEN_POLL_MS); })(); });
   }
-  function evOpenSet(o) { o.at = Date.now(); st.evict.open = o; }
+  function evOpenSet(o) { o.at = Date.now(); st.evict.open = o;
+    try { var w = evWhoNow(); if (w && w.why === 'owner') root.sessionStorage.setItem('v292DfixEVICT1_open', JSON.stringify({ at: o.at, owner: true, code: String(o.code || ''), src: String(o.src || ''), need: o.need == null ? null : o.need, head: o.head == null ? null : o.head, stories: o.stories || 0 }));
+      else root.sessionStorage.removeItem('v292DfixEVICT1_open'); } catch (e) {} }   /* ★r6c: 記録（このタブだけ・Owner のアカウントのときだけ・id や題名は持たない）。r6d: owner の印を書いた時点で残す（取り込み失敗の後の HOME はまだアカウントの答えが無い） */
+  function evTimed(p, ms, v) { return new Promise(function (res) { var done = false; var t = root.setTimeout(function () { if (!done) { done = true; res(v); } }, ms);
+      Promise.resolve(p).then(function (x) { if (!done) { done = true; try { root.clearTimeout(t); } catch (e) {} res(x); } }, function () { if (!done) { done = true; try { root.clearTimeout(t); } catch (e) {} res(v); } }); }); }   /* ★r6d: 上限つきで待つ */
+  var EV_OPEN_VG_MS = 10000, EV_OPEN_RUN_MS = 90000, EV_OPEN_ME_MS = 8000;
+  function evOpenTag() {   /* ★r6c: Owner のアカウントでだけ、知らせの末尾に短い記録を付ける（次に何が起きたかを画面写しだけで分かるように） */
+    try { var w = evWhoNow(); if (!w || w.why !== 'owner') return ''; var o = st.evict.open || {};
+      return '［記録 ' + String(o.code || '-') + '・要る ' + (o.need == null ? '-' : Math.round(o.need / 1024) + 'K') + '・空き ' + (o.head == null ? '-' : Math.round(o.head / 1024) + 'K') +
+             '・外した ' + (o.stories || 0) + '・候補 ' + (o.passed == null ? '-' : o.passed) + '/' + (o.cand == null ? '-' : o.cand) + '・止まり ' + String(o.stop || '-') + evWhyTop(o.why) + '］'; } catch (e) { return ''; } }
+  function evWhyTop(w) { try { if (!w || typeof w !== 'object') return ''; var k = Object.keys(w).filter(function (x) { return typeof w[x] === 'number' && w[x] > 0; }).sort(function (a, b) { return w[b] - w[a]; }).slice(0, 3);
+      return k.length ? '・理由 ' + k.map(function (x) { return x + ' ' + w[x]; }).join(' ') : ''; } catch (e) { return ''; } }
   /* 必要な空き need が分かったあと。null＝足りる（すぐ開く）/ Promise<{ go, code }> */
   function evOpenDecide(need, src) {
     var h = null; try { h = evHead({ ls: root.localStorage }, need, true); } catch (e1) { h = null; }
     if (!h || h.lower) { evOpenSet({ need: need, head: h ? h.v : null, code: h ? 'space-ok' : 'space-unknown', src: src }); return null; }
-    function deny(c, text) { evOpenSet({ need: need, head: h.v, code: c, src: src }); evOpenNote(text || NOTICE_EV_OPEN); return { go: false, code: c, need: need }; }
-    var w = { on: false }; try { w = evWhoNow(); } catch (e2) { w = { on: false }; }
-    if (!(w.on && !evOwnerHold(w))) return Promise.resolve(deny('space-short'));   /* 空ける部品が使えない端末 */
-    evOpenNote(NOTICE_EV_OPEN_WAIT);
+    var ran = null;
+    function deny(c, text) { var h3 = null; try { h3 = evHead({ ls: root.localStorage }, need, true); } catch (eH) { h3 = null; }
+      evOpenSet({ need: need, head: h3 && h3.v != null ? h3.v : h.v, code: c, src: src, stories: ran ? ran.stories || 0 : 0, passed: ran ? ran.passed : null, cand: ran ? ran.candidates : null, stop: ran ? ran.code : null, why: ran ? acWhyOut(ran.why) : null });
+      evOpenNote((text || NOTICE_EV_OPEN) + evOpenTag()); return { go: false, code: c, need: need }; }
     var r6 = evOpenR6();
+    function whoOn() { var w = { on: false }; try { w = evWhoNow(); } catch (e2) { w = { on: false }; } return !!(w.on && !evOwnerHold(w)); }
+    function meWait() {   /* ★r6d: アカウントの答え（/api/auth/me）がまだ届いていないだけなら、上限つきで待つ */
+      if (whoOn() || !r6) return Promise.resolve(whoOn());
+      var t0 = Date.now(); return new Promise(function (res) { (function poll() { if (whoOn()) return res(true); var m = null; try { m = evMe(); } catch (eM) { m = null; }
+        if (m || Date.now() - t0 >= EV_OPEN_ME_MS) return res(whoOn()); root.setTimeout(poll, EV_OPEN_POLL_MS); })(); }); }
+    return meWait().then(function (on) {
+    if (!on) return deny('space-short');   /* 空ける部品が使えない端末 */
+    evOpenNote(NOTICE_EV_OPEN_WAIT);
     return (r6 ? evOpenWaitIdle() : Promise.resolve(true)).then(function (idle) {
       if (!idle) return deny('busy', NOTICE_EV_OPEN_BUSY);
-      return evAutoGo({ force: true, need: need, open: r6 }).then(function (r) {
+      var SLOW = { code: 'slow' };
+      return (r6 ? evTimed(evAutoGo({ force: true, need: need, open: r6 }), EV_OPEN_RUN_MS, SLOW) : evAutoGo({ force: true, need: need, open: r6 })).then(function (r) {
+        if (r === SLOW) return deny('busy', NOTICE_EV_OPEN_BUSY);   /* ★r6d: 整理が長引いたら、途中で移らない（整理はこのページで続く）。もう一度押してもらう */
+        ran = r || null;
         var h2 = null; try { h2 = evHead({ ls: root.localStorage }, need, true); } catch (e3) { h2 = null; }
         if (h2 && h2.lower) { evOpenSet({ need: need, head: h2.v, code: 'made-room', stories: (r && r.stories) || 0, src: src }); return { go: true, code: 'made-room', need: need }; }
         if (r6 && r && r.code === 'busy') return deny('busy', NOTICE_EV_OPEN_BUSY);
         return deny('space-short-after');
       }, function () { return deny('space-short'); });
     });
+    });
   }
-  function evOpenCheck(id) {
+  function evOpenCheck(id, again) {
     id = String(id);
     var b = null; try { b = evOpenBase(id); } catch (e0) { b = null; }
-    if (!b) return null;
+    if (b && b.pending) {
+      if (again === true) { evOpenSet({ need: null, head: null, code: 'vault-pending', src: 'vault' }); return { go: true, code: 'vault-pending' }; }   /* 待っても分からない＝今までどおり開く（開いた先の関門が判断する） */
+      evOpenNote(NOTICE_EV_OPEN_SIZE);
+      var VGT = {};
+      return evTimed(vgThen(function () { return VGT; }), EV_OPEN_VG_MS, null).then(function (x) {   /* ★r6d: Vault の答えの取り直しが止まっても、開くボタンを止めない（10 秒で今までどおり開く） */
+        if (x !== VGT) { evOpenSet({ need: null, head: null, code: 'vault-timeout', src: 'vault' }); return { go: true, code: 'vault-timeout' }; }
+        var r = evOpenCheck(id, true); return r === null ? { go: true, code: 'space-ok' } : r; });
+    }
+    if (!b) { if (again === true) evOpenSet({ need: null, head: null, code: 'recheck-skip', src: 'vault' }); return null; }   /* ★r6d: 2 回目に対象外（隠した物語・本体あり）になったことも記録 */
     if (b.need != null) return evOpenDecide(b.need, b.src);                   /* 控えあり（r5 と同じ入口） */
     /* ★r6: 控えが無い☁の行。大きめの空きが書けるなら今までどおり開く（サーバーにも聞かない） */
     var q = null; try { q = evFits(root.localStorage, EV_OPEN_QUICK); } catch (e1) { q = null; }

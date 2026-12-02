@@ -11,13 +11,16 @@
 //   Free space in the checks below is measured with a 2-byte character too (the unit r6b uses: exact in Chromium, bytes / 2 in WebKit).
 //   double: two evictOpenCheck calls in the same tick (a double tap: home.html calls evictOpenCheck before it looks at ev3Opening).
 //   kill : v292DfixOPENROOM1Off='1' -> evictOpenCheck returns null (opens at once) -> the hydrate runs out of space and HYDRB1 rolls back.
+//   v-r6 / v-gap : the same with a Vault on the account (locked; the Owner's case). v-late : v-r6 with the tap 20 s after HOME loads
+//          (the Vault answer is then older than 15 s: VAULTUNI1 says 'hold'. evict6 failed here = the Owner's iPhone; found by the r6c review). r6b treated the not-yet-fresh Vault verdict on HOME as
+//          'hidden' and skipped the check; r6c waits for a fresh verdict and checks again.
 // usage: node tests/evict1open_browser.mjs [--only=chromium|webkit] [--sc=r6,gap,double,kill] [--verbose]    (about 1 minute per scenario)
 // exit 0 = all checks passed, 1 = a check failed, 3 = Playwright missing
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here, '..');
 const args = process.argv.slice(2), opt = n => { const a = args.find(x => x === '--' + n || x.startsWith('--' + n + '=')); return a === undefined ? null : (a.includes('=') ? a.split('=').slice(1).join('=') : true); };
-const VERBOSE = !!opt('verbose'), ONLY = opt('only'), SCS = opt('sc') ? String(opt('sc')).split(',') : ['r6', 'gap', 'double', 'kill'];
+const VERBOSE = !!opt('verbose'), ONLY = opt('only'), SCS = opt('sc') ? String(opt('sc')).split(',') : ['r6', 'gap', 'double', 'kill', 'v-r6', 'v-gap', 'v-late'];
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch (e) { console.log('SKIP: playwright is not installed'); process.exit(3); }
 
 const HOST = 'evict1open-qa.pages.dev', ORIGIN = 'https://' + HOST, ACCT = 'acc_qa_evopen';
@@ -79,8 +82,8 @@ function world(perTurn, gPerTurn) {
 }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
-function mkServer(srv) {
-  const W = { api: [], blocked: [], getstory: {}, cons: [] };
+function mkServer(srv, vault) {   // vault = true: the account has a Vault, locked, nothing hidden among these stories (the Owner's case)
+  const W = { api: [], blocked: [], getstory: {}, cons: [], vault2status: 0 };
   W.handle = async route => {
     const req = route.request(), u = new URL(req.url());
     if (u.hostname !== HOST) { W.blocked.push(u.hostname); return route.abort(); }
@@ -93,8 +96,8 @@ function mkServer(srv) {
       if (u.pathname === '/api/save' && op === 'getstory') { W.getstory[body.id] = (W.getstory[body.id] || 0) + 1; const s = srv[body.id]; return s ? send(200, s.j) : send(404, { ok: false, errorCode: 'NOT_FOUND' }); }
       const row = id => { const s = srv[id].j; return { id, title: s.record.title, rev: s.rev, serverHash: s.serverHash, authority: 'canonical', deleted: false, locked: false, updatedAt: NOW - 1000, turnCount: s.record.body.turns.length }; };
       if (u.pathname === '/api/save' && op === 'listshadow') return send(200, { ok: true, stories: Object.keys(srv).map(row) });
-      if (u.pathname === '/api/save' && op === 'vault2visible') return send(200, { ok: true, hasVault: false, visible: Array.isArray(body.ids) ? body.ids : [], acct: ACCT });
-      if (u.pathname === '/api/save' && op === 'vault2status') return send(200, { ok: true, hasVault: false, unlocked: false });
+      if (u.pathname === '/api/save' && op === 'vault2visible') { const ids = Array.isArray(body.ids) ? body.ids.slice(0, 1000) : []; return send(200, vault ? { ok: true, hasVault: true, visible: ids, acct: ACCT, maxIds: 1000, judged: ids.length } : { ok: true, hasVault: false, visible: ids, acct: ACCT }); }
+      if (u.pathname === '/api/save' && op === 'vault2status') { W.vault2status++; return send(200, vault ? { ok: true, hasVault: true, unlocked: false } : { ok: true, hasVault: false, unlocked: false }); }
       if (u.pathname === '/api/save' && op === 'meta') return send(200, { ok: true, meta: null });
       if (u.pathname === '/api/' || u.pathname === '/api') return send(200, { ok: true, workerBuild: 'qa-fake-worker', capabilities: {} });
       return send(404, { ok: false, error: 'not implemented in the test server', errorCode: 'NOT_FOUND' });
@@ -141,7 +144,7 @@ async function scenario(browserType, bname, sc) {
     await probeP.goto(ORIGIN + '/__seed.html'); const quota = await measureFree(probeP), quotaJp = await measureFreeJp(probeP); await probeP.close(); await ctx.unroute('**/*');
     // WebKit counts bytes (1 per Latin-1 character, 2 per other character); Chromium counts characters. Size by the Japanese capacity.
     const perTurn = SIZE || Math.max(1500, Math.floor(Math.min(quota, quotaJp) * 0.07 / 30)), gPerTurn = Math.floor(perTurn * 1.4);   // each story ~7% of the capacity; G ~ 11%
-    const Wd = world(perTurn, gPerTurn), W = mkServer(Wd.srv);
+    const VLT = /^v-/.test(sc), LATE = /^v-late/.test(sc), sc0 = sc; sc = sc.replace(/^v-late$/, 'r6').replace(/^v-/, ''); const Wd = world(perTurn, gPerTurn), W = mkServer(Wd.srv, VLT);   // v-<scenario>: the same with a Vault on the account
     await ctx.route('**/*', W.handle);
     const recChars = JSON.stringify(Wd.srv[G].j.record).length, needG = Math.ceil(recChars * 1.2) + 50 * 1024;
     const insp = await ctx.newPage(); await insp.goto(ORIGIN + '/__seed.html');
@@ -160,7 +163,7 @@ async function scenario(browserType, bname, sc) {
     await page.goto(ORIGIN + '/home.html', { waitUntil: 'load', timeout: 60000 });
     let rdy = null; for (let i = 0; i < 60; i++) { rdy = await page.evaluate(() => { try { const S = window.__v292DfixSTORE1b, A = window.__v292Dfix893; return { s: !!(S && S.evictOpenCheck), me: !!(A && A.serverMe && A.serverMe()), ev: S && S.status && S.status().evict }; } catch (e) { return { err: String(e) }; } }); if (rdy && rdy.s && rdy.me) break; await sleep(250); }
     A('HOME: STORE1b and the owner answer are there', rdy && rdy.s && rdy.me, rdy);
-    await sleep(2500);
+    await sleep(LATE ? 20000 : 2500);   // v-late: the tap comes after the Vault answer is older than 15 s (HOME's normal state; the Owner's iPhone)
     const homeText = await page.evaluate(() => document.body.innerText);
     INFO('HOME shows the cloud row', homeText.indexOf('雲の物語') >= 0);
     const gs0 = W.getstory[G] || 0, t0 = Date.now();

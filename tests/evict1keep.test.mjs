@@ -242,9 +242,11 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
 { // short of room, the automatic parts are not available (as shipped: owner without the test key; or any other account): not opened, one notice, nothing removed, no request
   for (const [name, me] of [['owner, as shipped (entry held closed)', OWNER], ['another account', BETA], ['no server answer', null]]) {
     const X = boot(HOLD, fixture(F => { F.me = me; F.init[KEEP + ID.gone] = goneKeep(100 * KB); }), noAC); X.S.free(50 * KB); const b = X.S.dump();
-    const r = await X.pub.evictOpenCheck(ID.gone);
+    const p0 = X.pub.evictOpenCheck(ID.gone); let r = null; p0.then(v => { r = v; });
+    if (me === null) { await settle(X); A(r === null, 'r6d: no account answer yet -> waits for it (bounded)'); const RD = Date; X.win.Date = class extends RD { static now() { return RD.now() + 9000; } }; await drain(X); await settle(X); X.win.Date = RD; }
+    await p0;
     A(r && r.go === false && r.code === 'space-short' && same(b, X.S.dump()) && X.calls.fetch.length === 0 && X.calls.getstory.length === 0 && X.S.log.rem.every(k => k === PROBE), 'open check, short, ' + name + ': not opened, nothing removed, no request: ' + JSON.stringify(r));
-    A(X.calls.notes.length === 1 && X.calls.notes[0][0] === NOTICE && X.calls.notes[0][1] === 'evict1open' && !/smgone|smkeep/.test(JSON.stringify(X.pub.status().evict)), 'open check, short, ' + name + ': one notice with the fixed text; status carries no id'); } }
+    A(X.calls.notes.length === 1 && X.calls.notes[0][0].indexOf(NOTICE) === 0 && X.calls.notes[0][0].indexOf(ID.gone) < 0 && X.calls.notes[0][1] === 'evict1open' && !/smgone|smkeep/.test(JSON.stringify(X.pub.status().evict)), 'open check, short, ' + name + ': one notice with the fixed text (r6c: the owner also sees a short record, no id); status carries no id'); } }
 { // short of room, the automatic parts are available (test key): one automatic run makes room, then the story is opened
   const mut = F => { F.me = BETA; F.list[1] = story(ID.s1, '大きい物語', { age: 40 * DAY, big: 300 * KB }); F.init[KEEP + ID.gone] = goneKeep(100 * KB); };
   const X = boot(HOLD, fixture(mut), Object.assign({}, noAC, ON)); X.S.free(50 * KB); const p = X.pub.evictOpenCheck(ID.gone); A(p && typeof p.then === 'function', 'open check with the test key, short: asynchronous');
@@ -304,6 +306,40 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
     await settle(X); A(done === null && has(X, ID.s1), 'r6, busy: waits (nothing removed yet): ' + JSON.stringify({ done, s1: has(X, ID.s1), open: X.pub.status().evict.open, timers: X.timers.length }));
     F0.saving = false; await drain(X); await settle(X);
     A(done && done.go === true && !has(X, ID.s1), 'r6, busy: once idle, makes room and opens: ' + JSON.stringify(done)); }
+  // r6d: the account answer arrives while the open waits -> the room is made
+  { const F0 = fixture(cloud(F => { F.me = null; })); const X = boot(OPEN, F0, noAC); X.S.free(60 * KB); const p = X.pub.evictOpenCheck(ID.gone); let done = null; p.then(v => { done = v; });
+    await settle(X); A(done === null, 'r6d: waiting for the account answer');
+    F0.me = OWNER; await drain(X); await settle(X); await drain(X); await settle(X);
+    A(done && done.go === true && done.code === 'made-room' && !has(X, ID.s1), 'r6d: the account answer arrives -> room made, opened: ' + JSON.stringify(done)); }
+  // r6d: the Vault re-check never answers -> after 10 s the open goes ahead as before (the button is not stuck)
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB);
+    X.win.__v292DfixVAULTUNI1 = { on: () => true, del: () => 'hold', ready: () => new Promise(() => {}), hold: () => {} };
+    const p = X.pub.evictOpenCheck(ID.gone); let done = null; p.then(v => { done = v; }); await settle(X);
+    A(done === null, 'r6d: Vault re-check pending');
+    await drain(X); await settle(X);
+    A(done && done.go === true && done.code === 'vault-timeout' && has(X, ID.s1) && X.calls.getstory.length === 0, 'r6d: the Vault re-check never answers -> opened as before after the limit, nothing removed or asked: ' + JSON.stringify(done)); }
+  // r6c: the Vault verdict is "not known yet" (VAULTUNI1 hold, the Owner's iPhone): wait for a fresh verdict, then check again
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB); let fresh = false, readyN = 0, delN = 0;
+    X.win.__v292DfixVAULTUNI1 = { on: () => true, del: (id) => { delN++; return fresh ? 'ok' : 'hold'; }, ready: () => { readyN++; fresh = true; return Promise.resolve(true); }, hold: () => {} };
+    X.S.log.get.length = 0; const p = X.pub.evictOpenCheck(ID.gone);
+    A(p && typeof p.then === 'function' && !X.S.log.get.some(k => k === 'chr6_slot_' + ID.gone || k.indexOf('evkeep_' + ID.gone) >= 0) && X.calls.getstory.length === 0, 'r6c: Vault verdict pending -> asynchronous, nothing of the story read, the server not asked yet');
+    const r = await p;
+    A(r.go === true && r.code === 'made-room' && readyN >= 1 && !has(X, ID.s1) && X.calls.getstory.filter(i => i === ID.gone).length === 1, 'r6c: after the fresh verdict the room is made and the story opens: ' + JSON.stringify(r));
+    A(X.calls.notes.some(n => n[1] === 'evict1open' && n[0] === '物語を開く準備をしています…'), 'r6c: the "preparing" note while waiting'); }
+  // r6c: still pending after the wait -> opened as before (the story page's own gates decide), nothing removed
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB); const b = X.S.dump();
+    X.win.__v292DfixVAULTUNI1 = { on: () => true, del: () => 'hold', ready: () => Promise.resolve(false), hold: () => {} };
+    const r = await X.pub.evictOpenCheck(ID.gone);
+    A(r.go === true && r.code === 'vault-pending' && same(minus(b, []), minus(X.S.dump(), [])) && X.calls.getstory.length === 0, 'r6c: still pending -> opened as before, nothing removed, nothing asked: ' + JSON.stringify(r)); }
+  // r6c: a hidden story stays out (null at once, nothing read)
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB);
+    X.win.__v292DfixVAULTUNI1 = { on: () => true, del: () => 'vault', ready: () => Promise.resolve(true), hold: () => {} }; X.S.log.get.length = 0;
+    const r = X.pub.evictOpenCheck(ID.gone);
+    A(r === null && X.calls.getstory.length === 0 && !X.S.log.get.some(k => k.indexOf(ID.gone) >= 0), 'r6c: VAULTUNI1 says vault -> null, nothing read or asked'); }
+  // r6c: the refusal carries a short record for the owner (no id, no title)
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; F.list.forEach(s0 => { s0.row.lastOpenedAt = s0.row.updatedAt = iso(10 * 60000); }); })), noAC); X.S.free(60 * KB);
+    const r = await X.pub.evictOpenCheck(ID.gone), last = X.calls.notes[X.calls.notes.length - 1][0];
+    A(r.go === false && /^この端末の空きが足りないため/.test(last) && /［記録 space-short-after・要る \d+K・空き \d+K・外した 0・候補 0\/\d+・止まり [a-z-]+・理由 (l:)?recent \d+/.test(last) && last.indexOf(ID.gone) < 0, 'r6c: the owner sees a short record with the refusal: ' + last); }
   // still busy after the wait (25 s): not opened, nothing removed, the "try again" notice
   { const F0 = fixture(cloud(F => { F.me = OWNER; F.saving = true; })); const X = boot(OPEN, F0, noAC); X.S.free(60 * KB); const b = X.S.dump(); const p = X.pub.evictOpenCheck(ID.gone); let done = null; p.then(v => { done = v; });
     await settle(X); const RD = Date; X.win.Date = class extends RD { static now() { return RD.now() + 30000; } }; await drain(X); await settle(X); X.win.Date = RD;
