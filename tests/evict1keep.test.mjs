@@ -426,7 +426,7 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
   X.S.free(500 * KB); const b0 = X.S.dump(); X.S.log.get.length = 0; const c = X.pub.census(), txt = JSON.stringify(c);
   A(c && c.buckets && c.buckets.body && c.buckets.body.n === 6 && c.buckets.gen && c.buckets.gen.chars >= 5000 && c.buckets.backup && c.buckets.backup.n === 1 && c.buckets.meta, 'census: body / gen / backup / meta buckets counted: ' + Object.keys(c.buckets || {}).join(','));
   A(c.vaultKeys >= 1 && !X.S.log.get.includes('chr6_slot_' + ID.v), 'census: a Vault story is counted by key only, its value is not read');
-  A(!/smkeep|smvault|物語/.test(txt) && same(minus(b0, []), minus(X.S.dump(), [])), 'census: no id or title in the answer, nothing written (probe removed)'); }
+  A(!/smkeep|smvault|物語/.test(txt) && c.other && Object.keys(c.other).length >= 1 && same(minus(b0, []), minus(X.S.dump(), [])), 'census: no id or title in the answer, nothing written (probe removed)'); }
 
 // ===== 7. home.html: openStory waits for the answer; a row without a body shows what the cloud says =====
 const HOME = fs.readFileSync(path.join(root, 'home.html'), 'utf8'), HOME_PREV = execSync('git show d4ce314:home.html', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });

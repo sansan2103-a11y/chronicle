@@ -2963,6 +2963,8 @@
       NOTICE_EV_OPEN_BUSY = '端末の整理が終わらなかったため、この物語をいま開けませんでした。少し待ってから、もう一度開いてください。物語はクラウドに保存されています。';
   /* ★CENSUS1（2026-12-02・読むだけ・IndexedDB への移行の設計の第 0 段）: この端末の保存場所の使い方を種類ごとに数える（字数とキーの数だけ。id・題名・中身は返さない）。
      Vault で隠した物語のキーは値を読まずに数だけ（vaultKeys）。呼ぶのは HOME の ?census=1 のときと、コンソールの __v292DfixSTORE1b.census() だけ（自動では動かない）。 */
+  function censusPrefix(k) {   /* 「その他」のキーの形だけ（id らしい部分と数字の列を伏せる） */
+    return String(k).split('_').map(function (g) { return (/^v[0-9]+[A-Za-z0-9]*$/.test(g) || /^[A-Za-z]*$/.test(g) || (g.length < 6 && !/[0-9]{3,}/.test(g))) ? g : '*'; }).join('_').slice(0, 40); }
   function census1() {
     var ls = root.localStorage, K1 = null, e = evEnv(), out = { v: 1, at: Date.now(), total: 0, keys: 0, buckets: {}, vaultKeys: 0, stories: 0, headWide: null }, seen = {}, vc = {};
     try { K1 = root.__v292DfixKEY1; } catch (eK) { K1 = null; }
@@ -2980,7 +2982,9 @@
         else b = 'story-' + String(st0.kind || 'other');
       } else if (k.indexOf('chr6_bk_') === 0) b = 'backup'; else if (k === 'chr6_slots_meta') b = 'meta'; else b = 'other';
       var v = null; try { v = ls.getItem(k); } catch (eG) { v = null; }
-      add(b, k.length + (v == null ? 0 : v.length)); }
+      var sz = k.length + (v == null ? 0 : v.length); add(b, sz);
+      if (b === 'other') { var px = censusPrefix(k), o = out.other || (out.other = {}); o[px] = (o[px] || 0) + sz; } }
+    if (out.other) { var ob = out.other, top = Object.keys(ob).sort(function (a, c) { return ob[c] - ob[a]; }).slice(0, 8), o2 = {}; for (var t = 0; t < top.length; t++) o2[top[t]] = ob[top[t]]; out.other = o2; }
     out.stories = Object.keys(seen).length;
     try { var h = evHead({ ls: ls }, 2 * 1024 * 1024, true); out.headWide = h ? h.v : null; } catch (eH) { out.headWide = null; }
     return out;
