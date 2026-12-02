@@ -3601,8 +3601,12 @@
     if (hy1Raw != null){ sessionStorage.removeItem('v292DfixHYDRB1_note');
       var hy1 = J(hy1Raw, null);
       if (hy1 && typeof hy1.at === 'number' && Date.now() - hy1.at >= 0 && Date.now() - hy1.at < 120000 && typeof window.__v292DhomeNoteAdd === 'function')
-        window.__v292DhomeNoteAdd(hy1.quota === true ? 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。'
-                                                     : '物語の取り込みが途中で止まりました。物語はクラウドに保存されています。もう一度開いてください。', 'hydrb1'); } } catch(eH1){}
+        window.__v292DhomeNoteAdd((hy1.quota === true ? 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。'
+                                                     : '物語の取り込みが途中で止まりました。物語はクラウドに保存されています。もう一度開いてください。') + hy1Tag(), 'hydrb1'); } } catch(eH1){}
+  /* ★EVICT1 r6c: 取り込みが止まって戻ったとき、開く前の確認が何と答えていたかを短く添える（Owner のアカウントだけ・id や題名は持たない） */
+  function hy1Tag(){ try { var o = J(sessionStorage.getItem('v292DfixEVICT1_open'), null), S = window.__v292DfixSTORE1b, st = S && S.status && S.status().evict;
+      if (!o || typeof o.at !== 'number' || !(Date.now() - o.at < 300000) || !st || st.by !== 'owner') return '';
+      return '［記録 取り込み失敗・開く前の確認 ' + String(o.code || '-') + '・要る ' + (o.need == null ? '-' : Math.round(o.need / 1024) + 'K') + '・空き ' + (o.head == null ? '-' : Math.round(o.head / 1024) + 'K') + '］'; } catch (e) { return ''; } }
 })();
 </script>
 <!-- v292Dfix247（HOME_AI_TRANSPORT_BRIDGE_V1・GPT 裁定 2026-09-06(29)）: index と同じ proxy transport owner を home にも載せる。
