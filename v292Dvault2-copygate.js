@@ -58,6 +58,26 @@
  *   the story this document is opening, value = the exact v3 PREPARED_LOCAL schema (fixed key set, typed fields, hash /
  *   rev / counters only, <= 1024 bytes). No other state, no other key, no other story, not sessionStorage / IDB, not a
  *   known-hidden story. Later in-place updates of an existing journal stay under the unchanged K5 old-value rule.
+ * IDS1 (2026-12-02, GPT #127-YY (a), traffic only): a story that this device keeps nothing of — every meta row of the id is a
+ *   tombstone (deleted:true) with no title / name / free text, the id has the current shape (s + 8-10 [0-9a-z]), NO key name in
+ *   localStorage or sessionStorage contains the id as a whole word (body, side stores, __gen_, chr6_bk_, snapshots, sync marks,
+ *   journals, rescue, pass-code session, unknown shapes), the id is not named in the state records (chr6_active_slot,
+ *   fix587 pending / dl2conflict / blocked, fix750 matTxn, fix721 txn, chr6_vault_hidden, chr6_vaultsess), it is not the open
+ *   document and it was never answered or reported as hidden (st.hidden, kill events, this page's history, the stored answer
+ *   and its per-account 'prior' lists) — is left out of the periodic probe (op vault2visible). Nothing else is left out, and
+ *   whenever a check cannot be made (unreadable meta / stored answer, an exception) nothing is left out.
+ *   An id left out of the answer in force is UNDECIDED, never 'visible': while the state is 'vault', a NEW key naming it (K5),
+ *   a story IDB record naming it (K6), a JSON download naming it (K7) and whenAuthority for it are refused / kept waiting, and
+ *   the next 60 s of probes ask about every id again (so a retry is decided by the server exactly as before). The UNKNOWN guard
+ *   (allLocalRe), the off-device list (OD) and the known-hidden lists (GK / F1) keep using the full id list. Key names only are
+ *   read (no value except meta and the small state records), at most once a minute or when meta changes; nothing is written.
+ *   Kill: localStorage v292DfixCGIDS1Off='1' (the probe carries every id again, same order, same batches).
+ * HID1 (2026-12-02, GPT #127-YY (b), traffic only): while the page is hidden (document.hidden) and idle — this page has an
+ *   answer of its own, no authority wait is pending, and no story body write / story IDB write / export / authority wait
+ *   happened in the last 3 min — the 15 s tick does not probe. A page that skipped a tick trusts NO earlier answer once it is
+ *   shown again: the state is UNKNOWN (fail-closed, like boot) until a probe STARTED after the return is fully answered; the
+ *   return itself probes at once (visibilitychange / focus / pageshow / the next tick). While hidden the unchanged TTL (30 s)
+ *   already turns the last answer into UNKNOWN. Activity while paused probes at once. Kill: localStorage v292DfixCGHID1Off='1'.
  * Load position: right after v292Dvault2-sendgate.js (first in <head>).
  * Kill (QA only): localStorage v292Dvault2CopyGateOff='1'.
  * ========================================================================== */
@@ -103,6 +123,98 @@
         return r.ok ? r.json().then(function (j) { return (j && j.ok && Array.isArray(j.visible)) ? { ok: true, hasVault: j.hasVault === true, visible: j.visible, acct: typeof j.acct === 'string' ? j.acct : null } : null; }, function () { return null; }) : null;
       }, function () { return null; });
   }
+  /* ---- IDS1: tombstones this device keeps nothing of are left out of the probe (see the header) ---- */
+  var IDS1_SHAPE = /^s[0-9a-z]{8,10}$/, IDS1_TOK = /[A-Za-z0-9]+/g, IDS1_TTL = 60000, IDS1_FULL = 60000;
+  var IDS1_PINS = ['chr6_active_slot', 'v292Dfix587_pending', 'v292Dfix587_dl2conflict', 'v292Dfix587_blocked', 'v292Dfix750_matTxn', 'v292Dfix721_txn', 'chr6_vault_hidden', 'chr6_vaultsess'];
+  var ids1 = { metaRaw: null, cand: null, ok: null, okAt: 0, skip: {}, skipN: 0, boot: null, fullUntil: 0, ever: {}, kick: false, passes: 0, lastCut: 0, demand: 0, denied: 0 };
+  function ids1Off() { return g('v292DfixCGIDS1Off') === '1'; }
+  /* every maximal [A-Za-z0-9]+ run of s that has the id shape -> into (the same word boundary as hiddenRe / KEY1 mentions) */
+  function ids1Words(s, into) { if (typeof s !== 'string' || !s) return; var m = s.match(IDS1_TOK); if (m) for (var i = 0; i < m.length; i++) if (IDS1_SHAPE.test(m[i])) into[m[i]] = 1; }
+  function ids1Plain(v, d) {   /* true = carries no free text: null / boolean / number / a short token (id, op id, ISO time, hash) / a flat object of those */
+    if (v == null || typeof v === 'boolean' || typeof v === 'number') return true;
+    if (typeof v === 'string') return v.length <= 120 && /^[A-Za-z0-9:._+\-]*$/.test(v);
+    if (typeof v === 'object' && !Array.isArray(v) && d < 2) { for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k) && !ids1Plain(v[k], d + 1)) return false; return true; }
+    return false;
+  }
+  function ids1Row(r) {
+    if (!r || typeof r !== 'object' || Array.isArray(r) || r.deleted !== true) return false;
+    if (!(r.title == null || r.title === '') || !(r.name == null || r.name === '')) return false;
+    for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k) && k !== 'title' && k !== 'name' && !ids1Plain(r[k], 0)) return false;
+    return true;
+  }
+  /* ids whose EVERY meta row is a text-free tombstone. Throws when meta cannot be read as a list (= nothing is left out). */
+  function ids1Cand(raw) {
+    var meta = JSON.parse(raw), c = {}, bad = {}; if (!Array.isArray(meta)) throw new Error('meta-not-a-list');
+    for (var i = 0; i < meta.length; i++) { var m = meta[i]; if (!m || typeof m !== 'object' || m.id == null) continue; var id = String(m.id); if (typeof m.id !== 'string' || !IDS1_SHAPE.test(id) || !ids1Row(m)) bad[id] = 1; else c[id] = 1; }
+    for (var b in bad) delete c[b];
+    return c;
+  }
+  /* id-shaped words of every key NAME in localStorage and sessionStorage (no value is read). Throws = cannot tell. */
+  function ids1Keys() {
+    var seen = {}, stores = [LS, SS]; if (!LS) throw new Error('no-localstorage');
+    for (var s = 0; s < stores.length; s++) { var S0 = stores[s]; if (!S0) continue; var n = lenDesc.get.call(S0); for (var i = 0; i < n; i++) { var k = nKey.call(S0, i); if (typeof k !== 'string') throw new Error('key-list-moved'); ids1Words(k, seen); } }
+    return seen;
+  }
+  /* the ids of `ids` (= localIds()) to leave out of this probe: { map, n }. n === 0 -> the probe is exactly the previous one. */
+  function ids1Cut(ids) {
+    var none = { map: null, n: 0 };
+    try {
+      if (ids1Off()) return none;
+      var now = Date.now(); if (now < ids1.fullUntil) return none;
+      var raw = nGet.call(LS, 'chr6_slots_meta'); if (typeof raw !== 'string') return none;
+      if (raw !== ids1.metaRaw) { ids1.cand = null; ids1.ok = null; ids1.metaRaw = raw; ids1.cand = ids1Cand(raw); }
+      var cand = ids1.cand; if (!cand) return none;
+      var pin = {};
+      for (var p = 0; p < IDS1_PINS.length; p++) ids1Words(nGet.call(LS, IDS1_PINS[p]), pin);
+      var ar = nGet.call(LS, AUTH_KEY);
+      if (ar != null) { var pa = JSON.parse(ar); if (!pa || typeof pa !== 'object' || Array.isArray(pa) || !Array.isArray(pa.hidden)) return none; ids1Words(ar, pin); }   /* a stored answer that cannot be read = every story may be hidden */
+      if (!ids1.ok || now - ids1.okAt > IDS1_TTL || now < ids1.okAt) { ids1.ok = null; var seen = ids1Keys(), ok = {}; for (var c in cand) if (seen[c] !== 1) ok[c] = 1; ids1.ok = ok; ids1.okAt = now; ids1.passes++; }
+      (st.hidden || []).forEach(function (x) { pin[x] = 1; });
+      for (var kx in (st.killed || {})) pin[kx] = 1;
+      for (var ex in ids1.ever) pin[ex] = 1;
+      var cur = curStory(); if (cur) pin[cur] = 1;
+      var map = {}, n = 0;
+      for (var i = 0; i < ids.length; i++) { var x = ids[i]; if (cand[x] === 1 && ids1.ok[x] === 1 && pin[x] !== 1 && map[x] !== 1) { map[x] = 1; n++; } }
+      return n ? { map: map, n: n } : none;
+    } catch (e) { note('ids1-undecided', String(e && e.message || e).slice(0, 40)); return none; }
+  }
+  /* ids the answer now in force did not ask about (map) or null. Before this page has an answer of its own, the authority is
+     another tab's stored answer: that tab may have left out any text-free tombstone (ids1.boot, taken when it was restored). */
+  function ids1Und() { return st.answeredHere ? (ids1.skipN ? ids1.skip : null) : ids1.boot; }
+  function ids1Hit(s) { var M = ids1Und(); if (!M || typeof s !== 'string' || effState() !== 'vault') return null; var w = {}; ids1Words(s, w); for (var id in w) if (M[id] === 1) return id; return null; }
+  function ids1InText(t) { var M = ids1Und(); if (!M || typeof t !== 'string' || effState() !== 'vault') return null; var re = /[A-Za-z0-9]+/g, m; while ((m = re.exec(t))) if (M[m[0]] === 1) return m[0]; return null; }
+  /* a guard met an undecided id: this operation is refused by the caller; every id is asked again for the next IDS1_FULL ms */
+  function ids1Demand(why) {
+    ids1.fullUntil = Date.now() + IDS1_FULL; ids1.demand++; note('ids1-demand', why); hidAct();
+    if (ids1.kick) return; ids1.kick = true;
+    setTimeout(function () { ids1.kick = false; var p = refresh('ids1'); if (p && typeof p.then === 'function') p.then(function () { if (ids1Und()) refresh('ids1-full'); }, function () {}); }, 0);
+  }
+  /* a key naming an id is written (this tab) or changed (another tab): its "nothing is kept" verdict is dropped until the next key pass */
+  function ids1Touch(k) { if (!ids1.ok || typeof k !== 'string') return; var w = {}; ids1Words(k, w); for (var id in w) if (ids1.ok[id] === 1) delete ids1.ok[id]; }
+  function ids1Boot() {   /* false = the stored answer is not taken over (which ids it left out cannot be told) */
+    try { if (ids1Off()) return true; var raw = nGet.call(LS, 'chr6_slots_meta'); if (raw == null) return true; var c = ids1Cand(raw), n = 0; for (var k in c) n++; ids1.boot = n ? c : null; return true; }
+    catch (e) { note('ids1-boot-undecided', ''); return false; }
+  }
+  /* ---- HID1: a hidden, idle page does not probe; shown again it trusts nothing until a new probe is answered (see the header) ---- */
+  var HID_ACT = 180000;
+  var hid = { skipped: false, gate: false, gateN: 0, actAt: 0, kick: false, skips: 0, resumes: 0 };
+  function hidOff() { return g('v292DfixCGHID1Off') === '1'; }
+  function docHidden() { try { return document.hidden === true; } catch (e) { return false; } }
+  function hidGated() { return (hid.gate || (hid.skipped && !docHidden())) && !hidOff(); }
+  function hidPause() { return !hidOff() && docHidden() && scope.s === 'IN_SCOPE' && st.answeredHere === true && !waiters.length && Date.now() - hid.actAt > HID_ACT && Date.now() >= ids1.fullUntil; }
+  /* the page works on a story (body write, story IDB write, export, authority wait, a refusal): keep / resume probing */
+  function hidAct() {
+    hid.actAt = Date.now();
+    if (!hid.skipped || hid.kick || !docHidden() || hidOff()) return; hid.kick = true;
+    setTimeout(function () { hid.kick = false; if (hid.skipped && docHidden()) refresh('hid-activity'); }, 0);   /* shown again meanwhile: the return has probed */
+  }
+  /* the page is shown again after a skipped tick: no earlier answer is authority; only a probe started from now on clears it */
+  function hidResume() { if (!hid.skipped || docHidden()) return; hid.skipped = false; if (hidOff()) return; hid.gate = true; hid.gateN = st.refreshes; hid.resumes++; note('hid1-resume', ''); }
+  function hidWake(why) {
+    hidResume(); var joined = !!refreshing, p = refresh(why);
+    if (joined && hid.gate && p && typeof p.then === 'function') p.then(function () { if (hid.gate && !docHidden()) refresh(why + '-again'); }, function () {});
+    return p;
+  }
   /* OD (#125-CE OFF_DEVICE_HIDDEN_SCOPE): stories this device knows as hidden but holds no slot/meta for (kill event, or the
      last persisted vault answer) are included in the probe, so the server decides them; leaving them out made the next
      answer drop them (not asked != visible). Ids only, no new store. Kill v292Dvault2ODOff='1'. */
@@ -120,12 +232,14 @@
     if (scope.s !== 'IN_SCOPE') { if (scope.s === 'PENDING' || scope.s === 'SESSION_INVALID') scopeCheck(why); return Promise.resolve(); }   /* r5.3-scope: no probe before acct is confirmed */
     if (refreshing) return refreshing;
     st.refreshes++;
-    var ids = localIds(), odAll = [], reqTag = scope.tag, killSeq0 = st.killSeq || 0;
+    var ids = localIds(), odAll = [], reqTag = scope.tag, killSeq0 = st.killSeq || 0, myN = st.refreshes;
     try { odAll = odKnownHidden(ids); } catch (e) {}
+    var cut = ids1Cut(ids);   /* IDS1: decided against the FULL list; OD above and the UNKNOWN guard keep the full list */
     refreshing = abRecheck(odAll.length > 0).then(function (ok) {
       if (scope.tag !== reqTag) { try { odAll = odKnownHidden(ids); } catch (e) { odAll = []; } }   // account switched: the previous account's ids are not this account's
       reqTag = scope.tag;
       var send = ok ? odAll : [];
+      if (cut.n) ids = ids.filter(function (x) { return cut.map[x] !== 1; });   /* IDS1: n === 0 -> the same ids, order and batches as before */
       ids = ids.concat(send.slice(0, 200)); var batches = []; for (var i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50)); if (!batches.length) batches.push([]);
       return Promise.all(batches.map(probeBatch));
     }).then(function (res) {
@@ -146,6 +260,8 @@
       }
       st.lastAt = st.answeredAt = Date.now(); note('refresh', why + ':' + st.state + ':' + st.hidden.length);
       st.answeredHere = true;
+      ids1.skip = cut.map || {}; ids1.skipN = cut.n; ids1.lastCut = cut.n; ids1.boot = null;   /* IDS1: what this answer did not ask about stays undecided */
+      if (hid.gate && myN > hid.gateN) { hid.gate = false; note('hid1-answered', why); }   /* HID1: only a probe started after the return counts */
       try { var rec = { state: st.state, hidden: st.hidden, at: st.answeredAt }; if (scope.tag && !abOff()) { rec.acct = scope.tag; var pr = abPrior(); if (pr) rec.prior = pr; } nSet.call(LS, AUTH_KEY, JSON.stringify(rec)); } catch (e) {}
       flushWaiters();
     });
@@ -228,10 +344,11 @@
   function setHidden(list) {
     var u = {}; list.forEach(function (x) { if (ID_RE.test(String(x))) u[x] = 1; });
     st.hidden = Object.keys(u);
+    for (var e1 = 0; e1 < st.hidden.length; e1++) ids1.ever[st.hidden[e1]] = 1;   /* IDS1: once hidden on this page, always asked */
     hiddenRe = st.hidden.map(function (h) { return { h: h, re: new RegExp('(^|[^A-Za-z0-9])' + esc(h) + '($|[^A-Za-z0-9])') }; });
     allCache = null;   // GK: the UNKNOWN guard set follows hidden-list changes at once
   }
-  function effState() { if (scope.s === 'OUT_OF_SCOPE') return 'novault'; if (scope.s === 'SESSION_INVALID') return 'unknown'; return authFresh(st.answeredAt) ? st.state : 'unknown'; }
+  function effState() { if (scope.s === 'OUT_OF_SCOPE') return 'novault'; if (scope.s === 'SESSION_INVALID') return 'unknown'; if (hidGated()) return 'unknown'; return authFresh(st.answeredAt) ? st.state : 'unknown'; }
   /* O-1 (#125-CE): an answer is authority only while 0 - AUTH_SKEW <= age <= AUTH_TTL. A stamp more than AUTH_SKEW in the
      future (clock set back, or a stored stamp ahead of this clock) or a non-numeric stamp is not authority (UNKNOWN);
      AUTH_SKEW = the 5 s already used for the focus-refresh throttle. Kill v292Dvault2O1Off='1'. */
@@ -376,6 +493,10 @@
   }
   SP.setItem = function (k, v) {
     var set = (this === LS || this === SS) ? guardSet() : null;
+    if (set) { var ks = String(k); ids1Touch(ks); if (this === LS && (ks === 'chr6' || ks.lastIndexOf('chr6_slot_', 0) === 0)) hidAct(); }   /* IDS1: the id has a key again / HID1: the page is working on a story */
+    /* IDS1: a NEW key naming an id the answer in force did not ask about is refused (undecided is never visible); the next probes ask */
+    var und = (set === hiddenRe && k !== AUTH_KEY) ? ids1Hit(String(k)) : null;
+    if (und) { var old1 = null; try { old1 = nGet.call(this, k); } catch (e) {} ids1Demand('k5'); if (old1 === null) { st.denied.ls++; ids1.denied++; note('ids1-deny-new', String(k).slice(0, 60) + ':' + und); throw new DOMException('この控えはいま保存できません', 'SecurityError'); } }
     var f1 = (set && k !== AUTH_KEY) ? f1Final(this, k) : false;
     if (f1 === 'deny') { st.denied.ls++; st.unknownDenied++; note('unknown-f1-deny', String(k).slice(0, 60)); throw new DOMException('この控えはいま保存できません', 'SecurityError'); }
     if (f1 !== 'generic' && set && set.length && k !== AUTH_KEY && fix697Journal(this, k, v, set)) { st.f697pAllowed = (st.f697pAllowed || 0) + 1; note('unknown-f697p-journal', String(k).slice(0, 60)); return nSet.apply(this, arguments); }
@@ -387,7 +508,7 @@
         var old = null; try { old = nGet.call(this, k); } catch (e) {}
         var fresh = now.filter(function (x) { return old === null || !(((x.h === 'default' ? String(k) === 'chr6' : x.re.test(String(k)))) || inValue(old, x)); });
         if (fresh.length) {
-          st.denied.ls++; if (set !== hiddenRe) st.unknownDenied++; note((set !== hiddenRe ? 'unknown-' : '') + (old === null ? 'ls-deny-new' : 'ls-deny-overwrite'), String(k).slice(0, 60) + ':' + fresh[0].h);
+          st.denied.ls++; if (set !== hiddenRe) { st.unknownDenied++; hidAct(); } note((set !== hiddenRe ? 'unknown-' : '') + (old === null ? 'ls-deny-new' : 'ls-deny-overwrite'), String(k).slice(0, 60) + ':' + fresh[0].h);
           /* r3: refuse LOUDLY. A silent drop defeats callers' fail-closed backups (fix526 treats a successful setItem
              as "backup taken" and then renames). SecurityError (not QuotaExceededError, which triggers backup GC). */
           throw new DOMException('この控えはいま保存できません', 'SecurityError');
@@ -409,6 +530,15 @@
       } catch (e) {}
       return null;
     }
+    try {   /* IDS1: a story record naming an undecided id is refused like a hidden one */
+      var uq = null;
+      if (ids1Und()) {
+        if (value && typeof value === 'object') for (var q = 0; q < FIELDS.length && !uq; q++) { var qv = value[FIELDS[q]]; if (typeof qv === 'string') uq = ids1Hit(qv); }
+        if (!uq && typeof key === 'string') uq = ids1Hit(key);
+        if (!uq && value && typeof value === 'object' && typeof value.id === 'string') uq = ids1Hit(value.id);
+      }
+      if (uq) { ids1.denied++; ids1Demand('k6'); return 'UNASKED:' + uq; }
+    } catch (e) {}
     if (!hiddenRe.length) return null;
     try {
       if (value && typeof value === 'object') for (var i = 0; i < FIELDS.length; i++) { var f = value[FIELDS[i]]; if (typeof f === 'string') { var h = keyHidden(f) || (st.hidden.indexOf(f) >= 0 ? f : null); if (h) return h; } }
@@ -427,6 +557,7 @@
   ['put', 'add'].forEach(function (m) {
     var orig = IDBObjectStore.prototype[m];
     IDBObjectStore.prototype[m] = function (value, key) {
+      try { if (value && typeof value === 'object') for (var a0 = 0; a0 < FIELDS.length; a0++) if (typeof value[FIELDS[a0]] === 'string' && value[FIELDS[a0]]) { hidAct(); break; } } catch (e) {}   /* HID1: story record = the page is working */
       var h = recHidden(value, key);
       if (h) {
         st.denied.idb++; note('idb-deny', (this.name || '') + ':' + h);
@@ -441,7 +572,10 @@
   /* ---- K7 exports: JSON downloads ---- */
   var NBlob = window.Blob;
   function filterExport(text) {
+    hidAct();
     if (effState() === 'unknown') { st.denied.exportRefused++; note('export-refused', 'unknown'); try { refresh('export'); } catch (e) {} throw new Error('いまは書き出せません。少し待ってからもう一度お試しください'); }
+    /* IDS1: the download names an id the answer in force did not ask about -> not now; every id is asked and a retry is decided as before */
+    var ue = ids1InText(text); if (ue) { st.denied.exportRefused++; ids1.denied++; note('export-refused', 'ids1'); ids1Demand('k7'); throw new Error('いまは書き出せません。少し待ってからもう一度お試しください'); }
     if (!hiddenRe.length) return text;
     var o; try { o = JSON.parse(text); } catch (e) { return text; }
     var map = o && typeof o === 'object' ? (o.ls && typeof o.ls === 'object' ? 'ls' : (o.data && typeof o.data === 'object' ? 'data' : null)) : null;
@@ -480,12 +614,17 @@
     try { var d = ev && ev.detail; if (d && d.storyId) { addHidden(d.storyId); st.killed = st.killed || {}; st.killed[String(d.storyId)] = 1; st.killSeq = (st.killSeq || 0) + 1; } } catch (e) {}
     refresh('kill');
   });
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') refresh('visible'); });
-  window.addEventListener('focus', function () { if (Date.now() - st.lastAt > 5000) refresh('focus'); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') hidWake('visible'); });
+  window.addEventListener('focus', function () { if (hid.skipped && !docHidden()) hidWake('focus'); else if (Date.now() - st.lastAt > 5000) refresh('focus'); });
+  window.addEventListener('pageshow', function () { if (hid.skipped && !docHidden()) hidWake('pageshow'); });   /* HID1: shown again without a visibilitychange */
+  /* IDS1: another tab changed a key naming an id (or cleared the storage): its verdict is checked again */
+  window.addEventListener('storage', function (ev) { try { if (!ev || ev.key == null) ids1.ok = null; else ids1Touch(String(ev.key)); } catch (e) {} });
   /* last answer from this device (any tab) is reused only while it is inside the TTL */
-  try { var pa = JSON.parse(g(AUTH_KEY) || 'null'); if (pa && (pa.state === 'vault' || pa.state === 'novault') && authFresh(+pa.at || 0)) { st.restoredTag = typeof pa.acct === 'string' ? pa.acct : null; if (abOff()) { st.state = pa.state; st.answeredAt = +pa.at; } else st.restored = { state: pa.state, at: +pa.at }; setHidden(Array.isArray(pa.hidden) ? pa.hidden : []); note('auth-restored', pa.state); } } catch (e) {}
+  try { var pa = JSON.parse(g(AUTH_KEY) || 'null'); if (pa && (pa.state === 'vault' || pa.state === 'novault') && authFresh(+pa.at || 0) && ids1Boot()) { st.restoredTag = typeof pa.acct === 'string' ? pa.acct : null; if (abOff()) { st.state = pa.state; st.answeredAt = +pa.at; } else st.restored = { state: pa.state, at: +pa.at }; setHidden(Array.isArray(pa.hidden) ? pa.hidden : []); note('auth-restored', pa.state); } } catch (e) {}
   (function tick() {
-    refresh('tick');
+    if (hidPause()) { hid.skipped = true; hid.skips++; }   /* HID1: hidden and idle -> no probe this tick */
+    else if (hid.skipped && !docHidden()) hidWake('tick');
+    else refresh('tick');
     setTimeout(tick, TICK);
   })();
 
@@ -505,7 +644,11 @@
     var le = +(g('chr6_epoch') || 0); if (le > w.ep) return true;   /* another tab reset this device's game */
     return false;
   }
-  function verdictFor(sid) { var e = effState(); if (e === 'unknown') return null; if (e === 'novault') return 'novault'; return st.hidden.indexOf(sid) >= 0 ? 'hidden' : 'visible'; }
+  function verdictFor(sid) {
+    var e = effState(); if (e === 'unknown') return null; if (e === 'novault') return 'novault';
+    var M = ids1Und(); if (M && M[sid] === 1 && st.hidden.indexOf(sid) < 0) { ids1Demand('wait'); return null; }   /* IDS1: not asked = no verdict */
+    return st.hidden.indexOf(sid) >= 0 ? 'hidden' : 'visible';
+  }
   function settle(w) {
     if (isStale(w)) { note('authority-stale', w.sid); w.resolve({ effective: 'stale', reason: 'STALE_AUTHORITY_WAIT', storyId: w.sid, epoch: w.ep, answeredAt: st.answeredAt }); return; }
     var v = verdictFor(w.sid);
@@ -524,13 +667,16 @@
       var w = { sid: String(storyId), doc: curStory(), ep: (typeof epoch === 'number') ? epoch : NaN, resolve: resolve, at: Date.now() };
       if (!ID_RE.test(w.sid) || !isFinite(w.ep)) { resolve({ effective: 'stale', reason: 'BAD_ARGS', storyId: w.sid, epoch: epoch, answeredAt: 0 }); return; }
       if (w.sid !== w.doc) { note('authority-bad-context', w.sid); resolve({ effective: 'stale', reason: 'BAD_CONTEXT', storyId: w.sid, epoch: w.ep, answeredAt: 0 }); return; }
+      hidAct();
       if (effState() !== 'unknown') { Promise.resolve().then(function () { settle(w); }); return; }
       waiters.push(w); note('authority-wait', w.sid);
     });
   }
 
   window.__v292Dvault2CopyGate = {
-    status: function () { return { mode: V2_CLIENT_MODE, f1Denied: st.f1Denied || 0, f889Allowed: st.f889Allowed || 0, f697pAllowed: st.f697pAllowed || 0, scope: scope.s, scopeWhy: scope.why, scopeChecks: scope.checks, scopeLast: scope.last, state: st.state, effective: effState(), answeredAt: st.answeredAt, unknownDenied: st.unknownDenied, hidden: st.hidden.slice(), lastAt: st.lastAt, refreshes: st.refreshes, denied: JSON.parse(JSON.stringify(st.denied)), allowedExisting: st.allowedExisting, log: st.log.slice(-40) }; },
+    status: function () { return { mode: V2_CLIENT_MODE, f1Denied: st.f1Denied || 0, f889Allowed: st.f889Allowed || 0, f697pAllowed: st.f697pAllowed || 0, scope: scope.s, scopeWhy: scope.why, scopeChecks: scope.checks, scopeLast: scope.last, state: st.state, effective: effState(), answeredAt: st.answeredAt, unknownDenied: st.unknownDenied, hidden: st.hidden.slice(), lastAt: st.lastAt, refreshes: st.refreshes, denied: JSON.parse(JSON.stringify(st.denied)), allowedExisting: st.allowedExisting, log: st.log.slice(-40),
+      ids1: { on: !ids1Off(), leftOut: ids1.skipN, undecided: (function () { var M = ids1Und(), n = 0; if (M) for (var k in M) n++; return n; })(), lastCut: ids1.lastCut, keyPasses: ids1.passes, demand: ids1.demand, denied: ids1.denied, fullUntil: ids1.fullUntil },
+      hid1: { on: !hidOff(), hidden: docHidden(), paused: hid.skipped, gated: hidGated(), skips: hid.skips, resumes: hid.resumes, actAt: hid.actAt } }; },
     refresh: refresh,
     whenAuthority: whenAuthority,
     pendingAuthorityWaits: function () { return waiters.length; }
