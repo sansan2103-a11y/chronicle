@@ -88,9 +88,10 @@
      meaning of an answer are unchanged. An answer to a request of more than 50 ids is adopted only when judged equals
      the number of ids sent; otherwise (an old Worker, a partial answer) nothing is adopted, the batch size returns to
      50 and the probe is repeated at once. Ids that were not judged are never treated as visible.
-     Trial: device key v292DfixVBATCH1On='1'. Kill v292DfixVBATCH1Off='1' (always 50 per request, no extra checks). */
+     Default ON on every device and account (GPT #127-ZC; a device with 50 ids or fewer sends exactly what it sent before).
+     Kill v292DfixVBATCH1Off='1' (always 50 per request, no extra checks). The trial key v292DfixVBATCH1On is no longer read. */
   var VB_BASE = 50, VB_MAX = 1000, vb = { cap: VB_BASE, learnedAt: 0, fallbacks: 0, lastReqs: 0, lastIds: 0 };
-  function vbOn() { try { if (g('v292DfixVBATCH1Off') === '1') return false; return g('v292DfixVBATCH1On') === '1'; } catch (e) { return false; } }
+  function vbOn() { try { return g('v292DfixVBATCH1Off') !== '1'; } catch (e) { return false; } }
   function vbInt(v) { return (typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v) ? v : null; }
   var waiters = [];   /* r5: authority waits (declared before the first refresh runs) */
   var scope = { s: 'PENDING', why: null, at: 0, checks: 0, inflight: false, last: null };   /* r5.3-scope */

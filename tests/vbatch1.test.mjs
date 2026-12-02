@@ -1,11 +1,12 @@
-// VBATCH1 (CopyGate, transport only): after the Worker reports maxIds and judged, the vault2visible probe is sent in
+// VBATCH1 (CopyGate, transport only; default ON, kill v292DfixVBATCH1Off): after the Worker reports maxIds and judged, the vault2visible probe is sent in
 // batches of that size instead of 50. What is asked, how often, and what an answer means do not change. An answer to a
 // request of more than 50 ids is adopted only when every id sent was judged. Synthetic ids only; fake clock and server.
 import { boot, baselineSrc, SRC, AUTH_KEY, sid, live, tomb } from './copygate_rig.mjs';
 let fail = 0, n = 0; const A = (c, m) => { n++; if (!c) { fail++; console.log('FAIL', m); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const OLD = baselineSrc();
-const ON = { v292DfixVBATCH1On: '1' };
+const ON = {};                                   // default ON since 20261202-vbatch2 (the trial key is no longer read)
+const KILL = { v292DfixVBATCH1Off: '1' };
 /* a device with `count` stories: the first `liveN` are live rows with a body, the rest are purged tombstone rows */
 function device(count, extra, liveN) {
   liveN = liveN === undefined ? Math.min(count, 14) : liveN;
@@ -23,11 +24,11 @@ const sizes = a => a.bodies ? a.n : 0;
 function shape(X, from) { const out = []; let cur = null, b = null; for (const c of X.probes(from)) { if (b !== c.burst) { out.push(cur = []); b = c.burst; } cur.push(c.ids.length); } return out; }
 
 /* 0. the fix is where the test expects it; without the key the file behaves as the shipped one */
-A(/VBATCH1/.test(SRC) && /v292DfixVBATCH1On/.test(SRC) && /v292DfixVBATCH1Off/.test(SRC), '0: VBATCH1 is in the file with its trial key and its kill key');
+A(/VBATCH1/.test(SRC) && /v292DfixVBATCH1Off/.test(SRC) && !/g\('v292DfixVBATCH1On'\)/.test(SRC), '0: VBATCH1 is in the file with its kill key; the trial key is not read');
 A(OLD !== null, '0: the shipped file (0ee6d2b) is available for comparison');
 
-/* 1. default (no key) and kill: 50 per request for ever, against the old and the new Worker; state and stored answer equal the shipped file */
-for (const [name, extra] of [['no key', {}], ['kill', { v292DfixVBATCH1On: '1', v292DfixVBATCH1Off: '1' }]]) for (const vbServer of [false, true]) {
+/* 1. kill (with or without the old trial key): 50 per request for ever, against the old and the new Worker; state and stored answer equal the file before VBATCH1 */
+for (const [name, extra] of [['kill', KILL], ['kill + old trial key', { v292DfixVBATCH1On: '1', v292DfixVBATCH1Off: '1' }]]) for (const vbServer of [false, true]) {
   const run = async src => { const X = boot({ ls: device(120, extra), src, serverHidden: [sid(3, 'v'), sid(70, 'v'), sid(115, 'v')] });
     X.server.vb = vbServer; X.server.cap = vbServer ? 1000 : 50; await X.settle(); await X.advance(45000);
     X.server.hidden.add(sid(5, 'v')); X.server.hidden.delete(sid(70, 'v')); await X.advance(15000);
@@ -41,7 +42,16 @@ for (const [name, extra] of [['no key', {}], ['kill', { v292DfixVBATCH1On: '1', 
     A(same(Object.assign({}, N.st, { log: 0 }), Object.assign({}, core(O.st), { log: 0 })) && N.rec === O.rec, tag + ': status and stored answer equal the shipped file'); }
   A(N.X.errors.length === 0, tag + ': no error'); }
 
-/* 2. key on + new Worker: first probe 50 at a time, then one request; same ids, same order, same account field; same result as the shipped file */
+/* 1b. default (no key at all): against the old Worker, and on a device with 50 ids or fewer against the new Worker, every request body and the stored answer equal the file before VBATCH1 */
+if (OLD) for (const [name, count, vbServer] of [['120 ids / old Worker', 120, false], ['50 ids / new Worker', 50, true], ['10 ids / new Worker', 10, true], ['0 ids / new Worker', 0, true]]) {
+  const run = async src => { const X = boot({ ls: device(count), src, serverHidden: count ? [sid(3, 'v')] : [] }); X.server.vb = vbServer; X.server.cap = vbServer ? 1000 : 50; await X.settle(); await X.advance(45000);
+    if (count) { X.server.hidden.add(sid(5, 'v')); X.server.hidden.delete(sid(3, 'v')); } await X.advance(15000);
+    return { st: core(X.status()), rec: X.LS.getItem(AUTH_KEY), asked: X.probes().map(c => c.raw), errs: X.errors.length }; };
+  const N = await run(SRC), O = await run(OLD);
+  A(same(N.asked, O.asked) && N.asked.length > 0, '1b default, ' + name + ': every request body equals the file before VBATCH1 (' + N.asked.length + ' requests)');
+  A(same(Object.assign({}, N.st, { log: 0 }), Object.assign({}, core(O.st), { log: 0 })) && N.rec === O.rec && N.errs === 0, '1b default, ' + name + ': status and stored answer equal'); }
+
+/* 2. default + new Worker: first probe 50 at a time, then one request; same ids, same order, same account field; same result as the shipped file */
 { const hid = [sid(3, 'v'), sid(70, 'v'), sid(115, 'v')];
   const X = boot({ ls: device(120, ON), serverHidden: hid }); X.server.vb = true; X.server.cap = 1000; await X.settle();
   A(same(shape(X), [[50, 50, 20]]), '2: the first probe does not know the cap yet: 50 / 50 / 20');
