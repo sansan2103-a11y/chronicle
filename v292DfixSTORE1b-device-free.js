@@ -2964,7 +2964,12 @@
   /* ★CENSUS1（2026-12-02・読むだけ・IndexedDB への移行の設計の第 0 段）: この端末の保存場所の使い方を種類ごとに数える（字数とキーの数だけ。id・題名・中身は返さない）。
      Vault で隠した物語のキーは値を読まずに数だけ（vaultKeys）。呼ぶのは HOME の ?census=1 のときと、コンソールの __v292DfixSTORE1b.census() だけ（自動では動かない）。 */
   function censusPrefix(k) {   /* 「その他」のキーの形だけ（id らしい部分と数字の列を伏せる） */
-    return String(k).split('_').map(function (g) { return (/^v[0-9]+[A-Za-z0-9]*$/.test(g) || /^[A-Za-z]*$/.test(g) || (g.length < 6 && !/[0-9]{3,}/.test(g))) ? g : '*'; }).join('_').slice(0, 40); }
+    /* ★census4（Owner の iPhone の画面で物語の id が 2 つ伏せられずに出た誤りの直し）: 物語の id は英小文字だけのこともある。
+       残すのは「v292… のコードの名前」「大文字を含む短い語」「7 字以下で数字の続かない語」だけ。'slot' の次の区切りは必ず伏せる。それ以外は * */
+    var a = String(k).split('_'), out = [];
+    for (var i = 0; i < a.length; i++) { var g = a[i], prev = i > 0 ? a[i - 1] : '';
+      out.push((prev === 'slot' || prev === 'snap' || prev === 'snapd') ? (g ? '*' : g) : (/^v[0-9]+[A-Za-z0-9]*$/.test(g) || (/[A-Z]/.test(g) && g.length <= 16 && !/[0-9]{3,}/.test(g)) || (g.length <= 7 && !/[0-9]{3,}/.test(g))) ? g : '*'); }
+    return out.join('_').slice(0, 40); }
   function census1() {
     var ls = root.localStorage, K1 = null, e = evEnv(), out = { v: 1, at: Date.now(), total: 0, keys: 0, buckets: {}, vaultKeys: 0, stories: 0, headWide: null }, seen = {}, vc = {};
     try { K1 = root.__v292DfixKEY1; } catch (eK) { K1 = null; }

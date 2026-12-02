@@ -428,6 +428,12 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
   A(c.vaultKeys >= 1 && !X.S.log.get.includes('chr6_slot_' + ID.v), 'census: a Vault story is counted by key only, its value is not read');
   A(!/smkeep|smvault|物語/.test(txt) && c.other && Object.keys(c.other).length >= 1 && same(minus(b0, []), minus(X.S.dump(), [])), 'census: no id or title in the answer, nothing written (probe removed)'); }
 
+// census4: a story id made of lower-case letters only is masked too (the Owner's iPhone showed two ids in census3)
+{ const lid = 'smqzlowerid';
+  const X = boot(SHIP0, fixture(F => { F.init['__gen_chr6_slot_' + lid] = 'g'.repeat(900); F.init['chr6_bk_guard_chr6_slot_' + lid + '_1790000000000'] = 'b'.repeat(900); F.init['zz_' + lid] = 'x'; }), noAC);
+  X.S.free(500 * KB); const txt = JSON.stringify(X.pub.census());
+  A(txt.indexOf(lid) < 0 && /__gen_chr6_slot_\*/.test(txt), 'census4: lower-case-only story ids never appear: ' + txt.slice(0, 200)); }
+
 // ===== 7. home.html: openStory waits for the answer; a row without a body shows what the cloud says =====
 const HOME = fs.readFileSync(path.join(root, 'home.html'), 'utf8'), HOME_PREV = execSync('git show d4ce314:home.html', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
 function cut(html, head) { const i = html.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0, j = html.indexOf('{', i); for (let k = j; k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}') { d--; if (d === 0) return html.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); }
