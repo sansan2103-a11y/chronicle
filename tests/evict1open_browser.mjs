@@ -12,7 +12,9 @@
 //   double: two evictOpenCheck calls in the same tick (a double tap: home.html calls evictOpenCheck before it looks at ev3Opening).
 //   kill : v292DfixOPENROOM1Off='1' -> evictOpenCheck returns null (opens at once) -> the hydrate runs out of space and HYDRB1 rolls back.
 //   v-r6 / v-gap : the same with a Vault on the account (locked; the Owner's case). v-late : v-r6 with the tap 20 s after HOME loads
-//          (the Vault answer is then older than 15 s: VAULTUNI1 says 'hold'. evict6 failed here = the Owner's iPhone; found by the r6c review). r6b treated the not-yet-fresh Vault verdict on HOME as
+//          (the Vault answer is then older than 15 s: VAULTUNI1 says 'hold'. evict6 failed here = the Owner's iPhone; found by the r6c review).
+//   v-stale : v-r6 where the old copies are older than the server (played on another device; the Owner's iPhone 19:48: server-rev-ahead 2).
+//          evict7 removes none of them and refuses; r6e removes them (copy unchanged since its marker) and the story opens. r6b treated the not-yet-fresh Vault verdict on HOME as
 //          'hidden' and skipped the check; r6c waits for a fresh verdict and checks again.
 // usage: node tests/evict1open_browser.mjs [--only=chromium|webkit] [--sc=r6,gap,double,kill] [--verbose]    (about 1 minute per scenario)
 // exit 0 = all checks passed, 1 = a check failed, 3 = Playwright missing
@@ -20,7 +22,7 @@ import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here, '..');
 const args = process.argv.slice(2), opt = n => { const a = args.find(x => x === '--' + n || x.startsWith('--' + n + '=')); return a === undefined ? null : (a.includes('=') ? a.split('=').slice(1).join('=') : true); };
-const VERBOSE = !!opt('verbose'), ONLY = opt('only'), SCS = opt('sc') ? String(opt('sc')).split(',') : ['r6', 'gap', 'double', 'kill', 'v-r6', 'v-gap', 'v-late'];
+const VERBOSE = !!opt('verbose'), ONLY = opt('only'), SCS = opt('sc') ? String(opt('sc')).split(',') : ['r6', 'gap', 'double', 'kill', 'v-r6', 'v-gap', 'v-late', 'v-stale'];
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch (e) { console.log('SKIP: playwright is not installed'); process.exit(3); }
 
 const HOST = 'evict1open-qa.pages.dev', ORIGIN = 'https://' + HOST, ACCT = 'acc_qa_evopen';
@@ -68,13 +70,15 @@ const STORIES = [
   { id: 'sqanewest8', title: '新しい物語8', age: 12 * 60e3 } ];
 const G = 'sqacloud09', G_TITLE = '雲の物語';
 const SIZE = opt('perturn') ? +opt('perturn') : 0;
-function world(perTurn, gPerTurn) {
+function world(perTurn, gPerTurn, stale) {   // stale: old2/old3/old5 were played on another device (server newer than this copy)
   const dev = {}, srv = {}, meta = [];
   STORIES.forEach((s, i) => { const d = storyDevice(s.id, { turns: 30, perTurn, side: 300, seed: i + 1, title: s.title }); srv[s.id] = serverOf(d, s.id, 5 + i);
     for (const k in d) if (k !== 'chr6_slots_meta') dev[k] = d[k];
     const t = new Date(NOW - s.age).toISOString(); meta.push({ id: s.id, name: s.title, key: BODY(s.id), updatedAt: t, createdAt: new Date(NOW - 400 * HOUR).toISOString(), lastOpenedAt: t });
     dev[MARK(s.id)] = JSON.stringify({ v: 1, storyId: s.id, state: s.dirty ? 'DIRTY' : 'CLEAN', localGeneration: 2, lastConfirmed: { serverRev: srv[s.id].j.rev, fingerprint: srv[s.id].j.serverHash }, inFlightSave: null });
     if (s.active) dev.chr6_active_slot = s.id; });
+  if (stale) ['sqaold0002', 'sqaold0003', 'sqaold0005'].forEach(id => { const j = srv[id].j, rec = JSON.parse(JSON.stringify(j.record)); rec.body.turns.push(Object.assign({}, rec.body.turns[rec.body.turns.length - 1], { playerText: '別の端末で進めた' }));
+    j.record = rec; j.rev = j.rev + 2; j.serverHash = sha(stable({ v: 'stale', id, n: rec.body.turns.length })); });   // the newer server hash only has to differ (it is never compared with this device)
   dev.chr6_slots_meta = JSON.stringify(meta);
   dev.v292Dfix837_sess = JSON.stringify({ sid: 'cookie', acct: ACCT, ent: 'owner', ts: Date.now() });
   const gd = storyDevice(G, { turns: 50, perTurn: gPerTurn, side: 300, seed: 9, title: G_TITLE }); srv[G] = serverOf(gd, G, 3);
@@ -144,7 +148,7 @@ async function scenario(browserType, bname, sc) {
     await probeP.goto(ORIGIN + '/__seed.html'); const quota = await measureFree(probeP), quotaJp = await measureFreeJp(probeP); await probeP.close(); await ctx.unroute('**/*');
     // WebKit counts bytes (1 per Latin-1 character, 2 per other character); Chromium counts characters. Size by the Japanese capacity.
     const perTurn = SIZE || Math.max(1500, Math.floor(Math.min(quota, quotaJp) * 0.07 / 30)), gPerTurn = Math.floor(perTurn * 1.4);   // each story ~7% of the capacity; G ~ 11%
-    const VLT = /^v-/.test(sc), LATE = /^v-late/.test(sc), sc0 = sc; sc = sc.replace(/^v-late$/, 'r6').replace(/^v-/, ''); const Wd = world(perTurn, gPerTurn), W = mkServer(Wd.srv, VLT);   // v-<scenario>: the same with a Vault on the account
+    const VLT = /^v-/.test(sc), LATE = /^v-late/.test(sc), STALE = /stale/.test(sc), sc0 = sc; sc = sc.replace(/^v-late$/, 'r6').replace(/^v-stale$/, 'r6').replace(/^v-/, ''); const Wd = world(perTurn, gPerTurn, STALE), W = mkServer(Wd.srv, VLT);   // v-<scenario>: the same with a Vault on the account
     await ctx.route('**/*', W.handle);
     const recChars = JSON.stringify(Wd.srv[G].j.record).length, needG = Math.ceil(recChars * 1.2) + 50 * 1024;
     const insp = await ctx.newPage(); await insp.goto(ORIGIN + '/__seed.html');
@@ -178,11 +182,11 @@ async function scenario(browserType, bname, sc) {
     INFO('removed stories / other changed keys', { removed, changedOther: changedOther.slice(0, 20), added: Object.keys(afterCheck).filter(k => !(k in before)).slice(0, 20) });
     A('the probe key __v543hp is not left behind by the check', afterCheck.__v543hp == null, afterCheck.__v543hp == null ? null : { len: afterCheck.__v543hp.length, before: before.__v543hp == null ? null : before.__v543hp.length });
     A('nothing of G is written by the check', storyKeys(afterCheck, G).length === 0, storyKeys(afterCheck, G));
-    const mustStay = ['sqaold0001', 'sqadirty04', 'sqarecent6', 'sqanewest7', 'sqanewest8'];
-    A('active / unsynced / opened within 1 h / newest two are kept (body and marker)', mustStay.every(id => afterCheck[BODY(id)] === before[BODY(id)] && afterCheck[MARK(id)] === before[MARK(id)]), mustStay.filter(id => afterCheck[BODY(id)] !== before[BODY(id)]));
+    const mustStay = ['sqaold0001', 'sqadirty04', 'sqarecent6', 'sqanewest8'];   // r6e: an open run keeps only the newest one (newest7 may go)
+    A('active / unsynced / opened within 1 h / the newest one are kept (body and marker)', mustStay.every(id => afterCheck[BODY(id)] === before[BODY(id)] && afterCheck[MARK(id)] === before[MARK(id)]), mustStay.filter(id => afterCheck[BODY(id)] !== before[BODY(id)]));
     if (sc === 'r6' || sc === 'double') {
       A('the check answers asynchronously with go:true / made-room', !res.sync && res.value && res.value.go === true && res.value.code === 'made-room', res.value);
-      A('only proven-synced old copies were removed (subset of old2/old3/old5)', removed.length >= 1 && removed.every(id => ['sqaold0002', 'sqaold0003', 'sqaold0005'].indexOf(id) >= 0), removed);
+      A('only proven-synced old copies were removed (subset of old2/old3/old5)', removed.length >= 1 && removed.every(id => ['sqaold0002', 'sqaold0003', 'sqaold0005', 'sqanewest7'].indexOf(id) >= 0), removed);
       A('removed stories: every key of their copy that STORE1b may remove is gone, meta row removed, keep record written', removed.every(id => afterCheck[MARK(id)] == null && !JSON.parse(afterCheck.chr6_slots_meta).some(r => r.id === id)), removed.map(id => storyKeys(afterCheck, id)));
       A('the size was read once from the server (double: once per tap)', (W.getstory[G] || 0) - gs0 === (sc === 'double' ? 2 : 1), (W.getstory[G] || 0) - gs0);
       A('room is now >= need', freeAfterCheck >= needG, { freeAfterCheck, needG });

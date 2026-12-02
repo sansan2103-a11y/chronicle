@@ -1060,10 +1060,20 @@
     if (p.recordSchema !== 2) return no('proof-schema');
     if (typeof p.serverRev !== 'number' || !isFinite(p.serverRev) || p.serverRev < 1) return no('proof-rev');
     if (p.serverBodyHeld !== true) return no('proof-server-body-not-held');
-    if (p.contentMatched !== true) return no('proof-content-not-matched');
-    if (typeof p.localTurns !== 'number' || Math.floor(p.localTurns) !== p.localTurns || !(p.localTurns >= 1) || p.serverTurns !== p.localTurns) return no('proof-content-not-matched');
-    if (p.hashMatched !== true || typeof p.serverHash !== 'string' || !E1_HEX64.test(p.serverHash)) return no('proof-hash-not-matched');
-    if (p.markerClean !== true || p.markerRev !== p.serverRev || p.markerHash !== p.serverHash) return no('proof-marker');
+    if (typeof p.localTurns !== 'number' || Math.floor(p.localTurns) !== p.localTurns || !(p.localTurns >= 1)) return no('proof-content-not-matched');
+    if (typeof p.serverHash !== 'string' || !E1_HEX64.test(p.serverHash)) return no('proof-hash-not-matched');
+    if (p.stale === true) {
+      /* ★EVICT1 r6e STALE1（kill v292DfixEVSTALE1Off＝この形を断る）: 端末の写しがサーバーより古い。同期の印は CLEAN で版 markerRev を確かめ済み・
+         端末の中身の hash＝その版の hash（markerHashMatched）・サーバーはそれより新しく生きている → 端末にしか無いものは無い（開けば新しい版に置き換わる写し）。 */
+      if (lsg('v292DfixEVSTALE1Off') === '1') return no('proof-stale-off');
+      if (p.markerClean !== true || typeof p.markerRev !== 'number' || !isFinite(p.markerRev) || !(p.markerRev >= 1) || !(p.serverRev > p.markerRev)) return no('proof-marker');
+      if (p.markerHashMatched !== true || typeof p.markerHash !== 'string' || !E1_HEX64.test(p.markerHash)) return no('proof-hash-not-matched');
+      if (typeof p.serverTurns !== 'number' || !(p.serverTurns >= 1)) return no('proof-server-body-not-held');
+    } else {
+      if (p.contentMatched !== true || p.serverTurns !== p.localTurns) return no('proof-content-not-matched');
+      if (p.hashMatched !== true) return no('proof-hash-not-matched');
+      if (p.markerClean !== true || p.markerRev !== p.serverRev || p.markerHash !== p.serverHash) return no('proof-marker');
+    }
     var at = p.issuedAt, now = Date.now();
     if (typeof at !== 'number' || !isFinite(at) || at <= 0) return no('proof-timestamp-invalid');
     if (now - at < 0) return no('proof-timestamp-future');

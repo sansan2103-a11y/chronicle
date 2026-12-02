@@ -115,7 +115,8 @@ function boot(src, F, lsKeys) {
   const api = win.module.exports, lc = api.lockCtx(L), ops = [];
   const env = { ls: S.ls, ss: SS.ls, now: () => Date.now(), key1: win.__v292DfixKEY1, vault: win.__v292Dfix889, inv: win.__v292Dfix562, gate: win.__v292Dfix569, multi: true, zt1Models: ['m/primary'],
     saveBusy: () => false, otherTab: () => '0:0', iso2Foreign: () => false, evict: true, evAcct: 'acc1',
-    liveProof: (id, h) => Promise.resolve().then(() => sha(stable(localProj(S, id))) === h ? null : 'content-differs') };
+    liveProof: (id, h, o) => Promise.resolve().then(() => { let pj = localProj(S, id); if (o && o.mem) { const m = S.data.get('v292Dmem1_slot_' + id); if (m != null) pj = Object.assign({}, pj, { sidecar: Object.assign({}, pj.sidecar, { memoryV1: m }) }); }   // r6f: the memory key counts only in the {mem:true} form
+      return sha(stable(pj)) === h ? null : 'content-differs'; }) };
   const ctx = { who: () => { ops.push('me'); return Promise.resolve((F.me || {}).accountId || null); }, evWho: () => { ops.push('me'); return Promise.resolve(F.me); },
     getStory: id => { ops.push('getstory'); calls.getstory.push(String(id)); const r = F.server[id]; return Promise.resolve(r === undefined ? { status: 404, j: { ok: false } } : JSON.parse(JSON.stringify(r))); },
     lockHeld: lc.lockHeld, lockInfo: lc.lockInfo, withOpenLock: lc.withOpenLock, withMatLock: lc.withMatLock };
@@ -251,12 +252,12 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
   const mut = F => { F.me = BETA; F.list[1] = story(ID.s1, '大きい物語', { age: 40 * DAY, big: 300 * KB }); F.init[KEEP + ID.gone] = goneKeep(100 * KB); };
   const X = boot(HOLD, fixture(mut), Object.assign({}, noAC, ON)); X.S.free(50 * KB); const p = X.pub.evictOpenCheck(ID.gone); A(p && typeof p.then === 'function', 'open check with the test key, short: asynchronous');
   const r = await p, st = X.pub.status().evict;
-  A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && has(X, ID.s5) && has(X, ID.s6) && X.S.data.get(KEEP + ID.gone) === goneKeep(100 * KB), 'open check with the test key: the oldest story is removed, the newest two stay, the story being opened is untouched: ' + JSON.stringify(r));
+  A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && has(X, ID.s5) && X.S.data.get(KEEP + ID.gone) === goneKeep(100 * KB), 'open check with the test key: the oldest story is removed, the newest one stays (r6e; the automatic run keeps two), the story being opened is untouched: ' + JSON.stringify(r));
   A(st.open.code === 'made-room' && st.last && st.last.stories >= 1 && X.calls.notes.some(n => n[1] === 'evict1open' && n[0] === '端末の空きを確保しています…') && !X.calls.notes.some(n => n[0] === NOTICE), 'open check with the test key: the waiting note was shown, the refusal was not: ' + JSON.stringify(st.open));
   // the need is larger than the usual 200KB threshold: the run still starts and stops once the need is met
   const X2 = boot(HOLD, fixture(F => { mut(F); F.init[KEEP + ID.gone] = goneKeep(400 * KB); }), Object.assign({}, noAC, ON)), need2 = Math.ceil(400 * KB * 1.2) + 50 * KB; X2.S.free(300 * KB);
   const r2 = await X2.pub.evictOpenCheck(ID.gone), st2 = X2.pub.status().evict;
-  A(r2.go === true && !has(X2, ID.s1) && has(X2, ID.s5) && has(X2, ID.s6) && st2.last.headAfter >= need2 && (st2.last.code === 'recovered' || st2.last.code === 'no-more-candidate'), 'open check (r6), 300KB free but ' + Math.round(need2 / KB) + 'KB needed: stories are removed until the need (plus room to play) is met; the newest two stay: ' + JSON.stringify(st2.last));
+  A(r2.go === true && !has(X2, ID.s1) && has(X2, ID.s5) && st2.last.headAfter >= need2 && (st2.last.code === 'recovered' || st2.last.code === 'no-more-candidate'), 'open check (r6), 300KB free but ' + Math.round(need2 / KB) + 'KB needed: stories are removed until the need (plus room to play) is met; the newest one stays (r6e; the automatic run keeps two): ' + JSON.stringify(st2.last));
   // r6 kill: as r5 (stops as soon as the need is met)
   const X2k = boot(HOLD, fixture(F => { mut(F); F.init[KEEP + ID.gone] = goneKeep(400 * KB); }), Object.assign({}, noAC, ON, { v292DfixOPENROOM1Off: '1' })); X2k.S.free(300 * KB);
   const r2k = await X2k.pub.evictOpenCheck(ID.gone), st2k = X2k.pub.status().evict;
@@ -284,7 +285,7 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
   { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB); const p = X.pub.evictOpenCheck(ID.gone);
     A(p && typeof p.then === 'function', 'r6, cloud row, short: asynchronous');
     const r = await p, st = X.pub.status().evict;
-    A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && has(X, ID.s5) && has(X, ID.s6), 'r6, cloud row, short, owner: old copies removed, the newest two stay, opened: ' + JSON.stringify(r));
+    A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && has(X, ID.s5), 'r6, cloud row, short, owner: old copies removed, the newest one stays (r6e; the automatic run keeps two), opened: ' + JSON.stringify(r));
     A(X.calls.getstory.filter(i => i === ID.gone).length === 1 && goneKeys(X).length === 0 && st.open.src === 'server' && st.open.need === needG, 'r6: the size is read once from the server (need = ' + needG + '), nothing of the story is stored on this device: ' + JSON.stringify(st.open));
     A(st.last && st.last.stories >= 1 && X.calls.notes.some(n => n[1] === 'evict1open' && n[0] === '端末の空きを確保しています…') && !X.calls.notes.some(n => n[0] === NOTICE), 'r6: the waiting note, no refusal');
     A(!/smgone|雲の物語/.test(JSON.stringify(st)) && !/雲の物語|あああ/.test(X.S.data.get('v292DfixSTORE1Log') || ''), 'r6: status and the log carry no id, no title, no text'); }
@@ -306,6 +307,26 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
     await settle(X); A(done === null && has(X, ID.s1), 'r6, busy: waits (nothing removed yet): ' + JSON.stringify({ done, s1: has(X, ID.s1), open: X.pub.status().evict.open, timers: X.timers.length }));
     F0.saving = false; await drain(X); await settle(X);
     A(done && done.go === true && !has(X, ID.s1), 'r6, busy: once idle, makes room and opens: ' + JSON.stringify(done)); }
+  // r6e STALE1: an older copy (played on another device): the server is newer, the copy here is unchanged since the marker's version
+  const staleFx = (mutS1, extra) => fixture(F => { cloud()(F); F.me = OWNER; F.list.forEach(s0 => { if (s0.id !== ID.s1) { s0.row.lastOpenedAt = s0.row.updatedAt = iso(30 * 60000); } });
+    if (extra) extra(F); F.after = G => { if (G.server[ID.gone] === undefined) G.server[ID.gone] = big.server; const sv = G.server[ID.s1].j; sv.rev = 9; sv.serverHash = 'c'.repeat(64); sv.record.body.turns.push({ inputType: 'DO', playerText: '続き', narrative: '別の端末で進めた。' }); if (mutS1) mutS1(G); }; });
+  { const X = boot(OPEN, staleFx(), noAC); X.S.free(60 * KB); const r = await X.pub.evictOpenCheck(ID.gone);
+    A(r.go === true && r.code === 'made-room' && !has(X, ID.s1) && X.S.data.has(KEEP + ID.s1) && X.calls.getstory.filter(i => i === ID.s1).length >= 1, 'r6e: an older, unchanged copy is removed for the open (keep record written): ' + JSON.stringify(r));
+    { const X0 = boot(OPEN, staleFx(), noAC); A(JSON.parse(X0.S.data.get('v292Dfix402_f781g_' + ID.s1)).lastConfirmed.serverRev === 7, 'r6e (fixture): the copy here is at version 7, the server at 9'); } }
+  { const X = boot(OPEN, staleFx(G => { G.init['chr6_slot_' + ID.s1] = G.init['chr6_slot_' + ID.s1].replace('本文の場面。', '本文の場面を書き換えた。'); }), noAC); X.S.free(60 * KB); const r = await X.pub.evictOpenCheck(ID.gone);
+    A(r.go === false && has(X, ID.s1) && X.S.data.get('chr6_slot_' + ID.s1).indexOf('書き換えた') >= 0, 'r6e: an older copy changed here after its marker (not provably sent) stays: ' + JSON.stringify(r)); }
+  // r6f (review L1): a memory key that is not part of the matched form stays; (L2) the keep record sizes the next open by the newer server copy
+  { const FX = staleFx(G => { G.init['v292Dmem1_slot_' + ID.s1] = JSON.stringify({ v: 1, facts: ['港の記憶'] }); G.server[ID.s1].j.record.sidecar.memoryV1 = { v: 1 }; });
+    const X = boot(OPEN, FX, noAC); X.S.free(60 * KB); const r = await X.pub.evictOpenCheck(ID.gone);
+    const kp = JSON.parse(X.S.data.get(KEEP + ID.s1) || 'null'), srvChars = JSON.stringify(FX.server[ID.s1].j.record).length;
+    A(r.go === true && !X.S.data.has('chr6_slot_' + ID.s1) && X.S.data.has('v292Dmem1_slot_' + ID.s1), 'r6f L1: the older copy is removed but its memory key (matched only without memory) stays: ' + JSON.stringify(r));
+    A(kp && kp.chars >= srvChars, 'r6f L2: keep chars >= the newer server copy (' + (kp && kp.chars) + ' >= ' + srvChars + ')'); }
+  { const X = boot(OPEN, staleFx(G => { const m = JSON.parse(G.init['v292Dfix402_f781g_' + ID.s1]); m.state = 'DIRTY'; G.init['v292Dfix402_f781g_' + ID.s1] = JSON.stringify(m); }), noAC); X.S.free(60 * KB); const r = await X.pub.evictOpenCheck(ID.gone);
+    A(r.go === false && has(X, ID.s1), 'r6e: an older copy with unsent changes (DIRTY) stays'); }
+  { const X = boot(OPEN, staleFx(null, F => { F.init.v292DfixEVSTALE1Off = '1'; }), noAC); X.S.free(60 * KB); const r = await X.pub.evictOpenCheck(ID.gone);
+    A(r.go === false && has(X, ID.s1), 'r6e: stale kill -> the older copy stays (server-rev-ahead)'); }
+  { const X = boot(OPEN, staleFx(), Object.assign({}, noAC, ON)); X.S.free(60 * KB); const r = await X.pub.evictAuto({ force: true });
+    A(has(X, ID.s1), 'r6e: the automatic run (not an open) never removes an older copy: ' + JSON.stringify(r && { code: r.code, stories: r.stories })); }
   // r6d: the account answer arrives while the open waits -> the room is made
   { const F0 = fixture(cloud(F => { F.me = null; })); const X = boot(OPEN, F0, noAC); X.S.free(60 * KB); const p = X.pub.evictOpenCheck(ID.gone); let done = null; p.then(v => { done = v; });
     await settle(X); A(done === null, 'r6d: waiting for the account answer');
