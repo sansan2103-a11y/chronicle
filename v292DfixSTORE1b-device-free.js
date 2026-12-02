@@ -2312,6 +2312,7 @@
    *     v292DfixEVICT1QaOnly（対象にしてよい id をカンマ区切り。あるときは「新しい方から 2 本」の保護を外す）・v292DfixEVICT1QaAgeMin（24 時間の置き換え・分）。
    *   記録: v292DfixSTORE1Log の evAuto（前回の時刻・24 時間の getstory の数・前回の結果）と runs の 1 行（kind 'evict-auto'）。数と理由コードだけ（id・題名は書かない）。
    * ====================================================================== */
+  var EV_AUTO_MAX_OWNER = 1;   /* ★r5（2026-12-02）: owner のアカウントで鍵なしに動く段階では、1 回のホームの表示で外すのは 1 本まで（試験の鍵・全員 ON のときは EV_AUTO_MAX） */
   var EV_AUTO_ALL = false;   /* ★全員 ON に切り替えるときは、この 1 行を true にする（fix562 の evict1Acct も __v292DfixSTORE1b.evictAutoAll でこの値を読む） */
   var EV_KEEP_PRE = 'v292Dfix402_evkeep_', EV_KEEP_MAX = 400, EV_PROBE = '__v543hp';   /* 測定用の一時キーは fix543 と同じ名前（fix228 / fix562 が測定用と知っている） */
   var EV_LOW = 200 * 1024, EV_STOP = 400 * 1024, EV_STOP_X = 1.2, EV_AUTO_MAX = 2, EV_AUTO_KEEP_NEW = 2, EV_AUTO_AGE_MS = 24 * 3600 * 1000,
@@ -2592,7 +2593,7 @@
       if (env.evAcct != null && w1.acct !== env.evAcct) return fin('principal-changed');
       var i = 0;
       function next() {
-        if (res.stories >= EV_AUTO_MAX) return fin('max-stories');
+        if (res.stories >= ((w1.why === 'owner') ? EV_AUTO_MAX_OWNER : EV_AUTO_MAX)) return fin('max-stories');   /* ★r5: owner のアカウントの段階（iPhone の実機の確認中）は 1 回の表示で 1 本まで */
         if (i >= pk.order.length) return fin(res.stories ? 'no-more-candidate' : 'none-passed');
         if (res.q >= pre.budget) return fin('q-cap');
         var id = pk.order[i++];
@@ -3432,7 +3433,7 @@
      理由: 外した物語を後で開くとき、端末の空きが足りないと取り直しが途中で止まり得る（fix705 は本体を書いた後のサイドの失敗を巻き戻さない）。
      その手当て（開く前に空きを確かめる）と PC の実機確認が済んだら、この 1 行を true にする。試験用の鍵（v292DfixEVICT1On）の端末では今のまま動く。
      ★第 3 段（2026-12-02）: 手当ては入った（開く前の確認 evictOpenCheck と、fix705 の途中失敗の巻き戻し HYDRB1）。PC の実機確認がまだなので、この行は false のまま。 */
-  var EV_AUTO_OWNER_GO = false;
+  var EV_AUTO_OWNER_GO = true;   /* ★r5（2026-12-02）: 開けた。条件（GPT #127-YY）＝実ブラウザでの容量不足の巻き戻し 71 PASS・B-lite の復元・開く前の空きの確認・PC の実機 E3／E4。Owner 12-02 08:56「止まらずに進めてね」。閉じるときは false に戻す（または端末で v292DfixEVICT1Off='1'） */
   function evOwnerHold(w) { return !!(w && w.on && w.why === 'owner' && EV_AUTO_OWNER_GO !== true); }
   function evAutoAfterAc() { if (evKicked) return; evKicked = true;
     var w = evWhoNow(); if (!w.on && w.why !== 'no-entitlement') { evAutoDone = true; st.evict.why = w.why; return; }   /* 誰にも効かない: timer も置かない */

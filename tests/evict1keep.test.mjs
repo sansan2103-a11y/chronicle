@@ -7,8 +7,9 @@ import { execSync } from 'node:child_process';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } };
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292DfixSTORE1b-device-free.js'];
-const HOLD = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));   // exactly as shipped: the owner's keyless entry is closed
-const OPEN = Object.assign({}, HOLD); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = false;'; if (HOLD[k].split(a).length !== 2) throw new Error('EV_AUTO_OWNER_GO line not found exactly once'); OPEN[k] = HOLD[k].replace(a, 'var EV_AUTO_OWNER_GO = true;'); }
+// ★r5: the shipped file has the owner's keyless entry open and capped at 1 story per page view. OPEN = shipped file with the cap lifted to 2 (keeps the multi-story paths covered); HOLD = the entry closed again.
+const SHIP = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
+const HOLD = Object.assign({}, SHIP), OPEN = Object.assign({}, SHIP); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = true;', c = 'var EV_AUTO_MAX_OWNER = 1;'; if (SHIP[k].split(a).length !== 2 || SHIP[k].split(c).length !== 2) throw new Error('EV_AUTO_OWNER_GO / EV_AUTO_MAX_OWNER line not found exactly once'); HOLD[k] = SHIP[k].replace(a, 'var EV_AUTO_OWNER_GO = false;'); OPEN[k] = SHIP[k].replace(c, 'var EV_AUTO_MAX_OWNER = 2;'); }
 const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const NOW = Date.now(), DAY = 86400000, iso = ms => new Date(NOW - ms).toISOString();
 const KB = 1024, PROBE = '__v543hp', KEEP = 'v292Dfix402_evkeep_';

@@ -6,10 +6,10 @@ import { execSync } from 'node:child_process';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } };
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292DfixSTORE1b-device-free.js'];
-const CUR = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
-// The shipped file keeps the owner's automatic entry closed (EV_AUTO_OWNER_GO = false) until the open-time space check and the device run are done.
-// CUR below = the same file with that one line opened, so the automatic path itself stays covered; HOLD = the file exactly as shipped.
-const HOLD = Object.assign({}, CUR); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = false;'; if (CUR[k].split(a).length !== 2) throw new Error('EV_AUTO_OWNER_GO line not found exactly once'); CUR[k] = CUR[k].replace(a, 'var EV_AUTO_OWNER_GO = true;'); }
+// ★r5: the shipped file has the owner's keyless entry open (EV_AUTO_OWNER_GO = true) and caps the owner stage at 1 story per page view (EV_AUTO_MAX_OWNER = 1).
+// SHIP = the files exactly as shipped; CUR = shipped with the owner cap lifted to 2 (keeps the 2-story paths covered); HOLD = shipped with the entry closed again (must keep doing nothing).
+const SHIP = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
+const CUR = Object.assign({}, SHIP), HOLD = Object.assign({}, SHIP); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = true;', c = 'var EV_AUTO_MAX_OWNER = 1;'; if (SHIP[k].split(a).length !== 2 || SHIP[k].split(c).length !== 2) throw new Error('EV_AUTO_OWNER_GO / EV_AUTO_MAX_OWNER line not found exactly once'); HOLD[k] = SHIP[k].replace(a, 'var EV_AUTO_OWNER_GO = false;'); CUR[k] = SHIP[k].replace(c, 'var EV_AUTO_MAX_OWNER = 2;'); }
 const PREV = Object.fromEntries(FILES.map(f => [f, execSync('git show ce05e9d:' + f, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 })]));   // stage 1 as shipped
 const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const NOW = Date.now(), DAY = 86400000, iso = ms => new Date(NOW - ms).toISOString();
@@ -173,6 +173,12 @@ for (const [name, me] of [['beta account', BETA], ['no server answer', null]]) {
   A(b.fetch === a.fetch && b.gs === a.gs && b.set === a.set && b.rem === a.rem && same(noTime(a.dump), noTime(b.dump)), 'owner, 300KB free: no extra network, write or removal compared with the stage-1 files');
   A(b.X.S.log.set.filter(k => k === PROBE).length === 1 && !b.X.S.data.has(PROBE) && !evAuto(b.X), 'owner, 300KB free: one probe of 200KB, removed again; no record');
   const st = b.X.pub.status().evict; A(st.auto === true && st.by === 'owner' && st.why === 'space-ok' && st.last === null, 'owner, enough space: status ' + JSON.stringify(st)); }
+
+// ===== 3b. ★r5 the files exactly as shipped: owner, no key, short of space -> exactly ONE story per page view (owner stage), the least recently opened =====
+{ const F = fixture(), X = boot(SHIP, F, noAC); X.S.free(50 * KB);
+  await drain(X); const st = X.pub.status().evict;
+  A(!has(X, ID.s1) && has(X, ID.s2) && has(X, ID.s3) && has(X, ID.s4) && has(X, ID.s5) && has(X, ID.s6) && X.calls.getstory.join() === ID.s1, 'as shipped, owner, short of space: only the least recently opened story goes (asked: ' + X.calls.getstory.join() + ')');
+  A(st.auto === true && st.by === 'owner' && st.last && st.last.code === 'max-stories' && st.last.stories === 1 && X.calls.notes.length === 1, 'as shipped: status max-stories with 1 story, one notice: ' + JSON.stringify(st.last)); }
 
 // ===== 4. owner, short of space: oldest first, at most two, the newest two and the last 24 hours stay =====
 { const F = fixture(), X = boot(CUR, F, noAC); X.S.free(50 * KB); const before = X.S.dump();
