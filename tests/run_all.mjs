@@ -411,11 +411,11 @@ try {
   check('SAVECNT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
-// ---------- CopyGate IDS1 r2 (default ON: a tombstone the device keeps nothing of is asked every 5 min instead of every 15 s) ----------
+// ---------- CopyGate IDS1 r3 (owner account only: a tombstone the device keeps nothing of is asked every 5 min instead of every 15 s) ----------
 try {
   const ci = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'copygate_ids1.test.mjs')], { encoding: 'utf8' });
   const ok = String(ci.stdout || '');
-  check('COPYGATE IDS1: the 15 s probe leaves out only text-free tombstones with no key, no state record and no hidden history that the server answered as visible; every id is asked by the first probe of a page / of an account and every 5 min (900 ids: 360 -> 56 requests per 5 min); every reader (status, new key, value, story IDB record, export) returns the value of the previous file at every tick, a hidden cleared tombstone included; new data for such an id or an unanswered 5 min probe suspends authority until a later full probe is answered; nothing new is written; kill / no such id equal the previous file', /^OK copygate_ids1/m.test(ok) && ci.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ci.stderr || '').slice(0, 200));
+  check('COPYGATE IDS1: owner account only (anyone else / unknown equals the previous file); the 15 s probe leaves out only text-free tombstones with no key, no IndexedDB record (keys and story indexes only; unchecked = nobody), no state record, no hidden history; every id is asked first, every 5 min / 20 probes, after an account switch (900 ids: 360 -> 56 requests per 5 min); every reader returns the value of the previous file at every tick; a new carrier by value is refused once and the id stays on the 15 s side; a key / record naming it, a failed due probe or expired answers suspend authority until a later full probe (retried after 1, 2, 4, 8 s); a stored 15 s answer is taken over only inside its full-answer age and id list; kill equals the previous file', /^OK copygate_ids1/m.test(ok) && ci.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300) || String(ci.stderr || '').slice(0, 200));
 } catch (e) {
   check('COPYGATE IDS1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }

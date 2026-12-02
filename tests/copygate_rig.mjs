@@ -36,14 +36,15 @@ export function boot(o) {
   Object.defineProperty(Storage.prototype, 'length', { get() { return this.__m.size; }, configurable: true });
   const LS = mk(o.ls, 'ls'), SS = mk(o.ss, 'ss');
 
-  const server = { acct: 'acct-A', answerAcct: undefined, hasVault: true, hidden: new Set(o.serverHidden || []), mode: 'ok', me: 'ok', calls: [], held: [] };
+  const server = { acct: 'acct-A', ent: o.ent === undefined ? 'owner' : o.ent, entStatus: o.entStatus === undefined ? 'active' : o.entStatus, answerAcct: undefined, hasVault: true, hidden: new Set(o.serverHidden || []), mode: 'ok', me: 'ok', calls: [], held: [] };
   let burst = 0, inBurst = false;   // the requests of one probe are sent in one synchronous run: they share a burst number
   const fetch = (url, init) => {
     url = String(url);
     if (url === '/api/auth/me') {
       server.calls.push({ t: clock.t, url });
       if (server.me === 'fail') return Promise.reject(new Error('net'));
-      return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, accountId: server.acct }) });
+      const me = { ok: true, accountId: server.acct }; if (server.ent != null) me.entitlement = server.ent; if (server.entStatus != null) me.status = server.entStatus;
+      return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(me) });
     }
     let b = null; try { b = JSON.parse(init.body); } catch (e) {}
     if (!inBurst) { inBurst = true; burst++; queueMicrotask(() => { inBurst = false; }); }
@@ -63,8 +64,49 @@ export function boot(o) {
   class IDBObjectStore { constructor() { this.name = 'st'; this.transaction = { abort() { idb.aborts++; } }; } }
   IDBObjectStore.prototype.put = function () { idb.puts++; return { ok: true }; };
   IDBObjectStore.prototype.add = function () { idb.puts++; return { ok: true }; };
+  /* fake IndexedDB for the "nothing is kept" check: o.idb = { noApi, dbs: { name: { stores: { store: { keyPath, indexes: { ix: keyPath }, records: [{ key, value }] } } } }, failOpen: [names], blocked: [names] }
+     Values are never handed out: any attempt to read one is counted (valueReads). A database that is opened but does not exist would be created unless the upgrade is aborted (created). */
+  const idbLog = { opened: [], closed: 0, created: [], valueReads: 0, scans: 0, openConns: 0 };
+  const idbCfg = o.idb === undefined ? { dbs: {} } : o.idb;
+  const at = (v, kp) => Array.isArray(kp) ? kp.map(p => at(v, p)) : (v == null ? undefined : v[kp]);
+  const fire1 = (r, ev) => queueMicrotask(() => { try { if (ev === 'success' && r.onsuccess) r.onsuccess({ target: r }); if (ev === 'error' && r.onerror) r.onerror({ target: r, preventDefault() {} }); } catch (e) { errors.push(e); } });
+  const mkDb = (name, def) => {
+    const stores = def.stores || {}, names = Object.keys(stores);
+    const db = { name, objectStoreNames: Object.assign(names.slice(), { contains: n => names.includes(n) }), onversionchange: null, close() { idbLog.closed++; idbLog.openConns--; },
+      transaction(list) {
+        const tx = { oncomplete: null, onerror: null, onabort: null }; let pending = 0, started = false;
+        const done = () => { pending--; if (pending === 0) queueMicrotask(() => { if (pending === 0 && tx.oncomplete) tx.oncomplete(); }); };
+        const req = produce => { const r = { onsuccess: null, onerror: null, result: undefined }; pending++; started = true; queueMicrotask(() => { try { produce(r); } catch (e) { errors.push(e); } }); return r; };
+        const one = (r, v) => { r.result = v; try { if (r.onsuccess) r.onsuccess({ target: r }); } catch (e) { errors.push(e); } done(); };
+        tx.objectStore = sn => { const d = stores[sn], recs = d.records || [];
+          const keyOf = rec => rec.key !== undefined ? rec.key : at(rec.value, d.keyPath);
+          return { name: sn, keyPath: d.keyPath === undefined ? null : d.keyPath, indexNames: Object.assign(Object.keys(d.indexes || {}), {}),
+            getAllKeys: () => req(r => one(r, recs.map(keyOf))),
+            count: () => req(r => one(r, recs.length)),
+            getAll: () => { idbLog.valueReads++; return req(r => one(r, recs.map(x => x.value))); },
+            get: () => { idbLog.valueReads++; return req(r => one(r, undefined)); },
+            openCursor: () => { idbLog.valueReads++; return req(r => one(r, null)); },
+            index: ix => ({ name: ix, keyPath: d.indexes[ix],
+              openKeyCursor: (range, dir) => req(r => { const ks = []; for (const rec of recs) { const k = at(rec.value, d.indexes[ix]); if (k === undefined || (Array.isArray(k) && k.includes(undefined))) continue; const t = JSON.stringify(k); if (dir === 'nextunique' && ks.some(x => JSON.stringify(x) === t)) continue; ks.push(k); }
+                let i = 0; const step = () => { if (i >= ks.length) { r.result = null; try { r.onsuccess({ target: r }); } catch (e) { errors.push(e); } done(); return; } const cur = { key: ks[i++], continue() { queueMicrotask(step); } }; r.result = cur; try { r.onsuccess({ target: r }); } catch (e) { errors.push(e); } }; step(); }),
+              openCursor: () => { idbLog.valueReads++; return req(r => one(r, null)); } }) }; };
+        queueMicrotask(() => { if (!started && tx.oncomplete) tx.oncomplete(); });
+        return tx; } };
+    return db;
+  };
+  const indexedDB = idbCfg === null ? undefined : {
+    open(name, ver) { const r = { onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null, result: undefined, transaction: null }; idbLog.opened.push(name);
+      queueMicrotask(() => { try {
+        if ((idbCfg.blocked || []).includes(name)) { if (r.onblocked) r.onblocked({}); return; }
+        if ((idbCfg.failOpen || []).includes(name)) { if (r.onerror) r.onerror({ preventDefault() {} }); return; }
+        const def = (idbCfg.dbs || {})[name];
+        if (!def) { let aborted = false; r.transaction = { abort() { aborted = true; } }; if (r.onupgradeneeded) r.onupgradeneeded({ target: r }); if (aborted) { if (r.onerror) r.onerror({ preventDefault() {} }); } else { idbLog.created.push(name); r.result = mkDb(name, { stores: {} }); idbLog.openConns++; if (r.onsuccess) r.onsuccess({ target: r }); } return; }
+        r.result = mkDb(name, def); idbLog.openConns++; if (r.onsuccess) r.onsuccess({ target: r });
+      } catch (e) { errors.push(e); } });
+      return r; } };
+  if (indexedDB && !idbCfg.noApi) indexedDB.databases = () => { idbLog.scans++; if (idbCfg.listFails) return Promise.reject(new Error('no')); return Promise.resolve(Object.keys(idbCfg.dbs || {}).concat(idbCfg.ghost || []).map(n => ({ name: n, version: 1 }))); };
   const win = {
-    Storage, localStorage: LS, sessionStorage: SS, document, fetch, IDBObjectStore,
+    Storage, localStorage: LS, sessionStorage: SS, document, fetch, IDBObjectStore, indexedDB,
     location: { protocol: 'https:', hostname: 'chronicle-test.pages.dev', href: o.href || 'https://chronicle-test.pages.dev/home.html' },
     Date: { now: () => clock.t },
     setTimeout: (fn, ms) => { timers.push({ at: clock.t + (+ms || 0), fn, id: ++tid }); return tid; },
@@ -75,7 +117,7 @@ export function boot(o) {
   win.window = win; win.self = win; win.globalThis = win;
   vm.runInNewContext(o.src || SRC, win, { filename: FILE });
   const X = {
-    win, LS, SS, server, clock, writes, errors, idb, document,
+    win, LS, SS, server, clock, writes, errors, idb, idbLog, idbCfg, document,
     api: () => win.__v292Dvault2CopyGate,
     status: () => win.__v292Dvault2CopyGate.status(),
     /* run every timer due within ms (in time order), letting promises settle after each */

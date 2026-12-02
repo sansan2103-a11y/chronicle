@@ -128,9 +128,9 @@ function device4() {
 }
 const exportText = ls => JSON.stringify({ ls: { chr6_slots_meta: ls.chr6_slots_meta, other: '1' }, keys: 2 });
 /* what a reader can observe at one moment: the public status, a new key / a value / an IDB record naming each id, the export */
-async function readers(X, ls, n) {
+async function readers(X, ls, n, valIds) {
   const s = X.status(), out = { effective: s.effective, hidden: s.hidden.slice().sort() };
-  for (const id of [L[0], T.clean, T.clean2, T.stored]) {
+  for (const id of valIds) {   // (a NEW carrier naming a visible slow id is section 8: refused once on purpose, so it is not probed here)
     out['val:' + id] = X.set(X.LS, 'probe_value_' + n, 'see ' + id + ' x' + n); X.LS.removeItem('probe_value_' + n);
     const p0 = X.idb.puts; new X.win.IDBObjectStore().put({ id: 'mem:' + n, note: id }, 'k:' + n); out['idbval:' + id] = X.idb.puts - p0;
   }
@@ -140,17 +140,17 @@ async function readers(X, ls, n) {
 /* 4a. the readers answer the same as the committed file at every tick for 6 min: a hidden cleared tombstone (T.stored) stays hidden,
        a visible one stays visible, nothing is ever unknown, the export is never refused */
 { const run = async src => { const ls = device4(), X = boot({ ls, src, serverHidden: [T.stored] }); await X.settle(); const seq = [];
-    for (let i = 0; i < 24; i++) { seq.push(await readers(X, ls, i)); await X.advance(TICK); } return { X, seq }; };
+    for (let i = 0; i < 24; i++) { seq.push(await readers(X, ls, i, [L[0], L[1], T.stored])); await X.advance(TICK); } return { X, seq }; };
   const N = await run();
   A(N.seq.every(r => r.effective === 'vault'), '4a: never unknown in 6 min');
   A(N.seq.every(r => same(r.hidden, [T.stored])), '4a: the hidden cleared tombstone is in status().hidden at every tick; the visible ones never are');
-  A(N.seq.every(r => r['val:' + T.stored] === 'SecurityError' && r['val:' + T.clean] === 'ok' && r['val:' + L[0]] === 'ok'), '4a: a value naming the hidden one is refused, naming a visible slow one passes (as before)');
+  A(N.seq.every(r => r['val:' + T.stored] === 'SecurityError' && r['val:' + L[0]] === 'ok'), '4a: a value naming the hidden cleared tombstone is refused at every tick, naming a live story passes (as before)');
   A(N.seq.every(r => !/^REFUSED/.test(r.export) && !JSON.parse(JSON.parse(r.export).ls.chr6_slots_meta).some(x => x.id === T.stored) && JSON.parse(JSON.parse(r.export).ls.chr6_slots_meta).some(x => x.id === T.clean)), '4a: the export is never refused; it drops the hidden row and keeps the slow visible rows');
   A(N.X.asks().slice(1, 20).every(p => p.ids.includes(T.stored) && !p.ids.includes(T.clean)), '4a: the hidden one is asked every 15 s (lock / unlock is followed at 15 s), the visible cleared ones are not');
   if (OLD) { const O = await run(OLD); A(same(O.seq, N.seq), '4a: every reader value equals the committed file at every tick'); } }
 /* 4b. locked on another device at 100 s (a live story and a slow tombstone become hidden): seen on the 15 s side -> every id asked at once */
 { const run = async src => { const ls = device4(), X = boot({ ls, src }); await X.settle(); const seq = [];
-    for (let i = 0; i < 24; i++) { if (i === 7) { X.server.hidden.add(L[1]); X.server.hidden.add(T.clean2); } if (i === 15) X.server.hidden.clear(); seq.push(await readers(X, ls, i)); await X.advance(TICK); } return { X, seq }; };
+    for (let i = 0; i < 24; i++) { if (i === 7) { X.server.hidden.add(L[1]); X.server.hidden.add(T.clean2); } if (i === 15) X.server.hidden.clear(); seq.push(await readers(X, ls, i, [L[0], L[1]])); await X.advance(TICK); } return { X, seq }; };
   const N = await run();
   A(same(N.seq[8].hidden, [L[1], T.clean2].sort()) && N.seq[8].effective === 'vault', '4b: lock seen at the next tick, the slow tombstone learnt in the same tick: ' + JSON.stringify(N.seq[8].hidden));
   A(N.seq[16].hidden.length === 0, '4b: unlock seen at the next tick');
@@ -256,7 +256,7 @@ async function slowPage(o) { const ls = device4(), X = boot(Object.assign({ ls }
   A(X.set(X.LS, 'chr6_slot_' + T.clean, 'x') === 'SecurityError' && X.set(X.LS, newKeyOf(L[0]), '{}') === 'SecurityError', '6: refuse side');
   X.server.mode = 'http500'; await X.advance(TICK); A(X.lastAsk().ids.includes(T.clean) && X.status().effective === 'unknown', '6: the next tick asks every id again; still unknown');
   X.server.mode = 'ok'; await X.advance(TICK); A(X.lastAsk().ids.includes(T.clean) && X.status().effective === 'vault', '6: answered -> back');
-  await X.advance(TICK); A(!X.lastAsk().ids.includes(T.clean), '6: then 15 s probes without the slow ids again'); }
+  await X.advance(TICK); A(!X.lastAsk().ids.includes(T.clean2) && X.lastAsk().ids.includes(T.clean), '6: then 15 s probes without the slow ids again (the one a write met stays on the 15 s side)'); }
 /* 6b. no answer at all: unknown by the TTL; the UNKNOWN guard holds every id of the device, slow or not */
 { const X = boot({ ls: device4() }); await X.settle(); await X.advance(TICK);
   X.server.mode = 'fail'; await X.advance(45000);
@@ -267,18 +267,39 @@ async function slowPage(o) { const ls = device4(), X = boot(Object.assign({ ls }
 
 /* ---------- 7. first probe of a page / of an account asks every id; the stored answer ---------- */
 { const P = boot({ ls: device4() }); await P.settle();
-  const fullRec = JSON.parse(P.LS.getItem(AUTH_KEY)); A(fullRec.at === P.clock.t, '7: stored answer of a full probe carries its own time');
-  /* a page starting within 30 s of that full answer takes it over (as before) and still asks every id first */
-  const ls1 = device4(); ls1[AUTH_KEY] = P.LS.getItem(AUTH_KEY);
-  const X1 = boot({ ls: ls1, now: P.clock.t + 5000 }); X1.server.mode = 'hold'; await X1.settle();
+  const fullRec = JSON.parse(P.LS.getItem(AUTH_KEY)); A(fullRec.at === P.clock.t && fullRec.fullAt === undefined && fullRec.ids === undefined, '7: stored answer of a full probe: its own time, the previous format');
+  const X1 = boot({ ls: Object.assign(device4(), { [AUTH_KEY]: P.LS.getItem(AUTH_KEY) }), now: P.clock.t + 5000 }); X1.server.mode = 'hold'; await X1.settle();
   A(X1.status().effective === 'vault' && X1.lastAsk().ids.includes(T.clean) && X1.lastAsk().ids.includes(T.clean2), '7: taken over inside the TTL; the first probe asks every id');
-  /* later the stored answer comes from 15 s probes: its time stays the time of the last full answer -> not taken over */
+  /* later the stored answer comes from 15 s probes: `at` is their own time, fullAt stays the time of the last full answer */
   await P.advance(TICK * 4);
-  const lightRec = JSON.parse(P.LS.getItem(AUTH_KEY)); A(lightRec.at === fullRec.at && P.status().ids1.slow >= 2, '7: stored answer of a 15 s probe keeps the time of the last full answer');
-  const ls2 = device4(); ls2[AUTH_KEY] = P.LS.getItem(AUTH_KEY);
+  const lightRec = JSON.parse(P.LS.getItem(AUTH_KEY));
+  A(lightRec.at === P.clock.t && lightRec.fullAt === fullRec.at && typeof lightRec.ids === 'string' && P.status().ids1.slow >= 2, '7: stored answer of a 15 s probe: own time in `at`, fullAt = the last full answer (not moved by 15 s probes): ' + JSON.stringify({ at: lightRec.at - P.clock.t, f: lightRec.fullAt - fullRec.at }));
+  /* a new page takes it over (as the previous file did), asks every id first, and treats the tombstones as slow until then */
+  const ls2 = Object.assign(device4(), { [AUTH_KEY]: P.LS.getItem(AUTH_KEY) });
   const X2 = boot({ ls: ls2, now: P.clock.t + 1000 }); X2.server.mode = 'hold'; await X2.settle();
-  A(X2.status().effective === 'unknown' && X2.lastAsk().ids.includes(T.clean), '7: a 15 s answer of another tab is not taken over; the first probe asks every id');
-  X2.server.mode = 'ok'; X2.release(); await X2.settle(); A(X2.status().effective === 'vault', '7: own answer -> authority'); }
+  A(X2.status().effective === 'vault' && X2.asks().length === 1 && X2.lastAsk().ids.includes(T.clean) && X2.lastAsk().ids.includes(T.clean2), '7: a 15 s answer of another tab is taken over; the first probe asks every id: ' + X2.status().effective);
+  A(X2.status().fullAt === fullRec.at && X2.status().ids1.own === false, '7: the slow answers of the inherited answer date from the other tab\'s full answer (not renewed by taking it over)');
+  A(X2.set(X2.LS, 'chr6_slot_' + T.clean, 'x') === 'SecurityError' && X2.status().effective === 'unknown', '7: before the own first answer a key naming a tombstone is refused and suspends');
+  X2.server.mode = 'ok'; X2.release(); await X2.advance(1); A(X2.status().effective === 'vault' && X2.status().ids1.own === true, '7: own full answer -> authority');
+  /* not taken over: fullAt too old / in the future / after `at` / unreadable, id list changed, kill */
+  const rec = JSON.parse(P.LS.getItem(AUTH_KEY)), at0 = P.clock.t + 1000;
+  const tryRec = async (change, lsExtra) => { const r = Object.assign({}, rec); change(r); const X = boot({ ls: Object.assign(device4(), lsExtra || {}, { [AUTH_KEY]: JSON.stringify(r) }), now: at0 }); X.server.mode = 'hold'; await X.settle(); return X.status().effective; };
+  A(await tryRec(() => {}) === 'vault', '7 pre: the record as stored is taken over');
+  A(await tryRec(r => { r.at = at0 - 1000; r.fullAt = at0 - 361000; }) === 'unknown', '7: fullAt older than 5 min + 1 min -> not taken over');
+  A(await tryRec(r => { r.at = at0 - 1000; r.fullAt = at0 - 359000; }) === 'vault', '7: fullAt inside 5 min + 1 min -> taken over');
+  A(await tryRec(r => { r.fullAt = at0 + 60000; }) === 'unknown' && await tryRec(r => { r.fullAt = r.at + 1; }) === 'unknown', '7: fullAt in the future / after the answer -> not taken over');
+  A(await tryRec(r => { r.fullAt = 'x'; }) === 'unknown' && await tryRec(r => { delete r.fullAt; }) === 'unknown' && await tryRec(r => { delete r.ids; }) === 'unknown', '7: fullAt / ids unreadable or half missing -> not taken over');
+  A(await tryRec(() => {}, { ['chr6_slot_' + sid(55, 'l')]: '{"turns":[]}' }) === 'unknown', '7: the id list of the device changed -> not taken over');
+  A(await tryRec(() => {}, { v292DfixCGIDS1Off: '1' }) === 'unknown', '7: kill -> an answer of a 15 s probe is not taken over');
+  /* how often a newly opened page could take the stored answer over (just before every tick, 10 min): as often as with the previous file */
+  const ratio = async src => { const X = boot({ ls: device4(), src }); await X.settle(); let ok = 0;
+    for (let i = 0; i < 40; i++) { await X.advance(TICK - 1); const Y = boot({ ls: Object.assign(device4(), { [AUTH_KEY]: X.LS.getItem(AUTH_KEY) }), src, now: X.clock.t }); Y.server.mode = 'hold'; await Y.settle(); if (Y.status().effective === 'vault') ok++; await X.advance(1); } return ok; };
+  const rN = await ratio(); A(rN === 40, '7: taken over at 40 of 40 moments: ' + rN);
+  if (OLD) A(await ratio(OLD) === rN, '7: the same as the previous file');
+  /* the slow answers are never kept alive through other pages: page B inherits, cannot get its own answer -> unknown by the TTL; fullAt never moves */
+  const B = boot({ ls: Object.assign(device4(), { [AUTH_KEY]: P.LS.getItem(AUTH_KEY) }), now: P.clock.t + 1000 }); B.server.mode = 'fail'; await B.settle();
+  A(B.status().ids1.fullAt === fullRec.at, '7: inherited fullAt'); const recB0 = B.LS.getItem(AUTH_KEY);
+  await B.advance(60000); A(B.status().effective === 'unknown' && B.LS.getItem(AUTH_KEY) === recB0, '7: no own answer -> unknown; it stored nothing (nothing is prolonged)'); }
 /* account switch (found right before a probe that carries an off-device id): that probe asks every id; nothing of the old account is kept */
 { const X = boot({ ls: device4(), serverHidden: [OFFDEV] }); await X.settle();
   X.fireWin('chr:vault2-blocked', { detail: { storyId: OFFDEV } }); await X.settle(); await X.advance(TICK * 2);
@@ -295,5 +316,144 @@ async function slowPage(o) { const ls = device4(), X = boot(Object.assign({ ls }
   A(Y.status().hidden.includes(T.clean2), '7: reported hidden -> hidden at once'); await Y.settle();
   A(Y.lastAsk().ids.includes(T.clean) && Y.lastAsk().ids.includes(T.clean2), '7: every id asked after the report');
   await Y.advance(TICK * 2); A(Y.lastAsk().ids.includes(T.clean2) && !Y.lastAsk().ids.includes(T.clean) && Y.status().hidden.includes(T.clean2), '7: asked every 15 s and hidden from then on'); }
+
+/* ---------- 8. M1 / M3: a NEW carrier of a slow id by VALUE (K5's own notion: key name or value, old-value-aware) ---------- */
+/* the server hid a slow id since the last full probe; a new key whose value names it must be refused no later than with the previous file */
+{ const run = async src => { const X = boot({ ls: device4(), src }); await X.settle(); await X.advance(TICK * 2); X.server.hidden.add(T.clean);
+    const out = []; for (let i = 0; i < 8; i++) { await X.advance(TICK); out.push(X.set(X.LS, 'cache_list_' + i, JSON.stringify({ id: T.clean, title: 'x' + i })) === 'ok' ? 'o' : 'X'); } return { X, out: out.join('') }; };
+  const N = await run();
+  A(N.out === 'XXXXXXXX', '8: value-only writes naming a server-hidden slow id are refused from the first one: ' + N.out);
+  A(N.X.status().hidden.includes(T.clean) && N.X.status().ids1.holds === 0 && N.X.status().ids1.valueDenied === 1, '8: learnt as hidden right after the first refusal; authority was not suspended: ' + JSON.stringify(N.X.status().ids1));
+  if (OLD) { const O = await run(OLD); A(O.out === N.out, '8: the same refusals as the previous file at every tick: ' + O.out + ' / ' + N.out); } }
+/* the id is visible on the server: only the first write is refused; from then on the id is on the 15 s side for the rest of the page (M3) */
+{ const X = await slowPage(); const n0 = X.server.calls.length, w = [];
+  w.push(X.set(X.LS, 'cache_a', JSON.stringify({ id: T.clean, t: 1 })));
+  A(w[0] === 'SecurityError' && X.LS.getItem('cache_a') === null && X.status().effective === 'vault', '8: first new carrier by value: refused, nothing written, authority NOT suspended');
+  A(X.set(X.LS, newKeyOf(L[0]) + '_x', '{}') === 'ok', '8: other stories are written as before in the meantime');
+  await X.advance(1); A(X.asks(n0).length === 1 && X.asks(n0)[0].ids.includes(T.clean) && X.asks(n0)[0].ids.includes(T.clean2), '8: every id asked at once');
+  for (let i = 0; i < 4; i++) { await X.advance(120000); w.push(X.set(X.LS, 'cache_b' + i, JSON.stringify({ id: T.clean, t: i }))); }
+  A(w.slice(1).join() === 'ok,ok,ok,ok' && X.status().ids1.valueDenied === 1, '8: later writes (2 min apart) pass: one stop per id: ' + w.join());
+  A(X.lastAsk().ids.includes(T.clean) && X.status().ids1.stuck === 1, '8: the id stays on the 15 s side'); }
+/* a key NAMING a slow id: refused + suspended once; a retry minutes later passes and does not stop again (M3) */
+{ const X = await slowPage(), w = [];
+  for (let i = 0; i < 5; i++) { w.push(X.set(X.LS, 'chr6_relations_' + T.clean, '{}')); await X.advance(120000); }
+  A(w.join() === 'SecurityError,ok,ok,ok,ok' && X.status().ids1.holds === 1, '8: key naming a slow id, retried every 2 min: only the first is refused: ' + w.join() + ' holds ' + X.status().ids1.holds); }
+/* old-value rule: what a key already holds is not a new copy (meta itself, an existing list); a new id in an existing key is */
+{ const X = await slowPage(); const meta = X.LS.getItem('chr6_slots_meta');
+  X.LS.__m.set('known_list', JSON.stringify([T.clean])); X.LS.__c.keys = null;
+  A(X.set(X.LS, 'known_list', JSON.stringify([T.clean, L[0]])) === 'ok' && X.status().ids1.valueDenied === 0, '8: overwriting a key whose old value already held the id passes');
+  A(X.set(X.LS, 'chr6_slots_meta', meta.replace('"turns":3', '"turns":4')) === 'ok' && X.status().effective === 'vault' && X.status().ids1.valueDenied === 0, '8: an ordinary meta write passes (it already holds every tombstone)');
+  A(X.set(X.LS, 'known_list', JSON.stringify([T.clean, T.clean2])) === 'SecurityError' && X.LS.getItem('known_list') === JSON.stringify([T.clean, L[0]]), '8: bringing another slow id into an existing key is refused, the old value stays');
+  A(X.set(X.SS, 'draft', 'see ' + T.clean) === 'SecurityError', '8: sessionStorage value naming a slow id: refused');
+  A(X.set(X.LS, 'k_prefix', 'x' + T.clean + ' ' + T.clean + '9 a' + T.clean2 + 'b') === 'ok', '8: only whole words count (a longer id / a glued word is another word)'); }
+/* a copy of meta under a new key names every slow id: that one write is refused (K5 calls it a new copy), the page goes on working */
+{ const X = await slowPage(); const meta = X.LS.getItem('chr6_slots_meta');
+  A(X.set(X.LS, 'chr6_bk_home_meta_1', meta) === 'SecurityError' && X.status().effective === 'vault', '8: first copy of meta under a new key: refused, not suspended');
+  A(X.set(X.LS, 'chr6_slot_' + sid(99, 'l'), '{"turns":[]}') === 'ok', '8: a new story is written right after it (authority is not suspended)');
+  await X.advance(1); A(X.set(X.LS, 'chr6_bk_home_meta_2', meta) === 'ok', '8: after every id was asked, the next copy passes (ids on the 15 s side)'); }
+
+/* ---------- 9. M2: IndexedDB. An id with a record is asked every 15 s; while IndexedDB is not checked nobody is slow ---------- */
+const CH = sid(40, 't'), EV = sid(41, 't'), DR = sid(42, 't'), RC = sid(43, 't'), FREE = sid(44, 't');
+function device9() { const rows = [live(L[0]), tomb(CH), tomb(EV), tomb(DR), tomb(RC), tomb(FREE)], ls = { chr6_slots_meta: JSON.stringify(rows) }; ls['chr6_slot_' + L[0]] = '{"turns":[1]}'; return ls; }
+const idb9 = () => ({ dbs: {
+  chr6mem: { stores: { chain: { keyPath: 'slotId', records: [{ value: { slotId: 'chr6_slot_' + CH, n: 3 } }] },
+                       events: { keyPath: 'eventId', indexes: { by_slot: 'slotId', by_slot_kind: ['slotId', 'recordKind'] }, records: [{ value: { eventId: 'e1', slotId: 'chr6_slot_' + EV, recordKind: 'x' } }, { value: { eventId: 'e2', slotId: 'chr6_slot_' + L[0], recordKind: 'x' } }] },
+                       meta: { keyPath: 'k', records: [{ value: { k: '__probe' } }] } } },
+  chr6_unsynced_recovery: { stores: { drafts: { keyPath: 'id', records: [{ value: { id: DR + '_3_1790000000000', storyId: DR } }] } } },
+  chr6rc: { stores: { cand: { keyPath: 'slot', records: [{ value: { slot: RC } }] } } },
+  chr6av: { stores: { imgs: { records: [{ key: 'v292av2_ab12cd34', value: 'data:image/png;base64,AAAA' }] } } } } });
+{ const X = boot({ ls: device9(), idb: idb9() }); await X.settle(); await X.advance(TICK);
+  const asked = X.lastAsk().ids;
+  A([CH, EV, DR, RC].every(x => asked.includes(x)) && !asked.includes(FREE), '9: ids with a record (chain key, story index, draft key, keyPath slot) are asked every 15 s; the one without is slow: ' + JSON.stringify(X.status().ids1.idb));
+  A(X.status().ids1.idb.state === 'ok' && X.idbLog.valueReads === 0 && X.idbLog.created.length === 0 && X.idbLog.openConns === 0, '9: no value read, no database created, every connection closed: ' + JSON.stringify(X.idbLog));
+  const s0 = X.idbLog.scans; await X.advance(MIN5 * 2); A(X.idbLog.scans - s0 === 2 && X.idbLog.valueReads === 0, '9: looked at again once per 5 min: ' + (X.idbLog.scans - s0)); }
+const nobodySlow = async (idb, why) => { const X = boot({ ls: device9(), idb }); await X.settle(); await X.advance(TICK * 3);
+  A(X.lastAsk().ids.includes(FREE) && X.status().ids1.slow === 0 && X.status().effective === 'vault', '9: ' + why + ' -> nobody is slow (' + X.status().ids1.idb.state + ':' + X.status().ids1.idb.why + ')'); return X; };
+await nobodySlow(null, 'no IndexedDB');
+await nobodySlow({ noApi: true, dbs: {} }, 'no databases() API');
+await nobodySlow({ listFails: true, dbs: {} }, 'the list of databases cannot be read');
+await nobodySlow(Object.assign(idb9(), { failOpen: ['chr6mem'] }), 'a database cannot be opened');
+await nobodySlow(Object.assign(idb9(), { blocked: ['chr6rc'] }), 'a database is blocked');
+{ const c = idb9(); c.dbs.chr6av2 = { stores: { assets: { keyPath: 'asset_id', records: [{ value: { asset_id: 'a1', story_id: FREE } }] } } };
+  const X = await nobodySlow(c, 'a store whose records name their story only inside the value (no key, no index)'); A(/uncovered:chr6av2\/assets/.test(X.status().ids1.idb.why) && X.idbLog.valueReads === 0, '9: reported as uncovered; its values are not read'); }
+{ const c = idb9(); c.dbs.chr6av2 = { stores: { assets: { keyPath: 'asset_id', records: [] } } }; c.dbs.newdb = { stores: { rows: { keyPath: 'id', indexes: { by_story: 'story_id' }, records: [{ value: { id: 1, story_id: FREE } }] } } }; c.ghost = ['gone_db'];
+  const X = boot({ ls: device9(), idb: c }); await X.settle(); await X.advance(TICK);
+  A(X.status().ids1.idb.state === 'ok' && X.lastAsk().ids.includes(FREE) && X.status().ids1.slow === 0, '9: an empty unknown store is fine; an unknown store with a story index is read by that index (the id is on the 15 s side)');
+  A(X.idbLog.created.length === 0, '9: a listed database that no longer exists is not created'); }
+{ const c = idb9(); c.hang = true; const X = boot({ ls: device9(), idb: Object.assign(c, { dbs: Object.assign(c.dbs, {}) }) });
+  X.win.indexedDB.databases = () => new Promise(() => {}); await X.settle(); await X.advance(5000);
+  A(X.status().ids1.idb.state === 'none', '9 pre: the check is still running'); await X.advance(TICK - 5000);
+  A(X.lastAsk().ids.includes(FREE) && X.status().ids1.slow === 0, '9: while the check has not finished nobody is slow'); await X.advance(TICK);
+  A(X.status().ids1.idb.state === 'fail' && X.lastAsk().ids.includes(FREE), '9: it does not finish (10 s) -> failed -> nobody is slow'); }
+/* a story IDB record written by this tab names a slow id: suspended, refused, and the id is on the 15 s side from then on */
+{ const X = boot({ ls: device9(), idb: idb9() }); await X.settle(); await X.advance(TICK);
+  new X.win.IDBObjectStore().put({ slotId: 'chr6_slot_' + FREE, n: 1 });
+  A(X.idb.puts === 0 && X.idb.aborts === 1 && X.status().effective === 'unknown', '9: a story record naming a slow id: refused, suspended'); await X.advance(1);
+  A(X.status().effective === 'vault', '9: answered'); await X.advance(TICK * 6); A(X.lastAsk().ids.includes(FREE), '9: on the 15 s side for the rest of the page'); }
+
+/* a record that names a slow id only in story_id (K6 itself does not count that field, as before): written as before, but it is new data */
+{ const X = boot({ ls: device9(), idb: idb9() }); await X.settle(); await X.advance(TICK);
+  new X.win.IDBObjectStore().put({ asset_id: 'a9', story_id: FREE });
+  A(X.idb.puts === 1 && X.status().effective === 'unknown', '9: record naming a slow id in story_id: written as before, authority suspended'); await X.advance(1);
+  A(X.status().effective === 'vault', '9: answered'); await X.advance(TICK * 2); A(X.lastAsk().ids.includes(FREE), '9: on the 15 s side from then on'); }
+
+/* ---------- 10. M5: a full probe that is not answered is tried again soon, with growing gaps, never in a tight loop ---------- */
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(MIN5 - TICK); X.server.mode = 'fail';
+  const t0 = X.clock.t + TICK; await X.advance(TICK);
+  A(X.status().effective === 'unknown', '10: the 5 min probe is not answered -> unknown (not kept for 6 min)');
+  await X.advance(TICK - 1);
+  const times = X.asks().filter(p => p.t >= t0).map(p => (p.t - t0) / 1000);
+  A(same(times, [0, 1, 3, 7]), '10: tried again after 1, 2 and 4 s (before the next tick): ' + times.join(','));
+  await X.advance(60001);
+  const t2 = X.asks().filter(p => p.t >= t0).map(p => (p.t - t0) / 1000);
+  A(same(t2, [0, 1, 3, 7, 15, 30, 45, 60, 75]) && t2.length === 9, '10: one more after 8 s falls on the tick; then only the tick (never a tight loop): ' + t2.join(','));
+  A(X.asks().filter(p => p.t >= t0).every(p => p.ids.includes(T.clean)) && X.status().effective === 'unknown', '10: every one of them asks every id; still unknown');
+  X.server.mode = 'ok'; await X.advance(TICK); A(X.status().effective === 'vault', '10: answered -> back');
+  await X.advance(MIN5 - TICK); A(X.status().effective === 'vault', '10 pre: 4:45 after that full answer'); X.server.mode = 'fail'; await X.advance(TICK);
+  A(X.status().effective === 'unknown', '10: the next 5 min probe fails once -> unknown'); X.server.mode = 'ok'; await X.advance(1000);
+  A(X.status().effective === 'vault', '10: answered by the retry 1 s later (not at the next tick)'); }
+{ const run = async src => { const X = boot({ ls: device4(), src }); await X.settle(); await X.advance(TICK * 2); X.server.mode = 'fail'; X.api().refresh('le4-restore'); await X.settle(); return X.status().effective; };
+  A(await run() === 'vault', '10: an explicit refresh that fails while the slow answers are not due changes nothing (as the previous file)'); if (OLD) A(await run(OLD) === 'vault', '10: (previous file: the same)'); }
+
+/* ---------- 11. L1: the 5 min are also counted in probes: a clock that keeps being set back cannot postpone the full probe ---------- */
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(TICK);
+  let skew = 0; X.win.Date.now = () => X.clock.t - skew; X.server.hidden.add(T.clean);
+  const f0 = X.status().ids1.fulls;
+  for (let m = 0; m < 5; m++) { await X.advance(16 * TICK); skew += 16 * TICK - 1000; }   // 20 min; the wall clock set back ~4 min every 4 min
+  A(X.status().ids1.fulls - f0 >= 3, '11: full probes still happen (20 probes without one): ' + (X.status().ids1.fulls - f0));
+  A(X.status().hidden.includes(T.clean), '11: the slow id hidden on the server is learnt'); }
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(TICK); X.server.hidden.add(T.clean);
+  X.clock.t += 400000; A(X.status().effective === 'unknown', '11: no tick for 6.7 min (tab asleep): unknown'); X.fireWin('focus', {}); await X.settle();
+  A(X.lastAsk().ids.includes(T.clean) && X.status().hidden.includes(T.clean), '11: the first probe after it asks every id'); }
+
+/* ---------- 12. who: only the owner account (server answer); anyone else / unknown = the previous file ---------- */
+for (const [why, o] of [['entitlement beta', { ent: 'beta' }], ['owner but not active', { entStatus: 'suspended' }], ['no entitlement in the answer', { ent: null }], ['no status in the answer', { entStatus: null }]]) {
+  const ls = device3(800), X = boot(Object.assign({ ls }, o)); await X.settle(); await X.advance(TICK * 22);
+  A(X.status().ids1.on === false && X.asks().every(p => same(p.bodies, body(expectedIds(ls)))) && X.idbLog.opened.length === 0, '12: ' + why + ' -> every probe asks every id; IndexedDB is not opened');
+  if (OLD) { const O = boot(Object.assign({ ls, src: OLD }, o)); await O.settle(); await O.advance(TICK * 22);
+    A(same(O.server.calls.map(c => [c.t, c.url, c.raw || '']), X.server.calls.map(c => [c.t, c.url, c.raw || ''])) && O.LS.getItem(AUTH_KEY) === X.LS.getItem(AUTH_KEY) && O.writes.length === X.writes.length, '12: ' + why + ' equals the previous file (requests, stored answer, writes; 5.5 min)'); } }
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(TICK); A(X.status().ids1.on === true && X.status().ids1.owner === true && X.status().ids1.slow >= 2, '12: owner / active -> on'); }
+
+/* ---------- 13. guards the review listed as unverified ---------- */
+/* a 15 s answer lands very late (the page was frozen with the request out): the slow answers are older than 5 min + 1 min -> unknown */
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(TICK); X.server.mode = 'hold'; await X.advance(TICK); X.server.hidden.add(T.clean);
+  X.clock.t += 600000; X.server.mode = 'ok'; X.release(); await X.settle();
+  A(X.status().answeredAt === X.clock.t && X.status().effective === 'unknown' && X.status().ids1.hold === true, '13: late 15 s answer: fresh state, expired slow answers -> unknown: ' + X.status().effective);
+  await X.advance(1); A(X.status().effective === 'vault' && X.status().hidden.includes(T.clean), '13: every id asked -> back, the hidden one known'); }
+/* the kill key is set while slow ids exist: the next probe asks every id, nothing stays slow */
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(TICK * 2); A(!X.lastAsk().ids.includes(T.clean), '13 pre: slow');
+  X.LS.__m.set('v292DfixCGIDS1Off', '1'); X.server.hidden.add(T.clean); await X.advance(TICK);
+  A(X.lastAsk().ids.includes(T.clean) && X.status().hidden.includes(T.clean) && X.status().ids1.slow === 0 && X.status().effective === 'vault', '13: kill at run time: every id asked on the next tick');
+  X.LS.__m.delete('v292DfixCGIDS1Off'); await X.advance(TICK * 2); A(!X.lastAsk().ids.includes(T.clean2) && X.lastAsk().ids.includes(T.clean), '13: kill removed: slow ids again (the hidden one stays on the 15 s side)'); }
+/* the 5 min probe is answered for another principal: not applied, the slow answers are expired -> unknown */
+{ const X = boot({ ls: device4() }); await X.settle(); await X.advance(MIN5 - TICK); X.server.answerAcct = 'acct-Z'; await X.advance(TICK);
+  A(X.status().effective === 'unknown' && X.status().ids1.hold === true, '13: full answer of another principal -> unknown');
+  X.server.answerAcct = undefined; await X.advance(1000); A(X.status().effective === 'vault', '13: answered for this account by the retry -> back'); }
+/* tombstone rows: only the known tombstone fields; a word in any other field keeps the id on the 15 s side */
+{ const W = sid(60, 't'), W2 = sid(61, 't'), W3 = sid(62, 't'), W4 = sid(63, 't'), OKT = sid(64, 't');
+  const rows = [live(L[0]), tomb(W, { memo: 'Secret' }), tomb(W2, { serverTombstone: { rev: 1, at: 1, source: 'dl2-delete', note: 'Secret' } }), tomb(W3, { deleteOpId: 'two words' }), tomb(W4, { extra: { a: 1 } }), tomb(OKT, { serverTombstone: { rev: 3, authority: 'shadow', at: 1790000000000, source: 'dl2-delete', bodyPreserved: true, localState: 'DIRTY_LOCAL', dp1: 'CONTENT_EQUAL' } })];
+  const ls = { chr6_slots_meta: JSON.stringify(rows) }; ls['chr6_slot_' + L[0]] = '{"turns":[1]}';
+  const X = boot({ ls }); await X.settle(); await X.advance(TICK); const a = X.lastAsk().ids;
+  A([W, W2, W3, W4].every(x => a.includes(x)) && !a.includes(OKT), '13: a single word in an unknown field / an unknown string field / a nested object keeps the id on the 15 s side; the plain tombstone is slow'); }
 
 if (fail) { console.log('FAILED', fail); process.exit(1); } console.log('OK copygate_ids1' + (OLD ? '' : ' (no committed file to compare with: compared with the expectation only)'));
