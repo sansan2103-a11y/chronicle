@@ -27,8 +27,8 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixARCHIVE1) return;
-  var VERSION = 'ARCHIVE1-r1', DBN = 'chronicle-archive1', STN = 'rec', ON = 'v292DfixARCHIVE1On', OFF = 'v292DfixARCHIVE1Off';
-  var AR_OWNER_GO = false, AR_ALL = false;   /* 段階: 鍵 → owner → 全員（GPT #127-ZE (c)） */
+  var VERSION = 'ARCHIVE1-r2', DBN = 'chronicle-archive1', IDX = 'idx', VAL = 'val', ON = 'v292DfixARCHIVE1On', OFF = 'v292DfixARCHIVE1Off';
+  var AR_OWNER_GO = true, AR_ALL = false;   /* 段階: 鍵 → owner → 全員（GPT #127-ZE (c)）。★r2 出荷（2026-12-02）: Owner のアカウントで ON（PC・iPhone 共通）。全員は Owner の iPhone で前後を確かめてから AR_ALL を true に */
   var AGE_MS = 10 * 60 * 1000, AR_MAX = 6, GAP_MS = 1200, DELAY_MS = 60000, RETRY_MS = 15000, TRIES = 6, BK_KEEP = 2, GEN_KEEP = 3,
       DEL_GRACE_MS = 24 * 3600 * 1000, IDB_TIMEOUT_MS = 8000;
   var BK_RE = /^chr6_bk_(guard|saveto)_chr6_slot_([0-9a-z]+)_(\d{10,16})$/, GEN_RE = /^__gen_chr6_slot_([0-9a-z]+)$/, ID_RE = /^s[0-9a-z]{8,10}$/;
@@ -58,29 +58,37 @@
       var idb = null; try { idb = root.indexedDB; } catch (e) { idb = null; }
       if (!idb || typeof idb.open !== 'function') { rej(new Error('no-idb')); return; }
       var rq; try { rq = idb.open(DBN, 1); } catch (e2) { rej(e2); return; }
-      rq.onupgradeneeded = function () { try { var db = rq.result; if (!db.objectStoreNames.contains(STN)) db.createObjectStore(STN, { keyPath: 'key' }); } catch (e3) {} };
+      rq.onupgradeneeded = function () { try { var db = rq.result; if (!db.objectStoreNames.contains(IDX)) db.createObjectStore(IDX, { keyPath: 'key' }); if (!db.objectStoreNames.contains(VAL)) db.createObjectStore(VAL, { keyPath: 'key' }); } catch (e3) {} };
       rq.onsuccess = function () { var db = rq.result; try { db.onversionchange = function () { try { db.close(); } catch (e4) {} dbP = null; }; } catch (e5) {} res(db); };
       rq.onerror = function () { rej(rq.error || new Error('open-failed')); };
       rq.onblocked = function () { rej(new Error('blocked')); };
     }), IDB_TIMEOUT_MS).then(function (db) { st.idb = db ? 'ok' : 'unavailable'; if (!db) dbP = null; return db; });
     return dbP;
   }
-  function tx(mode, fn) {   /* fn(store) → request（その結果を返す）。トランザクションの完了まで待つ */
+  /* ★r2（独立レビュー M2）: 記録は 2 つの store に分ける。idx＝{ key, storyId, acct, kind, chars, sha256, movedAt, v }（中身なし）／ val＝{ key, storyId, value }。
+     数える・整理する・一覧は idx だけを読む。中身（val）は get()（今のアカウント・Vault の判定の後）と、移す直前・直後の読み戻しだけが読む。
+     ★r2（M6）: 書き込みは durability 'strict'（使えない環境では指定なし）。 */
+  function tx(stores, mode, fn) {   /* fn(t, box) で box.v に返したい値を入れる。トランザクションの完了まで待つ */
     return openDb().then(function (db) {
       if (!db) return { ok: false };
       return timed(new Promise(function (res, rej) {
-        var t, rq, out; try { t = db.transaction(STN, mode); rq = fn(t.objectStore(STN)); } catch (e) { rej(e); return; }
-        if (rq) { rq.onsuccess = function () { out = rq.result; }; }
-        t.oncomplete = function () { res({ ok: true, v: out }); };
+        var t, box = {};
+        try { try { t = mode === 'readwrite' ? db.transaction(stores, mode, { durability: 'strict' }) : db.transaction(stores, mode); } catch (eD) { t = db.transaction(stores, mode); }
+          fn(t, box); } catch (e) { rej(e); return; }
+        t.oncomplete = function () { res({ ok: true, v: box.v }); };
         t.onerror = function () { rej(t.error || new Error('tx-error')); };
         t.onabort = function () { rej(t.error || new Error('tx-abort')); };
       }), IDB_TIMEOUT_MS).then(function (r) { return r || { ok: false }; });
     });
   }
-  function idbGet(k) { return tx('readonly', function (s) { return s.get(k); }).then(function (r) { return r.ok ? (r.v || null) : undefined; }); }   /* undefined＝読めなかった */
-  function idbAll() { return tx('readonly', function (s) { return s.getAll(); }).then(function (r) { return r.ok && Array.isArray(r.v) ? r.v : null; }); }
-  function idbPut(rec) { return tx('readwrite', function (s) { return s.put(rec); }).then(function (r) { return !!r.ok; }); }
-  function idbDel(k) { return tx('readwrite', function (s) { return s.delete(k); }).then(function (r) { return !!r.ok; }); }
+  /* 中身を含めて 1 件 → { idx, value } / 無い → null / 読めない → undefined */
+  function idbGet(k) { return tx([IDX, VAL], 'readonly', function (t, box) { var a = {}; box.v = a;
+      t.objectStore(IDX).get(k).onsuccess = function (e) { a.idx = e.target.result || null; };
+      t.objectStore(VAL).get(k).onsuccess = function (e) { a.val = e.target.result || null; }; })
+    .then(function (r) { if (!r.ok) return undefined; var a = r.v || {}; if (!a.idx || !a.val || typeof a.val.value !== 'string') return null; return { idx: a.idx, value: a.val.value }; }); }
+  function idbIdxAll() { return tx([IDX], 'readonly', function (t, box) { var rq = t.objectStore(IDX).getAll(); rq.onsuccess = function () { box.v = rq.result; }; }).then(function (r) { return r.ok && Array.isArray(r.v) ? r.v : null; }); }
+  function idbPut(ix, value) { return tx([IDX, VAL], 'readwrite', function (t) { t.objectStore(VAL).put({ key: ix.key, storyId: ix.storyId, value: value }); t.objectStore(IDX).put(ix); }).then(function (r) { return !!r.ok; }); }
+  function idbDel(k) { return tx([IDX, VAL], 'readwrite', function (t) { t.objectStore(VAL).delete(k); t.objectStore(IDX).delete(k); }).then(function (r) { return !!r.ok; }); }
 
   function sha256(str) {
     try {
@@ -92,20 +100,19 @@
   /* ---- 世代（fix228 の形 [{t, turns, data}]）の合わせ方: 同じ t・turns・data は 1 つ。新しい順に GEN_KEEP まで ---- */
   function genParse(s) { var a = null; try { a = JSON.parse(s); } catch (e) { a = null; } if (!Array.isArray(a)) return null;
     for (var i = 0; i < a.length; i++) { var g = a[i]; if (!g || typeof g !== 'object' || typeof g.t !== 'number' || typeof g.data !== 'string') return null; } return a; }
+  /* ★r2（独立レビュー M3）: localStorage の世代は全部残す（fix228 が 3 つまでにしている）。残りの枠だけ、IndexedDB の世代のうち同じでないものを
+     新しい順に足す。2 つの場所の時刻を比べて localStorage の世代を落とすことはしない（端末の時計が戻っても新しい控えを失わない）。 */
+  function genSame(a, b) { return a.t === b.t && a.turns === b.turns && a.data === b.data; }
   function genMerge(oldA, newA) {
-    var all = (newA || []).concat(oldA || []), seen = {}, out = [];
-    for (var i = 0; i < all.length; i++) { var g = all[i], k = g.t + '|' + g.turns + '|' + g.data.length; if (seen[k] && seen[k].some(function (x) { return x.data === g.data; })) continue; (seen[k] = seen[k] || []).push(g); out.push(g); }
-    out.sort(function (a, b) { return b.t - a.t; });
-    if (out.length > GEN_KEEP) out.length = GEN_KEEP;
+    var out = (newA || []).slice(), rest = (oldA || []).filter(function (g) { return !out.some(function (x) { return genSame(x, g); }); });
+    rest.sort(function (a, b) { return b.t - a.t; });
+    for (var i = 0; i < rest.length && out.length < GEN_KEEP; i++) out.push(rest[i]);
     return out;
   }
-  /* 原本の世代が、書いた値に全部あるか（無いものは、残した GEN_KEEP 件のどれより古いときだけ許す＝fix228 が溢れた分を捨てるのと同じ） */
+  /* 原本の世代が、書いた値の先頭に同じ順番で全部ある */
   function genCovered(raw, kept) {
-    if (!raw || !kept) return false;
-    var minT = kept.length ? kept[kept.length - 1].t : Infinity;
-    for (var i = 0; i < raw.length; i++) { var g = raw[i], hit = false;
-      for (var j = 0; j < kept.length; j++) if (kept[j].t === g.t && kept[j].turns === g.turns && kept[j].data === g.data) { hit = true; break; }
-      if (!hit && !(kept.length >= GEN_KEEP && g.t < minT)) return false; }
+    if (!raw || !kept || kept.length < raw.length) return false;
+    for (var i = 0; i < raw.length; i++) if (!genSame(raw[i], kept[i])) return false;
     return true;
   }
 
@@ -122,37 +129,52 @@
     if (!S || typeof S.archiveCheck !== 'function' || typeof S.archiveIdle !== 'function' || typeof S.archiveVault !== 'function') return null;
     if (!I || typeof I.archive1Arm !== 'function' || typeof I.archive1Disarm !== 'function' || typeof I.deletePolicy !== 'function' || typeof I._a1Fnv !== 'function') return null;
     if (!G || typeof G.tryDeleteExact !== 'function') return null;
+    if (lsg('v292DfixP0BOff') === '1') return null;   /* ★r2（L8）: P0B を止めた端末では fix569 が全部の控えを読む古い道になるので、移さない */
     return { S: S, I: I, G: G };
   }
 
-  /* 1 件移す → Promise<{ code, chars }> */
+  /* ★r2（独立レビュー M1）: その物語を別のタブが開いている（物語画面の Web Lock 'chronicle:story-open:<id>' を持っている・待っている）なら移さない */
+  function openElsewhere(sid) {
+    try { var L = root.navigator && root.navigator.locks; if (!L || typeof L.query !== 'function') return Promise.resolve('locks-unavailable');
+      return L.query().then(function (q) { var nm = 'chronicle:story-open:' + sid, a = [].concat((q && q.held) || [], (q && q.pending) || []);
+        for (var i = 0; i < a.length; i++) if (a[i] && a[i].name === nm) return 'open-elsewhere'; return null; }, function () { return 'locks-query-failed'; });
+    } catch (e) { return Promise.resolve('locks-query-failed'); }
+  }
+  /* 1 件移す → Promise<{ code, chars }>。★r2（M5）: 1 件ごとに、値を読む前にアカウント・Vault・ほかのタブを確かめ直す */
   function moveOne(c, a, X) {
+    if (acct() !== a) return Promise.resolve({ code: 'account-changed' });
+    return X.S.archiveVault(c.sid).then(function (vw) {
+      if (vw) return { code: 'vault-' + vw };
+      return openElsewhere(c.sid).then(function (ow) { if (ow) return { code: ow }; return moveOne2(c, a, X); });
+    }, function () { return { code: 'vault-threw' }; });
+  }
+  function moveOne2(c, a, X) {
     var raw = lsg(c.key); if (raw == null) return Promise.resolve({ code: 'gone' });
     var p0 = c.kind === 'gen' ? idbGet(c.key) : Promise.resolve(null);
     return p0.then(function (old) {
       if (old === undefined) return { code: 'idb-read-failed' };
-      var val = raw, kept = null;
+      var val = raw;
       if (c.kind === 'gen') {
         var ra = genParse(raw); if (!ra || !ra.length) return { code: 'gen-unreadable' };
         var newest = 0; for (var i = 0; i < ra.length; i++) newest = Math.max(newest, ra[i].t);
         if (!(Date.now() - newest >= AGE_MS)) return { code: 'gen-recent' };
-        var oa = (old && old.acct === a && typeof old.value === 'string') ? genParse(old.value) : null;
-        if (old && !oa) return { code: 'idb-record-foreign' };   /* 別のアカウント・読めない記録は上書きしない */
-        kept = genMerge(oa, ra); if (!genCovered(ra, kept)) return { code: 'gen-merge-mismatch' };
+        var oa = null;
+        if (old) { if (old.idx.acct !== a || old.idx.storyId !== c.sid) return { code: 'idb-record-foreign' }; oa = genParse(old.value); if (!oa) return { code: 'idb-record-unreadable' }; }
+        var kept = genMerge(oa, ra); if (!genCovered(ra, kept)) return { code: 'gen-merge-mismatch' };
         val = JSON.stringify(kept);
       }
       return Promise.all([sha256(raw), sha256(val)]).then(function (hs) {
         if (!hs[0] || !hs[1]) return { code: 'no-sha256' };
-        var rec = { key: c.key, value: val, sha256: hs[1], chars: val.length, storyId: c.sid, acct: a, kind: c.kind, movedAt: Date.now(), v: 1 };
-        return idbPut(rec).then(function (ok) {
+        var ix = { key: c.key, sha256: hs[1], chars: val.length, storyId: c.sid, acct: a, kind: c.kind, movedAt: Date.now(), v: 2 };
+        return idbPut(ix, val).then(function (ok) {
           if (!ok) return { code: 'idb-write-failed' };
           return idbGet(c.key).then(function (rb) {
-            if (!rb || rb.value !== val || rb.acct !== a || rb.storyId !== c.sid) return { code: 'readback-mismatch' };
+            if (!rb || rb.value !== val || rb.idx.acct !== a || rb.idx.storyId !== c.sid || rb.idx.sha256 !== hs[1]) return { code: 'readback-mismatch' };
             return sha256(rb.value).then(function (h2) {
               if (h2 !== hs[1]) return { code: 'readback-mismatch' };
               if (c.kind === 'gen' && !genCovered(genParse(raw), genParse(rb.value))) return { code: 'readback-mismatch' };
               var cur = lsg(c.key); if (cur !== raw) return { code: cur == null ? 'gone' : 'changed' };   /* 原本が読んだ時のまま */
-              if (!X.S.archiveIdle()) return { code: 'not-idle' };
+              if (!X.S.archiveIdle() || acct() !== a) return { code: 'not-idle' };
               var fnv = X.I._a1Fnv(raw), armed = null, out = null;
               try {
                 armed = X.I.archive1Arm({ v: 1, kind: 'ARCHIVE1', storyId: c.sid, key: c.key, bytes: raw.length, fnv: fnv, sha256: hs[0], idbSha256: h2, idbVerified: true, accountId: a, armedAt: Date.now() });
@@ -186,14 +208,16 @@
     var meta = null; try { meta = JSON.parse(lsg('chr6_slots_meta') || 'null'); } catch (e) { meta = null; } if (!Array.isArray(meta)) return Promise.resolve(0);
     var live = {}, delAt = {}, i;
     for (i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null) continue; var id = String(e.id);
-      if (e.deleted === true || e.deletedAt != null || e.deleteOpId != null || e.serverTombstone != null) { var t = tOf(e.deletedAt); if (t) delAt[id] = Math.max(delAt[id] || 0, t); else delAt[id] = -1; }
+      if (e.deleted === true || e.deletedAt != null || e.deleteOpId != null || e.serverTombstone != null) { var t = tOf(e.deletedAt); if (t && e.serverTombstone != null) delAt[id] = Math.max(delAt[id] || 0, t); else delAt[id] = -1; }   /* ★r2（L4）: サーバーで確定した削除（serverTombstone）だけ */
       else live[id] = 1; }
     var dels = [];
     for (i = 0; i < recs.length; i++) { var r = recs[i]; if (!r || r.acct !== a) continue; var sid = String(r.storyId || '');
-      if (live[sid] || !(delAt[sid] > 0) || !(Date.now() - delAt[sid] >= DEL_GRACE_MS) || lsg('chr6_slot_' + sid) != null) continue; dels.push(r.key); }
+      if (live[sid] || !(delAt[sid] > 0) || !(Date.now() - delAt[sid] >= DEL_GRACE_MS) || lsg('chr6_slot_' + sid) != null) continue;
+      if (lsg('v292Dfix945_rescue_' + sid) != null || String(lsg('v292Dfix587_pending') || '').indexOf(sid) >= 0 || String(lsg('v292Dfix587_blocked') || '').indexOf(sid) >= 0) continue;   /* 削除の途中・救出中は外さない */
+      dels.push(r.key); }
     return dels.reduce(function (p, k) { return p.then(function (n) { return idbDel(k).then(function (ok) { return n + (ok ? 1 : 0); }); }); }, Promise.resolve(0));
   }
-  function summarize(recs, a) { var n = 0, ch = 0, other = 0; for (var i = 0; i < (recs || []).length; i++) { var r = recs[i]; if (!r) continue; if (r.acct === a) { n++; ch += (String(r.key).length + (typeof r.value === 'string' ? r.value.length : 0)); } else other++; } st.count = n; st.chars = ch; st.otherAcct = other; }
+  function summarize(recs, a) { var n = 0, ch = 0, other = 0; for (var i = 0; i < (recs || []).length; i++) { var r = recs[i]; if (!r) continue; if (r.acct === a) { n++; ch += String(r.key).length + (+r.chars || 0); } else other++; } st.count = n; st.chars = ch; st.otherAcct = other; }
 
   /* 1 回分（HOME で 1 回）→ Promise<{ code, moved, chars, skipped }> */
   function runOnce(opt) {
@@ -225,9 +249,9 @@
             return new Promise(function (z) { root.setTimeout(z, opt.gapMs != null ? opt.gapMs : GAP_MS); }).then(function () { return step(k + 1); });
           });
         };
-        return step(0).then(function () { return idbAll(); }).then(function (recs) {
+        return step(0).then(function () { return idbIdxAll(); }).then(function (recs) {
           if (!recs) return res;
-          return pruneBk(recs, a).then(function (n1) { res.pruned = n1; return pruneDeleted(recs, a); }).then(function (n2) { res.removedDeleted = n2; return idbAll(); })
+          return pruneBk(recs, a).then(function (n1) { res.pruned = n1; return pruneDeleted(recs, a); }).then(function (n2) { res.removedDeleted = n2; return idbIdxAll(); })
             .then(function (r2) { if (r2) summarize(r2, a); return res; });
         });
       });
@@ -241,7 +265,7 @@
   function get(key) {
     key = String(key == null ? '' : key); var s = shapeOf(key), a = acct(), X = gates();
     if (!s || !a || !X) return Promise.resolve(null);
-    return X.S.archiveVault(s.sid).then(function (why) { if (why) return null; return idbGet(key).then(function (r) { return (r && r.acct === a && r.storyId === s.sid && typeof r.value === 'string') ? r.value : null; }); }, function () { return null; });
+    return X.S.archiveVault(s.sid).then(function (why) { if (why) return null; return idbGet(key).then(function (r) { return (r && r.idx.acct === a && r.idx.storyId === s.sid) ? r.value : null; }); }, function () { return null; });
   }
   /* コンソール用: 移した控え（世代）を localStorage に書き戻す（localStorage に同じキーが無いときだけ）。戻した後は __v292Restore などの今までの手順が使える */
   function restoreToLocal(key) {
@@ -252,9 +276,9 @@
   /* 物語ごとの、移した控えの名前の一覧（コンソール用・その物語が Vault を通ったときだけ） */
   function listFor(sid) {
     sid = String(sid || ''); var a = acct(), X = gates(); if (!ID_RE.test(sid) || !a || !X) return Promise.resolve([]);
-    return X.S.archiveVault(sid).then(function (why) { if (why) return []; return idbAll().then(function (recs) { var out = []; (recs || []).forEach(function (r) { if (r && r.acct === a && r.storyId === sid) out.push({ key: r.key, kind: r.kind, chars: r.chars, movedAt: r.movedAt }); }); return out; }); });
+    return X.S.archiveVault(sid).then(function (why) { if (why) return []; return idbIdxAll().then(function (recs) { var out = []; (recs || []).forEach(function (r) { if (r && r.acct === a && r.storyId === sid) out.push({ key: r.key, kind: r.kind, chars: r.chars, movedAt: r.movedAt }); }); return out; }); });
   }
-  function refreshCount() { var a = acct(); if (!a) return Promise.resolve(null); return idbAll().then(function (recs) { if (recs) summarize(recs, a); return { count: st.count, chars: st.chars, otherAcct: st.otherAcct }; }); }
+  function refreshCount() { var a = acct(); if (!a) return Promise.resolve(null); return idbIdxAll().then(function (recs) { if (recs) summarize(recs, a); return { count: st.count, chars: st.chars, otherAcct: st.otherAcct }; }); }
 
   /* ---- HOME での自動（ひまなとき・この表示で 1 回） ---- */
   var kicked = false, tries = 0;
@@ -276,7 +300,7 @@
     runOnce: function (opt) { return runOnce(opt); },
     get: get, restoreToLocal: restoreToLocal, listFor: listFor, refreshCount: refreshCount,
     status: function () { return JSON.parse(JSON.stringify(st)); },
-    _t: { genMerge: genMerge, genCovered: genCovered, genParse: genParse, shapeOf: shapeOf, sha256: sha256, idbAll: idbAll, idbGet: idbGet, idbPut: idbPut, idbDel: idbDel, consts: { AGE_MS: AGE_MS, AR_MAX: AR_MAX, BK_KEEP: BK_KEEP, GEN_KEEP: GEN_KEEP, DEL_GRACE_MS: DEL_GRACE_MS, AR_OWNER_GO: AR_OWNER_GO, AR_ALL: AR_ALL } }
+    _t: { genMerge: genMerge, genCovered: genCovered, genParse: genParse, shapeOf: shapeOf, sha256: sha256, idbIdxAll: idbIdxAll, idbGet: idbGet, openElsewhere: openElsewhere, idbPut: idbPut, idbDel: idbDel, consts: { AGE_MS: AGE_MS, AR_MAX: AR_MAX, BK_KEEP: BK_KEEP, GEN_KEEP: GEN_KEEP, DEL_GRACE_MS: DEL_GRACE_MS, AR_OWNER_GO: AR_OWNER_GO, AR_ALL: AR_ALL } }
   };
   try { if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', boot); else boot(); } catch (e) {}
 })(typeof window !== 'undefined' ? window : null);

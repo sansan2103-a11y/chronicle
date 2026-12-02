@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here
 const args = process.argv.slice(2), opt = n => { const a = args.find(x => x === '--' + n || x.startsWith('--' + n + '=')); return a === undefined ? null : (a.includes('=') ? a.split('=').slice(1).join('=') : true); };
 const VERBOSE = !!opt('verbose'), ONLY = opt('only');
 const MODE = opt('mode') === 'owner' ? 'owner' : 'key';
-const ALL_SC = ['a1', 'a2', 'a3', 'a4'];
+const ALL_SC = ['a1', 'a2', 'a2b', 'a3', 'a4'];
 const SCS = opt('sc') ? String(opt('sc')).split(',') : ALL_SC;
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch (e) { console.log('SKIP: playwright is not installed'); process.exit(3); }
 
@@ -114,8 +114,10 @@ function mkServer(srv) {   // one server shared by every context of a scenario
     if (!f.startsWith(site) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
     let buf = fs.readFileSync(f);
     if (MODE === 'owner' && path.basename(f) === 'v292DfixARCHIVE1-archive.js') {   // served copy only: ARCHIVE1 on for the owner account
-      const t = buf.toString('utf8'); if (t.split('var AR_OWNER_GO = false').length !== 2) throw new Error('AR_OWNER_GO line not found exactly once');
-      buf = Buffer.from(t.replace('var AR_OWNER_GO = false', 'var AR_OWNER_GO = true'), 'utf8'); patchCount++; }
+      const t = buf.toString('utf8');
+      if (t.split('var AR_OWNER_GO = false').length === 2) { buf = Buffer.from(t.replace('var AR_OWNER_GO = false', 'var AR_OWNER_GO = true'), 'utf8'); patchCount++; }
+      else if (t.split('var AR_OWNER_GO = true').length === 2) patchCount++;   // shipped with the owner stage on: served as is
+      else throw new Error('AR_OWNER_GO line not found exactly once'); }
     return route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', headers: { 'Cache-Control': 'no-store' }, body: buf });
   };
   return W;
@@ -194,8 +196,8 @@ const ST = (id, title, age, o) => Object.assign({ id, title, age }, o || {});
 const BK = (pre, id, ts) => 'chr6_bk_' + pre + '_chr6_slot_' + id + '_' + ts;
 const KEYON = MODE === 'key' ? { v292DfixARCHIVE1On: '1' } : {};
 const arRun = (page, o) => page.evaluate(o => window.__v292DfixARCHIVE1.runOnce(Object.assign({ force: true, gapMs: 30 }, o || {})), o || {});
-const idbAll = page => page.evaluate(() => window.__v292DfixARCHIVE1._t.idbAll().then(r => r || null));
-const idbMap = async page => { const a = await idbAll(page); const m = {}; (a || []).forEach(r => { m[r.key] = r; }); return m; };
+const idbAll = page => page.evaluate(() => window.__v292DfixARCHIVE1._t.idbIdxAll().then(r => r || null));
+const idbMap = page => page.evaluate(() => { const T = window.__v292DfixARCHIVE1._t; return T.idbIdxAll().then(a => Promise.all((a || []).map(ix => T.idbGet(ix.key).then(g => Object.assign({}, ix, { value: g ? g.value : null }))))).then(l => { const m = {}; l.forEach(r => { m[r.key] = r; }); return m; }); });
 async function arHome(page, W) { const r = await home(page, W, 1500);
   for (let i = 0; i < 40; i++) { const ok = await page.evaluate(() => { const A = window.__v292DfixARCHIVE1, S = window.__v292DfixSTORE1b; return !!(A && S && S.archiveIdle && S.archiveIdle()); }); if (ok) break; await sleep(500); }
   return r; }
@@ -204,7 +206,7 @@ function genFix(dev, id, ts) { dev[GEN(id)] = JSON.stringify(ts.map((t, i) => ({
 
 async function a1(browser, Q, perTurn) {
   const L = [ST('sqarold001', '古い物語', 50 * HOUR), ST('sqarvlt002', '隠した物語', 60 * HOUR), ST('sqardty003', '未同期の物語', 70 * HOUR, { dirty: true }),
-    ST('sqaract004', '開いている物語', 80 * HOUR, { active: true }), ST('sqarrec005', '最近の物語', 3 * 60e3)];
+    ST('sqaract004', '開いている物語', 80 * HOUR, { active: true }), ST('sqarrec005', '最近の物語', 3 * 60e3), ST('sqaropn006', '別のタブの物語', 90 * HOUR)];
   const w = world(L, perTurn), W = mkServer(w.srv); W.vault = 'locked'; W.hidden.add('sqarvlt002');
   const OLD1 = NOW - 5 * HOUR, OLD2 = NOW - 4 * HOUR, YOUNG = NOW - 2 * 60e3;
   L.forEach(s => { bkFix(w.dev, s.id, [['guard', OLD1], ['saveto', OLD2]]); genFix(w.dev, s.id, [NOW - 3 * HOUR, NOW - 6 * HOUR]); });
@@ -212,6 +214,7 @@ async function a1(browser, Q, perTurn) {
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   try {
     const insp = await seedCtx(ctx, W, w.dev, KEYON); const before = await dumpLS(insp); const free0 = await measureFree(insp);
+    const lockPage = await newPage(ctx, W); await lockPage.goto(ORIGIN + '/__seed.html'); await lockPage.evaluate(() => { navigator.locks.request('chronicle:story-open:sqaropn006', { mode: 'shared' }, () => new Promise(() => {})); });
     const page = await newPage(ctx, W); await arHome(page, W);
     const who = await page.evaluate(() => window.__v292DfixARCHIVE1.who()); INFO('who', who);
     A('ARCHIVE1 is on (' + (MODE === 'key' ? 'test key' : 'owner account') + ')', who.on === true && who.why === (MODE === 'key' ? 'key' : 'owner'), who);
@@ -222,7 +225,7 @@ async function a1(browser, Q, perTurn) {
     A('a1: IndexedDB holds them with the same values (gen: same list)', moved.every(k => M[k] && M[k].value === before[k] && M[k].storyId === X && M[k].acct === ACCT), moved.map(k => !!M[k] && M[k].value === before[k]));
     A('a1: run result moved 3', r.code === 'done' && r.moved === 3, r);
     A('a1: the young backup (2 min) stayed in localStorage, not in IndexedDB', after[BK('guard', X, YOUNG)] === before[BK('guard', X, YOUNG)] && !M[BK('guard', X, YOUNG)]);
-    for (const [id, why] of [['sqarvlt002', 'Vault-hidden'], ['sqardty003', 'DIRTY'], ['sqaract004', 'active slot'], ['sqarrec005', 'recently opened']]) {
+    for (const [id, why] of [['sqarvlt002', 'Vault-hidden'], ['sqardty003', 'DIRTY'], ['sqaract004', 'active slot'], ['sqarrec005', 'recently opened'], ['sqaropn006', 'open in another tab (story-open lock)']]) {
       const ks = Object.keys(before).filter(k => k.indexOf(id) >= 0);
       A('a1: ' + why + ' story: every key byte-identical, no IndexedDB record', ks.every(k => after[k] === before[k]) && !Object.values(M).some(m => m.storyId === id), { changed: ks.filter(k => after[k] !== before[k]).slice(0, 3), idb: Object.values(M).filter(m => m.storyId === id).length });
     }
@@ -241,6 +244,9 @@ async function a1(browser, Q, perTurn) {
     const r2 = await arRun(page); await sleep(800); const M2 = await idbMap(page), a2 = await dumpLS(insp);
     const gv = M2[GEN(X)] && JSON.parse(M2[GEN(X)].value);
     A('a1: second run moved the generation again and merged it (3 entries, newest first, no duplicate)', a2[GEN(X)] == null && gv && gv.length === 3 && gv[0].data.indexOf('newer#') === 0 && new Set(gv.map(x => x.t)).size === 3, { r2, gv: gv && gv.map(x => x.t) });
+    const gm = await page.evaluate(() => { const T = window.__v292DfixARCHIVE1._t, raw = [{ t: 100, turns: 3, data: 'a' }, { t: 90, turns: 2, data: 'b' }], old = [{ t: 9000, turns: 9, data: 'x' }, { t: 8000, turns: 8, data: 'y' }, { t: 7000, turns: 7, data: 'z' }];
+      const k = T.genMerge(old, raw); return { k: k.map(g => g.data).join(''), cov: T.genCovered(raw, k) }; });
+    A('a1: generation merge keeps every localStorage generation first even when IndexedDB times are later (clock skew)', gm.k === 'abx' && gm.cov === true, gm);
     const st = await page.evaluate(() => window.__v292DfixARCHIVE1.status()); INFO('status', st);
     A('a1: status counts the records (no ids in status)', st.count >= 3 && JSON.stringify(st).indexOf('sqar') < 0, st);
     A('a1: no story write sent, no page error, no dialog', !W.writes.some(x => STORY_WRITE.test(String(x))) && !W.cons.length, { writes: W.writes, cons: W.cons });
@@ -282,20 +288,30 @@ async function a2(browser, Q, perTurn) {
     } finally { await ctx.close(); } }
 }
 
+async function a2b(browser, Q, perTurn) {   // stage: an account that is not the owner, without the test key -> off, nothing moved
+  if (MODE !== 'key') return;
+  const X = 'sqarstg001', L = [ST(X, '段階の物語', 50 * HOUR), ST('sqarstg002', '二つめ', 60 * HOUR)];
+  const w = world(L, perTurn), W = mkServer(w.srv); bkFix(w.dev, X, [['guard', NOW - 5 * HOUR]]);
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  try { const insp = await seedCtx(ctx, W, w.dev), before = await dumpLS(insp), page = await newPage(ctx, W); await home(page, W, 2500);
+    const r = await arRun(page); await sleep(800); const after = await dumpLS(insp);
+    A('a2b: a non-owner account without the key -> off (not-enabled), nothing moved', r.code === 'off' && r.why === 'not-enabled' && Object.keys(before).filter(k => /^(chr6_bk_|__gen_)/.test(k)).every(k => after[k] === before[k]), r);
+  } finally { await ctx.close(); }
+}
 async function a3(browser, Q, perTurn) {
   const X = 'sqarret001', V = 'sqarret002', L = [ST(X, '控えの多い物語', 50 * HOUR), ST(V, '隠す物語', 60 * HOUR), ST('sqarret009', '三つめ', 70 * HOUR)];
   const w = world(L, perTurn), W = mkServer(w.srv);
   bkFix(w.dev, X, [['guard', NOW - 9 * HOUR], ['guard', NOW - 8 * HOUR]]); bkFix(w.dev, V, [['guard', NOW - 9 * HOUR]]);
   const meta = JSON.parse(w.dev.chr6_slots_meta);
-  meta.push({ id: 'sqardel007', name: '消した物語', deleted: true, deletedAt: new Date(NOW - 48 * HOUR).toISOString() }, { id: 'sqardel008', name: '消した物語2', deleted: true, deletedAt: new Date(NOW - 1 * HOUR).toISOString() });
+  meta.push({ id: 'sqardel007', name: '消した物語', deleted: true, deletedAt: new Date(NOW - 48 * HOUR).toISOString(), serverTombstone: { rev: 9 } }, { id: 'sqardel008', name: '消した物語2', deleted: true, deletedAt: new Date(NOW - 1 * HOUR).toISOString(), serverTombstone: { rev: 9 } }, { id: 'sqardel010', name: '消しかけ', deleted: true, deletedAt: new Date(NOW - 48 * HOUR).toISOString() });
   w.dev.chr6_slots_meta = JSON.stringify(meta);
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   try {
     const insp = await seedCtx(ctx, W, w.dev, KEYON), page = await newPage(ctx, W); await arHome(page, W);
-    await page.evaluate(([a]) => { const P = window.__v292DfixARCHIVE1._t.idbPut; return Promise.all(['sqardel007', 'sqardel008'].map(id => P({ key: '__gen_chr6_slot_' + id, value: '[]', sha256: '0'.repeat(64), chars: 2, storyId: id, acct: a, kind: 'gen', movedAt: Date.now() - 50 * 3600e3, v: 1 }))); }, [ACCT]);
+    await page.evaluate(([a]) => { const P = window.__v292DfixARCHIVE1._t.idbPut; return Promise.all(['sqardel007', 'sqardel008', 'sqardel010'].map(id => P({ key: '__gen_chr6_slot_' + id, sha256: '0'.repeat(64), chars: 2, storyId: id, acct: a, kind: 'gen', movedAt: Date.now() - 50 * 3600e3, v: 2 }, '[]'))); }, [ACCT]);
     const r1 = await arRun(page); let M = await idbMap(page);
     A('a3: first run moved the 2 guard backups of X and 1 of V', [BK('guard', X, NOW - 9 * HOUR), BK('guard', X, NOW - 8 * HOUR), BK('guard', V, NOW - 9 * HOUR)].every(k => M[k]), r1);
-    A('a3: the story deleted 48 h ago lost its IDB record, the one deleted 1 h ago kept it', !M['__gen_chr6_slot_sqardel007'] && !!M['__gen_chr6_slot_sqardel008'] && r1.removedDeleted === 1, r1);
+    A('a3: the story deleted 48 h ago (server tombstone) lost its IDB record; deleted 1 h ago, and deleted without a server tombstone, kept theirs', !M['__gen_chr6_slot_sqardel007'] && !!M['__gen_chr6_slot_sqardel008'] && !!M['__gen_chr6_slot_sqardel010'] && r1.removedDeleted === 1, r1);
     // two newer guard backups appear in localStorage (old enough to move) -> after the next run IDB keeps the newest 2 only
     await insp.evaluate(([a, b, c]) => { localStorage.setItem(a, 'newer-a'); localStorage.setItem(b, 'newer-b'); }, [BK('guard', X, NOW - 3 * HOUR), BK('guard', X, NOW - 2 * HOUR)]);
     await sleep(800);
@@ -326,7 +342,7 @@ async function a4(browser, Q, perTurn) {
   } finally { await ctx.close(); }
 }
 
-const RUN = { a1, a2, a3, a4 };
+const RUN = { a1, a2, a2b, a3, a4 };
 for (const [bname, bt] of [['chromium', pw.chromium], ['webkit', pw.webkit]]) {
   if (ONLY && ONLY !== bname) continue;
   for (const sc of SCS) {
