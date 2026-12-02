@@ -391,7 +391,7 @@
 <script src="v292Dfix710-home-delete-autoresume.js?cb=20261020-bundle34-a"></script>
 <!-- ★★DL2 (S-2 / GPT #127-FJ): 物語を一覧から削除する（サーバの版を基準にした削除・確認は画面内のシート・受け取り側の片づけ・止まっている削除の一覧）。
      fix587 / fix697 / fix933 / fix710 より後。下の inline script が window.__v292DhomeDL2（render / all）を出す。kill = localStorage v292DfixDL2Off=1 -->
-<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261202-census4"></script><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
+<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261202-census4"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261202-census4"></script><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
 <!-- ★B37-D (GPT #127-HF D): 物語カードの「…」→「この物語を削除」= DL2 の確認シート（openDelete）をそのまま開くだけ。OFF=localStorage v292DfixB37dOff=1 -->
 <script src="v292DfixB37-home-menu.js?cb=20261021-bundle37-a"></script>
 <!-- ★JR1 (GPT #127-HC): サーバーで削除済み（墓標）と確かめた物語を指す fix750 journal だけを退避する（写して読み戻し一致 → 元キーを消す）。サーバー書込 0・UI 変更 0。OFF=localStorage v292DfixJR1Off=1 -->
@@ -3608,6 +3608,10 @@
       if (!c || c.err || typeof window.__v292DhomeNoteAdd !== 'function') return; var K = function(x){ return Math.round(x / 1024) + 'K'; }, B = c.buckets || {};
       var ord = Object.keys(B).sort(function(a, b){ return B[b].chars - B[a].chars; }).map(function(k){ return k + ' ' + K(B[k].chars) + '（' + B[k].n + '）'; });
       window.__v292DhomeNoteAdd('［内訳］合計 ' + K(c.total) + '・キー ' + c.keys + '・物語 ' + c.stories + '・Vault のキー ' + c.vaultKeys + '（数えていない）・空き ' + (c.headWide == null ? '-' : K(c.headWide) + '字') + '：' + ord.join('・') + (c.bk ? '／控えの内訳: ' + Object.keys(c.bk).map(function(k){ return k + ' ' + K(c.bk[k]); }).join('・') : '') + (c.other ? '／その他の内訳: ' + Object.keys(c.other).map(function(k){ return k + ' ' + K(c.other[k]); }).join('・') : ''), 'census1'); } catch(eC){} }, 4000); } catch(eC0){}
+  /* ★ARCHIVE1: ?census=1 のとき、IndexedDB へ移した控えの件数と字数も添える（id は出さない） */
+  try { if (/[?&]census=1(&|$)/.test(location.search)) setTimeout(function(){ try { var A = window.__v292DfixARCHIVE1; if (!A || typeof A.refreshCount !== 'function' || typeof window.__v292DhomeNoteAdd !== 'function') return;
+      A.refreshCount().then(function(r){ if (!r || r.count == null) return; var st = A.status();
+        window.__v292DhomeNoteAdd('［移した控え］' + r.count + ' 件・' + Math.round((r.chars || 0) / 1024) + 'K（別のアカウント ' + (r.otherAcct || 0) + ' 件）・移す処理 ' + (st.on ? 'ON' : 'OFF') + '（' + String(st.why || '-') + '）・この表示で移した ' + (st.last && st.last.moved || 0) + ' 件', 'census1'); }, function(){}); } catch (e) {} }, 3500); } catch (e) {}
   /* ★EVICT1 r6c: 取り込みが止まって戻ったとき、開く前の確認が何と答えていたかを短く添える（Owner のアカウントだけ・id や題名は持たない） */
   function hy1Tag(){ try { var o = J(sessionStorage.getItem('v292DfixEVICT1_open'), null);
       if (!o || typeof o.at !== 'number' || !(Date.now() - o.at < 300000) || o.owner !== true) return '';   /* r6d: owner の印は記録を書いた時点のもの（いまはまだアカウントの答えが無い） */

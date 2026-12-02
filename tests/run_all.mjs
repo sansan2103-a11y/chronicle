@@ -419,6 +419,14 @@ try {
 } catch (e) {
   check('VBATCH1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- ARCHIVE1 (IndexedDB stage 1: the fix562 'archive-move' permission and the fix569 gate) ----------
+try {
+  const ar = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'archive1.test.mjs')], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(ar.stdout || '');
+  check('ARCHIVE1: only an armed proof for that exact backup / generation key of a live story (value as read, 60 s, same active account, IndexedDB verified) lets fix569 delete; kill keys, other keys, other shapes and a changed value are refused; other intents unchanged', /^OK archive1/m.test(ok) && ar.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('ARCHIVE1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
