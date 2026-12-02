@@ -70,10 +70,20 @@ for (const [name, extra] of [['no key', {}], ['kill', { v292DfixVBATCH1On: '1', 
 { const X = boot({ ls: device(120, ON), serverHidden: [sid(70, 'v')] }); await X.settle(); await X.advance(60000);
   A(shape(X).length === 5 && shape(X).every(p => same(p, [50, 50, 20])), '3: old Worker -> 50 / 50 / 20 on every probe');
   A(X.status().vb.cap === 50 && X.status().vb.fallbacks === 0 && same(X.status().hidden, [sid(70, 'v')]), '3: cap 50, no fallback, hidden set right'); }
-/* 3b. only some answers carry the cap (mixed Worker versions during a rollout): stays at 50 */
-{ const X = boot({ ls: device(120, ON) }); X.server.vb = true; X.server.cap = 1000; let k = 0;
-  const f = X.win.fetch; await X.settle(); A(X.status().vb.cap === 1000, '3b pre: learned');
-  X.server.vb = false; X.server.cap = 50; await X.advance(15000); A(X.status().vb.cap === 50, '3b: back to 50 when the answer has no cap'); void k; void f; }
+/* 3b. mixed Worker versions inside ONE probe (a rollout: some requests reach the new Worker, some the old): the size stays 50 */
+function mixed(X, pattern) { let k = 0, cur = true;
+  Object.defineProperty(X.server, 'cap', { get() { cur = pattern(k++); return cur ? 1000 : 50; }, set() {}, configurable: true });
+  Object.defineProperty(X.server, 'vb', { get() { return cur; }, set() {}, configurable: true }); }
+for (const [name, pat] of [['new/old/new', k => k % 2 === 0], ['old/new/old', k => k % 2 === 1], ['new/new/old', k => k % 3 !== 2], ['old/new/new', k => k % 3 !== 0]]) {
+  const hid = [sid(3, 'v'), sid(70, 'v'), sid(115, 'v')];
+  const X = boot({ ls: device(120, ON), serverHidden: hid }); mixed(X, pat); await X.settle();
+  A(X.status().vb.cap === 50, '3b ' + name + ': one answer without the cap in a probe -> size stays 50 (got ' + X.status().vb.cap + ')');
+  await X.advance(60000);
+  A(shape(X).every(p => same(p, [50, 50, 20])), '3b ' + name + ': 50 / 50 / 20 on every probe');
+  A(same(sorted(X.status().hidden), sorted(hid)) && X.status().effective === 'vault' && X.status().vb.fallbacks === 0, '3b ' + name + ': hidden set right, authority kept, no fallback'); }
+/* 3c. the whole Worker changes between two probes: learned, then an answer without the cap -> 50 */
+{ const X = boot({ ls: device(40, ON) }); X.server.vb = true; X.server.cap = 1000; await X.settle(); A(X.status().vb.cap === 1000, '3c pre: learned');
+  X.server.vb = false; X.server.cap = 50; await X.advance(15000); A(X.status().vb.cap === 50 && X.status().effective === 'vault', '3c: back to 50 when the answer has no cap (40 ids: adopted as before)'); }
 
 /* 4. Worker rolled back while this tab has learned 1000: the short answer is NOT adopted; asked again 50 at a time at once */
 { const hid = [sid(3, 'v')];
@@ -162,6 +172,25 @@ for (const [count, want] of [[50, [50]], [51, [51]], [1000, [1000]], [1001, [100
   A(X.set(X.LS, 'v292DfixVBATCH1Off', '1') === 'ok', '9: the kill key can be written');
   const n0 = X.server.calls.length; await X.advance(30000);
   A(same(shape(X, n0), [[50, 50, 20], [50, 50, 20]]) && X.status().vb.on === false, '9: kill -> 50 / 50 / 20 from the next probe: ' + JSON.stringify(shape(X, n0))); }
+
+/* 9b. kill set while a big request is in flight to an old Worker: the short answer is still NOT adopted; re-asked 50 at a time */
+{ const X = boot({ ls: device(120, ON), serverHidden: [sid(3, 'v')] }); X.server.vb = true; X.server.cap = 1000; await X.settle(); await X.advance(15000);
+  X.server.vb = false; X.server.cap = 50; X.server.hidden.add(sid(60, 'v')); X.server.mode = 'hold'; const n0 = X.server.calls.length;
+  await X.advance(15000); A(same(shape(X, n0), [[120]]), '9b pre: one request of 120 in flight');
+  X.set(X.LS, 'v292DfixVBATCH1Off', '1'); X.server.mode = 'ok'; X.release(); await X.settle(); await X.advance(1);
+  A(same(shape(X, n0), [[120], [50, 50, 20]]), '9b: short answer not adopted after the kill, re-asked 50 / 50 / 20: ' + JSON.stringify(shape(X, n0)));
+  A(same(sorted(X.status().hidden), sorted([sid(3, 'v'), sid(60, 'v')])) && X.status().vb.cap === 50, '9b: ids 51+ are not turned hidden; result = the complete answer');
+  A(newKey(X, sid(61, 'v'), 1) === 'ok' && newKey(X, sid(60, 'v'), 1) === 'SecurityError', '9b: visible neighbour passes, hidden story refused'); }
+/* 9c. kill between probes forgets the learned size (status shows 50); un-kill against an old Worker starts at 50 */
+{ const X = boot({ ls: device(120, ON) }); X.server.vb = true; X.server.cap = 1000; await X.settle(); await X.advance(15000);
+  X.set(X.LS, 'v292DfixVBATCH1Off', '1'); await X.advance(15000); A(X.status().vb.cap === 50, '9c: after a kill the status shows 50');
+  X.server.vb = false; X.server.cap = 50; X.LS.removeItem('v292DfixVBATCH1Off'); const n0 = X.server.calls.length; await X.advance(15000);
+  A(same(shape(X, n0), [[50, 50, 20]]) && X.status().vb.fallbacks === 0, '9c: un-kill against an old Worker -> 50 at a time, no fallback needed'); }
+/* 9d. whoever awaits refresh() during a fallback gets the complete answer, not the unadopted short one */
+{ const X = boot({ ls: device(120, ON), serverHidden: [sid(3, 'v')] }); X.server.vb = true; X.server.cap = 1000; await X.settle(); await X.advance(15000);
+  X.server.vb = false; X.server.cap = 50; X.server.hidden.add(sid(100, 'v'));
+  if (typeof X.api().refresh === 'function') { await X.api().refresh('test'); A(X.status().hidden.includes(sid(100, 'v')) && X.status().vb.fallbacks === 1, '9d: awaited refresh resolves after the 50-at-a-time repeat was applied'); }
+  else A(true, '9d: refresh is not exported (skipped)'); }
 
 /* 10. nothing new is stored: only the keys the shipped file writes */
 { const X = boot({ ls: device(120, ON) }); X.server.vb = true; X.server.cap = 1000; await X.settle(); await X.advance(60000);

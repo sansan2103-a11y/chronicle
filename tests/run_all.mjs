@@ -413,7 +413,7 @@ try {
 
 // ---------- VBATCH1 (trial key: the vault2visible probe is sent in batches of the size the Worker reports; kill / no key = 50 as before) ----------
 try {
-  const vb = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'vbatch1.test.mjs')], { encoding: 'utf8' });
+  const vb = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'vbatch1.test.mjs')], { encoding: 'utf8', timeout: 120000 });   // a retry loop must fail the suite, not hang it
   const ok = String(vb.stdout || '');
   check('VBATCH1: same ids / tick / result in fewer requests; incomplete or old-Worker answers are not adopted and are re-asked 50 at a time; no key or kill = shipped behaviour', /^OK vbatch1/m.test(ok) && vb.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
 } catch (e) {

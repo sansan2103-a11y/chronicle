@@ -14,7 +14,7 @@
  *        of a hidden story; any other JSON download naming a hidden story is refused. A vault account whose
  *        state is unknown right now cannot export (fail-closed).
  *   Hidden set = this device's stories that the server currently answers as hidden-locked (op vault2visible,
- *   batches of 50, no metadata). Refreshed at load, every 30 s for vault accounts, on focus / visibility, and
+ *   batches of 50 — or of the size the Worker reports, see VBATCH1 below —, no metadata). Refreshed at load, every 30 s for vault accounts, on focus / visibility, and
  *   immediately when the ExternalSendGate kills a document (event chr:vault2-blocked).
  *   Local writes are synchronous, so K5/K6 use the latest answer (bounded staleness; kill events are immediate).
  *   r2 (_06): kill events add the story synchronously; an overwrite may carry hidden story X only when the old value
@@ -137,7 +137,7 @@
       if (scope.tag !== reqTag) { try { odAll = odKnownHidden(ids); } catch (e) { odAll = []; } }   // account switched: the previous account's ids are not this account's
       reqTag = scope.tag;
       var send = ok ? odAll : [];
-      vbCap = vbOn() ? vb.cap : VB_BASE;   /* VBATCH1 */
+      vbCap = vbOn() ? vb.cap : (vb.cap = VB_BASE);   /* VBATCH1 (off / kill: 50, and the learned size is forgotten) */
       ids = ids.concat(send.slice(0, 200)); var batches = []; for (var i = 0; i < ids.length; i += vbCap) batches.push(ids.slice(i, i + vbCap)); if (!batches.length) batches.push([]);
       vb.lastReqs = batches.length; vb.lastIds = ids.length;
       return Promise.all(batches.map(probeBatch));
@@ -152,7 +152,7 @@
       if (res.some(function (r) { return !r; })) { note('refresh-unanswered', why); return; }   // keep the deny-list; the TTL decides when authority is lost
       if (vbCap > VB_BASE || vbOn()) {   /* VBATCH1: every id sent must have been judged; then learn the batch size for the next probe */
         var vbBad = res.some(function (r) { return r.judged != null ? r.judged !== r.sent : r.sent > VB_BASE; });
-        if (vbBad) { vb.cap = VB_BASE; vb.fallbacks++; note('vb-incomplete', why + ':' + vbCap); if (vbCap > VB_BASE) setTimeout(function () { refresh('vb-retry'); }, 0); return; }   // not adopted; the deny-list stays; asked again 50 at a time
+        if (vbBad) { vb.cap = VB_BASE; vb.fallbacks++; note('vb-incomplete', why + ':' + vbCap); return vbCap > VB_BASE ? refresh('vb-retry') : undefined; }   // not adopted; the deny-list stays; asked again 50 at a time, and whoever awaits this refresh gets that answer
         var vbNext = VB_MAX; res.forEach(function (r) { vbNext = (r.maxIds != null && r.judged != null && r.maxIds >= VB_BASE) ? Math.min(vbNext, r.maxIds) : VB_BASE; });
         if (!vbOn()) vbNext = VB_BASE;
         if (vbNext !== vb.cap) { vb.cap = vbNext; vb.learnedAt = Date.now(); note('vb-cap', String(vbNext)); }
