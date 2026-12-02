@@ -2554,6 +2554,7 @@
       if (!r.t) { bump(out.why, 'no-time'); continue; }                           /* いつ開いたか分からない物語は自動では外さない */
       if (!(now - r.t >= ageMs)) { bump(out.why, 'recent'); continue; }           /* 直近 24 時間（開くための回は 1 時間。先の時刻もここ） */
       var w = evLocal(r.id, env); if (w) { bump(out.why, w); continue; }
+      var mo = evMine(r.id); if (mo) { bump(out.why, 'not-mine'); continue; }      /* ★r6g（関門 G4a）: いまのアカウントの物語と分からない写しは、サーバーに id を聞くこともしない */
       pass.push(r); }
     pass.sort(function (a, b) { return (a.t - b.t) || (a.ix - b.ix); });
     for (i = 0; i < pass.length; i++) out.order.push(pass[i].id);
@@ -2948,6 +2949,12 @@
        (3) 自動の整理（HOME の 40 秒後）が走っている間は、終わるまで最大 EV_OPEN_WAIT_MS 待つ（r5 は忙しいと即「取り込めません」）。
      変わらないもの: 空ける部品が使えないアカウント（いまは owner 以外）は、足りなければ開かない（取り込みは HYDRB1 で戻るので結果は同じ・早く分かるだけ）。大きさが分からないときは今までどおり開く。 */
   var EV_OPEN_KEEP_NEW = 1, EV_STALE_OFF = 'v292DfixEVSTALE1Off';   /* ★r6e */
+  /* ★r6g（GPT #127-ZD 関門 G4a の所見）: 端末の写しが「いまのアカウントのもの」か。ISO1 の判定（iso2 の持ち主の記録・この document でのサーバーの一覧）を使う。
+     null＝いまのアカウントのもの / それ以外＝別アカウント・持ち主不明・ログイン中の人が分からない → 外す候補にしない（id もサーバーへ送らない）。
+     ISO1 が無い（kill）ときは r6f と同じ（判定しない）。kill v292DfixEVMINE1Off。 */
+  function evMine(id) {
+    try { if (lsg('v292DfixEVMINE1Off') === '1') return null; var I1 = root.__v292DfixISO1; if (!I1 || typeof I1.verdict !== 'function') return null;
+      var v = I1.verdict(String(id)); return v == null ? null : String(v); } catch (e) { return 'mine-threw'; } }
   var EV_OPEN_QUICK = 1536 * 1024, EV_OPEN_PLAY = 300 * 1024, EV_OPEN_QMAX = 8, EV_OPEN_MAX = 8, EV_OPEN_DAY_QMAX = 40, EV_OPEN_AGE_MS = 3600 * 1000,
       EV_OPEN_WAIT_MS = 25000, EV_OPEN_POLL_MS = 500, EV_OPEN_OFF = 'v292DfixOPENROOM1Off';
   var NOTICE_EV_OPEN = 'この端末の空きが足りないため、この物語をいま取り込めません。物語はクラウドに保存されています。', NOTICE_EV_OPEN_WAIT = '端末の空きを確保しています…',
@@ -3054,7 +3061,14 @@
     var q = null; try { q = evFits(root.localStorage, EV_OPEN_QUICK); } catch (e1) { q = null; }
     if (q !== false) { evOpenSet({ need: null, head: null, code: q ? 'space-ok-quick' : 'space-unknown', src: 'server' }); return null; }
     evOpenNote(NOTICE_EV_OPEN_SIZE);
-    return evOpenSize(id).then(function (chars) {
+    /* ★r6g（関門 G4b の所見）: 端末に無い物語は、施錠中の Vault の答えに載っていない（VAULTGATE2 は「隠していない」と見る）。大きさを読む前に、その 1 件を
+       VAULTGATE2.authorize（vault2visible で 1 件だけ確かめる）で確かめ、'visible' のときだけ読む。それ以外は今までどおり開く（開いた先の関門が判断する）。 */
+    var VG2 = null; try { VG2 = root.__v292DfixVAULTGATE2; } catch (eV) { VG2 = null; }
+    var auth = (VG2 && typeof VG2.authorize === 'function') ? evTimed(VG2.authorize(id), EV_OPEN_VG_MS, 'unknown') : Promise.resolve('visible');
+    return auth.then(function (av) {
+      if (av !== 'visible') { evOpenSet({ need: null, head: null, code: 'vault-' + String(av || 'unknown'), src: 'vault' }); return { go: true, code: 'vault-' + String(av || 'unknown') }; }
+      return evOpenSize(id); }).then(function (chars) {
+      if (chars && typeof chars === 'object') return chars;   /* 上の Vault の答えで今までどおり開く */
       if (chars == null) { evOpenSet({ need: null, head: null, code: 'size-unknown', src: 'server' }); return { go: true, code: 'size-unknown' }; }   /* 今までどおり開く（足りなければ HYDRB1 が戻す） */
       var r = evOpenDecide(Math.ceil(chars * EV_OPEN_X) + EV_OPEN_PAD, 'server');
       return r === null ? { go: true, code: 'space-ok' } : r;

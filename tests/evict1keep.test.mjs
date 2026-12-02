@@ -327,6 +327,24 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
     A(r.go === false && has(X, ID.s1), 'r6e: stale kill -> the older copy stays (server-rev-ahead)'); }
   { const X = boot(OPEN, staleFx(), Object.assign({}, noAC, ON)); X.S.free(60 * KB); const r = await X.pub.evictAuto({ force: true });
     A(has(X, ID.s1), 'r6e: the automatic run (not an open) never removes an older copy: ' + JSON.stringify(r && { code: r.code, stories: r.stories })); }
+  // r6g (gate G4a): a copy not known to belong to this account is not a candidate (its id is not even sent)
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB);
+    X.win.__v292DfixISO1 = { verdict: id => (id === ID.s1 ? 'foreign' : id === ID.s3 ? 'unknown' : null) };
+    const r = await X.pub.evictOpenCheck(ID.gone);
+    A(has(X, ID.s1) && has(X, ID.s3) && !X.calls.getstory.includes(ID.s1) && !X.calls.getstory.includes(ID.s3), 'r6g: foreign / unknown-owner copies stay and are never asked about: ' + JSON.stringify({ r, asked: X.calls.getstory.length }));
+    A(r.go === true ? !has(X, ID.s2) || !has(X, ID.s4) || !has(X, ID.s6) : true, 'r6g: room is made from this account\'s own copies'); }
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; F.init.v292DfixEVMINE1Off = '1'; })), noAC); X.S.free(60 * KB); X.win.__v292DfixISO1 = { verdict: () => 'foreign' };
+    const r = await X.pub.evictOpenCheck(ID.gone); A(r.go === true && !has(X, ID.s1), 'r6g kill (EVMINE1Off): ownership not checked (r6f behaviour)'); }
+  // r6g (gate G4b): an off-device story is authorized (1-id Vault check) before its size is read
+  for (const [v, want] of [['hidden', 'vault-hidden'], ['open', 'vault-open'], ['unknown', 'vault-unknown']]) {
+    const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB); let n = 0; X.win.__v292DfixVAULTGATE2 = { authorize: () => { n++; return Promise.resolve(v); } };
+    const b = X.S.dump(); const r = await X.pub.evictOpenCheck(ID.gone);
+    A(n === 1 && r.go === true && r.code === want && X.calls.getstory.length === 0 && same(minus(b, []), minus(X.S.dump(), [])), 'r6g: Vault says ' + v + ' -> opened as before, the size is not read, nothing removed: ' + JSON.stringify(r)); }
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB); X.win.__v292DfixVAULTGATE2 = { authorize: () => Promise.resolve('visible') };
+    const r = await X.pub.evictOpenCheck(ID.gone); A(r.go === true && r.code === 'made-room' && X.calls.getstory.filter(i => i === ID.gone).length === 1, 'r6g: Vault says visible -> size read, room made'); }
+  { const X = boot(OPEN, fixture(cloud(F => { F.me = OWNER; })), noAC); X.S.free(60 * KB); X.win.__v292DfixVAULTGATE2 = { authorize: () => new Promise(() => {}) };
+    const p = X.pub.evictOpenCheck(ID.gone); let done = null; p.then(v => { done = v; }); await settle(X); await drain(X); await settle(X);
+    A(done && done.go === true && done.code === 'vault-unknown' && !X.calls.getstory.includes(ID.gone), 'r6g: the Vault check never answers -> after the limit opened as before, nothing read: ' + JSON.stringify(done)); }
   // r6d: the account answer arrives while the open waits -> the room is made
   { const F0 = fixture(cloud(F => { F.me = null; })); const X = boot(OPEN, F0, noAC); X.S.free(60 * KB); const p = X.pub.evictOpenCheck(ID.gone); let done = null; p.then(v => { done = v; });
     await settle(X); A(done === null, 'r6d: waiting for the account answer');
