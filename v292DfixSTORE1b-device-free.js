@@ -2375,7 +2375,8 @@
     var raw = g(env, EV_KEEP_PRE + id); if (raw == null) return null;
     var o = J(raw, null); if (!o || typeof o !== 'object' || isArr(o) || (o.v !== 1 && o.v !== 2)) return { bad: true };
     var out = { v: o.v, createdAt: evKeepTime(o.createdAt), origin: evOriginHas(o.origin) ? { scenarioId: o.origin.scenarioId == null ? null : o.origin.scenarioId, scenarioRev: o.origin.scenarioRev == null ? null : o.origin.scenarioRev } : null,
-                cfg: null, acct: null, sid: null, rev: null, hash: null, chars: null };
+                cfg: null, acct: null, sid: null, rev: null, hash: null, chars: null,
+                at: (typeof o.at === 'number' && isFinite(o.at) && o.at > 0) ? o.at : null };   /* ★r4: 外した時刻（createdAt を戻す判定に使う） */
     if (o.v === 2) {
       if (typeof o.sid !== 'string' || o.sid !== String(id) || typeof o.acct !== 'string' || !o.acct) return { bad: true };
       out.sid = o.sid; out.acct = o.acct; out.cfg = evKeepCfgOf(o.cfg);
@@ -2410,14 +2411,29 @@
     return { raw: raw };
   }
   /* createdAt を戻す対象（端末だけで分かる分・読むのは meta と控え）。Vault の判定は控えを読む前 */
+  /* ★r4（統括・2026-12-02・実機 E3）: 取り直しは meta の行を作り直すとき、createdAt に「取り直した時刻」を入れる（数値の文字列）。
+     r2〜r3 は「createdAt が無い行」だけを戻す対象にしていたので、実機では 1 件も戻らず、控えだけが消えた。
+     戻す対象: 控えの createdAt と行の createdAt が違い、かつ行の createdAt が無いか「外した時刻（控えの at）より後」のとき
+     （＝取り直しが入れた値。外す前からある古い値を上書きしないための条件）。 */
+  function evKeepMs(v) { if (typeof v === 'number' && isFinite(v) && v > 0) return v; if (typeof v === 'string' && v) { if (/^[0-9]{10,16}$/.test(v)) return +v; var t = Date.parse(v); return (isFinite(t) && t > 0) ? t : null; } return null; }
+  function evKeepNeedsCreatedAt(row, kp) {
+    try {
+      if (!row || !kp || kp.createdAt == null) return false;
+      if (row.createdAt != null && String(row.createdAt) === String(kp.createdAt)) return false;
+      var rt = evKeepMs(row.createdAt); if (rt == null) return true;                 /* 無い・読めない → 戻す */
+      var at = evKeepMs(kp.at); if (at == null) return false;
+      return rt >= at - 60000;                                                        /* 外した後に入った値だけ上書きする */
+    } catch (e) { return false; }
+  }
   function evKeepTargets(env) {
     var meta = metaRows(env), out = []; if (!meta) return out;
-    for (var i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e) || evKeepTime(e.createdAt) != null) continue;
+    for (var i = 0; i < meta.length; i++) { var e = meta[i]; if (!e || e.id == null || evTombLike(e)) continue;
       var id = String(e.id); if (!ID_RE.test(id) || PROTECT[id] === 1 || out.indexOf(id) >= 0) continue;
       if (vaultBlock(id, env)) continue;
       var rr = evRow(id, env); if (rr.why) continue;
       try { if (env.iso2Foreign && env.iso2Foreign(id)) continue; } catch (e3) { continue; }
       var kp = evKeepRead(id, env); if (!kp || kp.bad || kp.createdAt == null) continue;
+      if (!evKeepNeedsCreatedAt(e, kp)) continue;   /* ★r4 */
       out.push(id); }
     return out;
   }
@@ -2452,7 +2468,7 @@
     try { if (env.iso2Foreign && env.iso2Foreign(id)) return false; } catch (e3) { return false; }
     var kp = evKeepRead(id, env); if (!kp || kp.bad) return false;
     if (kp.acct != null && env.evAcct != null && kp.acct !== env.evAcct) return false;
-    if (kp.createdAt != null && evKeepTime(rr.row.createdAt) == null) return false;
+    if (kp.createdAt != null && String(rr.row.createdAt) !== String(kp.createdAt)) return false;   /* ★r4: 控えの createdAt が行に戻っていること（値そのもの） */
     var mk = evMarker(id, env); if (mk.why) return false;
     var b = J(g(env, 'chr6_slot_' + id), null); if (!b || typeof b !== 'object' || isArr(b)) return false;
     if (kp.origin && !evOriginHas(b.origin)) return false;

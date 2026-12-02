@@ -71,7 +71,7 @@ function story(id, name, o) {
   const rec = projOf(id, name, body, side), hash = sha(stable(rec));
   keys['v292Dfix402_f781g_' + id] = JSON.stringify({ v: 1, storyId: id, state: 'CLEAN', localGeneration: 3, lastConfirmed: { serverRev: 7, fingerprint: hash }, inFlightSave: null, updatedAt: 1 });
   const t = iso(o.age == null ? 30 * DAY : o.age), row = { id, name, key: 'chr6_slot_' + id, updatedAt: t, lastOpenedAt: t };
-  if (!o.noCreated) row.createdAt = iso(100 * DAY);
+  if (!o.noCreated) row.createdAt = (o.createdAt !== undefined) ? o.createdAt : iso(100 * DAY);
   const server = { status: 200, j: { ok: true, id, authority: 'canonical', locked: false, deleted: false, rev: 7, recordSchema: 2, serverHash: hash,
     record: { schema: 2, title: name, deleted: false, body: JSON.parse(JSON.stringify(rec.body)), sidecar: JSON.parse(JSON.stringify(rec.sidecar)) } } };
   return { id, keys, row, server, hash };
@@ -186,13 +186,25 @@ const SECRET = /sk-|secret|__proxy__|openrouter|anthropic|claude-|メモ|本文|
 
 // ===== 5. the record is dropped on HOME only after the re-fetch is complete and confirmed by the server =====
 { const keep = o => JSON.stringify(Object.assign({ v: 2, at: 5, acct: 'acc1', sid: ID.s1, rev: 7, hash: 'a'.repeat(64), chars: 900, createdAt: '2026-01-02T03:04:05.000Z', origin: { scenarioId: 'sc9', scenarioRev: 4 }, cfg: { artStyle: 6 } }, o || {}));
-  const mk = (st, extra) => fixture(F => { F.list[1] = story(ID.s1, '1', Object.assign({ age: 40 * DAY, cfg: { artStyle: 6 }, origin: { scenarioId: 'sc9', scenarioRev: 4 } }, st || {})); F.init[KEEP + ID.s1] = keep(); if (extra) F.after = extra; });
+  const mk = (st, extra) => fixture(F => { F.list[1] = story(ID.s1, '1', Object.assign({ age: 40 * DAY, createdAt: '2026-01-02T03:04:05.000Z', cfg: { artStyle: 6 }, origin: { scenarioId: 'sc9', scenarioRev: 4 } }, st || {})); F.init[KEEP + ID.s1] = keep(); if (extra) F.after = extra; });
   const X = boot(HOLD, mk(), noAC), b = X.S.dump();
   A(same(X.api.evKeepDoneIds(X.env), [ID.s1]) && X.api.evKeepDone(ID.s1, X.env) === true, 're-fetched (body with the settings and the stamp, row with createdAt, marker CLEAN with a confirmed revision): the record may go');
   const c = X.api.evKeepClear(X.env, [ID.s1]); A(c.cleared === 1 && !X.S.data.has(KEEP + ID.s1) && same(minus(b, [KEEP + ID.s1]), X.S.dump()) && X.S.log.rem.join() === KEEP + ID.s1 && X.S.log.set.length === 0, 'clear: only the record key is removed, nothing else is written or removed');
   const stays = async (name, st, extra, envMut) => { const Y = boot(HOLD, mk(st, extra), noAC); if (envMut) envMut(Y.env); const d = Y.S.dump(); const c2 = Y.api.evKeepClear(Y.env, [ID.s1]);
     A(Y.api.evKeepDoneIds(Y.env).length === 0 && c2.cleared === 0 && same(d, Y.S.dump()), name + ': the record stays'); };
   await stays('createdAt not restored yet', { noCreated: true });
+  await stays('★r4: the row carries the re-fetch time instead of the kept createdAt', { createdAt: 1764633260000 });
+  await stays('★r4: same, as a digit string', { createdAt: '1764633260000' });
+  { // ★r4: what counts as "createdAt to put back" (device run E3: the re-fetch writes its own time, so "missing" alone never matched)
+    const T = (name, st, want) => { const Y = boot(HOLD, mk(st), noAC); A(same(Y.api.evKeepTargets(Y.env), want ? [ID.s1] : []), name + ': target=' + want + ' got ' + JSON.stringify(Y.api.evKeepTargets(Y.env))); return Y; };
+    T('row has the kept value', {}, false);
+    T('row has no createdAt', { noCreated: true }, true);
+    T('row has a number later than the eviction time', { createdAt: 1764633260000 }, true);
+    T('row has a digit string later than the eviction time', { createdAt: '1764633260000' }, true);
+    { const Y = boot(HOLD, fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, createdAt: 1700000000000, cfg: { artStyle: 6 }, origin: { scenarioId: 'sc9', scenarioRev: 4 } }); F.init[KEEP + ID.s1] = keep({ at: 1764633260000 }); }), noAC);
+      A(Y.api.evKeepTargets(Y.env).length === 0 && Y.api.evKeepDoneIds(Y.env).length === 0, 'row has a different value from well before the eviction time: never overwritten, and the record stays'); }
+    const Y = T('row has an ISO time later than the eviction time', { createdAt: '2026-12-02T00:00:00.000Z' }, true);
+    const r = Y.api.evKeepRestore(Y.env, Y.api.evKeepTargets(Y.env)); A(r.restored === 1 && JSON.parse(Y.S.data.get('chr6_slots_meta')).find(q => q.id === ID.s1).createdAt === '2026-01-02T03:04:05.000Z' && Y.api.evKeepDone(ID.s1, Y.env) === true, '★r4: the kept createdAt is written back over the re-fetch time, then the record may go: ' + JSON.stringify(r)); }
   await stays('the body has no scenario stamp (restore did not happen)', { origin: null });
   await stays('the body has no artStyle (restore did not happen)', { cfg: {} });
   await stays('marker DIRTY_LOCAL (the save is not confirmed)', null, F => { const k = 'v292Dfix402_f781g_' + ID.s1, m = JSON.parse(F.init[k]); m.state = 'DIRTY_LOCAL'; F.init[k] = JSON.stringify(m); });
