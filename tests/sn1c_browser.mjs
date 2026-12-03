@@ -125,7 +125,7 @@ async function run(browser, sc) {
   try {
     await ctx.route('**/*', W.handle);
     const insp = await ctx.newPage(); await insp.goto(ORIGIN + '/__seed.html');
-    const extra = sc === 's2' || sc === 's4k' ? { v292DfixSN1cOff: '1' } : { v292DfixSN1cOn: '1' };   // stage closed in the shipped file: the on cases use the test key
+    const extra = sc === 's2' || sc === 's4k' ? { v292DfixSN1cOff: '1' } : {};   // shipped default ON (SN1C_GO = true): the on cases need no key
     await insp.evaluate(e => { localStorage.clear(); for (const k in e) localStorage.setItem(k, e[k]); }, Object.assign({}, w.dev, extra));
     await insp.close();
     const page = await ctx.newPage();

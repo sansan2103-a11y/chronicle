@@ -3103,7 +3103,7 @@
      新しいキュー・retry・送信経路・CAS の変更は無い。NOTHING_PENDING / NOT_SENT の判定は変えない。 */
   var SN1C_EXT_MS = 8000;
   /* ★SN1c 段階（保存の経路の変更なので実機の関門の後に既定 ON）: SN1C_GO=false の間は試験の鍵 v292DfixSN1cOn='1' の端末だけ。kill が最優先。 */
-  var SN1C_GO = false;
+  var SN1C_GO = true;    /* 12-03 GPT #127-ZN N1 条件付き GO（例外時の 11 秒の安全網・二重送信なし・未同期の保持を最終版で確認）→ 全端末・全アカウント既定 ON */
   function sn1cActive(){ if (lsg('v292DfixSN1cOff') === '1') return false; return SN1C_GO === true || lsg('v292DfixSN1cOn') === '1'; }
   function flushForNav(maxMs){
     var t0 = Date.now(); maxMs = Math.max(500, Math.min(10000, +maxMs || 3000));

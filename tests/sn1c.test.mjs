@@ -12,7 +12,9 @@ let fail = 0, n = 0; const A = (c, m, d) => { n++; if (!c) { fail++; console.log
 const t = fs.readFileSync(path.join(root, 'v292Dfix697-shadow-story-commit.js'), 'utf8');
 const a = t.indexOf('  function sn1Marker(id){'), b = t.indexOf('// ---- トリガ1: S.save 相乗り ----');
 if (a < 0 || b < 0 || b < a) throw new Error('sn1Marker / flushForNav block not found');
-const CUT = t.slice(a, b);
+const CUT_SHIP = t.slice(a, b);
+if (CUT_SHIP.split('var SN1C_GO = true;').length !== 2) throw new Error('SN1C_GO = true not found exactly once (shipped default ON)');
+const CUT = CUT_SHIP.replace('var SN1C_GO = true;', 'var SN1C_GO = false;');   /* most cases run with the stage closed + test key, as before */
 A(/★SN1c/.test(CUT) && /v292DfixSN1cOff/.test(CUT), 'the cut block carries SN1c and its kill key');
 
 const ON = { v292DfixSN1cOn: '1' };
@@ -32,6 +34,7 @@ function mk(o) {
     lsg: k => (ls.has(k) ? ls.get(k) : null), on: () => o.off !== true, id: () => (o.noId ? null : SID), note: r => W.notes.push(JSON.parse(JSON.stringify(r))),
     commit(why, S) {
       W.commits.push({ why, t: now });
+      if (o.throwNth && why === 'nav-flush' && W.commits.filter(c => c.why === 'nav-flush').length === o.throwNth) throw new Error('commit threw (test)');
       if (S.inFlight) return;                                              // fix781c: folded into "later" (not modelled further)
       const k = W.commits.length - 1, flight = (o.flights || [])[W.flights];
       if (flight === undefined || flight === 'none') return;               // no send (hash no-op / authority pending ...)
@@ -55,7 +58,7 @@ function mk(o) {
     function lsg(k){ return env.lsg(k); } function on(){ return env.on(); } function storyId(){ return env.id(); } function note(r){ env.note(r); }
     var S = { get inFlight(){ return inFlight; }, set inFlight(v){ inFlight = v; }, get pushTimer(){ return pushTimer; }, set pushTimer(v){ pushTimer = v; } };
     function commit(why){ env.commit(why, S); }
-${CUT}
+${o.src || CUT}
     return { flushForNav: flushForNav, S: S };
   })(env)`, sb, { filename: 'sn1c-cut.js' });
   if (o.pending) F.S.pushTimer = setT(() => { F.S.pushTimer = null; sb.env.commit('debounce', F.S); }, DEBOUNCE);
@@ -89,6 +92,10 @@ A(/var SN1C_GO = false;/.test(CUT), 'stage closed in this file (SN1C_GO = false)
   A(r.ok === false && r.why === 'TIMEOUT' && r.ms < 3500 && !W.notes.some(x => x.kind === 'SN1C_NAV_RETRY'), 'stage closed, no key: previous behaviour (timeout at 3 s, no extension)', r); }
 { const W = mk({ ls: { v292DfixSN1cOn: '1', v292DfixSN1cOff: '1' }, pending: true, flights: [4000] }); const r = await W.flush(3000);
   A(r.ok === false && r.why === 'TIMEOUT' && r.ms < 3500, 'key + kill: kill wins (previous behaviour)', r); }
+{ const W = mk({ src: CUT_SHIP, ls: { x: '1' }, pending: true, flights: [4000] }); const r = await W.flush(3000);
+  A(r.ok === true && r.why === 'ACK' && r.ms > 3000 && r.ms < 8300, 'shipped (SN1C_GO = true), no key: waits for the 4 s save and ends CLEAN', r); }
+{ const W = mk({ src: CUT_SHIP, ls: { v292DfixSN1cOff: '1' }, pending: true, flights: [4000] }); const r = await W.flush(3000);
+  A(r.ok === false && r.why === 'TIMEOUT' && r.ms < 3500, 'shipped, kill: previous behaviour', r); }
 // ---------- (v) normal fast save: same result with and without SN1c ----------
 for (const ls of [ON, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
   const W = mk({ ls, pending: true, flights: [400] }); const r = await W.flush(3000, 20000);
@@ -145,4 +152,33 @@ for (const ls of [ON, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
   { const W = mk({ ls: Object.assign({ v292DfixSN1aOff: '1' }, ls), pending: true, flights: [400] }); const r = await W.flush(3000); A(r.ok === false && r.why === 'OFF' && W.commits.length === 0, `${L}: SN1a kill unchanged`, r); }
   { const W = mk({ ls, noId: true }); const r = await W.flush(3000); A(r.ok === false && r.why === 'NO_STORY', `${L}: no story unchanged`, r); } }
 
-if (fail) { console.log('FAILED', fail, 'of', n); process.exit(1); } console.log('OK sn1c (' + n + ' checks)');
+if (fail) { console.log('FAILED', fail, 'of', n); process.exit(1); } 
+// ---------- review medium 1: the retry commit throws -> the wait still ends (no hang), nothing marked CLEAN, no extra send ----------
+{ const W = mk({ pending: true, flights: [1000, 1000], late: [{ flight: 1, at: 500 }], throwNth: 2 }); const r = await W.flush(3000);
+  A(r && r.ok === false && r.at <= 8300 && W.atResolve.marker.state !== 'CLEAN' && W.puts === 1, 'retry commit throws: flushForNav still resolves within 8.3 s, not ok, marker stays DIRTY (unsynced kept), one putcanonical', { r, m: W.atResolve && W.atResolve.marker, puts: W.puts }); }
+
+// ---------- review medium 1: fix527 safety net — a flushForNav that never resolves still navigates home at 11 s; kill turns the net off ----------
+{ const src = fs.readFileSync(path.join(root, 'v292Dfix527-story-url.js'), 'utf8');
+  const a5 = src.indexOf('  var sn1Going = false;'), b5 = src.indexOf('  function injectHomeButton(){');
+  if (a5 < 0 || b5 < 0) throw new Error('sn1GoHome block not found');
+  const CUT5 = src.slice(a5, b5);
+  const run527 = async (lsObj, flushImpl) => {
+    let now = 0, seq = 0; const timers = new Map(); const nav = [];
+    const setT = (f, ms) => { const id = ++seq; timers.set(id, { at: now + Math.max(0, +ms || 0), f, id }); return id; };
+    const ls = new Map(Object.entries(lsObj));
+    const sb = { setTimeout: setT, clearTimeout: id => timers.delete(id), console: { log() {} }, Promise, JSON,
+      localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null) }, sessionStorage: { setItem() {} },
+      location: { set href(v) { nav.push({ v, t: now }); }, get href() { return ''; } }, window: { __v292Dfix697: { flushForNav: flushImpl } } };
+    vm.createContext(sb);
+    const go = vm.runInContext(`(function(){ var TAG='t', HOME='home.html'; var window = this.window; ${CUT5}; return sn1GoHome; })`, sb).call(sb);
+    go({ disabled: false, textContent: '' });
+    for (let i = 0; i < 1000; i++) { await Promise.resolve(); let nx = null; for (const x of timers.values()) if (!nx || x.at < nx.at) nx = x; if (!nx || nx.at > 20000) break; timers.delete(nx.id); now = nx.at; nx.f(); }
+    return nav; };
+  const never = () => new Promise(() => {});
+  const n1 = await run527({}, never);
+  A(n1.length === 1 && n1[0].t === 11000 && n1[0].v === 'home.html', 'fix527: flushForNav never resolves -> one navigation to home at 11 s', n1);
+  const n2 = await run527({}, () => Promise.resolve({ ok: true, why: 'ACK', ms: 10 }));
+  A(n2.length === 1 && n2[0].t === 150, 'fix527: a normal ACK navigates once at once (the 11 s net does not navigate again)', n2);
+  const n3 = await run527({ v292DfixSN1cOff: '1' }, never);
+  A(n3.length === 0, 'fix527: kill v292DfixSN1cOff -> no safety net (previous behaviour)', n3); }
+console.log('OK sn1c (' + n + ' checks)');
