@@ -2016,11 +2016,13 @@
     return evLocalTail(id, env, row);
   }
   /* ★ARCHIVE1（GPT #127-ZE）: evLocal の L5 以降（開いている・最近開いた・同期の印が CLEAN でない・送信中・計画中など）を、控えの移動の判定にも使うために分けた（evLocal の判断は 1 行も変わらない） */
-  function evLocalTail(id, env, row) {
+  function evLocalTail(id, env, row, rsSkipRecent) {
+    if (rsSkipRecent !== true) {   /* ★RESTORE1: 前の版に戻す確認だけが L5（最近開いた）を飛ばす。ほかの呼び手は今までどおり（引数なし） */
     var act = g(env, 'chr6_active_slot');                                  /* L5 */
     if (act != null && (act === id || J(act, null) === id)) return 'active-slot';
     var lo = Math.max(evTime(row.lastOpenedAt), evTime(row.updatedAt));
     if (lo && !(env.now() - lo >= RECENT_OPEN_MS)) return 'recently-opened';
+    }
     var mk = evMarker(id, env); if (mk.why) return mk.why;                 /* L6 */
     if (g(env, 'v292Dfix402_f911_' + id) != null) return 'stash';
     if (g(env, 'v292Dfix402_f697p_' + id) != null) return 'journal';
@@ -2670,6 +2672,25 @@
     return vgThen(function () { var env = benv();
       for (var j = 0; j < ids.length; j++) { var id = String(ids[j]), w = null; try { w = arLocal(id, env); } catch (e) { w = 'check-threw'; } out[id] = w; }
       return out; }); }
+  /* ★RESTORE1（CLOUDHIST1 の復元・HOME だけ・読むだけ）: 「前の版に戻す」を始めてよい物語か。arLocal と同じ順（Vault がどれよりも先・行・持ち主）に、
+     端末に本体があること（☁ の行は対象外＝iso2 が持ち主を確かめられないため）と evLocalTail の L6 以降（同期の印が CLEAN・送信中でない・控え／計画が無い）。
+     最近開いた・最後に開いた物語（L5）は止めない（遊んでいてすぐ戻したい物語がいちばん多い。別のタブで開いているかは Web Lock で RESTORE1 が見る）。
+     サーバーの版は書き換えるが端末のキーは 1 本も書かないので、L5 の理由（端末の写しを外す）は当たらない。null = 通過 / 理由コード */
+  function rsLocal(id, env) {
+    id = String(id);
+    if (!ID_RE.test(id)) return 'id-shape';
+    if (PROTECT[id] === 1) return 'protected';
+    var vb = vaultBlock(id, env); if (vb) return vb;
+    var rr = evRow(id, env); if (rr.why) return rr.why;
+    try { if (env.iso2Foreign && env.iso2Foreign(id)) return 'foreign'; } catch (e3) { return 'foreign-check-threw'; }
+    var mo = evMine(id); if (mo) return 'not-mine';
+    if (g(env, 'chr6_slot_' + id) == null) return 'no-local-body';
+    return evLocalTail(id, env, rr.row, true);
+  }
+  function restoreCheck(id) {
+    if (!ready()) return Promise.resolve('not-ready');
+    return vgThen(function () { var w = null; try { w = rsLocal(String(id), benv()); } catch (e) { w = 'check-threw'; } return w; });
+  }
   var api = { version: VERSION, NOTICE: NOTICE, ID_RE: ID_RE, MAX_MULTI: MAX_MULTI, OPEN_LOCK: OPEN_LOCK, MAT_LOCK: MAT_LOCK, keysFor: keysFor, purgeList: purgeList, localBlock: localBlock, candidates: candidates,
               serverEval: serverEval, survey: survey, freeOne: freeOne, freeMany: freeMany, lockCtx: lockCtx, stable: stable,
               writeLog: writeLog, logOfSurvey: logOfSurvey, _memLog: function () { return memLog.slice(); },
@@ -3599,6 +3620,8 @@
     /* 移した控えを読む前の確認（Vault で隠していない・判定待ちでない・いまのアカウントのもの）。Promise<null | 理由> */
     archiveVault: function (id) { try { id = String(id); if (!ID_RE.test(id)) return Promise.resolve('id-shape'); if (!ready()) return Promise.resolve('not-ready');
       return vgThen(function () { var env = benv(), vb = null; try { vb = vaultBlock(id, env); } catch (e1) { vb = 'vault-check-threw'; } if (vb) return vb; var mo = evMine(id); return mo ? 'not-mine' : null; }); } catch (e) { return Promise.resolve('threw'); } },
+    /* ★RESTORE1: 前の版に戻す前の確認（Vault・判定待ち・持ち主・本体・同期の印・送信中・控え／計画）。Promise<null | 理由> */
+    restoreCheck: function (id) { try { return restoreCheck(id); } catch (e) { return Promise.resolve('threw'); } },
     archiveIdle: function () { try { return ready() && !evAutoBusy && acBusyN === 0 && acIdle(); } catch (e) { return false; } },
     status: function () { return JSON.parse(JSON.stringify({ version: VERSION, evict: evStatus(), vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };

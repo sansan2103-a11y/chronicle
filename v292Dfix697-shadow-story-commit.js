@@ -3958,6 +3958,27 @@
       /* ★caller の申告を一切流さず whitelist から組み直す。 */
       postSaveOnce({ op: 'getstory', id: storyId, clientCanonicalSchemaMax: 2 }, cb);
     },
+    /* ★★RESTORE1（CLOUDHIST1 の復元・Worker v46.58）: 物語の過去の版を読む **狭い read 口**（getStoryV2Once と同じ作法）。
+       ・通すのは op 'listhistory'（版の一覧。本文なし）と 'gethistory'（1 版の正本）の 2 つだけ。caller が渡せるのは
+         exact storyId と、gethistory のときの kind（last | spaced | preshrink）・rev（0 以上の整数）だけ。ほかの欄は 1 つも通さない。
+       ・clientCanonicalSchemaMax は内部で 2 固定（Worker の OLD CLIENT READ GATE は getstory と同じ）。
+       ・request は exactly 1。自動 retry しない。localStorage / sessionStorage へ 1 バイトも書かない。
+         2 op とも f733 の side-port 表（TYPE_R / TYPE_A）に無い＝docRevAuthority を無効化しない。
+       ・endpoint / auth / request は postSaveOnce（既存単一実装）を共有。新 fetch 0 / 新 endpoint 0 / 新 auth 0。
+       ・callback は fix697 正式契約 cb(result, errorCode)。 */
+    historyReadOnce: function(op, storyId, args, cb){
+      if (typeof cb !== 'function') return;
+      if (op !== 'listhistory' && op !== 'gethistory'){ cb(null, 'OP_NOT_ALLOWED'); return; }
+      if (typeof storyId !== 'string' || !storyId){ cb(null, 'BAD_STORY_ID'); return; }
+      var body = { op: op, id: storyId, clientCanonicalSchemaMax: 2 };
+      if (op === 'gethistory'){
+        var a = (args && typeof args === 'object') ? args : {};
+        if (a.kind !== 'last' && a.kind !== 'spaced' && a.kind !== 'preshrink'){ cb(null, 'BAD_KIND'); return; }
+        if (typeof a.rev !== 'number' || !isFinite(a.rev) || a.rev < 0 || Math.floor(a.rev) !== a.rev){ cb(null, 'BAD_REV'); return; }
+        body.kind = a.kind; body.rev = a.rev;
+      }
+      postSaveOnce(body, cb);
+    },
     /* ★★fix716(STEP C): per-story backfill 専用の **狭い** write 口。
        なぜ shadowRequest の allow-list に putstory を足さないのか:
          shadowRequest は read/delete 系の汎用外部口なので、そこへ write op を generic に開けると

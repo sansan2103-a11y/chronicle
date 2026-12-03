@@ -362,7 +362,7 @@
 <script src="v292Dav2-data.js?cb=20261125-startpick1r3"></script>
 <!-- ★fix859 STORY_PASSCODE: story 単位の unlock token supplier。★fix705 より前に読む -->
 <script src="v292Dfix859-story-session.js?cb=20260916-sp2"></script>
-<script src="v292Dfix697-shadow-story-commit.js?cb=20261115-holdnote1"></script>
+<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-restore1"></script>
 <!-- ★fix860 STORY_PASSCODE: unlock dialog / passcode 管理 UI（supplier と fix697 の狭い口に依存） -->
 <script src="v292Dfix860-story-unlock-ui.js?cb=20260916-sp2"></script>
 <script src="v292Dfix729-title-sync.js?cb=20260909-fix842"></script>
@@ -391,7 +391,7 @@
 <script src="v292Dfix710-home-delete-autoresume.js?cb=20261020-bundle34-a"></script>
 <!-- ★★DL2 (S-2 / GPT #127-FJ): 物語を一覧から削除する（サーバの版を基準にした削除・確認は画面内のシート・受け取り側の片づけ・止まっている削除の一覧）。
      fix587 / fix697 / fix933 / fix710 より後。下の inline script が window.__v292DhomeDL2（render / all）を出す。kill = localStorage v292DfixDL2Off=1 -->
-<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261202-archive1e"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261202-archive1e"></script><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
+<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261203-restore1"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261202-archive1e"></script><script src="v292DfixRESTORE1-restore.js?cb=20261203-restore1"></script><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
 <!-- ★B37-D (GPT #127-HF D): 物語カードの「…」→「この物語を削除」= DL2 の確認シート（openDelete）をそのまま開くだけ。OFF=localStorage v292DfixB37dOff=1 -->
 <script src="v292DfixB37-home-menu.js?cb=20261021-bundle37-a"></script>
 <!-- ★JR1 (GPT #127-HC): サーバーで削除済み（墓標）と確かめた物語を指す fix750 journal だけを退避する（写して読み戻し一致 → 元キーを消す）。サーバー書込 0・UI 変更 0。OFF=localStorage v292DfixJR1Off=1 -->
@@ -756,6 +756,8 @@
     if (!f889UiOn() || !x || x.cloud === true) return '';
     return '<button id="v889hideBtn" data-id="' + esc(x.id) + '">この物語を隠す</button>';
   }
+  /* ★RESTORE1（CLOUDHIST1 の復元）: 詳細欄に「前の版に戻す」。出すかどうかは部品が決める（Owner・鍵または段階・端末に本体・Vault で隠していないと分かっている）。部品が無い／kill → 何も足さない */
+  function rs1Btn(x){ try { var R = window.__v292DfixRESTORE1; return (R && typeof R.entry === 'function' && x && x.cloud !== true && R.entry(String(x.id))) ? '<button id="rs1Btn">前の版に戻す</button>' : ''; } catch(e){ return ''; } }
   function f889RenderVault(){
     var sec = el('v889sec'); if (!sec) return;
     if (!f889UiOn() || !f889Unlocked()){ sec.style.display = 'none'; sec.innerHTML = ''; return; }
@@ -972,7 +974,7 @@
             : '<div class="mini" style="color:var(--dim);font-size:12px;line-height:1.6">☁ クラウドの物語です。開いてこの端末へ取り込むと、名前の変更や削除ができます。</div>')
         : '<div class="mini"><button id="favBtn">'+(x.favorite?'★ お気に入り解除':'☆ お気に入り')+'</button>'+
           '<button id="renBtn">名前を変更</button>'+
-          '<button class="danger" id="delBtn">'+(dl2On()?'一覧から削除':'削除')+'</button>'+f889HideBtn(x)+'</div>')+
+          '<button class="danger" id="delBtn">'+(dl2On()?'一覧から削除':'削除')+'</button>'+f889HideBtn(x)+rs1Btn(x)+'</div>')+
       '<div class="dsec">この物語のキャラクター</div>'+
       (chars.length ? chars.map(function(o){
         return '<div class="ch">'+avatar(o.c.name)+'<div><div class="nm">'+esc(o.c.name||'')+
@@ -1024,6 +1026,8 @@
      答えが null（控えが無い・空きが足りる・測れない・部品が無い・kill）→ 今までどおり、その場で開く。
      Promise のとき → 答えを待ち、go:false なら開かない（知らせは STORE1b が出す）。待っている間の二度押しは受け付けない。 */
   var ev3Opening = false;
+  /* ★RESTORE1: 前の版に戻した後に、いつもの開き方（openStory・空きの確認つき）で物語を開く口と、Vault の答えが届いた後の描き直しの口 */
+  try { window.__v292DhomeRS1 = { open: function(id){ openStory(String(id)); }, render: function(){ try { render(); } catch(eR){} } }; } catch(eRS){}
   function openStory(id){
     if (ev3Opening) return;   /* ★EVICT1 r6b: 空きを作っている間の二度押しは、確認そのものを始めない */
     var u = 'index.html' + (BUILD ? ('?v='+encodeURIComponent(BUILD)+'&story=') : '?story=') + encodeURIComponent(id);
@@ -1204,6 +1208,7 @@
     if(t.id==='delBtn'){ if(SEL) delStory(SEL); return; }
     if(t.id==='renBtn'){ if(SEL) renameStory(SEL); return; }
     if(t.id==='favBtn'){ if(SEL) favStory(SEL); return; }
+    if(t.id==='rs1Btn'){ if(SEL){ try { window.__v292DfixRESTORE1.openSheet(String(SEL)); } catch(eR){} } return; }   /* ★RESTORE1 */
     var card = t.closest && t.closest('.card');
     if(card){
       var id = card.getAttribute('data-id');
@@ -3660,7 +3665,7 @@
   <div>本文と画像は AI が生成しています。内容は架空のものです。</div>
   <div>AI: OpenRouter / DeepSeek ・ 画像: Together AI / Pollinations</div>
 </footer>
-<script src="v292Dvault2-ui.js?cb=20261122-vaultsend1r2"></script>
+<script src="v292Dvault2-ui.js?cb=20261203-restore1"></script>
 <script src="v292DfixLE4-relock-follow.js?cb=20261022-bundle40-b"></script>
 <!-- RESCUE1: 控え（v292Dfix945_rescue_）の掃除だけ（Vault 非表示・削除・別アカウント・ログアウト）。画面は出さない。kill v292DfixRESCUE1Off='1' -->
 <script src="v292DfixRESCUE1-rescue-view.js?cb=20261110-rescue1"></script>

@@ -427,6 +427,14 @@ try {
 } catch (e) {
   check('ARCHIVE1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- RESTORE1 (CLOUDHIST1 restore: 「前の版に戻す」 on HOME; default OFF) ----------
+try {
+  const rs = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'restore1.test.mjs')], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(rs.stdout || '');
+  check('RESTORE1: on only for the owner account with the test key (or the owner stage); entry only for a device story known not hidden; the list never carries content; a restore is one putcanonical (fresh CAS, current title, chosen version); every refusal / failure sends nothing more and writes nothing to the device; Vault hidden / unknown never asks for history; the fix697 read port passes only listhistory / gethistory', /^OK restore1/m.test(ok) && rs.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('RESTORE1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);

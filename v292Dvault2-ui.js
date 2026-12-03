@@ -255,6 +255,7 @@
       if (a.act === 'hide') h += '<button type="button" class="v2uiItem v2uiAct" data-v2="hide" data-id="' + esc(sheetId) + '"' + (S.busy ? ' disabled' : '') + '>この物語を非表示にする</button>';
       else if (a.act === 'unhide') h += '<button type="button" class="v2uiItem v2uiAct" data-v2="unhide" data-id="' + esc(sheetId) + '"' + (S.busy ? ' disabled' : '') + '>非表示を解除する</button>';
       else if (S.st && S.st.hasVault) h += '<div class="v2uiWhy">' + esc(a.why) + '</div>';
+      if (rs1On(sheetId)) h += '<button type="button" class="v2uiItem" data-v2="rs1" data-id="' + esc(sheetId) + '">前の版に戻す</button>';   /* ★RESTORE1 */
       if (b37DelOn()) h += '<button type="button" class="v2uiItem v2uiDel" data-v2="b37del" data-id="' + esc(sheetId) + '">この物語を削除</button>';   /* ★B37-D (GPT #127-HS) */
       h += '<button type="button" class="v2uiGhost" data-v2="close">閉じる</button>';
     } else if (sheetMode === 'bulk') {
@@ -345,11 +346,14 @@
     if (k === 'close') return closeSheet();
     if (k === 'bulkgo') { var P = MS.pending; MS.swallowUntil = Date.now() + 700; closeSheet(); if (P) msRun(P.kind, P.ids); return; }   /* a double tap must not fall through to the card under the closed sheet */
     if (k === 'hide' || k === 'unhide') { var id = t.getAttribute('data-id'); doAction(k, id); }
+    if (k === 'rs1') { var rid = String(t.getAttribute('data-id') || ''); MS.swallowUntil = Date.now() + 700; closeSheet(); if (rid && rs1On(rid)) { try { window.__v292DfixRESTORE1.openSheet(rid); } catch (eR) {} } return; }   /* ★RESTORE1 */
     if (k === 'b37del') { var did = String(t.getAttribute('data-id') || ''); MS.swallowUntil = Date.now() + 700; closeSheet(); if (did && b37DelOn()) { try { window.__v292DfixDL2.openDelete([did], { source: 'home-vault-menu' }); } catch (eD) {} } return; }
   }
   /* ★B37-D (GPT #127-HS 案 1): 狭い画面（カードの「…」はこの Vault の「…」だけ）のメニューに「この物語を削除」を 1 行足す。
      押すとメニューを閉じて、既存の DL2 の確認シート（__v292DfixDL2.openDelete([このカードの id])）を開くだけ。新しい削除の口・Vault の権限の判定は変えない。
      出すのは DL2 が有効（active）かつ Owner（allowed）のときだけ。kill: localStorage v292DfixB37dOff='1'（PC の B37「…」と一緒に止まる） */
+  /* ★RESTORE1（CLOUDHIST1 の復元）: 狭い画面の「…」メニューに「前の版に戻す」を 1 行。出すかどうかは部品（__v292DfixRESTORE1.entry）が決める。部品が無い／kill → 出さない */
+  function rs1On(id) { try { var R = window.__v292DfixRESTORE1; return !!(R && typeof R.entry === 'function' && R.entry(String(id))); } catch (e) { return false; } }
   function b37DelOn() {
     try { if (LS && LS.getItem('v292DfixB37dOff') === '1') return false; } catch (e) { return false; }
     try { var D2 = window.__v292DfixDL2; return !!(D2 && typeof D2.openDelete === 'function' && D2.active() && D2.allowed()); } catch (e) { return false; }
