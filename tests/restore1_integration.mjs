@@ -12,13 +12,14 @@
 //       D1 has a 'prerestore' row = the replaced version; undo = restore the 'prerestore' row -> device equals the original again;
 //       delete through the official HOME delete sheet (DL2 -> deletestory2) -> no story_history row of the story is left in D1.
 //   i2  an asset-v2 story whose cast grew after the older version (the Worker minted a character id later): restoring the older version
-//       is refused by the Worker (asset v2 contract) -> a plain message in the sheet; D1 and the device are unchanged.
+//       is refused by the client before sending (r4) -> a plain message; the Worker alone refuses it too (control); D1 and the device unchanged.
+//   i3  a legacy-shape story (no asset v2) whose cast grew: the client refuses before sending (r4 / #127-ZK K1); control: the Worker alone accepts it.
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { createRequire } from 'node:module'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here, '..');
 const args = process.argv.slice(2), opt = n => { const a = args.find(x => x === '--' + n || x.startsWith('--' + n + '=')); return a === undefined ? null : (a.includes('=') ? a.split('=').slice(1).join('=') : true); };
 const VERBOSE = !!opt('verbose'), ONLY = opt('only');
-const SCS = opt('sc') ? String(opt('sc')).split(',') : ['i1', 'i2'];
+const SCS = opt('sc') ? String(opt('sc')).split(',') : ['i1', 'i2', 'i3'];
 const WFILE = opt('worker'), HDIR = opt('harness');
 if (!WFILE || !HDIR || !fs.existsSync(WFILE) || !fs.existsSync(path.join(HDIR, 'harness.mjs'))) { console.log('SKIP: pass --worker=<Worker .js> --harness=<dir with harness.mjs>'); process.exit(3); }
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch (e) { console.log('SKIP: playwright is not installed'); process.exit(3); }
@@ -35,7 +36,7 @@ const LINES = ['潮の匂いが路地の奥まで届いていた。', '千代は
 const prose = (seed, n) => { let s = ''; for (let i = 0; s.length < n; i++) s += LINES[(seed + i * 7) % LINES.length]; return s.slice(0, n); };
 function storyDevice(id, o) {   // same shape as tests/restore1_browser.mjs
   const turns = []; for (let i = 0; i < o.turns; i++) turns.push({ inputType: i % 2 ? 'SAY' : 'DO', playerText: '行動' + (i + 1), narrative: '第' + (i + 1) + '場。' + prose(i + o.seed, o.perTurn) });
-  const names = ['千代', '源三', 'お絹', '弥平'], big = (n, f) => { const x = {}; for (let i = 0; i < n; i++) x[f(i)[0]] = f(i)[1]; return x; };
+  const names = ['千代', '源三', 'お絹', '弥平'].concat(o.extra ? ['新顔の男'] : []), big = (n, f) => { const x = {}; for (let i = 0; i < n; i++) x[f(i)[0]] = f(i)[1]; return x; };
   const body = { cfg: { authorNote: '港町の一夜。', toneKey: 'calm', outLen: 'mid' }, cast: { hero: { name: '凪', gender: 'f' }, npcs: names.map((n, i) => ({ name: n, role: '町の人' + i, desc: prose(i, 60) })) }, scene: { loc: '波止場', time: '夜' }, turns, mode: 'x' };
   return { [BODY(id)]: JSON.stringify(body),
     ['chr6_relations_' + id]: JSON.stringify(big(names.length, i => [names[i], '知人' + i])),
@@ -298,10 +299,9 @@ async function i2(browser) {
     await page.click('#rs1sheet [data-rs1="go"]');
     const D = await waitSheet(page, t => !t.running && !t.go && /ng|ok/.test(t.kind), 30000); INFO('message', D && D.msg);
     await sleep(1200);
-    const pc = calls(X, 'putcanonical')[0]; INFO('putcanonical', pc && { st: pc.status, code: pc.j && pc.j.errorCode });
-    A_('i2: one putcanonical; the real Worker refused it (409, asset v2 contract)', calls(X, 'putcanonical').length === 1 && pc.status === 409 && /CHARACTER_ID_REMOVED|restore-incompatible/.test(pc.j && pc.j.errorCode), pc && { st: pc.status, j: pc.j });
+    A_('i2: refused by the client before sending (the current cloud version has a character id the older version lacks): no putcanonical', calls(X, 'putcanonical').length === 0, calls(X, 'putcanonical').map(p => [p.status, p.j && p.j.errorCode]));
     A_('i2: a plain message in the sheet (登場人物 / 何も変わっていません, no raw code)', D && /ng/.test(D.kind) && /登場人物/.test(D.msg) && /何も変わっていません/.test(D.msg) && !/[A-Z_]{6,}|server:/.test(D.msg), D && D.msg);
-    // the version from before the asset v2 switch (legacy cast) -> the Worker refuses the downgrade -> the same plain message
+    // the version from before the asset v2 switch (legacy cast, no ids) -> the same refusal before sending
     const legacyTurns = JSON.parse(rA0Turns).length;
     await page.click('#rs1sheet [data-rs1="close"]'); await sleep(300);   // after a refused restore the sheet offers 閉じる only; open it again
     await page.click('#detail #rs1Btn'); await waitSheet(page, t => t.rows > 0, 20000);
@@ -309,8 +309,13 @@ async function i2(browser) {
     const C3 = await waitSheet(page, t => t.go || /ng/.test(t.kind), 10000);
     if (C3 && C3.go) await page.click('#rs1sheet [data-rs1="go"]');
     const D3 = await waitSheet(page, t => !t.running && !t.go && /ng|ok/.test(t.kind), 30000); INFO('message 2', D3 && D3.msg);
-    const pc3 = calls(X, 'putcanonical')[1];
-    A_('i2: legacy version -> one more putcanonical, refused 409 ASSET_SCHEMA_DOWNGRADE_FORBIDDEN -> the same plain message', calls(X, 'putcanonical').length === 2 && pc3.status === 409 && pc3.j.errorCode === 'ASSET_SCHEMA_DOWNGRADE_FORBIDDEN' && D3 && /登場人物/.test(D3.msg) && !/[A-Z_]{6,}|server:/.test(D3.msg), { pc: pc3 && [pc3.status, pc3.j && pc3.j.errorCode], msg: D3 && D3.msg });
+    A_('i2: legacy version -> refused before sending with the same plain message', calls(X, 'putcanonical').length === 0 && D3 && /登場人物/.test(D3.msg) && !/[A-Z_]{6,}|server:/.test(D3.msg), D3 && D3.msg);
+    // control (outside the UI): the real Worker also refuses both versions on its own (asset v2 contract) and writes nothing -> two guards for S2 stories
+    const ctl = [];
+    for (const h of H0.filter(h => h.rev === old.rev || h.turn_count === legacyTurns)) { const c = X.row(S);
+      const r = await X.op({ op: 'putcanonical', id: S, expectedRev: c.rev, expectedHash: c.content_hash, record: JSON.parse(h.blob), restoreFrom: { rev: h.rev, kind: h.kind, hash: h.content_hash }, mid: 'qa-ctl-' + h.kind + h.rev, clientCanonicalSchemaMax: 2 });
+      ctl.push([h.kind, h.rev, r.status, r.json && r.json.errorCode]); }
+    A_('i2 control: the Worker alone refuses them too (409 CHARACTER_ID_REMOVED / ASSET_SCHEMA_DOWNGRADE_FORBIDDEN)', ctl.length >= 2 && ctl.every(x => x[2] === 409 && /^(CHARACTER_ID_REMOVED|ASSET_SCHEMA_DOWNGRADE_FORBIDDEN)$/.test(x[3])) && ctl.some(x => x[3] === 'CHARACTER_ID_REMOVED') && ctl.some(x => x[3] === 'ASSET_SCHEMA_DOWNGRADE_FORBIDDEN'), ctl);
     const cur1 = X.row(S), H1 = X.hist(S);
     A_('i2: D1 unchanged (row, history: no prerestore)', cur1.rev === cur0.rev && cur1.blob === cur0.blob && stable(H1) === stable(H0) && !H1.some(h => h.kind === 'prerestore'));
     A_('i2: the device story is unchanged; the story did not open', sameStory(before, await dumpLS(insp), S).ok && /home\.html/.test(page.url()));
@@ -318,7 +323,40 @@ async function i2(browser) {
   } finally { await ctx.close(); }
 }
 
-const RUN = { i1, i2 };
+// ============================== i3: legacy-shape story whose cast grew -> refused by the client (the Worker does not check legacy casts) ==============================
+async function i3(browser) {
+  const X = await mkWorld(), S = 'sqrsint003', T = '古い形の物語';
+  const dA = storyDevice(S, { turns: 20, perTurn: 300, side: 120, seed: 3, title: T }), dB = storyDevice(S, { turns: 30, perTurn: 300, side: 120, seed: 3, title: T, extra: true });
+  const rA = recordOf(dA, S), rB = recordOf(dB, S);
+  await seedStory(X, S, T, [rA, rB]);
+  const cur0 = X.row(S), H0 = X.hist(S), hA = H0.find(h => h.kind === 'last' && h.turn_count === 20);
+  A_('i3 seed: legacy shape (no asset v2); the current version has 新顔の男, the 20-turn version does not', !JSON.parse(cur0.blob).body.assetSchema && cur0.blob.includes('新顔の男') && hA && !hA.blob.includes('新顔の男'), H0.map(h => [h.kind, h.rev, h.turn_count]));
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    const insp = await seedCtx(ctx, X, deviceOf(X, [{ id: S, title: T, dev: dB, age: 5 * 60e3 }])), page = await newPage(ctx, X);
+    await home(page);
+    A_('i3: the entry shows', await waitBtn(page, S, 20000));
+    const before = await dumpLS(insp);
+    await page.click('#detail #rs1Btn'); await waitSheet(page, t => t.rows > 0 || /ng/.test(t.kind), 20000);
+    A_('i3: picked the 20-turn version', await pickRow(page, 20));
+    const C = await waitSheet(page, t => t.go || /ng/.test(t.kind), 10000);
+    A_('i3: confirmation shown (J5 passed with the Worker hash)', C && C.go, C && (C.msg || C.text));
+    await page.click('#rs1sheet [data-rs1="go"]');
+    const D = await waitSheet(page, t => !t.running && !t.go && /ng|ok/.test(t.kind), 30000); INFO('message', D && D.msg);
+    await sleep(1500);
+    A_('i3: plain message (登場人物 … 何も変わっていません), no code', D && /ng/.test(D.kind) && /登場人物/.test(D.msg) && /何も変わっていません/.test(D.msg) && !/[A-Z_]{6,}|server:/.test(D.msg), D && D.msg);
+    A_('i3: no putcanonical sent', calls(X, 'putcanonical').length === 0, calls(X, 'putcanonical').length);
+    const cur1 = X.row(S);
+    A_('i3: D1 unchanged (row and history, no prerestore)', cur1.rev === cur0.rev && cur1.blob === cur0.blob && stable(X.hist(S)) === stable(H0));
+    A_('i3: the device story is unchanged; the story did not open', sameStory(before, await dumpLS(insp), S).ok && /home\.html/.test(page.url()));
+    A_('i3: no page error, no dialog, no outside host from the Worker', !X.cons.length && !NET.length, { cons: X.cons, net: NET });
+    // control (outside the UI, last step): the real Worker candidate alone ACCEPTS this restore for a legacy cast -> the client check is the only guard here
+    const r = await X.op({ op: 'putcanonical', id: S, expectedRev: cur0.rev, expectedHash: cur0.content_hash, record: JSON.parse(hA.blob), restoreFrom: { rev: hA.rev, kind: hA.kind, hash: hA.content_hash }, mid: 'qa-ctl-i3', clientCanonicalSchemaMax: 2 });
+    A_('i3 control: the Worker alone takes it (200 restored:true) - documents why the client refuses', r.status === 200 && r.json.restored === true, { st: r.status, j: r.json && (r.json.errorCode || r.json.restored) });
+  } finally { await ctx.close(); }
+}
+
+const RUN = { i1, i2, i3 };
 for (const [bname, bt] of [['chromium', pw.chromium], ['webkit', pw.webkit]]) {
   if (ONLY && ONLY !== bname) continue;
   for (const sc of SCS) {

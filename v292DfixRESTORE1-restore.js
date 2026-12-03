@@ -21,6 +21,8 @@
  *   ・Worker の asset v2 契約が復元を断る（この版のあとで登場人物が増えた＝CHARACTER_ID_REMOVED など・409・何も書かない）→ 平易な文 'cast-changed'。
  *   ・古い保存の形（schema 1）の版を選んだとき（listhistory は形を返さないので一覧には出る）→ 平易な文。
  *   ・版の rev は 1 以上だけ扱う（Worker の restoreFrom と同じ境界）。
+ * r4（独立レビュー・裁定 #127-ZK K1）: いまのクラウドの版にいる登場人物が選んだ版にいなければ、どの形の物語でも送らずに断る（'cast-changed'）。
+ *   戻した後の表示から 0.9 秒で開くとき、その間にシートを閉じていたら開かない。
  *
  * 流れ（新しい取り込み処理は作らない）:
  *   1. HOME の詳細欄（PC）／カードの「…」メニュー（狭い画面・v292Dvault2-ui）に「前の版に戻す」。出すのは、この部品が効くアカウントで、
@@ -41,7 +43,7 @@
   if (!root || !root.document || root.__v292DfixRESTORE1) return;
   var ON = 'v292DfixRESTORE1On', OFF = 'v292DfixRESTORE1Off', SOL1_OFF = 'v292DfixSOL1Off';
   var RS_OWNER_GO = false;   /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。この枝では false */
-  var VERSION = 'RESTORE1-r3', ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
+  var VERSION = 'RESTORE1-r4', ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
   if (killed()) return;   /* kill: このキー 1 本を読んだだけ。入口も global も作らない */
@@ -160,7 +162,35 @@
     if (sc !== 2) return { why: 'not-schema2' };
     if (typeof j.rev !== 'number' || !(j.rev >= 1) || typeof j.serverHash !== 'string' || !j.serverHash) return { why: 'no-rev-hash' };
     if (!isObj(j.record)) return { why: 'no-record' };
-    return { rev: j.rev, hash: j.serverHash, title: (j.record.title == null) ? '' : String(j.record.title) };
+    return { rev: j.rev, hash: j.serverHash, title: (j.record.title == null) ? '' : String(j.record.title), record: j.record };
+  }
+  /* ★r4（独立レビュー medium・裁定 #127-ZK K1）: 登場人物の照合。asset v2 でない物語（古い形）では Worker が登場人物を比べないので、
+     どの形の物語でもここで比べる。正本の record が持つ人物の一覧（body.cast の hero・npcs・characters、または cast が配列ならその全部、
+     body.characters / body.npcs が配列ならそれも）を全部見る。人物の鍵は、決まった id（character_id）があればそれ、無ければ名前（name → display_name・NFC・前後の空白なし）。
+     いまのクラウドの版にいる人物が 1 人でも選んだ版にいなければ、送らずに断る（'cast-changed'＝ Worker の av2 の断りと同じ平易な文）。 */
+  function castEntries(rec) {
+    var out = [], b = (rec && isObj(rec.body)) ? rec.body : null; if (!b) return out;
+    function add(e) { if (isObj(e)) out.push(e); }
+    function addAll(a) { if (Array.isArray(a)) for (var i = 0; i < a.length; i++) add(a[i]); }
+    var c = b.cast;
+    if (Array.isArray(c)) addAll(c);
+    else if (isObj(c)) { add(c.hero); addAll(c.npcs); addAll(c.characters); }
+    addAll(b.characters); addAll(b.npcs);
+    return out;
+  }
+  function nameKey(e) { var n = (e.name !== undefined && e.name !== null && e.name !== '') ? e.name : e.display_name; if (typeof n !== 'string') return '';
+    try { n = n.normalize('NFC'); } catch (x) {} return n.trim(); }
+  function idKey(e) { return (typeof e.character_id === 'string' && e.character_id) ? e.character_id : ''; }
+  /* null = 選んだ版に全員いる / 'cast-changed' */
+  function castMissing(curRec, verRec) {
+    var cur = castEntries(curRec), ver = castEntries(verRec), ids = {}, names = {}, i;
+    for (i = 0; i < ver.length; i++) { var vi = idKey(ver[i]), vn = nameKey(ver[i]); if (vi) ids[vi] = 1; if (vn) names[vn] = 1; }
+    for (i = 0; i < cur.length; i++) {
+      var ci = idKey(cur[i]);
+      if (ci) { if (ids[ci] !== 1) return 'cast-changed'; continue; }
+      var cn = nameKey(cur[i]); if (cn && names[cn] !== 1) return 'cast-changed';
+    }
+    return null;
   }
   /* gethistory の答え → { record（そのまま・変えない）, hash, title, kind, rev } / { why } */
   function histOf(r, row) {
@@ -233,6 +263,7 @@
             return hp.then(function (hv) {
               if (hv.why) return { code: 'refused', why: 'history:' + hv.why };
               if (hv.title !== cur.title) return { code: 'refused', why: 'title-differs' };
+              if (castMissing(cur.record, hv.record)) return { code: 'refused', why: 'cast-changed' };   /* ★r4 K1: 送らない */
               if (hv.hash === cur.hash) return { code: 'same', rev: cur.rev };   /* いまの版と同じ中身 → 送らない */
               if (!who().on) return { code: 'refused', why: 'off:changed' };
               var mid = 'rs1:' + id + ':' + cur.rev + ':' + row.kind + ':' + row.rev;   /* 決定的（同じ要求はサーバーの冪等の答え） */
@@ -418,7 +449,8 @@
       m.phase = 'done'; m.confirming = false;
       if (res.code === 'restored') {
         m.kind = 'ok'; m.msg = '前の版に戻しました（いまの版は「戻す前の版」としてクラウドに残っています）。物語を開いて、この端末へ取り込みます…'; m.openAfter = !m.noOpen; draw();
-        if (m.openAfter) root.setTimeout(function () { try { var H = root.__v292DhomeRS1; if (H && typeof H.open === 'function') H.open(m.id); else root.location.href = 'index.html?story=' + encodeURIComponent(m.id); } catch (e) {} }, 900);
+        if (m.openAfter) root.setTimeout(function () { if (M !== m) return;   /* ★r4: シートを閉じたら開かない */
+          try { var H = root.__v292DhomeRS1; if (H && typeof H.open === 'function') H.open(m.id); else root.location.href = 'index.html?story=' + encodeURIComponent(m.id); } catch (e) {} }, 900);
         return;
       }
       if (res.code === 'same') { m.kind = 'ok'; m.msg = 'いまの版と同じ内容でした。何も変えていません。'; draw(); return; }

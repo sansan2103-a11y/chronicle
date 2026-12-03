@@ -31,12 +31,12 @@ function mk(o) {
       if (op === 'listhistory') { calls.list++; if (o.listResp && (calls.list === 1 || o.listRespAlways)) return tick(() => cb(o.listResp, null)); return tick(() => cb({ status: 200, j: { ok: true, id, history: hist } }, null)); }
       calls.get.push(a); if (o.getFail) return tick(() => cb(o.getFail === 'net' ? null : { status: o.getFail, j: { ok: false } }, o.getFail === 'net' ? 'NETWORK_FAILED' : null));
       const h = hist.find(x => x.kind === a.kind && x.rev === a.rev); if (!h) return tick(() => cb({ status: 404, j: { ok: false, errorCode: 'history-not-found' } }, null));
-      const rec = REC(h.turnCount, o.histTitle); if (o.badHist) delete rec.body.turns;
+      const rec = REC(h.turnCount, o.histTitle); if (o.badHist) delete rec.body.turns; if (o.histCast !== undefined) rec.body.cast = o.histCast;
       return tick(() => cb({ status: 200, j: { ok: true, id, kind: o.histKind || h.kind, rev: h.rev, recordSchema: o.histSchema || 2, serverHash: o.histHash !== undefined ? o.histHash : h.hash, record: rec } }, null)); },
     getStoryV2Once(id, cb) { calls.getstory++; const after = calls.getstory > 1 && o.readback ? o.readback : null; const s = after || srv;
       if (o.curStatus) return tick(() => cb({ status: o.curStatus, j: { ok: false } }, null));
       if (after === 'net') return tick(() => cb(null, 'NETWORK_FAILED'));
-      return tick(() => cb({ status: 200, j: { ok: true, id, rev: s.rev, serverHash: s.hash, authority: s.authority, deleted: s.deleted, recordSchema: s.schema, record: { schema: s.schema, title: s.title, body: { turns: [] } } } }, null)); },
+      return tick(() => cb({ status: 200, j: { ok: true, id, rev: s.rev, serverHash: s.hash, authority: s.authority, deleted: s.deleted, recordSchema: s.schema, record: { schema: s.schema, title: s.title, body: Object.assign({ turns: [] }, o.curCast !== undefined ? { cast: o.curCast } : {}, o.curChars !== undefined ? { characters: o.curChars } : {}) } } }, null)); },
     putCanonicalOnce(p, cb) { calls.put.push(JSON.parse(JSON.stringify(p))); const r = o.putResp === undefined ? { status: 200, j: { ok: true, restored: true, prerestoreRev: 5, rev: 6, serverHash: HH('2') } } : o.putResp;
       if (o.putApplies !== false && (o.putResp === undefined || o.putApplies === true) && !o.noPre) hist.unshift({ kind: 'prerestore', rev: 5, savedAt: 9000, turnCount: 30, hash: HH('a') });
       return tick(() => cb(r, r ? null : 'NETWORK_FAILED')); }
@@ -121,6 +121,25 @@ const KEY = { v292DfixRESTORE1On: '1' };
 { const X = mk({ ls: KEY, hist: [{ kind: 'prerestore', rev: 3, savedAt: 9000, turnCount: 30, hash: HH('3') }, { kind: 'spaced', rev: 2, savedAt: 2000, turnCount: 20 }] });
   const r = await X.R.restore(SID, { kind: 'prerestore', rev: 3 }); const p = X.calls.put[0];
   A(r.code === 'restored' && p && p.restoreFrom.kind === 'prerestore' && p.restoreFrom.rev === 3 && X.calls.get[0].kind === 'prerestore', 'undo: restore from 「戻す前の版」 (prerestore) sends restoreFrom kind prerestore', { r, rf: p && p.restoreFrom }); }
+// ---------- r4 (review medium / #127-ZK K1): a version without a character the current cloud version has -> refused, nothing sent (every story shape) ----------
+{ const legacyCur = { hero: { name: '凪' }, npcs: [{ name: '千代' }, { name: '新顔の男' }] }, legacyOld = { hero: { name: '凪' }, npcs: [{ name: '千代' }] };
+  const cases = [
+    ['legacy cast (hero + npcs by name): a character added later', { curCast: legacyCur, histCast: legacyOld }, 'cast-changed'],
+    ['legacy cast: NFC / spaces in names are the same character', { curCast: { hero: { name: '凪' }, npcs: [{ name: ' 千代 ' }] }, histCast: { hero: { name: '凪' }, npcs: [{ name: '千代' }] } }, 'restored'],
+    ['legacy cast: the older version has more characters -> allowed', { curCast: legacyOld, histCast: legacyCur }, 'restored'],
+    ['legacy cast as an array: a character added later', { curCast: [{ name: 'x' }, { name: 'y' }], histCast: [{ name: 'x' }] }, 'cast-changed'],
+    ['body.characters list: a character added later', { curChars: [{ name: 'z' }], histCast: {} }, 'cast-changed'],
+    ['display_name only: a character added later', { curCast: { npcs: [{ display_name: 'd1' }] }, histCast: { npcs: [] } }, 'cast-changed'],
+    ['stable id present: the version lacks that id (same name, no id) -> refused', { curCast: { npcs: [{ character_id: 'ch_aaaaaaaa01', name: 'A' }] }, histCast: { npcs: [{ name: 'A' }] } }, 'cast-changed'],
+    ['stable id present: same id under another name -> allowed', { curCast: { npcs: [{ character_id: 'ch_aaaaaaaa01', name: 'A' }] }, histCast: { npcs: [{ character_id: 'ch_aaaaaaaa01', name: 'A2' }] } }, 'restored'],
+    ['no characters in the current version -> allowed', { curCast: {}, histCast: legacyOld }, 'restored'],
+  ];
+  for (const [label, o, want] of cases) { const X = mk(Object.assign({ ls: KEY }, o)); const r = await X.R.restore(SID, ROW);
+    if (want === 'restored') A(r.code === 'restored' && X.calls.put.length === 1, 'cast: ' + label, r);
+    else A(r.code === 'refused' && r.why === 'cast-changed' && X.calls.put.length === 0 && X.writes.length === 0 && X.calls.list === 0, 'cast: ' + label + ' -> refused, nothing sent', { r, put: X.calls.put.length }); }
+  { const X = mk({ ls: KEY, putResp: { status: 409, j: { ok: false, errorCode: 'CHARACTER_ID_REMOVED' } }, putApplies: false }); const r = await X.R.restore(SID, ROW);
+    A(r.code === 'refused' && r.why === 'cast-changed' && X.calls.put.length === 1, 'cast: Worker asset v2 refusal (409 CHARACTER_ID_REMOVED) -> cast-changed', r); }
+  A(/登場人物/.test(mk({ ls: KEY }).R.whyText('cast-changed')) && /何も変わっていません/.test(mk({ ls: KEY }).R.whyText('cast-changed')), 'cast: plain message for cast-changed'); }
 const failCases = [
   ['lock not available (other tab)', { lockBusy: true }, 'open-elsewhere', 0, 0],
   ['Vault hidden at restore time', { vgAuth: 'hidden' }, 'vault', 0, 0],

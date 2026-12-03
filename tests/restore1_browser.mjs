@@ -24,6 +24,8 @@
 //   r7  r2 additions (GPT #127-ZJ): device copy differs from the last confirmed hash (J5) -> refused, no send; the 4 restore error codes ->
 //       plain message, device and server unchanged; restored without a 'prerestore' row / old Worker without restored:true -> not opened;
 //       response lost after the server applied it -> no resend, readback verifies, opens; a real 25 s timeout -> 「結果を確かめています」, no resend.
+//   r8  r4 (independent review): legacy-shape story whose current version has one more character than the chosen version -> refused before
+//       sending (plain message, nothing changes); the sheet closed right after the success message -> the story does not open.
 // usage: node tests/restore1_browser.mjs [--only=chromium|webkit] [--sc=r1,r2] [--mode=owner] [--verbose]
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
@@ -31,7 +33,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here
 const args = process.argv.slice(2), opt = n => { const a = args.find(x => x === '--' + n || x.startsWith('--' + n + '=')); return a === undefined ? null : (a.includes('=') ? a.split('=').slice(1).join('=') : true); };
 const VERBOSE = !!opt('verbose'), ONLY = opt('only');
 const MODE = opt('mode') === 'owner' ? 'owner' : 'key';
-const ALL_SC = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'];
+const ALL_SC = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8'];
 const SCS = opt('sc') ? String(opt('sc')).split(',') : ALL_SC;
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch (e) { console.log('SKIP: playwright is not installed'); process.exit(3); }
 
@@ -47,7 +49,7 @@ const LINES = ['潮の匂いが路地の奥まで届いていた。', '千代は
 const prose = (seed, n) => { let s = ''; for (let i = 0; s.length < n; i++) s += LINES[(seed + i * 7) % LINES.length]; return s.slice(0, n); };
 function storyDevice(id, o) {   // same shape as tests/archive1_browser.mjs
   const turns = []; for (let i = 0; i < o.turns; i++) turns.push({ inputType: i % 2 ? 'SAY' : 'DO', playerText: '行動' + (i + 1), narrative: '第' + (i + 1) + '場。' + prose(i + o.seed, o.perTurn) });
-  const names = ['千代', '源三', 'お絹', '弥平'], big = (n, f) => { const x = {}; for (let i = 0; i < n; i++) x[f(i)[0]] = f(i)[1]; return x; };
+  const names = ['千代', '源三', 'お絹', '弥平'].concat(o.extra ? ['新顔の男'] : []), big = (n, f) => { const x = {}; for (let i = 0; i < n; i++) x[f(i)[0]] = f(i)[1]; return x; };
   const body = { cfg: { authorNote: '港町の一夜。', toneKey: 'calm', outLen: 'mid' }, cast: { hero: { name: '凪', gender: 'f' }, npcs: names.map((n, i) => ({ name: n, role: '町の人' + i, desc: prose(i, 60) })) }, scene: { loc: '波止場', time: '夜' }, turns, mode: 'x' };
   return { [BODY(id)]: JSON.stringify(body),
     ['chr6_relations_' + id]: JSON.stringify(big(names.length, i => [names[i], '知人' + i])),
@@ -66,7 +68,7 @@ function serverOf(dev, id, rev) {   // real fix743 builder in a throwaway vm (sa
   return { status: 200, j: { ok: true, id, authority: 'canonical', locked: false, deleted: false, rev, recordSchema: 2, serverHash: hashOf(id, rec), record: rec } };
 }
 const HOUR = 3600e3, MIN = 60e3, NOW = Date.now();
-const dataOf = (s, perTurn, turns) => storyDevice(s.id, { turns: turns || s.turns || 30, perTurn, side: 200, seed: s.seed, title: s.title });
+const dataOf = (s, perTurn, turns) => storyDevice(s.id, { turns: turns || s.turns || 30, perTurn, side: 200, seed: s.seed, title: s.title, extra: !turns && !!s.extra });   // s.extra: the current version has one more character than every history version
 // s = { id, title, age, active, dirty, turns, rev, hist: [{ kind, rev, turns, ago }] }
 function world(list, perTurn) {
   const dev = {}, srv = {}, hist = {}, meta = [];
@@ -476,7 +478,40 @@ async function r7(browser, perTurn) {
   }
 }
 
-const RUN = { r1, r2, r3, r4, r5, r6, r7 };
+async function r8(browser, perTurn) {   // r4 (independent review): legacy-shape cast grew -> refused before sending; sheet closed before the open -> no navigation
+  { const X = 'sqrscast01';
+    const w = world([ST(X, '人が増えた物語', 30 * MIN, { hist: HIST, extra: true }), ST('sqrsothr02', 'ほかの物語', 50 * HOUR)], perTurn), W = mkServer(w);
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    try {
+      const insp = await seedCtx(ctx, W, w.dev, KEYON), page = await newPage(ctx, W); await home(page);
+      if (!(await waitBtn(page, X, 20000))) { A('r8 cast grew: entry shown', false); return; }
+      const before = await dumpLS(insp), srv0 = clone(W.srv[X].j);
+      A('r8 cast grew: fixture: legacy shape (no asset v2), the current version has 新顔の男, the history versions do not', !srv0.record.body.assetSchema && JSON.stringify(srv0.record.body.cast).includes('新顔の男') && !JSON.stringify(W.hist[X][0].j.record.body.cast).includes('新顔の男'));
+      await page.click('#detail #rs1Btn'); await waitSheet(page, t => t.rows > 0, 20000); await pickRow(page, 20); await waitSheet(page, t => t.go, 10000);
+      await page.click('#rs1sheet [data-rs1="go"]');
+      const D = await waitSheet(page, t => !t.running && !t.go && /ng|ok/.test(t.kind), 30000); await sleep(1500);
+      A('r8 cast grew: plain message (登場人物 … 何も変わっていません), no code', D && /ng/.test(D.kind) && /登場人物/.test(D.msg) && /何も変わっていません/.test(D.msg) && !/[A-Z_]{6,}|server:/.test(D.msg), D && D.msg);
+      A('r8 cast grew: no putcanonical, server unchanged, device unchanged, story not opened', W.puts.length === 0 && W.srv[X].j.rev === 5 && W.srv[X].j.serverHash === srv0.serverHash && sameStory(before, await dumpLS(insp), X).ok && /home\.html/.test(page.url()), { puts: W.puts.length, url: page.url() });
+      A('r8 cast grew: no page error, no dialog', !W.cons.length, W.cons);
+    } finally { await ctx.close(); } }
+  { const X = 'sqrsclos01';
+    const w = world([ST(X, '閉じる物語', 30 * MIN, { hist: HIST })], perTurn), W = mkServer(w);
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    try {
+      await seedCtx(ctx, W, w.dev, KEYON); const page = await newPage(ctx, W); await home(page);
+      if (!(await waitBtn(page, X, 20000))) { A('r8 close: entry shown', false); return; }
+      await page.click('#detail #rs1Btn'); await waitSheet(page, t => t.rows > 0, 20000); await pickRow(page, 20); await waitSheet(page, t => t.go, 10000);
+      await page.click('#rs1sheet [data-rs1="go"]');
+      const D = await waitSheet(page, t => /ok/.test(t.kind), 30000);
+      const closed = await page.evaluate(() => { const b = document.querySelector('#rs1sheet [data-rs1="close"]'); if (b) { b.click(); return true; } window.__v292DfixRESTORE1.closeSheet(); return !document.getElementById('rs1sheet'); });
+      await sleep(3000);
+      A('r8 close: restored on the server, the sheet closed within 0.9 s of the success message', D && /ok/.test(D.kind) && W.srv[X].j.rev === 6 && closed, { msg: D && D.msg, rev: W.srv[X].j.rev });
+      A('r8 close: the story page did not open (still HOME)', /home\.html/.test(page.url()) && !(await page.evaluate(() => document.getElementById('rs1sheet'))), page.url());
+      A('r8 close: no page error, no dialog', !W.cons.length, W.cons);
+    } finally { await ctx.close(); } }
+}
+
+const RUN = { r1, r2, r3, r4, r5, r6, r7, r8 };
 for (const [bname, bt] of [['chromium', pw.chromium], ['webkit', pw.webkit]]) {
   if (ONLY && ONLY !== bname) continue;
   for (const sc of SCS) {

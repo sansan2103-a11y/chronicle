@@ -74,6 +74,12 @@
   - 偽のサーバーとの違い（クライアントはどちらでも動く）: 本物の listhistory の行に hash は無い（gethistory の serverHash で確かめる）・restore-unavailable は 404 でなく 409・戻すと 'last' も戻す前の版に置き換わる。
   - 結果 r3: Chromium 43/0・WebKit 43/0。WebKit は Playwright で入れた __Host- の cookie を送らないため、試験の中継が同じ cookie を足した（Chromium は送る）。
   - 回帰 r3: `restore1.test.mjs` 105 checks OK・`restore1_browser.mjs`（偽のサーバー）Chromium 130/0・WebKit 129/1 → WebKit r7 を単独でやり直して 44/0（1 件はページ移動で取り消された通信のページエラー・r2 と同じ揺れ）・`run_all` 59/2（既知の 2 件）・smoke Chromium 9/0・WebKit 9/0。
+- r4（独立レビュー・RESTORE1 r2 ＋ Worker r4。high なし）:
+  - [medium・直した] 古い形（asset v2 でない）の物語では Worker が登場人物を比べない（w_v4659_restore1.js の chrAv2StoryContract は LEG→LEG で何もしない）。裁定 #127-ZK K1「人物が足される前の版は断る・何も書かない」に合わせ、クライアントがどの形でも比べる: いまのクラウドの版（getstory の record）の body.cast（hero・npcs・characters、配列ならその全部）と body.characters / body.npcs の人物が、選んだ版に 1 人でもいなければ送らずに 'cast-changed'（平易な文）。人物の鍵は character_id があればそれ、無ければ名前（name → display_name・NFC・前後の空白なし）。主人公の名前を変えた物語は、変える前の版へは戻せない（同じ規則）。
+  - [low・直した] 戻した後の表示から 0.9 秒で物語を開く前に、シートが閉じられていたら開かない。
+  - [low・記録のみ・コードは変えない] ① Worker は schema 1 のいまの行への復元を通す（クライアントは schema 1 の版もいまの行も断るので、この口からは起きない）。② 戻している最中に別のタブで物語画面を開くと、その画面は Lock を待たない（サーバーは CAS で守られ、開いた画面は戻した後に普通の取り込みで追いつく）。
+  - 結果 r4: `restore1.test.mjs` 116 checks OK・`restore1_browser.mjs` Chromium 137/0・WebKit 137/0・`restore1_integration.mjs` Chromium 54/0・WebKit 54/0・`run_all` 59/2（既知の 2 件）・smoke Chromium 9/0・WebKit 9/0。
+  - 試験: `restore1.test.mjs` に人物の照合 11 件（古い形・配列・characters・display_name・id・Worker の av2 の断り）、`restore1_browser.mjs` r8（古い形で人物が増えた→送らない・成功の後すぐ閉じる→開かない。直す前のコードで 3 件 FAIL を確認）、`restore1_integration.mjs` i3（本物の Worker で古い形の物語→クライアントが送らない。対照: Worker だけなら 200 で通る）・i2 はクライアントが先に断る（対照: Worker だけでも 409）。
 - 未確認: Owner の PC / iPhone の実機・本番の Worker（v46.59 は未デプロイ）。
 
 ## GPT への確認事項
