@@ -11,6 +11,7 @@ const rd = f => fs.readFileSync(path.join(root, f), 'utf8');
 const SRC = rd('v292DfixBKLESS1B-old.js');
 if (SRC.split('var BKB_DELETE_GO = false;').length !== 2) throw new Error('BKB_DELETE_GO = false not found exactly once');
 const SRC_DEL = SRC.replace('var BKB_DELETE_GO = false;', 'var BKB_DELETE_GO = true;');
+const SRC_VAULT = SRC.replace('var BKB_VAULT_GO = false;', 'var BKB_VAULT_GO = true;');
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292Dfix743-cc2-client.js', 'v292Dfix697-shadow-story-commit.js'];
 const sha = s => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
@@ -167,9 +168,14 @@ await none('backup of another story (fingerprint)', { ls: { [K.bk1]: bodyOf(7, {
 { const { s } = await none('generations unreadable', { ls: { [GEN]: '{bad', [K.bk1]: undefined, [K.sv1]: undefined } }, 'gen-unreadable'); }
 { const X = world({ ls: { [MK]: clean(HS.sv1) }, cloud: 'neterr' }); const s = await run(X);
   A(s.covered === 1 && s.byKind.saveto === 1 && s.kept['not-in-cloud-partial'] >= 1, 'network error with a CLEAN marker: only the marker version counts; the rest are kept (partial)', s); }
-// the Vault path: only when unlocked AND the flag
+// the Vault path (r1b, review medium 1): only when unlocked AND the shipped constant BKB_VAULT_GO (a localStorage key alone never opens it)
 { const X = world({ hidden: [SID], ls: { v292DfixBKLESS1BVault: '1' }, vaultUi: { hasVault: true, unlocked: true } }); const s = await run(X);
-  A(s.covered === 3 && s.vaultPath === true && s.vaultStories === 1 && X.hist.calls === 1, 'Vault path (unlocked + flag): hidden story matched on device', s); noSecrets(s, 'Vault path'); }
+  A(s.vaultPath !== true && X.hist.calls === 0, 'r1b: the localStorage flag alone does not open the Vault path (unlocked, shipped constant false)', s); }
+{ const X = world({ src: SRC_VAULT, hidden: [SID], vaultUi: { hasVault: true, unlocked: true } }); const s = await run(X);
+  A(s.covered === 3 && s.vaultPath === true && s.vaultStories === 1 && X.hist.calls === 1, 'Vault path (unlocked + BKB_VAULT_GO): hidden story matched on device', s); noSecrets(s, 'Vault path'); }
+{ const X = world({ src: SRC_DEL }); const armed = X.I.bkless1bArm({ v: 1, kind: 'BKLESS1B', storyId: SID, key: K.bk1, bytes: 1, fnv: 'x', hash: HS.bk1, covered: true, accountId: ACCT, armedAt: Date.now() });
+  const X2 = world({}); const armed2 = X2.I.bkless1bArm({ v: 1, kind: 'BKLESS1B', storyId: SID, key: K.bk1, bytes: 1, fnv: 'x', hash: HS.bk1, covered: true, accountId: ACCT, armedAt: Date.now() });
+  A(!!armed && armed2 === null, 'r1b (review low 2): fix562 arms only when BKLESS1B deleteOn() is true (shipped BKB_DELETE_GO=false -> null)', { a: !!armed, b: armed2 }); X.I.bkless1bDisarm(); }
 // off / kill / account
 async function off(label, o, why) { const X = world(o); X.log.reads.length = 0; const s = await run(X);
   A(s && s.on === false && s.why === why && X.hist.calls === 0 && X.log.writes.length === 0 && !X.log.reads.some(k => k.startsWith('chr6_bk') || k.startsWith('__gen')), 'off: ' + label + ' (' + why + ')', s); }
@@ -203,7 +209,7 @@ async function release(o) { const X = world(Object.assign({ src: SRC_DEL }, o));
 
 // ---------- 4. fix562 'bkless1b-release' permission ----------
 function attempt(o, opt) {
-  opt = opt || {}; const X = world(o); const key = opt.key || K.bk1, v = X.data.get(key);
+  opt = opt || {}; const X = world(Object.assign({ src: SRC_DEL }, o)); const key = opt.key || K.bk1, v = X.data.get(key);
   const p = Object.assign({ v: 1, kind: 'BKLESS1B', storyId: SID, key, bytes: v == null ? 0 : v.length, fnv: X.I._a1Fnv(v || ''), hash: HS.bk1, covered: true, accountId: ACCT, armedAt: Date.now() }, opt.p || {});
   const armed = X.I.bkless1bArm(p);
   try { const pol = X.I.deletePolicy({ key, value: opt.polValue != null ? opt.polValue : v, intent: opt.intent || 'bkless1b-release', bkless1bProof: armed });

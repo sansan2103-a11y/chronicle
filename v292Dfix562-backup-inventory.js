@@ -1109,6 +1109,7 @@
   function b1bKeyOk(k, sid){ var m = B1B_KEY_RE.exec(String(k)); return !!(m && m[2] === sid); }
   function bkless1bArm(proof){
     if (b1bOff()) return null;
+    try { var BB = window.__v292DfixBKLESS1B; if (!BB || typeof BB.deleteOn !== 'function' || BB.deleteOn() !== true) return null; } catch(eB){ return null; }   /* ★独立レビュー 低 2: BKLESS1B の削除の段階（BKB_DELETE_GO）が開いていなければ登録しない */
     if (!proof || typeof proof !== 'object' || proof.kind !== 'BKLESS1B') return null;
     var c = null; try { c = JSON.parse(JSON.stringify(proof)); } catch(e){ return null; }
     b1bArmed = s1Freeze(c);

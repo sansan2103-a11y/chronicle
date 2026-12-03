@@ -18,7 +18,7 @@
  *   対象外（残す・値を読まない）: 削除した／墓標のある物語・一覧に生きた行がちょうど 1 行でない・id の形が違う・Vault／パスコード（既定）・別アカウントの印。
  *
  * Vault: 既定は隠した物語を読まない。別の道は「Vault（v2）を今開いている（vault2-ui status().hasVault && unlocked）」かつ
- *   （localStorage v292DfixBKLESS1BVault='1' または BKB_VAULT_GO）のときだけ、隠した物語（理由 'vault'）も端末の中で hash を出す。
+ *   （出荷の定数 BKB_VAULT_GO＝false。localStorage の鍵では開かない）のときだけ、隠した物語（理由 'vault'）も端末の中で hash を出す。
  *   どちらの道でも id・題名・中身・hash を記録しない・送らない（数と理由コードだけ）。サーバーへ送るのは listhistory の id だけ（ふだんの読取と同じ）。
  *
  * 誰に効くか: BKLESS1 と同じ（kill v292DfixBKLESS1Off が '1' でない・Owner のアカウント・試験の鍵 v292DfixBKLESS1On または BKB_FOLLOW_OWNER_GO＝BKLESS1 の BK_OWNER_GO と同じ値）
@@ -36,7 +36,7 @@
   var VERSION = 'BKLESS1B-r1', OFF = 'v292DfixBKLESS1BOff', VFLAG = 'v292DfixBKLESS1BVault', BK_ON = 'v292DfixBKLESS1On', BK_OFF = 'v292DfixBKLESS1Off';
   var BKB_FOLLOW_OWNER_GO = true;   /* BKLESS1 の BK_OWNER_GO と同じ値にする（試験で一致を確かめる） */
   var BKB_DELETE_GO = false;        /* GPT #127-ZQ: 本物の削除は HOLD（再裁定まで false） */
-  var BKB_VAULT_GO = false;         /* Vault の道は localStorage の鍵があるときだけ（既定 OFF） */
+  var BKB_VAULT_GO = false;         /* Vault の道（既定 OFF・再裁定の後に定数を変えて出荷するときだけ開く） */
   var DELAY_MS = 60000, GAP_MS = 800, RETRY_MS = 15000, TRIES = 6, CC2_SRC = 'v292Dfix743-cc2-client.js?cb=20261006-n2';
   var ID_RE = /^s[0-9a-z]{8,10}$/, LEGACY = { a: 1, b: 1, c: 1, 'default': 1, chr6: 1 }, HEX64 = /^[0-9a-f]{64}$/;
   var GEN_RE = /^__gen_chr6_slot_([0-9a-z]+)$/, BK_RE = /^chr6_bk_(guard|saveto)_(?:chr6_slot_)?([0-9a-z]+)_(\d{10,16})$/;
@@ -65,7 +65,7 @@
   }
   function deleteOn() { return BKB_DELETE_GO === true && who().on; }
   function vaultOpen() { try { var U = root.__v292Dvault2Ui, s = (U && typeof U.status === 'function') ? U.status() : null; return !!(s && s.hasVault === true && s.unlocked === true); } catch (e) { return false; } }
-  function vaultPathOn() { return (g(VFLAG) === '1' || BKB_VAULT_GO === true) && vaultOpen(); }
+  function vaultPathOn() { return BKB_VAULT_GO === true && vaultOpen(); }   /* ★r1b（独立レビュー 中 1）: localStorage の鍵だけでは開かない。出荷の定数 BKB_VAULT_GO（false）だけ */
 
   /* ---- BKLESS1 と同じ判定（BKLESS1 は物語画面だけで読み込まれるので、同じ文を持つ。試験で BKLESS1 の文と一致を確かめる） ---- */
   function vaultWhy(id) {
@@ -354,7 +354,7 @@
   }
   function boot() { if (!onHome()) return; var d = +g('v292DfixBKLESS1BDelayMs'); root.setTimeout(kick, d > 0 ? d : DELAY_MS); }
 
-  root.__v292DfixBKLESS1B = {
+  root.__v292DfixBKLESS1B = { deleteOn: deleteOn,
     VER: VERSION, INTENT: INTENT, who: who, dryRun: dryRun, releaseCovered: releaseCovered, onSummary: onSummary, line: line,
     last: function () { return st.last ? JSON.parse(JSON.stringify(st.last)) : null; },
     status: function () { var o = JSON.parse(JSON.stringify(st)); o.ver = VERSION; o.who = who(); o.deleteGo = BKB_DELETE_GO === true; o.vaultPath = vaultPathOn(); return o; },
