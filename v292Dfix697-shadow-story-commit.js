@@ -3102,6 +3102,9 @@
        (A2) 期限に達した時点で送信中（または A1 の再送を始めた）なら、期限を 1 回だけ合計 8 s まで延ばす（上限 10 s は維持）。
      新しいキュー・retry・送信経路・CAS の変更は無い。NOTHING_PENDING / NOT_SENT の判定は変えない。 */
   var SN1C_EXT_MS = 8000;
+  /* ★SN1c 段階（保存の経路の変更なので実機の関門の後に既定 ON）: SN1C_GO=false の間は試験の鍵 v292DfixSN1cOn='1' の端末だけ。kill が最優先。 */
+  var SN1C_GO = false;
+  function sn1cActive(){ if (lsg('v292DfixSN1cOff') === '1') return false; return SN1C_GO === true || lsg('v292DfixSN1cOn') === '1'; }
   function flushForNav(maxMs){
     var t0 = Date.now(); maxMs = Math.max(500, Math.min(10000, +maxMs || 3000));
     return new Promise(function(resolve){
@@ -3111,7 +3114,7 @@
       if (!pushTimer && !inFlight && (!m0 || m0.state === 'CLEAN')) { resolve({ ok: true, why: 'NOTHING_PENDING', ms: 0 }); return; }
       if (pushTimer) { try { clearTimeout(pushTimer); } catch(e){} pushTimer = null; firstDirtyTs = 0; commit('nav-flush'); }
       var sawFlight = inFlight;
-      var c = (lsg('v292DfixSN1cOff') === '1') ? null : { retry: 0, tR: 0, sawR: false, ext: 0 };   /* ★SN1c: null = 従来どおり */
+      var c = sn1cActive() ? { retry: 0, tR: 0, sawR: false, ext: 0 } : null;   /* ★SN1c: null = 従来どおり（kill・段階の外） */
       var nt = function(row){ if (c){ row.sn1cRetry = c.retry; row.sn1cExt = c.ext; } note(row); };
       (function poll(){
         var m = sn1Marker(id), ms = Date.now() - t0;
@@ -3123,7 +3126,7 @@
           try { clearTimeout(pushTimer); } catch(e){} pushTimer = null; firstDirtyTs = 0;
           c.retry = 1; c.tR = Date.now();
           note({ kind: 'SN1C_NAV_RETRY', id: id, state: m && m.state, ms: ms });
-          commit('nav-flush');
+          try { commit('nav-flush'); } catch(eR){}   /* ★SN1c（独立レビュー 中1）: 例外で poll が止まり遷移しなくなるのを防ぐ */
           setTimeout(poll, 100); return;
         }
         /* ★SN1c: 再送を始めた直後は、送信が始まるまで（最大 600 ms）NOT_CONFIRMED と判定しない（NOT_SENT と同じ猶予） */
