@@ -7367,9 +7367,11 @@ async function handleStoryShadow(env, user, op, body, mid, requestId, spRequest,
          5 chrHistBlobClean(blob) が false → 409 'devold-not-keepable'
          6 UTF-8 で CHR_HIST_DEVOLD_MAX_BYTES 超、または JS 文字数で CHR_STORY_BLOB_MAX_V403 超（復元できない） → 413 'devold-too-large'
          7 deviceHash と Worker の hash が違う → 409 'devold-hash-mismatch'（serverHash を返す）
-         8 同じ (u, story_id) に同じ content_hash の控えがどの kind でもある → 200 { ok, dup:true, kind, rev, serverHash }（書かない）
+         8 同じ (u, story_id) に同じ content_hash の devold 行がある → 200 { ok, dup:true, kind:'devold', rev, serverHash }（書かない）。
+           重複判定は kind='devold' の行だけ。'last'/'spaced'/'preshrink'/'prerestore' に同じ hash があっても dup にしない
+           （それらは間引きで消えるので、端末の版はそれとは別の devold 行として預ける＝間引きで失われない）。
          9 devold が既に 5 本 → 409 'devold-full'
-     ・書込は INSERT … SELECT の 1 文。行（deleted=0・canonical）が在る・同じ hash が無い・devold < 5 を SQL の中で確かめる。
+     ・書込は INSERT … SELECT の 1 文。行（deleted=0・canonical）が在る・同じ hash の devold 行が無い・devold < 5 を SQL の中で確かめる。
        rev = その物語の devold の MAX(rev)+1（1 から）。0 行なら読み直して 8 / 9 / 2 の理由を返す（どれでもなければ 409 'cas-lost'）。
      ・story_shadow は 1 バイトも変えない。idem 予約はしない（同じ版の再送は 8 の dup で 200 に収束する）。
      ・kill: env CHR_CLOUDHIST1_OFF='1'（chrHistOn が false）。 */
@@ -7421,7 +7423,7 @@ async function handleStoryShadow(env, user, op, body, mid, requestId, spRequest,
     /* 7 */
     const dvHash = await sha256Utf8v1(dvBlob);
     if (dvHash !== dvDevHash) return dvFail('devold-hash-mismatch', 'deviceHash differs from the hash of the stored string', 409, { serverHash: dvHash });
-    const dvDupOf = async () => await env.DB.prepare("SELECT kind, rev FROM story_history WHERE u=?1 AND story_id=?2 AND content_hash=?3 ORDER BY CASE WHEN kind='devold' THEN 0 ELSE 1 END, rev DESC, kind LIMIT 1").bind(user, sid, dvHash).first();
+    const dvDupOf = async () => await env.DB.prepare("SELECT kind, rev FROM story_history WHERE u=?1 AND story_id=?2 AND kind='devold' AND content_hash=?3 ORDER BY rev DESC LIMIT 1").bind(user, sid, dvHash).first();
     const dvCount = async () => { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM story_history WHERE u=?1 AND story_id=?2 AND kind='devold'").bind(user, sid).first(); return r ? (+r.n || 0) : 0; };
     const dvDup = (d) => ({ status: 200, idemDone: false, obj: { ok: true, shadow: true, id: sid, dup: true, kind: String(d.kind), rev: +d.rev || 0, serverHash: dvHash, requestId } });
     const dvFull = () => dvFail('devold-full', 'this story already keeps ' + CHR_HIST_DEVOLD_KEEP + ' device-old versions', 409, { limit: CHR_HIST_DEVOLD_KEEP });
@@ -7433,7 +7435,7 @@ async function handleStoryShadow(env, user, op, body, mid, requestId, spRequest,
     const dvIns = await env.DB.prepare("INSERT INTO story_history (u, story_id, rev, saved_at, content_hash, blob, turn_count, kind) " +
       "SELECT ?1, ?2, COALESCE((SELECT MAX(h.rev) FROM story_history h WHERE h.u=?1 AND h.story_id=?2 AND h.kind='devold'), 0) + 1, ?3, ?4, ?5, ?6, 'devold' " +
       "WHERE EXISTS (SELECT 1 FROM story_shadow s WHERE s.u=?1 AND s.story_id=?2 AND s.deleted=0 AND s.authority='canonical') " +
-      "AND NOT EXISTS (SELECT 1 FROM story_history h WHERE h.u=?1 AND h.story_id=?2 AND h.content_hash=?4) " +
+      "AND NOT EXISTS (SELECT 1 FROM story_history h WHERE h.u=?1 AND h.story_id=?2 AND h.kind='devold' AND h.content_hash=?4) " +
       "AND (SELECT COUNT(*) FROM story_history h WHERE h.u=?1 AND h.story_id=?2 AND h.kind='devold') < ?7")
       .bind(user, sid, dvSavedAt, dvHash, dvBlob, dvTurns, CHR_HIST_DEVOLD_KEEP).run();
     if (!d1Changed(dvIns)) {   /* 読んでから書くまでの間に変わった: 読み直して理由を返す（8 → 9 → 2 の順） */
