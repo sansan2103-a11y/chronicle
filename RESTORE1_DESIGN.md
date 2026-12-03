@@ -67,7 +67,14 @@
 - `tests/restore1_browser.mjs`（実ブラウザ・run_all 外）: r1 一覧と復元と取り込み／r2 失敗 5 通り（gethistory 500・壊れた版・409・通信断・取り込みの失敗）／r3 Vault（解錠中・施錠中）／r4 Owner 以外・kill・段階の鍵なし／r5 別タブ（一覧の前・後）と未同期／r6 狭い画面の「…」。偽のサーバーは CLOUDHIST1 の動き（CAS・置き換えた版を last へ）をまねる。
 - 結果 r2（2026-12-03・この枝）: `restore1.test.mjs` 105 checks OK。key モード Chromium 130/0・WebKit 128/2 → r1 を単独で 2 回やり直して 29/0・29/0（2 件は Chromium と並べて走らせたときの WebKit の「ページ移動で取り消された通信」のページエラー＝試験の時間の揺れ。物語の判定ではない）。owner モード r1+r4 Chromium 38/0・WebKit 38/0。`node tests/run_all.mjs` 59 PASS / 2 FAIL（既知の 2 件だけ。evict1.test の公開口の一覧に restoreProof を除外として追加）。`tests/smoke_browser.mjs` Chromium 9/0・WebKit 9/0。
 - 結果 r1（参考）: key モード Chromium 73/0・WebKit 73/0、owner モード（RS_OWNER_GO=true の配信）r1+r4 Chromium 27/0・WebKit 27/0。`node tests/run_all.mjs` 59 PASS / 2 FAIL（既知の「Vault send gate is the first script」2 件だけ）。`tests/smoke_browser.mjs` Chromium 9/0・WebKit 9/0。回帰: `archive1_browser` a1/a2b Chromium 20/0、`evict1gates_browser` Chromium 98/0。
-- 未確認: 本物の Worker v46.58 との結合（偽のサーバーだけ）・Owner の PC / iPhone の実機。
+- r3 結合（`tests/restore1_integration.mjs`・run_all 外）: 本物の Worker v46.59-restore1 候補を node で動かし（D1 = node:sqlite のメモリ・Worker の外への通信は遮断）、ブラウザの /api/* をその fetch に渡す。合成の Owner アカウント・合成の物語だけ。
+  - i1: putstory → promotestory → putcanonical ×2 で 2 つの版を作り、HOME で一覧 → 20 ターンの版に戻す → 開いて端末＝その版（CANONICAL_SAME_HASH）→ D1 に prerestore 1 行（戻す前の版と同じ blob）→「戻す前の版」から元に戻す → 端末＝元の版・prerestore 2 行 → HOME の削除シート（DL2・deletestory2）で削除 → story_history の行 0・listhistory 404。端末の同期の印に Worker の serverHash を入れて J5 が通る＝クライアントと Worker の hash の作り方が一致。
+  - i2: asset v2 の物語で、古い版のあとに登場人物が増えた → Worker が 409 CHARACTER_ID_REMOVED、asset v2 になる前の版 → 409 ASSET_SCHEMA_DOWNGRADE_FORBIDDEN。どちらも平易な文・D1 と端末は変わらない。
+  - 照合で見つけた食い違い（クライアント側で直した）: ① av2 の契約コードが生のまま「クラウドとのやり取りがうまくいきませんでした（server:CHARACTER_ID_REMOVED）」と出ていた → 'cast-changed' の平易な文。② listhistory は版の形（schema）を返さないので、昇格前の schema 1 の版も一覧に出る → 選ぶと平易な文で断る。③ restoreFrom.rev は Worker が 1 以上を要求 → クライアントも 1 以上に揃えた。Worker の変更は不要。
+  - 偽のサーバーとの違い（クライアントはどちらでも動く）: 本物の listhistory の行に hash は無い（gethistory の serverHash で確かめる）・restore-unavailable は 404 でなく 409・戻すと 'last' も戻す前の版に置き換わる。
+  - 結果 r3: Chromium 43/0・WebKit 43/0。WebKit は Playwright で入れた __Host- の cookie を送らないため、試験の中継が同じ cookie を足した（Chromium は送る）。
+  - 回帰 r3: `restore1.test.mjs` 105 checks OK・`restore1_browser.mjs`（偽のサーバー）Chromium 130/0・WebKit 129/1 → WebKit r7 を単独でやり直して 44/0（1 件はページ移動で取り消された通信のページエラー・r2 と同じ揺れ）・`run_all` 59/2（既知の 2 件）・smoke Chromium 9/0・WebKit 9/0。
+- 未確認: Owner の PC / iPhone の実機・本番の Worker（v46.59 は未デプロイ）。
 
 ## GPT への確認事項
 1. 順序の変更（サーバーを先に CAS で更新 → 開いて今までの取り込み）でよいか。指示の「端末へ先に取り込む」は、fix705 の取り込みを HOME へ出すか、同期の印を手で作る必要があり、危険が大きいと判断した。

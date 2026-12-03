@@ -17,6 +17,11 @@
  *   ・題名: 版の record に入っている（hash にも入る）ので、版と一緒に戻る。確認の画面に出す。いまの題名と違う版は断る
  *     （端末の題名と合わず fix705 が取り込みを止める＝TITLE_CONTRACT のため。設計メモ参照）。
  *
+ * r3（tests/restore1_integration.mjs: 本物の Worker v46.59-restore1 を node で動かし、本物の HOME で照合）:
+ *   ・Worker の asset v2 契約が復元を断る（この版のあとで登場人物が増えた＝CHARACTER_ID_REMOVED など・409・何も書かない）→ 平易な文 'cast-changed'。
+ *   ・古い保存の形（schema 1）の版を選んだとき（listhistory は形を返さないので一覧には出る）→ 平易な文。
+ *   ・版の rev は 1 以上だけ扱う（Worker の restoreFrom と同じ境界）。
+ *
  * 流れ（新しい取り込み処理は作らない）:
  *   1. HOME の詳細欄（PC）／カードの「…」メニュー（狭い画面・v292Dvault2-ui）に「前の版に戻す」。出すのは、この部品が効くアカウントで、
  *      端末に本体のある・Vault で隠していないと分かっている物語だけ（☁ の行には出さない）。
@@ -36,7 +41,7 @@
   if (!root || !root.document || root.__v292DfixRESTORE1) return;
   var ON = 'v292DfixRESTORE1On', OFF = 'v292DfixRESTORE1Off', SOL1_OFF = 'v292DfixSOL1Off';
   var RS_OWNER_GO = false;   /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。この枝では false */
-  var VERSION = 'RESTORE1-r2', ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
+  var VERSION = 'RESTORE1-r3', ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
   if (killed()) return;   /* kill: このキー 1 本を読んだだけ。入口も global も作らない */
@@ -135,7 +140,7 @@
       if (L.why) return L;
       var by = {}, out = [];
       for (var i = 0; i < L.hist.length; i++) { var h = L.hist[i];
-        if (!h || KIND_ORDER[h.kind] === undefined || typeof h.rev !== 'number' || !(h.rev >= 0) || Math.floor(h.rev) !== h.rev) continue;
+        if (!h || KIND_ORDER[h.kind] === undefined || typeof h.rev !== 'number' || !(h.rev >= 1) || Math.floor(h.rev) !== h.rev) continue;   /* r3: rev 1 以上（Worker の restoreFrom と同じ境界） */
         var row = { kind: String(h.kind), rev: h.rev, hash: hashOfRow(h), savedAt: +h.savedAt || 0, turnCount: Math.max(0, +h.turnCount || 0), size: Math.max(0, +h.size || 0) };
         var k = String(row.rev) + ':' + (row.hash || ''), p = by[k];   /* 同じ版（rev・hash）が 2 つの種類にあるときは 1 行 */
         if (!p) { by[k] = row; out.push(row); } else if (KIND_ORDER[row.kind] < KIND_ORDER[p.kind]) { p.kind = row.kind; p.savedAt = Math.max(p.savedAt, row.savedAt); }
@@ -199,11 +204,18 @@
     } catch (e) { return Promise.resolve({ code: 'refused', why: 'lock-failed' }); }
   }
   var RESTORE_ERR = { 'restore-unavailable': 1, 'restore-mismatch': 1, 'restore-incompatible': 1, 'restore-current-not-keepable': 1 };
+  /* ★r3（integration 試験で実 Worker v46.59-restore1 と照合）: 復元の版を Worker の asset v2 契約（chrAv2StoryContract）が断ったときの errorCode（409・何も書かない）。
+     例: この版のあとで登場人物が増えた → CHARACTER_ID_REMOVED、画像の仕組みが新しくなる前の版 → ASSET_SCHEMA_DOWNGRADE_FORBIDDEN。
+     どれも「登場人物の記録が今と合わない」ので、生のコードではなく 1 つの平易な文（'cast-changed'）で伝える。 */
+  var AV2_ERR = { PREV_UNREADABLE: 1, ASSET_SCHEMA_DOWNGRADE_FORBIDDEN: 1, AV2_PREPARED_ID_REMOVAL_FORBIDDEN: 1, AV2_SWITCH_UNAVAILABLE: 1, AV2_PREPARE_REQUIRED: 1,
+    BAD_CAST: 1, BAD_STATUS: 1, BAD_CHARACTER_ID: 1, ALIASES_ON_EXISTING_ID: 1, DUPLICATE_CHARACTER_ID: 1, CHARACTER_ID_NOT_SERVER_MINTED: 1, UNKNOWN_CHARACTER_ID: 1,
+    DELETED_IS_FINAL: 1, CLONE_ORIGIN_IMMUTABLE: 1, CHARACTER_ID_REMOVED: 1, BAD_BINDINGS: 1, BAD_BINDING_KEY: 1, BINDING_UNKNOWN_ID: 1, BINDING_REBIND: 1,
+    BINDING_TO_DELETED: 1, BINDING_REMOVED: 1, BINDING_CONFLICT: 1, BAD_ALIASES: 1 };
   function restore(id, row, opt) {
     opt = opt || {};
     id = String(id || '');
     if (st.busy) return Promise.resolve({ code: 'refused', why: 'busy' });
-    if (!row || KIND_ORDER[row.kind] === undefined || typeof row.rev !== 'number' || !(row.rev >= 0) || Math.floor(row.rev) !== row.rev) return Promise.resolve({ code: 'refused', why: 'bad-row' });
+    if (!row || KIND_ORDER[row.kind] === undefined || typeof row.rev !== 'number' || !(row.rev >= 1) || Math.floor(row.rev) !== row.rev) return Promise.resolve({ code: 'refused', why: 'bad-row' });
     var X = W(); if (!X) return Promise.resolve({ code: 'refused', why: 'no-transport' });
     var S = root.__v292DfixSTORE1b;
     var onPhase = typeof opt.onPhase === 'function' ? opt.onPhase : function () {};
@@ -264,6 +276,7 @@
     }
     var c = String((j && j.errorCode) || '');
     if (r && RESTORE_ERR[c] === 1) return { code: 'refused', why: c };
+    if (r && r.status === 409 && AV2_ERR[c] === 1) return { code: 'refused', why: 'cast-changed', detail: c };   /* ★r3 */
     if (r && r.status === 409) {
       if (c === 'rev-mismatch' || c === 'hash-mismatch' || c === 'cas-lost') return { code: 'refused', why: 'conflict' };
       return { code: 'refused', why: 'server:' + (c || '409').slice(0, 40) };
@@ -317,6 +330,8 @@
     'restore-mismatch': '選んだ版の中身が、クラウドに残っている版と合いませんでした。' + NC,
     'restore-incompatible': 'この版は、いまのアプリでは戻せない形です。' + NC,
     'restore-current-not-keepable': 'いまの版をクラウドに残せないため、戻しませんでした。' + NC,
+    'cast-changed': 'この版のあとで登場人物が増えたり変わったりしたため、この版には戻せません（登場人物の記録を消さないためです）。' + NC,
+    'history:history-not-schema2': 'この版は古い保存の形のため、ここからは戻せません。ほかの版を選んでください。' + NC,
     'no-local-body': 'この端末に物語がありません。一度開いて取り込んでから、お試しください。'
   };
   function whyText(why) {

@@ -3615,11 +3615,12 @@
                  record: p.record, mid: mid };
     if (p.clientMeta && typeof p.clientMeta === 'object') body.clientMeta = p.clientMeta;
     /* ★RESTORE1 r2（GPT #127-ZJ・Worker v46.59-restore1）: 前の版に戻すときだけ restoreFrom = { rev, kind, hash } を足す。
-       渡されたときは形を確かめ、崩れていれば送らない（BAD_RESTORE_FROM）。渡さない通常の保存の body は 1 バイトも変わらない。 */
+       渡されたときは形を確かめ、崩れていれば送らない（BAD_RESTORE_FROM）。渡さない通常の保存の body は 1 バイトも変わらない。
+       rev は 1 以上（Worker v46.59-restore1 の bad-restore-from と同じ境界。控えの行は rev 1 以上しか無い・integration 試験で照合）。 */
     if (p.restoreFrom != null){
       var rf = p.restoreFrom;
       if (typeof rf !== 'object' || (rf.kind !== 'last' && rf.kind !== 'spaced' && rf.kind !== 'preshrink' && rf.kind !== 'prerestore') ||
-          typeof rf.rev !== 'number' || !isFinite(rf.rev) || rf.rev < 0 || Math.floor(rf.rev) !== rf.rev || typeof rf.hash !== 'string' || !/^[0-9a-f]{64}$/.test(rf.hash)){ cb(null, 'BAD_RESTORE_FROM'); return; }
+          typeof rf.rev !== 'number' || !isFinite(rf.rev) || rf.rev < 1 || Math.floor(rf.rev) !== rf.rev || typeof rf.hash !== 'string' || !/^[0-9a-f]{64}$/.test(rf.hash)){ cb(null, 'BAD_RESTORE_FROM'); return; }
       body.restoreFrom = { rev: rf.rev, kind: rf.kind, hash: rf.hash };
     }
     /* ★★fix750(C1_WRITE_PATH_WIRING): schema2 canonical write のときだけ
