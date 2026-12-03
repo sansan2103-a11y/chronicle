@@ -107,6 +107,10 @@ const KEY = { v292DfixRESTORE1On: '1' };
   A(L.rows && L.rows.length === 3, 'r5 list: same content (hash) on different revs -> one row each', L.rows);
   A(L.rows && L.rows[0].kind === 'prerestore' && L.rows[0].rev === 9 && L.rows[0].hash === HH('9'), 'r5 list: the kept row is the newest prerestore for that content', L.rows && L.rows[0]);
   A(L.rows && L.rows[1].rev === 6 && L.rows[1].kind === 'spaced' && L.rows[2].rev === 3, 'r5 list: same kind -> newest kept; order newest first', L.rows); }
+// ---------- r6: three 'last' rows (Worker v46.61) -> only the newest is labelled 「ひとつ前の保存」 ----------
+{ const X = mk({ ls: KEY, hist: [{ kind: 'last', rev: 9, savedAt: 9000, turnCount: 27, hash: HH('9') }, { kind: 'last', rev: 8, savedAt: 8000, turnCount: 26, hash: HH('8') }, { kind: 'last', rev: 7, savedAt: 7000, turnCount: 25, hash: HH('7') }] });
+  const L = await X.R.list(SID);
+  A(L.rows && L.rows.length === 3 && X.R.hint(L.rows[0]) === 'ひとつ前の保存' && X.R.hint(L.rows[1]) === '' && X.R.hint(L.rows[2]) === '', "r6 list: three 'last' rows -> only the newest says 「ひとつ前の保存」", L.rows && L.rows.map(r => X.R.hint(r))); }
 { const X = mk({ ls: KEY, noLocks: true }); const L = await X.R.list(SID); A(L.why === 'locks-unavailable' && X.calls.list === 0 && X.calls.check === 0, 'list: no Web Locks -> refused', L); }
 { const X = mk({ ls: Object.assign({ v292DfixSOL1Off: '1' }, KEY) }); const L = await X.R.list(SID); A(L.why === 'open-lock-off' && X.calls.list === 0 && X.calls.check === 0, 'list: SOL1 kill (story pages hold no open lock) -> refused', L); }
 { const X = mk({ me: { entitlement: 'beta' }, ls: KEY }); const L = await X.R.list(SID); A(/^off:/.test(L.why) && X.calls.list === 0 && X.calls.check === 0, 'list: non-owner -> off, nothing asked', L); }

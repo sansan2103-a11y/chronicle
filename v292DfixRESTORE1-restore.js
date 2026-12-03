@@ -43,7 +43,7 @@
   if (!root || !root.document || root.__v292DfixRESTORE1) return;
   var ON = 'v292DfixRESTORE1On', OFF = 'v292DfixRESTORE1Off', SOL1_OFF = 'v292DfixSOL1Off';
   var RS_OWNER_GO = true;    /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。12-03 PC の実機の関門を通ったので true（kill v292DfixRESTORE1Off） */
-  var VERSION = 'RESTORE1-r5', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
+  var VERSION = 'RESTORE1-r6', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
   if (killed()) return;   /* kill: このキー 1 本を読んだだけ。入口も global も作らない */
@@ -161,6 +161,9 @@
         else { var q0 = out[p]; if (KIND_ORDER[row.kind] < KIND_ORDER[q0.kind] || (KIND_ORDER[row.kind] === KIND_ORDER[q0.kind] && row.savedAt > q0.savedAt)) out[p] = row; }
       }
       out.sort(function (a, b) { return (b.savedAt - a.savedAt) || (b.rev - a.rev); });
+      /* ★r6（Worker v46.61-hist3 で 'last' が直近 3 つに）: 「ひとつ前の保存」と出すのは一番新しい 'last' だけ */
+      var top = null; for (var j = 0; j < out.length; j++) if (out[j].kind === 'last' && (!top || out[j].rev > top.rev)) top = out[j];
+      if (top) top.lastTop = true;
       return { rows: out };
     });
   }
@@ -348,7 +351,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function label(row) { var d = new Date(row.savedAt || 0); return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + d.getHours() + ':' + p2(d.getMinutes()) + '・' + row.turnCount + 'ターン'; }
-  function hint(row) { return row.kind === 'prerestore' ? '戻す前の版' : (row.kind === 'last' ? 'ひとつ前の保存' : (row.kind === 'preshrink' ? 'ターンが大きく減る前' : '')); }
+  function hint(row) { return row.kind === 'prerestore' ? '戻す前の版' : (row.kind === 'last' ? (row.lastTop ? 'ひとつ前の保存' : '') : (row.kind === 'preshrink' ? 'ターンが大きく減る前' : '')); }
   var NC = '何も変わっていません。';
   var WHY_TEXT = {
     'vault': 'この物語は戻せません。', 'vault-v2-pending': '隠した物語かどうかを確かめられませんでした。少し待ってから、もう一度開いてください。',
