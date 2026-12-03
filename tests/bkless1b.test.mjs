@@ -88,7 +88,7 @@ function world(o) {
   const w = { localStorage: ls, Storage: Proto, sessionStorage: { getItem: k => (o.ss && o.ss[k]) || null, setItem() {}, removeItem() {} },
     console: { log() {}, warn() {}, error() {}, info() {} }, Date, JSON, Math, Promise, Object, Array, String, Number, Uint8Array, TextEncoder, crypto: globalThis.crypto,
     setTimeout: (f, ms) => { timers.push({ f, ms }); if (ms != null && ms < 5000) setTimeout(f, 0); return timers.length; }, clearTimeout() {}, setInterval() { return 0; }, clearInterval() {},
-    location: { pathname: o.home ? '/home.html' : '/unit', search: '', href: 'https://x.pages.dev/unit' }, document: { readyState: 'complete', addEventListener() {}, hidden: false, getElementById: () => null, createElement() { throw new Error('no script injection in unit test'); } },
+    location: { pathname: o.home ? '/home.html' : '/unit', search: o.search || '', href: 'https://x.pages.dev/unit' }, document: { readyState: 'complete', addEventListener() {}, hidden: false, getElementById: () => null, createElement() { throw new Error('no script injection in unit test'); } },
     navigator: { locks: { query: () => Promise.resolve({ held: o.held || [], pending: [] }) } }, addEventListener() {},
     fetch: () => { throw new Error('no fetch in unit test'); } };
   w.window = w; w.self = w;
@@ -259,7 +259,7 @@ function mkSrv(hashes) {
   const S = { rows: hashes.map((h, i) => ({ kind: 'last', rev: i + 1, savedAt: NOW - i, turnCount: 1, size: 10, serverHash: h })) };
   S.put = body => { const h = serverHash(body.id, body.record);
     if (body.deviceHash !== h) return { status: 409, j: { ok: false, errorCode: 'devold-hash-mismatch', serverHash: h } };
-    const ex = S.rows.find(r => r.serverHash === h); if (ex) return { status: 200, j: { ok: true, dup: true, kind: ex.kind, rev: ex.rev, serverHash: h } };
+    const ex = S.rows.find(r => r.kind === 'devold' && r.serverHash === h); if (ex) return { status: 200, j: { ok: true, dup: true, kind: ex.kind, rev: ex.rev, serverHash: h } };   /* Worker v46.63: dup only against devold rows */
     const dv = S.rows.filter(r => r.kind === 'devold'); if (dv.length >= 5) return { status: 409, j: { ok: false, errorCode: 'devold-full' } };
     const rev = dv.reduce((m, r) => Math.max(m, r.rev), 0) + 1;
     S.rows.push({ kind: 'devold', rev, savedAt: body.savedAt || NOW, turnCount: body.record.body.turns.length, size: 1, serverHash: h });
@@ -272,7 +272,7 @@ HS.gB = serverHash(SID, recordFor(V.gB));
 const b2world = (o, src) => { const S = o.S || mkSrv(ROWS()); return Object.assign(world(Object.assign({ src: src || SRC_B2, cloud: id => S.cloud(id), put: b => S.put(b) }, o, { ls: Object.assign({}, MKL, o.ls || {}) })), { S }); };
 const dep = async X => { let got = null; const r = await X.B.depositOld(x => { got = x; }, { gapMs: 0 }); A(r === got, 'depositOld: promise value == callback value'); return r; };
 // dry-run (shipped): counts what could be deposited, sends nothing
-{ const X = b2world({}, SRC); X.log.writes.length = 0; const s = await run(X);
+{ const X = b2world({ search: '?census=1' }, SRC); X.log.writes.length = 0; const s = await run(X);
   A(s.b2 === 'on' && s.deposit === 1 && s.depByKind.gen === 1 && s.depositChars === V.gB.length && s.kept['not-in-cloud'] === 1, 'B2 dry-run: the generation not in the cloud (gB) can be deposited: 1, chars = its data', s);
   A(X.cur.calls === 1 && X.hist.calls === 1 && X.puts.length === 0 && X.log.writes.length === 0, 'B2 dry-run: one getstory (the cloud current version) + one listhistory; no putdevold; nothing written', { cur: X.cur.calls, hist: X.hist.calls, puts: X.puts.length, w: X.log.writes });
   noSecrets(s, 'B2 dry-run'); noSecrets(X.B.status(), 'B2 status()');
@@ -281,9 +281,17 @@ const dep = async X => { let got = null; const r = await X.B.depositOld(x => { g
   A(X.B.status().b2Go === false && X.B.status().b2 === 'dry-run', 'status: b2Go false, dry-run'); }
 { const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID } }, SRC); const r = await X.B.depositOld(null); A(r.code === 'off' && r.why === 'b2-hold' && X.puts.length === 0, 'shipped constant false + test key: still nothing sent (both needed)', r); }
 { const X = b2world({}); const r = await X.B.depositOld(null); A(r.code === 'off' && r.why === 'b2-no-key' && X.puts.length === 0, 'BKB2_GO true without the test key: nothing sent', r); }
-{ const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID2 } }); const r = await dep(X); A(r.ok && r.sent === 0 && r.refused['not-this-story'] === 1 && X.puts.length === 0 && X.data.get(GEN) === genArr(), 'test key names another story: nothing sent for this one', r); }
+{ const X = b2world({ search: '?census=1', ls: { v292DfixBKLESS1B2Only: SID2 } }); const r = await dep(X); A(r.ok && r.sent === 0 && r.refused['not-this-story'] === 1 && X.puts.length === 0 && X.data.get(GEN) === genArr(), 'test key names another story: nothing sent for this one', r); }
+{ const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID2 } }); const r = await dep(X); const s = X.B.last();
+  A(r.ok && r.sent === 0 && X.puts.length === 0 && X.cur.calls === 0 && s.curReads === 0 && s.b2kept.unchecked === 1 && s.deposit === 0 && X.data.get(GEN) === genArr(), 'test key names another story, no ?census=1: this story is not read with getstory (unchecked), nothing sent', { r, s }); }
+// review fix 5: no full-body getstory on an ordinary HOME open (only for the test-key story or ?census=1)
+{ const X = b2world({}, SRC); X.log.writes.length = 0; const s = await run(X);
+  A(s.b2 === 'on' && s.deposit === 0 && s.b2kept.unchecked === 1 && s.curReads === 0 && X.cur.calls === 0 && X.hist.calls === 1 && X.puts.length === 0 && X.log.writes.length === 0, 'B2 dry-run without ?census=1: no getstory (curReads 0), the not-in-cloud backup counted as unchecked', s);
+  const ln = X.B.line(s); A(/クラウドへ預けられる古い控え: 0 件・約 0K 字（預けられない: unchecked 1）/.test(ln), 'census line counts unchecked as a not-depositable reason', ln); }
+{ const X = b2world({ search: '?x=1&census=1&y=2' }, SRC); const s = await run(X); A(s.deposit === 1 && X.cur.calls === 1, '?…&census=1&… also reads (same regex as home.html)', s); }
+{ const X = b2world({ search: '?census=10' }, SRC); const s = await run(X); A(s.b2kept.unchecked === 1 && X.cur.calls === 0, '?census=10 is not census', s); }
 // not depositable
-async function nodep(label, o, why) { const X = b2world(o, SRC); const s = await run(X); A(s.deposit === 0 && (!why || s.b2kept[why] >= 1) && X.puts.length === 0, 'B2 not depositable: ' + label + (why ? ' (' + why + ')' : ''), s); return { X, s }; }
+async function nodep(label, o, why) { const X = b2world(Object.assign({ search: '?census=1' }, o), SRC); const s = await run(X); A(s.deposit === 0 && (!why || s.b2kept[why] >= 1) && X.puts.length === 0, 'B2 not depositable: ' + label + (why ? ' (' + why + ')' : ''), s); return { X, s }; }
 { const { X } = await nodep('no sync marker', { ls: { [MK]: undefined } }, 'no-marker'); A(X.cur.calls === 0, 'no marker -> no getstory'); }
 await nodep('marker not CLEAN', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID, state: 'DIRTY', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 } }) } }, 'unsynced');
 await nodep('cloud title differs (not restorable)', { cur: id => ({ status: 200, j: { ok: true, id, authority: 'canonical', deleted: false, rev: 9, recordSchema: 2, serverHash: HS.sv1, record: Object.assign(CURREC(), { title: '改題した物語' }) } }) }, 'not-restorable');
@@ -322,10 +330,14 @@ await nodep('listhistory partial (network error, marker only)', { cloud: 'neterr
   const gl = X.G.gateLog().filter(e => e.intent === 'bkless1b-release');
   A(r.released === 1 && !X.data.has(K.bk1) && X.data.has(K.sv1) && X.puts[0].savedAt === NOW - 7200e3, 'guard backup deposited (savedAt from the key) and removed', { r, p: X.puts[0] && X.puts[0].savedAt });
   A(gl.length === 1 && gl[0].code === 'deleted' && gl[0].path === 'BKLESS1B' && X.log.writes.filter(w => w.startsWith('rem:')).join() === 'rem:' + K.bk1, 'through the fix569 scoped gate, intent bkless1b-release; only that key removed', { gl, w: X.log.writes }); }
-{ // dup: the server already has the same version (under another kind) -> read-back finds that row -> released
-  const S = mkSrv(ROWS()); const p0 = S.put; let hid = true; S.put = b => { const h = serverHash(b.id, b.record); S.rows.push({ kind: 'spaced', rev: 7, savedAt: NOW, turnCount: 5, size: 1, serverHash: h }); hid = false; return p0(b); };
+{ // dup: the server already has the same version as a devold row -> read-back finds that devold row -> released
+  const S = mkSrv(ROWS()); const p0 = S.put; S.put = b => { const h = serverHash(b.id, b.record); S.rows.push({ kind: 'devold', rev: 4, savedAt: NOW, turnCount: 5, size: 1, serverHash: h }); return p0(b); };
   const X = b2world({ S, ls: { v292DfixBKLESS1B2Only: SID } }); const r = await dep(X);
-  A(r.sent === 1 && r.dup === 1 && r.deposited === 0 && r.released === 1 && !S.rows.some(x => x.kind === 'devold'), 'dup answer (same hash under spaced rev 7) -> verified by read-back, released', r); }
+  A(r.sent === 1 && r.dup === 1 && r.deposited === 0 && r.released === 1 && S.rows.filter(x => x.kind === 'devold').length === 1, 'dup answer (same hash as devold rev 4) -> verified by read-back, released', r); }
+{ // review fix 1/2: the same hash only under a rotating kind is not a dup for the Worker -> a new devold row; released after read-back
+  const S = mkSrv(ROWS()); const p0 = S.put; S.put = b => { const h = serverHash(b.id, b.record); S.rows.push({ kind: 'last', rev: 7, savedAt: NOW, turnCount: 5, size: 1, serverHash: h }); return p0(b); };
+  const X = b2world({ S, ls: { v292DfixBKLESS1B2Only: SID } }); const r = await dep(X);
+  A(r.sent === 1 && r.dup === 0 && r.deposited === 1 && r.released === 1 && S.rows.some(x => x.kind === 'devold' && x.serverHash === HS.gB), "same hash under 'last' only -> stored as its own devold row, released", r); }
 // any failure keeps the backup
 async function keep(label, o, why) { const X = b2world(Object.assign({}, o, { ls: Object.assign({ v292DfixBKLESS1B2Only: SID }, o.ls || {}) })); X.log.writes.length = 0; const r = await dep(X);
   A(r.ok && r.released === 0 && (!why || r.refused[why] === 1) && X.data.get(GEN) === (o.genAfter || genArr()) && !X.log.writes.some(w => w.startsWith('rem:') || w === 'set:' + GEN), 'B2 keeps the backup: ' + label + ' (' + why + ')', { r, w: X.log.writes }); return { X, r }; }
@@ -337,6 +349,29 @@ await keep('server refuses: too large', { put: () => ({ status: 413, j: { ok: fa
 await keep('server: unavailable (kill on the Worker)', { put: () => ({ status: 409, j: { ok: false, errorCode: 'devold-unavailable' } }) }, 'srv-devold-unavailable');
 await keep('network error', { put: () => 'neterr' }, 'net-NETWORK_FAILED');
 await keep('answer kind not devold', { put: b => ({ status: 200, j: { ok: true, kind: 'last', rev: 1, serverHash: serverHash(b.id, b.record), dup: false } }) }, 'answer-shape');
+for (const k of ['last', 'spaced', 'preshrink', 'prerestore', '', undefined])   // review fix 2: a dup is accepted only when it is kind devold (an older Worker could answer a rotating kind)
+  await keep('dup answered with kind ' + String(k), { put: b => ({ status: 200, j: { ok: true, shadow: true, id: b.id, dup: true, kind: k, rev: 7, serverHash: serverHash(b.id, b.record) } }) }, 'dup-not-devold');
+{ // the read-back must find a devold row: a dup devold answer whose row the listhistory shows only under another kind is not enough
+  const S = mkSrv(ROWS()); S.put = b => ({ status: 200, j: { ok: true, shadow: true, id: b.id, dup: true, kind: 'devold', rev: 7, serverHash: serverHash(b.id, b.record) } });
+  const c0 = S.cloud; let nc = 0; S.cloud = id => { const r = c0(id); if (nc++ > 0) r.j.history.push({ kind: 'last', rev: 7, savedAt: NOW, turnCount: 5, size: 1, serverHash: HS.gB }); return r; };   /* only on the read-back */
+  await keep('dup devold answer, read-back shows the hash only as last rev 7', { S }, 'readback-missing'); }
+{ // review fix 3: the sync marker moved between the restorability check and the deposit -> keep
+  let XX = null; const curOk = id => ({ status: 200, j: { ok: true, id, authority: 'canonical', deleted: false, rev: 9, recordSchema: 2, serverHash: HS.sv1, record: CURREC() } });
+  XX = b2world({ ls: { v292DfixBKLESS1B2Only: SID }, cur: id => { XX.data.set(MK, clean(HS.gA)); return curOk(id); } }); XX.log.writes.length = 0; const r = await dep(XX);
+  A(r.ok && r.sent === 0 && r.released === 0 && r.refused['marker-moved'] === 1 && XX.puts.length === 0 && XX.data.get(GEN) === genArr() && !XX.log.writes.some(w => w.startsWith('rem:') || w === 'set:' + GEN), 'marker fingerprint changed after the check (still CLEAN): marker-moved, nothing sent, kept', r);
+  let XY = null; XY = b2world({ ls: { v292DfixBKLESS1B2Only: SID }, cur: id => { XY.data.set(MK, JSON.stringify({ v: 1, storyId: SID, state: 'DIRTY', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 } })); return curOk(id); } }); const r2 = await dep(XY);
+  A(r2.sent === 0 && r2.refused.unsynced === 1 && XY.puts.length === 0 && XY.data.get(GEN) === genArr(), 'marker became DIRTY after the check: unsynced, nothing sent, kept', r2);
+  let XZ = null; XZ = b2world({ ls: { v292DfixBKLESS1B2Only: SID }, held: [] }); const p0 = XZ.W.putDevOldOnce; let moved = 0;
+  /* moved while waiting for the Web Locks query (after the first check, before the send): the second check catches it */
+  XZ.w.navigator.locks.query = () => { if (!moved++) XZ.data.set(MK, clean(HS.bk1)); return Promise.resolve({ held: [], pending: [] }); };
+  const r3 = await dep(XZ); A(r3.sent === 0 && r3.refused['marker-moved'] === 1 && XZ.puts.length === 0, 'marker moved after the first check (during the lock query): caught before the send', r3); }
+{ // review fix 4: size limits as the Worker (UTF-8 bytes <= 1,900,000 and JS length <= 1,000,000)
+  const one = (data) => JSON.stringify([{ t: NOW - 5100e3, turns: 5, data }]);
+  const big = async (label, data, why) => { const X = b2world({ search: '?census=1', ls: { [GEN]: one(data), [K.bk1]: undefined, [K.bk2]: undefined, [K.bk3]: undefined, [K.sv1]: undefined } }, SRC); const s = await run(X);
+    A(why ? (s.deposit === 0 && s.b2kept[why] === 1) : (s.deposit === 1), 'size: ' + label, { dep: s.deposit, kept: s.kept, b2kept: s.b2kept }); };
+  await big('ASCII 1,050,000 chars (1.05 MB < 1.9 MB, but > 1,000,000 chars) -> too-large', bodyOf(5, { scene: { loc: '波止場', note: 'a'.repeat(1050000) } }), 'too-large');
+  await big('Japanese 650,000 chars (~1.95 MB UTF-8 > 1,900,000, < 2 MiB) -> too-large', bodyOf(5, { scene: { loc: '波止場', note: 'あ'.repeat(650000) } }), 'too-large');
+  await big('Japanese 600,000 chars (~1.8 MB, < 1,000,000 chars) -> depositable', bodyOf(5, { scene: { loc: '波止場', note: 'あ'.repeat(600000) } }), null); }
 { const S = mkSrv(ROWS()); const p0 = S.put; S.put = b => { const r = p0(b); S.rows.pop(); return r; };   // answers ok but the row is not there afterwards
   await keep('read-back does not show the row', { S }, 'readback-missing'); }
 await keep('raw value changed while sending', { duringPut: d => { d.set(GEN, JSON.stringify(JSON.parse(d.get(GEN)).concat([{ t: 1, turns: 1, data: bodyOf(1) }]))); }, genAfter: JSON.stringify(JSON.parse(genArr()).concat([{ t: 1, turns: 1, data: bodyOf(1) }])) }, 'changed');
@@ -399,7 +434,7 @@ await keep('quota: the __gen_ rewrite fails', { failSet: GEN }, 'write-failed');
   const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
   A(!/\bfetch\s*\(/.test(code) && !/removeItem/.test(code) && !/console\./.test(code), 'BKLESS1B: no fetch, no removeItem (deletes only through the fix569 gate), no console logging');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-b2c1"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-b2c1"');
+  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-b2c2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-b2c1"');
   A(a > b && b > 0 && c > 0 && c < a, 'home.html loads BKLESS1B (after RESTORE1, after fix697 with projectionV2From)', { a, b, c });
   A(!idx.includes('v292DfixBKLESS1B'), 'index.html does not load BKLESS1B');
   A(/__v292DfixBKLESS1B[\s\S]{0,400}onSummary[\s\S]{0,300}'bkless1b'/.test(home) && /census=1/.test(home), 'home.html: ?census=1 line with mark bkless1b'); }

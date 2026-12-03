@@ -85,7 +85,7 @@ function mkServer(w0) {
       if (u.pathname === '/api/save' && op === 'listhistory') { if (!W.srv[body.id]) return NF(); return send(200, { ok: true, shadow: true, id: body.id, history: W.hist[body.id] || [], historyOn: true, copyable: true }); }
       if (u.pathname === '/api/save' && op === 'putdevold' && W.patchB2) { W.puts.push(body); const h = hashOf(body.id, body.record), hs = W.hist[body.id] || (W.hist[body.id] = []);
         if (body.deviceHash !== h) return send(409, { ok: false, errorCode: 'devold-hash-mismatch', serverHash: h });
-        const ex = hs.find(r => r.serverHash === h); if (ex) return send(200, { ok: true, dup: true, kind: ex.kind, rev: ex.rev, serverHash: h });
+        const ex = hs.find(r => r.kind === 'devold' && r.serverHash === h); if (ex) return send(200, { ok: true, dup: true, kind: ex.kind, rev: ex.rev, serverHash: h });   /* Worker v46.63: dup only against devold rows */
         const rev = hs.filter(r => r.kind === 'devold').reduce((m, r) => Math.max(m, r.rev), 0) + 1; hs.push({ kind: 'devold', rev, savedAt: body.savedAt || Date.now(), turnCount: body.record.body.turns.length, serverHash: h });
         return send(200, { ok: true, shadow: true, id: body.id, kind: 'devold', rev, serverHash: h, dup: false }); }
       if (u.pathname === '/api/' || u.pathname === '/api') return send(200, { ok: true, workerBuild: 'qa-fake-worker', capabilities: {} });

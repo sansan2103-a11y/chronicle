@@ -34,13 +34,20 @@
  *   kind 'devold'（端末にあった古い版）として預け、サーバーが同じ hash を返し・読み戻しで確かめ・RESTORE1 で戻せる版だけ端末から外す。
  *   対象: 上の確かめ方 1・3 の確認（生きている・Vault でない・本体あり・失う物の確認）を通り、同期の印が CLEAN の物語の、クラウドに同じ版が無い控え。
  *     Vault の道の物語は預けない（'vault'）。
+ *     ※ 'cloud-empty' の控えは実際には預けられない: B2 は同期の印が CLEAN（fingerprint がある）ことを求め、その fingerprint は cloudHashes の
+ *       照合の集合に必ず入るので、CLEAN の物語は 'cloud-empty' にならない（'not-in-cloud' になる）。預けられるのは 'not-in-cloud' だけ。
+ *     調べた時の CLEAN の印の fingerprint を候補ごとに持ち（it.dep.fp）、送る前に印が同じ fingerprint のままでなければ 'marker-moved' で残す。
+ *   getstory（戻せるかの確認・本文を丸ごと読む）は、その物語が試験の鍵の物語（b2On）か、HOME の URL が ?census=1 のときだけ読む。
+ *     ほかは読まずに 'unchecked'（預けられない理由として数える）＝ HOME を開くたびに本文を落とさない。
  *   戻せるか（RESTORE1 r4 と同じ）: 控えの record の題名がクラウドの今の題名と同じ・クラウドの今の版にいる人物が全員控えにもいる。
  *     違えば 'not-restorable' で残す（預けもしない）。クラウドの今の版は getstory を物語ごとに 1 回だけ読む（fix697 getStoryV2Once）。
  *   送る record は V2 hash を出したのと同じ形（fix743 buildSchema2Record の { schema, title, deleted, body, sidecar }・putcanonical と同じ）。
  *     memoryV1: 端末に v292Dmem1_slot_<id> があり Worker の最小形（records・edges の配列）ならそれを含む形（戻したときに記憶が消えない）、ほかは含まない形。
  *   dry-run（既定）: 「預けられる」件数と字数を数えるだけ（?census=1 の行に足す）。
  *   実行: 出荷の定数 BKB2_GO（false）＋ 試験の鍵 v292DfixBKLESS1B2Only = 物語 id（その 1 つの物語だけ）。両方そろわなければ送らない。
- *     putdevold（fix697 putDevOldOnce・1 回）→ serverHash が端末の hash と同じ → listhistory に同じ kind・rev・serverHash の行 →
+ *     大きさは Worker と同じ: 保存文字列が UTF-8 で 1,900,000 バイト以下かつ JS の文字数で 1,000,000 以下（超えれば 'too-large'）。
+ *     putdevold（fix697 putDevOldOnce・1 回）→ serverHash が端末の hash と同じ → dup の答えは kind 'devold' のときだけ受ける（ほかの kind の dup
+ *     ＝間引きで消える 'last' など → 'dup-not-devold' で残す）→ listhistory に kind 'devold'・同じ rev・serverHash の行 →
  *     生の値を読み直して同じ → 外す（上書き前の控えは fix562 intent 'bkless1b-release'（proof に b2:true）→ fix569、世代は同じ __gen_ の配列から抜く）。
  *     どこかで失敗・通信失敗・容量・kill・照合できない → 残す。1 回の HOME で送るのは最大 3 件。
  *   kill: v292DfixBKLESS1BOff（全部）／v292DfixBKLESS1B2Off（B2 だけ。getstory も読まない）。
@@ -53,7 +60,7 @@
   var BKB_DELETE_GO = false;        /* GPT #127-ZQ: 本物の削除は HOLD（再裁定まで false） */
   var BKB_VAULT_GO = false;         /* Vault の道（既定 OFF・再裁定の後に定数を変えて出荷するときだけ開く） */
   var BKB2_GO = false;              /* ★B2（GPT #127-ZR）: クラウドへ預けて外す道。出荷は false＋試験の鍵 v292DfixBKLESS1B2Only = 物語 id の両方がそろうときだけ送る */
-  var B2_ONLY = 'v292DfixBKLESS1B2Only', B2_OFF = 'v292DfixBKLESS1B2Off', B2_MAX = 3, B2_MAX_BYTES = 2 * 1024 * 1024;
+  var B2_ONLY = 'v292DfixBKLESS1B2Only', B2_OFF = 'v292DfixBKLESS1B2Off', B2_MAX = 3, B2_MAX_BYTES = 1900000, B2_MAX_CHARS = 1000000;   /* Worker と同じ: CHR_HIST_DEVOLD_MAX_BYTES（UTF-8）・CHR_STORY_BLOB_MAX_V403（文字数） */
   var DELAY_MS = 60000, GAP_MS = 800, RETRY_MS = 15000, TRIES = 6, CC2_SRC = 'v292Dfix743-cc2-client.js?cb=20261006-n2';
   var ID_RE = /^s[0-9a-z]{8,10}$/, LEGACY = { a: 1, b: 1, c: 1, 'default': 1, chr6: 1 }, HEX64 = /^[0-9a-f]{64}$/;
   var GEN_RE = /^__gen_chr6_slot_([0-9a-z]+)$/, BK_RE = /^chr6_bk_(guard|saveto)_(?:chr6_slot_)?([0-9a-z]+)_(\d{10,16})$/;
@@ -285,6 +292,7 @@
     return null;
   }
   /* ---- ここまで RESTORE1 と同じ ---- */
+  function censusOn() { try { return /[?&]census=1(&|$)/.test(String(root.location.search || '')); } catch (e) { return false; } }   /* home.html の ?census=1 の行と同じ式 */
   function utf8Len(s) { try { return new root.TextEncoder().encode(String(s)).length; } catch (e) { return -1; } }
   function recOf(c) { return { schema: 2, title: c.title, deleted: c.deleted === true, body: c.body, sidecar: c.sidecar }; }   /* fix697 canonicalCommit の rec と同じ組み方 */
   /* クラウドのいまの版（getstory 1 回）。{ title, record } / { why } */
@@ -312,6 +320,7 @@
     var kw = function (w) { todo.forEach(function (it) { it.b2why = w; }); return Promise.resolve(); };
     if (vault) return kw('vault');
     var mp = markerProof(id, g(MK_PRE + id)); if (!mp.fp) return kw(mp.why);   /* 同期の印が CLEAN でない → 預けない */
+    if (!b2On(id) && !censusOn()) return kw('unchecked');   /* getstory（本文を丸ごと）は試験の鍵の物語か ?census=1 のときだけ読む */
     sum.curReads++;
     return cloudCurrent(id).then(function (cur) {
       if (cur.why) return kw(cur.why);
@@ -319,8 +328,8 @@
         if (!c || !h) { it.b2why = 'no-record'; continue; }
         var rec = recOf(c);
         if (rec.title !== cur.title || castMissing(cur.record, rec)) { it.b2why = 'not-restorable'; continue; }
-        var bl = utf8Len(s); if (bl < 0 || bl > B2_MAX_BYTES) { it.b2why = 'too-large'; continue; }
-        it.dep = { rec: rec, hash: h };
+        var bl = utf8Len(s); if (typeof s !== 'string' || bl < 0 || bl > B2_MAX_BYTES || s.length > B2_MAX_CHARS) { it.b2why = 'too-large'; continue; }
+        it.dep = { rec: rec, hash: h, fp: mp.fp };   /* fp = 戻せるかを確かめた時の CLEAN の印（送る前に同じかを見る） */
       }
     });
   }
@@ -421,6 +430,10 @@
     if (it.kind === 'gen') { var arr = J(raw, null); if (!isArr(arr)) return 'gen-unreadable'; for (var i = 0; i < arr.length; i++) if (genSame(arr[i], it)) return null; return 'gen-entry-gone'; }
     return null;
   }
+  function markerWhy(sid, it) {   /* 同期の印が CLEAN のまま・調べた時と同じ fingerprint か。null = 同じ */
+    var mp = markerProof(sid, g(MK_PRE + sid)); if (!mp.fp) return 'unsynced';
+    return (it.dep && typeof it.dep.fp === 'string' && mp.fp === it.dep.fp) ? null : 'marker-moved';
+  }
   function depositOne(sid, it, a, cur) {
     if (!b2On(sid)) return Promise.resolve('off');
     if (acct() !== a) return Promise.resolve('account-changed');
@@ -428,13 +441,14 @@
     if (!liveOnly(sid)) return Promise.resolve('not-live');
     var vw = vaultWhy(sid); if (vw) return Promise.resolve(vw === 'vault' ? 'vault-skipped' : vw);
     var mw = mineWhy(sid); if (mw) return Promise.resolve(mw);
-    if (!markerProof(sid, g(MK_PRE + sid)).fp) return Promise.resolve('unsynced');
+    var mw2 = markerWhy(sid, it); if (mw2) return Promise.resolve(mw2);
     var W = root.__v292Dfix697; if (!W || typeof W.putDevOldOnce !== 'function' || typeof W.historyReadOnce !== 'function') return Promise.resolve('port-unavailable');
     var dep = it.dep, h = dep.hash, sent = null;
     return openElsewhere(sid).then(function (ow) {
       if (ow) return ow;
       var rw = rawSame(it, cur); if (rw) return rw;
       if (!b2On(sid)) return 'off';
+      var mw3 = markerWhy(sid, it); if (mw3) return mw3;
       st.b2Sent++; sent = 1;
       var body = { id: sid, record: dep.rec, deviceHash: h };
       if (typeof it.at === 'number' && isFinite(it.at) && it.at > 0 && it.at <= Date.now()) body.savedAt = Math.floor(it.at);
@@ -443,11 +457,12 @@
         if (o.e || !r) return 'net-' + String(o.e || 'none').slice(0, 20);
         if (r.status !== 200 || !j || j.ok !== true) return 'srv-' + String((j && j.errorCode) || r.status).slice(0, 30);
         if (j.serverHash !== h) return 'server-hash-differs';
-        var dup = j.dup === true, kind = dup ? j.kind : 'devold';
-        if (!dup && (j.kind !== 'devold' || j.dup !== false)) return 'answer-shape';
-        if (typeof kind !== 'string' || !kind || typeof j.rev !== 'number' || !isFinite(j.rev)) return 'answer-shape';
+        var dup = j.dup === true, kind = 'devold';
+        if (dup && j.kind !== 'devold') return 'dup-not-devold';   /* 間引きで消える kind（'last' など）の dup は受けない＝控えを残す */
+        if (j.kind !== 'devold' || (!dup && j.dup !== false)) return 'answer-shape';
+        if (typeof j.rev !== 'number' || !isFinite(j.rev)) return 'answer-shape';
         if (dup) st.b2Dup++; else st.b2Deposited++;
-        /* 読み戻し: listhistory に同じ kind・rev・serverHash の行 */
+        /* 読み戻し: listhistory に kind 'devold'・同じ rev・serverHash の行 */
         return call697(function (cb) { W.historyReadOnce('listhistory', sid, null, cb); }).then(function (o2) {
           var r2 = o2.r, j2 = r2 && r2.j;
           if (o2.e || !r2 || r2.status !== 200 || !j2 || j2.ok !== true || !isArr(j2.history) || (j2.id != null && String(j2.id) !== sid)) return 'readback-unavailable';

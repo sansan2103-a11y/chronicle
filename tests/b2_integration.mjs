@@ -10,13 +10,14 @@
 //           exactly the device hash; the devold row is restorable on the real Worker (putcanonical restoreFrom kind devold); formal deletion
 //           (deletestory2) removes the devold rows and an old device's putdevold afterwards is 404 (no resurrection).
 //   dup     two backups with the same content: the first is deposited, the second answers dup:true kind devold -> both released, one D1 row.
-//   duplast (race, documents behaviour) a 'last' row with the same hash appears between the survey and putdevold -> dup:true kind 'last'.
+//   duplast (race) a 'last' row with the same hash appears between the survey and putdevold -> the Worker does NOT answer dup (only devold
+//           rows count) -> a new devold row -> released (or kept if the deposit fails); the version is never lost after 'last' rotates away.
 //   nores   not restorable (the cloud's current version has a character the backup lacks / the title differs) -> no putdevold, kept.
 //   hash    hash mismatch (record altered in transit) -> 409 devold-hash-mismatch -> kept, nothing written.
 //   full    5 devold rows already -> 409 devold-full -> kept; the 5 rows unchanged.
 //   del     story deleted on the server before the run (404 listhistory -> no send) and between the survey and putdevold (404) -> kept, no row.
 //   net     network failure on putdevold / on the readback -> kept.
-//   hold    the shipped constant (BKB2_GO=false) with the test key -> nothing sent.
+//   hold    the shipped constant (BKB2_GO=false) with the test key -> nothing sent; the shipped dry-run reads getstory only with ?census=1.
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here, '..');
@@ -65,7 +66,7 @@ function client(o) {
     console: { log() {}, warn() {}, error() {}, info() {} }, Date, JSON, Math, Promise, Object, Array, String, Number, Uint8Array, TextEncoder, crypto: globalThis.crypto,
     AbortController, Headers, Request, Response, URL,
     setTimeout: (f, ms) => { const t = setTimeout(f, ms || 0); if (t && t.unref) t.unref(); return t; }, clearTimeout: t => clearTimeout(t), setInterval() { return 0; }, clearInterval() {},
-    location: { pathname: '/unit', search: '', href: 'https://b2-int.pages.dev/unit', origin: 'https://b2-int.pages.dev' },
+    location: { pathname: '/unit', search: o.search || '', href: 'https://b2-int.pages.dev/unit', origin: 'https://b2-int.pages.dev' },
     document: { readyState: 'complete', addEventListener() {}, hidden: false, getElementById: () => null, createElement() { throw new Error('no script injection'); } },
     navigator: { locks: { query: () => Promise.resolve({ held: [], pending: [] }) }, userAgent: 'node-b2-int' }, addEventListener() {},
     fetch: (u, opts) => o.fetch(u, opts) };
@@ -111,7 +112,7 @@ async function world(o) {
   const meta = META(o.metaTitle);
   const base = Object.assign({ chr6_slots_meta: meta, [SLOT]: V.cur, [GEN]: genArr(o.gen), [K.bk1]: V.bk1,
     v292Dfix837_sess: JSON.stringify({ sid: A.sid, acct: A.accountId, ent: 'owner', ts: Date.now() }), v292DfixBKLESS1B2Only: SID }, SIDE, o.ls || {});
-  X.C = client({ ls: base, accountId: A.accountId, fetch: X.fetch, src: o.src });
+  X.C = client({ ls: base, accountId: A.accountId, fetch: X.fetch, src: o.src, search: o.search });
   /* records built by the real fix743 builder (as the device would send them), title from the server-side title (TITLE) */
   X.recordOf = (bodyRaw, title) => { const g = k => (k === SLOT ? bodyRaw : (k === 'chr6_slots_meta' ? META(title || TITLE) : (X.C.data.has(k) ? X.C.data.get(k) : null)));
     const b = X.C.CC2.buildSchema2Record({ nativeGet: g }, SID); if (!b.record) throw new Error('builder hold ' + JSON.stringify(b.hold)); return JSON.parse(JSON.stringify(b.record)); };
@@ -186,13 +187,17 @@ TAG = 'duplast';
     c = X.row(); q = await X.op({ op: 'putcanonical', id: SID, expectedRev: c.rev, expectedHash: c.content_hash, record: X.recordOf(V.cur), mid: 'other-2', clientCanonicalSchemaMax: 2 });
     INFO('other device', { last: X.hist().filter(h => h.content_hash === hB).map(h => h.kind) }); };
   const r = await dep(X); INFO('run', r); const pd = calls(X, 'putdevold');
-  const lastOnly = X.hist().filter(h => h.content_hash === hB).map(h => h.kind).join();
-  INFO('FINDING: putdevold answered dup kind', pd[0] && pd[0].j && pd[0].j.kind);
-  A_('FINDING (current behaviour; flip this assertion when fixed): dup:true kind last -> the device backup IS released while the only cloud copy is a rotating last row (no devold row)', pd.length === 1 && pd[0].j.dup === true && pd[0].j.kind === 'last' && r.released === 1 && !hasGen(X, V.gB) && lastOnly === 'last', { r, kinds: lastOnly });
-  /* show the consequence: 3 more turn-count changes rotate the 'last' row away */
+  const kinds = X.hist().filter(h => h.content_hash === hB).map(h => h.kind).sort().join();
+  INFO('putdevold answer', pd[0] && pd[0].j && { dup: pd[0].j.dup, kind: pd[0].j.kind });
+  const deposited = pd.length === 1 && pd[0].status === 200 && pd[0].j.dup === false && pd[0].j.kind === 'devold' && pd[0].j.serverHash === hB;
+  A_("same hash only under 'last': not a dup -> stored as its own devold row (dup:false kind devold); never a dup of another kind", deposited && kinds === 'devold,last' && !pd.some(p => p.j && p.j.dup === true && p.j.kind !== 'devold'), { r, kinds, pd: pd.map(p => p.j) });
+  A_('released after the devold read-back (or kept if the deposit failed): the version is on the device or in a devold row',
+    (r.released === 1 && !hasGen(X, V.gB) && dvRows(X).some(d => d.content_hash === hB)) || (r.released === 0 && hasGen(X, V.gB)), r);
+  /* 'last' rotates away after normal saves; the devold row stays */
   for (let i = 0; i < 4; i++) { const c = X.row(); await X.op({ op: 'putcanonical', id: SID, expectedRev: c.rev, expectedHash: c.content_hash, record: X.recordOf(bodyOf(9 + i)), mid: 'later-' + i, clientCanonicalSchemaMax: 2 }); }
-  INFO('FINDING: after 4 more saves, rows with that hash', X.hist().filter(h => h.content_hash === hB).map(h => h.kind));
-  A_('FINDING (current behaviour; flip when fixed): after normal saves the version exists neither on the device nor in the cloud', X.hist().filter(h => h.content_hash === hB).length === 0 && !hasGen(X, V.gB));
+  const after = X.hist().filter(h => h.content_hash === hB).map(h => h.kind);
+  INFO('after 4 more saves, rows with that hash', after);
+  A_('after normal saves rotate last away, the version is never lost (devold row in the cloud, or the backup still on the device)', !after.includes('last') && (after.includes('devold') || hasGen(X, V.gB)), { after, onDevice: hasGen(X, V.gB) });
 }
 
 // ============ nores: not restorable -> no putdevold ============
@@ -257,8 +262,11 @@ TAG = 'hold';
 { const X = await world({ src: SRC });
   const g0 = X.C.data.get(GEN), r = await dep(X); INFO('run', r);
   A_('shipped BKB2_GO=false + test key: depositOld refuses (b2-hold), zero requests', r.code === 'off' && r.why === 'b2-hold' && X.api.length === 0 && X.C.data.get(GEN) === g0, r);
+  const s0 = await X.C.B.dryRun(null, { gapMs: 0 });
+  A_('shipped dry-run on an ordinary HOME open (no ?census=1): no getstory, the 2 candidates counted unchecked, no putdevold', s0.deposit === 0 && s0.b2kept.unchecked === 2 && s0.curReads === 0 && calls(X, 'getstory').length === 0 && calls(X, 'putdevold').length === 0, { dep: s0.deposit, kept: s0.b2kept });
+  X.C.w.location.search = '?census=1';
   const s = await X.C.B.dryRun(null, { gapMs: 0 });
-  A_('shipped dry-run against the real Worker: counts 2 depositable, sends no putdevold', s.deposit === 2 && calls(X, 'putdevold').length === 0 && calls(X, 'getstory').length === 1, { dep: s.deposit, kept: s.b2kept });
+  A_('shipped dry-run with ?census=1 against the real Worker: counts 2 depositable (one getstory), sends no putdevold', s.deposit === 2 && calls(X, 'putdevold').length === 0 && calls(X, 'getstory').length === 1, { dep: s.deposit, kept: s.b2kept });
 }
 
 TAG = 'net-out';
