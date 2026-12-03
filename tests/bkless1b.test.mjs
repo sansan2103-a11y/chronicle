@@ -434,7 +434,7 @@ await keep('quota: the __gen_ rewrite fails', { failSet: GEN }, 'write-failed');
   const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
   A(!/\bfetch\s*\(/.test(code) && !/removeItem/.test(code) && !/console\./.test(code), 'BKLESS1B: no fetch, no removeItem (deletes only through the fix569 gate), no console logging');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-b2c2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-b2c1"');
+  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-b2c2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=');   /* FORK1 bumped the cb (fix697 gained copyHistoryOnce); the order is what matters */
   A(a > b && b > 0 && c > 0 && c < a, 'home.html loads BKLESS1B (after RESTORE1, after fix697 with projectionV2From)', { a, b, c });
   A(!idx.includes('v292DfixBKLESS1B'), 'index.html does not load BKLESS1B');
   A(/__v292DfixBKLESS1B[\s\S]{0,400}onSummary[\s\S]{0,300}'bkless1b'/.test(home) && /census=1/.test(home), 'home.html: ?census=1 line with mark bkless1b'); }

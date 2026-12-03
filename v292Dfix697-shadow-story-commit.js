@@ -4055,6 +4055,30 @@
       }
       postSaveOnce(body, cb);
     },
+    /* ★★FORK1（GPT #127-ZS 案 B・#127-ZT・Worker v46.64-fork1）: クラウドに残る過去の版を「新しい物語」として複製する **狭い write 口**。
+       ・op は 'copyhistory' 固定。caller が渡せるのは 元の物語 id・版の kind / rev / hash・新しい id（newId）・題名・mid だけ。
+         ほかの欄は whitelist から組み直す時点で落ちる。clientCanonicalSchemaMax は内部で 2 固定。
+       ・書くのは新しい id の行だけ（元の物語の行・履歴・rev は動かない）→ f733 の side-port 表（TYPE_R / TYPE_A）に入れない。
+       ・request は exactly 1（postSaveOnce の 25 秒）。自動 retry しない（答えが来ないときは caller が getstory(newId) で確かめる）。
+         localStorage / sessionStorage へ 1 バイトも書かない。
+       ・endpoint / auth / request は postSaveOnce（既存単一実装）を共有。新 fetch 0 / 新 endpoint 0 / 新 auth 0。
+       ・callback は fix697 正式契約 cb(result, errorCode)。 */
+    copyHistoryOnce: function(payload, cb){
+      if (typeof cb !== 'function') return;
+      var p = (payload && typeof payload === 'object') ? payload : null;
+      if (!p){ cb(null, 'BAD_PAYLOAD'); return; }
+      if (typeof p.id !== 'string' || !p.id){ cb(null, 'BAD_STORY_ID'); return; }
+      if (p.kind !== 'last' && p.kind !== 'spaced' && p.kind !== 'preshrink' && p.kind !== 'prerestore' && p.kind !== 'devold'){ cb(null, 'BAD_KIND'); return; }
+      if (typeof p.rev !== 'number' || !isFinite(p.rev) || p.rev < 1 || Math.floor(p.rev) !== p.rev){ cb(null, 'BAD_REV'); return; }
+      if (typeof p.hash !== 'string' || !/^[0-9a-f]{64}$/.test(p.hash)){ cb(null, 'BAD_HASH'); return; }
+      if (typeof p.newId !== 'string' || !/^s[0-9a-z]{8,10}$/.test(p.newId) || p.newId === p.id){ cb(null, 'BAD_NEW_ID'); return; }
+      if (typeof p.title !== 'string'){ cb(null, 'BAD_TITLE'); return; }
+      var t = p.title.replace(/^\s+|\s+$/g, '');
+      if (!t || t.length > 40 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(t)){ cb(null, 'BAD_TITLE'); return; }   /* Worker chrForkTitle と同じ（JS の文字数・制御文字） */
+      if (typeof p.mid !== 'string' || !p.mid || p.mid.length > 80){ cb(null, 'BAD_MID'); return; }
+      var body = { op: 'copyhistory', id: p.id, kind: p.kind, rev: p.rev, hash: p.hash, newId: p.newId, title: t, clientCanonicalSchemaMax: 2, mid: p.mid };
+      postSaveOnce(body, cb);
+    },
     /* ★★fix716(STEP C): per-story backfill 専用の **狭い** write 口。
        なぜ shadowRequest の allow-list に putstory を足さないのか:
          shadowRequest は read/delete 系の汎用外部口なので、そこへ write op を generic に開けると

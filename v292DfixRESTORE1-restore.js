@@ -23,6 +23,9 @@
  *   ・版の rev は 1 以上だけ扱う（Worker の restoreFrom と同じ境界）。
  * r7（BKLESS1B 段階 B2・GPT #127-ZR）: kind 'devold'（端末にあった古い控えをクラウドへ預けた版）を一覧に出し「端末にあった古い版」と添える。
  *   戻し方はほかの版と同じ（gethistory → putcanonical restoreFrom・fix697 の口は devold を通す）。
+ * r8（FORK1・GPT #127-ZS 案 B・#127-ZT）: 版の確認画面と、断った画面（cast-changed・title-differs）に「この版を新しい物語として開く」
+ *   （v292DfixFORK1-copy.js のシートを開くだけ）。出すのは __v292DfixFORK1.on(id) のときだけ（部品が無い・kill・段階が閉じている → 今までと同じ画面）。
+ *   この部品が送るものは変わらない（複製の通信は FORK1 だけが行う）。
  * r4（独立レビュー・裁定 #127-ZK K1）: いまのクラウドの版にいる登場人物が選んだ版にいなければ、どの形の物語でも送らずに断る（'cast-changed'）。
  *   戻した後の表示から 0.9 秒で開くとき、その間にシートを閉じていたら開かない。
  *
@@ -45,7 +48,7 @@
   if (!root || !root.document || root.__v292DfixRESTORE1) return;
   var ON = 'v292DfixRESTORE1On', OFF = 'v292DfixRESTORE1Off', SOL1_OFF = 'v292DfixSOL1Off';
   var RS_OWNER_GO = true;    /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。12-03 PC の実機の関門を通ったので true（kill v292DfixRESTORE1Off） */
-  var VERSION = 'RESTORE1-r7', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
+  var VERSION = 'RESTORE1-r8', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
   if (killed()) return;   /* kill: このキー 1 本を読んだだけ。入口も global も作らない */
@@ -434,11 +437,11 @@
       h += '<div class="rs1soft" role="note"><b>' + esc(label(c)) + '</b>' + (hint(c) ? '（' + esc(hint(c)) + '）' : '') + ' の版に戻します。<br>' +
            '題名: 「' + esc(vt) + '」（題名も版と一緒に戻ります）<br>' +
            'いまの版は『戻す前の版』としてクラウドに残ります（最大 2 つ）。戻したあと、物語を開いてこの端末へ取り込みます。</div>' +
-           '<div class="rs1btns"><button type="button" class="rs1go" data-rs1="go">この版に戻す</button><button type="button" data-rs1="back">ほかの版を選ぶ</button><button type="button" data-rs1="close">やめる</button></div>';
+           '<div class="rs1btns"><button type="button" class="rs1go" data-rs1="go">この版に戻す</button>' + forkBtn() + '<button type="button" data-rs1="back">ほかの版を選ぶ</button><button type="button" data-rs1="close">やめる</button></div>';
     } else if (M.phase === 'loading' || M.phase === 'running') {
       h += '<div class="rs1btns"><button type="button" disabled>' + (M.phase === 'running' ? (M.confirming ? '結果を確かめています…' : '戻しています…') : '確認しています…') + '</button></div>';
     } else {
-      h += '<div class="rs1btns">' + (M.back ? '<button type="button" data-rs1="back">ほかの版を選ぶ</button>' : '') + '<button type="button" data-rs1="close">閉じる</button></div>';
+      h += '<div class="rs1btns">' + (M.forkWhy ? forkBtn() : '') + (M.back ? '<button type="button" data-rs1="back">ほかの版を選ぶ</button>' : '') + '<button type="button" data-rs1="close">閉じる</button></div>';
     }
     box.innerHTML = h + '</div>';
   }
@@ -448,15 +451,30 @@
     var pk = t.closest('[data-rs1pick]'); if (pk && M && M.phase === 'list') { pick(+pk.getAttribute('data-rs1pick')); return; }
     var b = t.closest('[data-rs1]'); if (!b || !M) return; var k = b.getAttribute('data-rs1');
     if (k === 'close') { closeSheet(); return; }
-    if (k === 'back' && (M.phase === 'confirm' || (M.phase === 'done' && M.back))) { M.phase = 'list'; M.pick = null; M.hv = null; M.back = false; M.msg = ''; M.kind = ''; draw(); return; }
+    if (k === 'back' && (M.phase === 'confirm' || (M.phase === 'done' && M.back))) { M.phase = 'list'; M.pick = null; M.hv = null; M.back = false; M.forkWhy = null; M.msg = ''; M.kind = ''; draw(); return; }
     if (k === 'go' && M.phase === 'confirm') go();
+    if (k === 'fork' && (M.phase === 'confirm' || (M.phase === 'done' && M.forkWhy)) && forkOk()) fork();
+  }
+  /* ★r8 FORK1: 「この版を新しい物語として開く」。FORK1 が効く（on(id)）ときだけ。版の hash は gethistory で確かめた値 */
+  function fk() { try { var F = root.__v292DfixFORK1; return (F && typeof F.on === 'function' && typeof F.openSheet === 'function') ? F : null; } catch (e) { return null; } }
+  function forkOk() {
+    try { var F = fk(); if (!F || !M || !M.hv || !HEX64.test(String(M.hv.hash || '')) || M.pick == null || !M.rows[M.pick]) return false; return F.on(M.id) === true; } catch (e) { return false; }
+  }
+  function forkBtn() { return forkOk() ? '<button type="button" data-rs1="fork">この版を新しい物語として開く</button>' : ''; }
+  function fork() {
+    var F = fk(), m = M; if (!F || !m) return;
+    var row = m.rows[m.pick], hv = m.hv;
+    Promise.resolve(F.openSheet({ srcId: m.id, kind: hv.kind || row.kind, rev: hv.rev || row.rev, hash: hv.hash, savedAt: row.savedAt, turnCount: row.turnCount, title: m.title || hv.title }))
+      .then(function (r) { if (r && r.code === 'confirm' && M === m) closeSheet(); }, function () {});
   }
   function pick(i) {
     var m = M, row = m.rows[i]; if (!row) return;
     m.pick = i; m.hv = null; m.phase = 'loading'; m.msg = '選んだ版を確かめています…'; m.kind = ''; draw();
     peek(m.id, row).then(function (x) {
       if (M !== m) return;
-      if (x.why) { m.phase = 'done'; m.back = true; m.kind = 'ng'; m.msg = whyText(x.why); bump(x.why); draw(); return; }
+      if (x.why) { m.phase = 'done'; m.back = true; m.kind = 'ng'; m.msg = whyText(x.why); bump(x.why);
+        if (x.why === 'title-differs' && x.hv) { m.hv = x.hv; m.forkWhy = x.why; }   /* ★r8: FORK1 の入口に使う（読んだ版をそのまま） */
+        draw(); return; }
       m.hv = x.hv; m.phase = 'confirm'; m.msg = ''; draw();
     }, function () { if (M === m) { m.phase = 'done'; m.back = true; m.kind = 'ng'; m.msg = whyText('check-threw'); draw(); } });
   }
@@ -475,6 +493,7 @@
       if (res.code === 'unverified') { m.kind = 'ng'; m.msg = DONE_TEXT.unverified; draw(); return; }
       if (res.code === 'unconfirmed') { m.kind = 'ng'; m.msg = DONE_TEXT.unconfirmed; draw(); return; }
       if (res.code === 'unsettled') { m.kind = 'ng'; m.msg = res.why === 'readback-unchanged' ? DONE_TEXT['readback-unchanged'] : DONE_TEXT.unsettled; draw(); return; }
+      if (res.why === 'cast-changed' || res.why === 'title-differs') m.forkWhy = res.why;   /* ★r8: FORK1 の入口 */
       m.kind = 'ng'; m.msg = whyText(res.why); draw();
     });
   }
@@ -487,6 +506,7 @@
     closeSheet();
     var m = M = { id: id, title: '', checked: false, phase: 'loading', rows: [], pick: null, hv: null, msg: '確認しています…', kind: '', noOpen: opt.noOpen === true };
     st.opened++; draw();
+    try { var F = fk(); if (F && typeof F.prime === 'function') Promise.resolve(F.prime()).then(function () { if (M === m && M.phase !== 'running') draw(); }, function () {}); } catch (eF) {}   /* ★r8: FORK1 が Worker のルートを読み終えたら描き直す */
     return precheck(id).then(function (why) {
       if (M !== m) return { code: 'closed' };
       if (why) { m.phase = 'done'; m.kind = 'ng'; m.msg = whyText(why); bump(why); draw(); return { code: 'refused', why: why }; }

@@ -463,6 +463,15 @@ try {
   check('BKLESS1B: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- FORK1 (「この版を新しい物語として開く」, GPT #127-ZS 案 B / #127-ZT; HOME only; default OFF: test key v292DfixFORK1On or FK_OWNER_GO, owner account only; kill v292DfixFORK1Off) ----------
+try {
+  const fk = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fork1.test.mjs')], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(fk.stdout || '');
+  check('FORK1: on only for the owner account with the test key (shipped FK_OWNER_GO = false), a Worker root with copyHistory ch1 and a Vault-visible story; one copyhistory (whitelisted fields, title 「元の題名（M月D日 H:MM の版）」 within 40) then getstory(newId) before opening through the HOME open path; refusals keep nothing pending; no answer = no resend, only getstory(newId), the manual retry reuses newId + mid; only sessionStorage holds the pending { newId, mid }; RESTORE1 shows the button only when FORK1 is on (confirmation, cast-changed, title-differs)', /^OK fork1/m.test(ok) && fk.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('FORK1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };
