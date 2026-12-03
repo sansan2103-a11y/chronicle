@@ -578,6 +578,96 @@ await pkeep('L2 Vault v2 hidden but VAULTGATE2 missing', { v2: [SID], noGate2: t
   for (let i = 0; i < 30; i++) await new Promise(z => setTimeout(z, 10));
   A(X.data.get(GEN) === genArr() && X.data.has(K.bk1) && X.B.status().auto && X.B.status().auto.code === 'off', 'PRUNE HOME auto run with the kill: nothing deleted', X.B.status().auto); }
 
+// ---------- 9. PRUNE1 r4 (Owner decision B, 2026-12-03 21:03): kind 'pull' = the other old backups whose key names the story ----------
+// shapes (writers): chr6_bk_home_pull_ahead_<ts>_chr6_slot_<id> (home.html backupAheadSlot, value { at, reason, ls: { chr6_slot_<id>: body } }),
+// chr6_bk_fix469_chr6_slot_<id> / chr6_bk_fix489_chr6_slot_<id> (fix469 / fix489 before a speaker fix, value = the body itself).
+// PRUNE only: deleted even when longer than the body / another first turn / extra top-level field; every story-level guard still keeps them.
+const KP = { home: 'chr6_bk_home_pull_ahead_' + (NOW - 3000e3) + '_chr6_slot_' + SID, f469: 'chr6_bk_fix469_chr6_slot_' + SID, f489: 'chr6_bk_fix489_chr6_slot_' + SID };
+const OTHER_T1 = JSON.stringify(Object.assign(JSON.parse(bodyOf(10)), { cast: { hero: { name: '蓮' } }, turns: Array.from({ length: 10 }, (_, i) => ({ inputType: 'SAY', playerText: '声' + i, narrative: '鐘が' + i + '度鳴った。' })) }));
+const VP = { home: JSON.stringify({ at: NOW - 3000e3, reason: 'fix659-adopt-cloud', ls: { [SLOT]: bodyOf(12, { longmem: { a: 1 } }) } }), f469: OTHER_T1, f489: bodyOf(9, { cfg: { zzUnknown: 'OLD' } }) };
+const PULL_LS = { [KP.home]: VP.home, [KP.f469]: VP.f469, [KP.f489]: VP.f489 };
+// never touched: no story id in the key / another writer's shape / a legacy key / a near miss
+const NOT_PULL = { ['chr6_bk_cloudsync_del_' + NOW]: JSON.stringify({ [SLOT]: CUR }), ['chr6_bk_home_meta_' + NOW]: '[]', chr6_bk_fix680: CUR, chr6_bk_fix469: CUR, chr6_bk_fix469_chr6: CUR,
+  ['chr6_bk_home_pull_ahead_' + NOW + '_chr6']: JSON.stringify({ ls: { chr6: CUR } }), ['chr6_bk_home_pull_ahead_chr6_slot_' + SID]: VP.home, ['chr6_bk_fix469_chr6_slot_' + SID + '_1']: CUR,
+  ['chr6_bk_fix458_' + SID + '_' + NOW]: CUR, ['chr6_bk_fix573_hero_' + SID + '_' + NOW]: CUR, ['chr6_bk_fix409_' + NOW]: JSON.stringify({ key: SLOT, blob: CUR }), ['chr6_bk_fix538_' + NOW]: JSON.stringify({ key: SLOT, blob: CUR }),
+  ['chr6_bk_fix390']: CUR, ['chr6_bk_p2a_' + NOW]: '[]', ['chr6_bk_cloudsync_' + (NOW + 1)]: '{}', ['chr6_bk_fix489_chr6_slot_' + SID.toUpperCase()]: CUR };
+const pullIntact = X => Object.keys(PULL_LS).every(k => X.data.get(k) === PULL_LS[k]);
+{ for (const k of Object.keys(KP)) { const sh = world().B._t.shapeOf(KP[k]); A(sh && sh.kind === 'pull' && sh.sid === SID && sh.wrap === (k === 'home'), 'r4 shapeOf: ' + k + ' -> kind pull, story id captured', sh); }
+  for (const k of Object.keys(NOT_PULL)) { const sh = world().B._t.shapeOf(k); A(!sh || sh.kind !== 'pull', 'r4 shapeOf: not a pull key: ' + k.replace(SID, '<id>'), sh); } }
+{ const keys = UNRELATED().concat(Object.keys(NOT_PULL)); const ls = Object.assign({}, PULL_LS, NOT_PULL); const before = snap(world({ ls: Object.assign({ [MK]: clean(HS.sv1) }, ls) }), keys.concat([MK]));
+  const { X, r, fetches } = await prune({ ls });
+  A(r && r.ok && r.released === 7 && JSON.stringify(r.refused) === '{}', 'r4 PRUNE: the 3 pull backups (pull-ahead longer than the body + extra top field, fix469 of another first turn, fix489 with a differing cfg) released with the 4 old ones', r);
+  A(Object.keys(PULL_LS).every(k => !X.data.has(k)), 'r4 PRUNE: pull-ahead, fix469 and fix489 backups of the CLEAN proven live story removed');
+  A(JSON.stringify(snap(X, keys.concat([MK]))) === JSON.stringify(before), 'r4 PRUNE: cloudsync_del / home_meta / fix680 / fix469 without a story id / legacy chr6 / near misses / fix458 / fix573 / fix409 / fix538 / body / side keys byte-identical',
+    keys.filter(k => before[k] !== (X.data.has(k) ? X.data.get(k) : null)));
+  A(X.log.writes.filter(w => w.startsWith('rem:')).sort().join() === ['rem:' + K.bk1, 'rem:' + K.sv1, 'rem:' + KP.home, 'rem:' + KP.f469, 'rem:' + KP.f489].sort().join(), 'r4 PRUNE: removes exactly the 2 old + 3 pull keys', X.log.writes.filter(w => w.startsWith('rem:')));
+  const gl = X.G.gateLog().filter(e => e.intent === 'bkless1b-release'); A(gl.length === 5 && gl.every(e => e.code === 'deleted' && e.scoped === true && e.path === 'BKLESS1B'), 'r4 PRUNE: pull keys deleted through fix562 + the fix569 scoped gate', gl);
+  A(fetches() === 0 && X.hist.calls === 0 && X.cur.calls === 0 && X.lsh.calls === 1, 'r4 PRUNE: no cloud read', { f: fetches(), h: X.hist.calls });
+  const s = X.B.last(), ln = X.B.line(s); noSecrets(s, 'r4 summary');
+  A(s.byKind.pull === 3 && /・置き換え前 3）/.test(ln) && /消した古い控え: 7 件/.test(ln), 'r4 census: pull count in the per-kind breakdown (置き換え前 3)', ln); }
+{ const X = world({ src: SRC_SHIP, ls: Object.assign({ [MK]: clean(HS.sv1) }, PULL_LS) }); X.log.writes.length = 0; const s = await run(X);
+  A(s.covered === 7 && s.byKind.pull === 3 && X.log.writes.length === 0, 'r4 PRUNE dryRun: counts the 3 pull backups, writes nothing', s); }
+// pull alone (no other backups) of a story whose body is shorter than the pull backup: still released (no body-behind for pull)
+{ const { X, r } = await prune({ ls: Object.assign({ [GEN]: undefined, [K.bk1]: undefined, [K.bk2]: undefined, [K.bk3]: undefined, [K.sv1]: undefined }, PULL_LS) });
+  A(r.released === 3 && Object.keys(PULL_LS).every(k => !X.data.has(k)) && X.data.get(SLOT) === CUR, 'r4: pull backups alone, longer than the body -> released', { r, kept: X.B.last().kept }); }
+// keeps: every story-level guard
+async function pullKeep(label, o, why, opt) { o = Object.assign({}, o, { ls: Object.assign({}, PULL_LS, o.ls || {}) });
+  const { X, r } = await pkeep(label + ' [with pull backups]', o, why, opt);
+  A(pullIntact(X), 'r4 keeps pull backups: ' + label, Object.keys(PULL_LS).filter(k => X.data.get(k) !== PULL_LS[k]));
+  if (opt && opt.noRead) A(!X.log.reads.some(k => k in PULL_LS), 'r4: pull backup values not read: ' + label, X.log.reads.filter(k => k in PULL_LS));
+  return { X, r }; }
+await pullKeep('deleted story (tombstone row)', { ls: { chr6_slots_meta: JSON.stringify([{ id: SID, deleted: true, deletedAt: new Date().toISOString() }]) } }, 'not-live', { noRead: true });
+await pullKeep('no meta row', { ls: { chr6_slots_meta: '[]' } }, 'not-live', { noRead: true });
+await pullKeep('server row deleted', { lsRows: [{ id: SID, locked: false, deleted: true }] }, 'not-live', { noRead: true });
+await pullKeep('passcode (session token)', { ss: { ['chr6_storysess_' + SID]: 'tok' } }, 'passcode', { noRead: true });
+await pullKeep('passcode (server row locked)', { lsRows: [{ id: SID, locked: true, deleted: false }] }, 'passcode', { noRead: true });
+await pullKeep('passcode unknown (listshadow failed)', { lsRows: 'fail' }, 'passcode-unknown', { noRead: true });
+await pullKeep('recovery pending (f911 stash)', { ls: { ['v292Dfix402_f911_' + SID]: '{}' } }, 'recovery-pending', { noRead: true });
+await pullKeep('recovery pending (fix721 txn)', { ls: { v292Dfix721_txn: JSON.stringify({ state: 'PREPARED' }) } }, 'recovery-pending', { noRead: true });
+await pullKeep('SOL1 off', { ls: { v292DfixSOL1Off: '1' } }, 'open-lock-off', { noRead: true });
+await pullKeep('Vault v2 hidden, Vault locked', { v2: [SID], vaultUi: { hasVault: true, unlocked: false } }, 'vault-skipped', { noRead: true });
+await pullKeep('Vault v1 hidden while v2 unlocked', { hidden: [SID], vaultUi: { hasVault: true, unlocked: true } }, 'vault-v1', { noRead: true });
+await pullKeep('Vault v2 pending', { uni: { on: () => true, del: () => 'hold' } }, 'vault-v2-pending', { noRead: true });
+await pullKeep('marker not CLEAN', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID, state: 'DIRTY_LOCAL', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 }, inFlightSave: null }) } }, 'unsynced');
+await pullKeep('no marker', { ls: { [MK]: undefined } }, 'no-marker');
+await pullKeep('save in flight', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID, state: 'CLEAN', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 }, inFlightSave: { generation: 2 } }) } }, 'in-flight');
+await pullKeep('body not proven (body hash != marker fingerprint)', { ls: { [SLOT]: bodyOf(9) } }, 'body-not-in-cloud');
+await pullKeep('main body missing', { ls: { [SLOT]: undefined } }, 'body-missing');
+await pullKeep('open in another tab', { held: [{ name: 'chronicle:story-open:' + SID }] }, 'open-elsewhere');
+{ const { X, r } = await prune({ me: { entitlement: 'member' }, ls: PULL_LS }); A(r.code === 'off' && r.why === 'not-owner' && pullIntact(X) && !X.log.writes.length, 'r4 not the owner: pull backups kept', r); }
+{ const { X, r } = await prune({ ls: Object.assign({ v292DfixBKLESS1BOff: '1' }, PULL_LS) }); A(r.code === 'off' && pullIntact(X) && !X.log.writes.length, 'r4 kill v292DfixBKLESS1BOff: pull backups kept', r); }
+{ const { X, r } = await prune({ ls: Object.assign({ v292DfixBKLESS1Off: '1' }, PULL_LS) }); A(r.code === 'off' && pullIntact(X) && !X.log.writes.length, 'r4 kill v292DfixBKLESS1Off: pull backups kept', r); }
+{ const { X, r } = await prune({ v2: [SID], vaultUi: { hasVault: true, unlocked: true }, ls: PULL_LS });
+  A(r.released === 7 && Object.keys(PULL_LS).every(k => !X.data.has(k)), 'r4: Vault v2 story while unlocked -> pull backups released on the device', r); }
+// wrappers that are not exactly { ls: { chr6_slot_<this id>: string } } -> kept (pull-wrapper-unknown)
+for (const [label, v] of [['ls of another story', JSON.stringify({ ls: { ['chr6_slot_' + SID2]: CUR } })], ['two keys', JSON.stringify({ ls: { [SLOT]: CUR, x: '1' } })], ['not JSON', '{bad'], ['value not a string', JSON.stringify({ ls: { [SLOT]: { turns: [] } } })]]) {
+  const { X, r } = await prune({ ls: { [KP.home]: v } }); A(r.released === 4 && X.data.get(KP.home) === v && X.B.last().kept['pull-wrapper-unknown'] === 1, 'r4: pull-ahead wrapper ' + label + ' -> kept (pull-wrapper-unknown)', { r, kept: X.B.last().kept }); }
+{ const { X, r } = await prune({ ls: { [KP.f469]: '' } }); A(r.released === 4 && X.data.get(KP.f469) === '' && X.B.last().kept['shape-unknown'] === 1, 'r4: empty fix469 backup -> kept (shape-unknown)', { r, kept: X.B.last().kept }); }
+{ const { X, r } = await prune({ ls: { [KP.f469]: bodyOf(7, { storyId: SID2 }) } }); A(r.released === 4 && X.data.has(KP.f469) && X.B.last().kept['owner-foreign'] === 1, 'r4: fix469 backup that names another story -> kept (owner-foreign)', { r, kept: X.B.last().kept }); }
+{ const { X, r } = await prune({ ls: Object.assign({ ['chr6_bk_fix469_chr6_slot_' + SID2]: bodyOf(2), [MK]: clean(HS.sv1) }, PULL_LS) });
+  A(X.data.get('chr6_bk_fix469_chr6_slot_' + SID2) === bodyOf(2) && X.B.last().kept['no-marker'] === 1 && r.released === 7, 'r4: a pull backup of another story (no CLEAN marker there) kept while this story\'s are released', { r, kept: X.B.last().kept }); }
+// delete-time re-checks (during the Web Locks query)
+for (const [label, mut, why] of [['marker moved', d => d.set(MK, clean(HS.gA)), 'marker-moved'], ['body changed', d => d.set(SLOT, bodyOf(8, { mode: 'z' })), 'body-changed'],
+  ['pull value changed', d => d.set(KP.f469, VP.f469 + ' '), 'changed'], ['recovery stash appeared', d => d.set('v292Dfix402_f911_' + SID, '{}'), 'recovery-pending']]) {
+  let q = 0; const X = world({ src: SRC_SHIP, ls: Object.assign({ [MK]: clean(HS.sv1), [GEN]: '[]', [K.bk1]: undefined, [K.bk2]: undefined, [K.bk3]: undefined, [K.sv1]: undefined }, PULL_LS) });
+  X.w.navigator.locks.query = () => { if (!q++) mut(X.data); return Promise.resolve({ held: [], pending: [] }); };
+  const r = await X.B.releaseCovered(null, { gapMs: 0 });
+  const left = Object.keys(PULL_LS).filter(k => X.data.has(k));
+  A(r.refused[why] >= 1 && (why === 'changed' ? left.length === 1 && left[0] === KP.f469 : left.length === 3), 'r4 delete-time re-check: ' + label + ' -> ' + why + ', kept', { r, left }); }
+// stage B / B2 (prune constant off): pull backups are not candidates, values not read
+{ const X = world({ src: SRC_DEL, ls: Object.assign({ [MK]: clean(HS.sv1) }, PULL_LS) }); X.log.reads.length = 0; const s = await run(X);   // dry-run: no gate call (fix562's own inventory reads every key when a deletion goes through it)
+  A(s.kept['pull-prune-only'] === 3 && s.byKind.pull === 0 && !X.log.reads.some(k => k in PULL_LS), 'r4: prune constant off (stage B) -> pull backups not candidates, values not read', { s, reads: X.log.reads.filter(k => k in PULL_LS) });
+  const r = await X.B.releaseCovered(null, { gapMs: 0 }); A(pullIntact(X) && X.B.last().kept['pull-prune-only'] === 3 && !Object.keys(r.refused).some(k => /pull/.test(k)), 'r4: prune constant off (stage B delete) -> pull backups kept', { r, kept: X.B.last().kept }); }
+// fix562 'bkless1b-release' with pull keys
+{ const ls = Object.assign({}, PULL_LS, NOT_PULL, { ['chr6_bk_fix469_chr6_slot_' + SID2]: bodyOf(2) });
+  for (const k of Object.keys(KP)) { const r = attempt({ ls }, { key: KP[k], p: { pull: true } }); A(r.allow && r.gate === 'deleted' && r.gone, 'r4 fix562/fix569: pull proof for ' + k + ' -> allowed, deleted', r); }
+  for (const [label, opt, o] of [['pull key without proof.pull', { key: KP.f469 }], ['pull proof for another story\'s pull key', { key: 'chr6_bk_fix469_chr6_slot_' + SID2, p: { pull: true } }],
+    ['proof story id SID2 for this story\'s pull key', { key: KP.f469, p: { pull: true, storyId: SID2 } }], ['guard key with proof.pull', { key: K.bk1, p: { pull: true } }],
+    ['pull proof marked b2', { key: KP.f469, p: { pull: true, b2: true } }, { src: SRC_B2, ls: Object.assign({ v292DfixBKLESS1B2Only: SID }, ls) }]].concat(Object.keys(NOT_PULL).map(k => ['not a pull key ' + k.replace(SID, '<id>'), { key: k, p: { pull: true } }]))) {
+    const r = attempt(o || { ls }, opt); A(!r.allow && r.why === 'key-not-in-proof' && !r.gone, 'r4 fix562 refuses: ' + label + ' (key-not-in-proof)', r); }
+  { const r = attempt({ ls: Object.assign({ [MK]: clean(HS.sv1) }, ls) }, { key: KP.f469, p: { pull: true } }); A(!r.allow && r.why === 'proof-not-clean' && !r.gone, 'r4 fix562: pull proof whose hash is not the marker fingerprint -> proof-not-clean (L3 kept)', r); }
+  { const r = attempt({ ls: Object.assign({ chr6_slots_meta: JSON.stringify([{ id: SID, deleted: true }]) }, ls) }, { key: KP.f469, p: { pull: true } }); A(!r.allow && r.why === 'not-live-story' && !r.gone, 'r4 fix562: pull key of a deleted story -> not-live-story', r); } }
+
 // ---------- 6. sources ----------
 { const BK = rd('v292DfixBKLESS1-release.js');
   const want = ['function vaultWhy', 'function markerProof', 'function fpOf', 'function turnsN', 'var REC_TOP', 'var CFG_ALLOW', 'var NONSTORY', 'function nonRecordCfg', 'function lossWhy'];
@@ -589,7 +679,7 @@ await pkeep('L2 Vault v2 hidden but VAULTGATE2 missing', { v2: [SID], noGate2: t
   const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
   A(!/\bfetch\s*\(/.test(code) && !/removeItem/.test(code) && !/console\./.test(code), 'BKLESS1B: no fetch, no removeItem (deletes only through the fix569 gate), no console logging');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-pr1"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=');   /* FORK1 bumped the cb (fix697 gained copyHistoryOnce); the order is what matters */
+  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-pr2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=');   /* FORK1 bumped the cb (fix697 gained copyHistoryOnce); the order is what matters */
   A(a > b && b > 0 && c > 0 && c < a, 'home.html loads BKLESS1B (after RESTORE1, after fix697 with projectionV2From)', { a, b, c });
   A(!idx.includes('v292DfixBKLESS1B'), 'index.html does not load BKLESS1B');
   A(/__v292DfixBKLESS1B[\s\S]{0,400}onSummary[\s\S]{0,300}'bkless1b'/.test(home) && /census=1/.test(home), 'home.html: ?census=1 line with mark bkless1b'); }

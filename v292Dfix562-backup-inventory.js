@@ -1107,8 +1107,16 @@
      lastConfirmed.fingerprint と同じときだけ許す（違う・読めない → 'proof-not-clean'）。 */
   var B1B_INTENT = 'bkless1b-release', B1B_TTL_MS = 60000, b1bArmed = null;
   var B1B_KEY_RE = /^chr6_bk_(guard|saveto)_(?:chr6_slot_)?([0-9a-z]+)_(\d{10,16})$/;
+  /* ★PRUNE1 r4（Owner 決定 B・2026-12-03 21:03）: BKLESS1B の kind 'pull' と同じ形だけ（HOME の置き換え前 chr6_bk_home_pull_ahead_<ts>_chr6_slot_<id>・
+     fix469 / fix489 の話者の補正の前 chr6_bk_fix469_chr6_slot_<id> / chr6_bk_fix489_chr6_slot_<id>）。proof.pull === true かつ b2 でない proof のときだけ・同じ物語 id。
+     ほかの形のキーは proof.pull があれば断る（取り違えない）。L3（印の fingerprint）はそのまま */
+  var B1B_PULL_RE = /^chr6_bk_(?:home_pull_ahead_(\d{10,16})_|fix469_|fix489_)chr6_slot_([0-9a-z]+)$/;
   function b1bOff(){ return lsg('v292DfixBKLESS1BOff') === '1' || lsg('v292DfixBKLESS1Off') === '1'; }
-  function b1bKeyOk(k, sid){ var m = B1B_KEY_RE.exec(String(k)); return !!(m && m[2] === sid); }
+  function b1bKeyOk(k, sid, p){
+    var mp = B1B_PULL_RE.exec(String(k));
+    if (mp) return !!(mp[2] === sid && p && p.pull === true && p.b2 !== true);
+    if (p && p.pull !== undefined) return false;
+    var m = B1B_KEY_RE.exec(String(k)); return !!(m && m[2] === sid); }
   function bkless1bArm(proof){
     if (b1bOff()) return null;
     try { var BB = window.__v292DfixBKLESS1B; if (!BB) return null;
@@ -1129,7 +1137,7 @@
     if (p.v !== 1 || p.kind !== 'BKLESS1B') return 'proof-shape';
     var sid = String(p.storyId == null ? '' : p.storyId);
     if (!S1_ID_RE.test(sid) || KEY1_LEGACY[sid]) return 'proof-story-shape';
-    if (k !== p.key || !b1bKeyOk(k, sid)) return 'key-not-in-proof';
+    if (k !== p.key || !b1bKeyOk(k, sid, p)) return 'key-not-in-proof';
     if (p.covered !== true || !A1_HEX64.test(String(p.hash || ''))) return 'proof-not-covered';
     if (p.b2 !== true){ var mk = null; try { mk = JSON.parse(lsg('v292Dfix402_f781g_' + sid)); } catch(eM){ mk = null; }   /* ★PRUNE1 r3（L3） */
       var lc = mk && typeof mk === 'object' ? mk.lastConfirmed : null;

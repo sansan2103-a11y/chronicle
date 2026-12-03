@@ -65,11 +65,17 @@
  *   'vault-v1' Vault の道は Vault（v2）で隠した物語だけ（fix889／chr6_vault_hidden に載る＝v1 の隠し・VAULTGATE2 が v2 の解錠中と言わない → 残す）。
  *   'passcode' / 'passcode-unknown' PRUNE1 はパスコードの物語を、端末の印（chr6_storysess_）に加えて STORE1b と同じサーバーの行の locked で見る
  *     （fix697 listShadowBasisOnce＝listshadow を 1 回の実行で 1 回だけ・本文は返らない・id と locked だけ使う）。読めない・行が無い → 全部残す。
+ * PRUNE1 r4（Owner 決定 B・2026-12-03 21:03）: 物語のキーを名前に持つ、ほかの古い控えも消す（kind 'pull'・PRUNE の道だけ）:
+ *   chr6_bk_home_pull_ahead_<ts>_chr6_slot_<id>（HOME がクラウドの新しい版で端末の本体を置き換える前の控え）・chr6_bk_fix469_chr6_slot_<id>・chr6_bk_fix489_chr6_slot_<id>
+ *   （話者の補正の前の控え。fix784 以前は別タブの物語が入ることがあった）。クラウドに届かなかった遊びがこの控えにしか無くても消えてよい（Owner 了承）。
+ *   'pull' だけ、同じ系譜を前提にした確認（body-behind・other-lineage・lossWhy）をしない。物語の確認はすべて同じ: 持ち主・kill・生きている物語（削除済みは残す）・
+ *   holdWhy・SOL1Off・パスコード（listshadow の locked／不明 → 残す）・Vault は v2 の解錠中だけ・同期の印 CLEAN ＋ 今の本体の hash ＝ fingerprint・Web Locks・
+ *   消す直前の印／本体／控えの生の値の読み直し。fix562 は proof.pull:true の 'pull' の形のキーを、同じ物語 id・印の fingerprint（L3）のときだけ受ける。
  */
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixBKLESS1B) return;
-  var VERSION = 'BKLESS1B-r3', OFF = 'v292DfixBKLESS1BOff', VFLAG = 'v292DfixBKLESS1BVault', BK_ON = 'v292DfixBKLESS1On', BK_OFF = 'v292DfixBKLESS1Off';
+  var VERSION = 'BKLESS1B-r4', OFF = 'v292DfixBKLESS1BOff', VFLAG = 'v292DfixBKLESS1BVault', BK_ON = 'v292DfixBKLESS1On', BK_OFF = 'v292DfixBKLESS1Off';
   var BKB_FOLLOW_OWNER_GO = true;   /* BKLESS1 の BK_OWNER_GO と同じ値にする（試験で一致を確かめる） */
   var BKB_DELETE_GO = false;        /* GPT #127-ZQ: 本物の削除は HOLD（再裁定まで false） */
   var BKB_VAULT_GO = false;         /* Vault の道（既定 OFF・再裁定の後に定数を変えて出荷するときだけ開く） */
@@ -79,6 +85,10 @@
   var DELAY_MS = 60000, GAP_MS = 800, RETRY_MS = 15000, TRIES = 6, CC2_SRC = 'v292Dfix743-cc2-client.js?cb=20261006-n2';
   var ID_RE = /^s[0-9a-z]{8,10}$/, LEGACY = { a: 1, b: 1, c: 1, 'default': 1, chr6: 1 }, HEX64 = /^[0-9a-f]{64}$/;
   var GEN_RE = /^__gen_chr6_slot_([0-9a-z]+)$/, BK_RE = /^chr6_bk_(guard|saveto)_(?:chr6_slot_)?([0-9a-z]+)_(\d{10,16})$/;
+  /* ★PRUNE1 r4（Owner 決定 B・2026-12-03 21:03）: 物語のキーを名前に持つ、ほかの古い控え（kind 'pull'）。書き手が分かる形だけ:
+       chr6_bk_home_pull_ahead_<ts>_chr6_slot_<id>（home.html backupAheadSlot・クラウドの新しい版で端末の本体を置き換える前・値は { at, reason, ls: { chr6_slot_<id>: 本体 } }）
+       chr6_bk_fix469_chr6_slot_<id> / chr6_bk_fix489_chr6_slot_<id>（fix469 / fix489 の話者の補正の前・値は本体そのもの・fix784 以前は別タブの物語の本体が入ることがあった） */
+  var PULL_RE = /^chr6_bk_(?:home_pull_ahead_(\d{10,16})_|fix469_|fix489_)chr6_slot_([0-9a-z]+)$/;
   var SLOT_PRE = 'chr6_slot_', MK_PRE = 'v292Dfix402_f781g_', INTENT = 'bkless1b-release';
   var st = { runs: 0, auto: null, busy: false, last: null, releases: 0, released: 0, releasedChars: 0, refused: {}, err: 0,
     b2Runs: 0, b2Sent: 0, b2Deposited: 0, b2Dup: 0, b2Released: 0, b2ReleasedChars: 0, b2Refused: {} };
@@ -198,6 +208,12 @@
       for (var i = 0; i < rows.length; i++) { var r = rows[i]; if (!r || String(r.id) !== id) continue; return r.deleted === true ? 'not-live' : (r.locked ? 'passcode' : null); }
       return 'passcode-unknown'; }, function () { return 'passcode-unknown'; });
   }
+  /* ★PRUNE1 r4: home の置き換え前の控えの包み { ls: { chr6_slot_<id>: 本体 } } から、その物語の本体だけを取り出す（鍵がちょうど 1 つ・同じ物語・文字列）。形が違う → null */
+  function pullInner(raw, id) {
+    var o = J(raw, null); if (!isObj(o) || !isObj(o.ls)) return null;
+    var ks = Object.keys(o.ls); if (ks.length !== 1 || ks[0] !== SLOT_PRE + id || typeof o.ls[ks[0]] !== 'string') return null;
+    return o.ls[ks[0]];
+  }
   function lsKeys() { var out = []; try { var L = root.localStorage; for (var i = 0; i < L.length; i++) { var k = L.key(i); if (k != null) out.push(k); } } catch (e) {} return out; }
 
   /* ---- hash（端末の中だけ） ---- */
@@ -255,6 +271,7 @@
   function shapeOf(k) {
     var m = GEN_RE.exec(k); if (m) return { key: k, sid: m[1], kind: 'gen' };
     m = BK_RE.exec(k); if (m) return { key: k, sid: m[2], kind: m[1], ts: +m[3] };
+    m = PULL_RE.exec(k); if (m) return { key: k, sid: m[2], kind: 'pull', ts: m[1] ? +m[1] : null, wrap: !!m[1] };   /* ★PRUNE1 r4 */
     return null;
   }
   function candidates() {
@@ -282,7 +299,9 @@
     var body = J(bodyRaw, null), bn = turnsN(body); if (bn < 0 || !isObj(body)) return keepAll('body-unreadable');
     var curCfg = nonRecordCfg(body.cfg), maxT = -1;
     for (var i = 0; i < keys.length; i++) {
-      var c = keys[i], raw = g(c.key);
+      var c = keys[i];
+      if (c.kind === 'pull' && BKB_PRUNE_GO !== true) { items.push({ kind: 'pull', why: 'pull-prune-only' }); continue; }   /* ★PRUNE1 r4: 'pull' は PRUNE の道だけ（値も読まない） */
+      var raw = g(c.key);
       if (raw == null) { items.push({ kind: c.kind, why: 'gone' }); continue; }
       if (c.kind === 'gen') {
         var arr = J(raw, null); if (!isArr(arr)) { items.push({ kind: 'gen', why: 'gen-unreadable' }); continue; }
@@ -292,6 +311,11 @@
           if (x.h !== undefined) { items.push({ kind: 'gen', why: 'gen-tagged' }); continue; }   /* h のある世代は BKLESS1 の受け持ち */
           items.push({ kind: 'gen', key: c.key, keyRaw: raw, t: x.t, turns: x.turns, data: x.data, d: dx, n: nx, chars: x.data.length, at: x.t });
         }
+      } else if (c.kind === 'pull') {   /* ★PRUNE1 r4: 本体より長くてもよい（Owner 決定 B）ので maxT には入れない（ほかの控えの body-behind を変えない） */
+        var inner = c.wrap ? pullInner(raw, id) : raw;
+        if (inner == null) { items.push({ kind: 'pull', why: 'pull-wrapper-unknown' }); continue; }
+        var dp = J(inner, null);
+        items.push({ kind: 'pull', key: c.key, keyRaw: raw, data: inner, d: dp, n: turnsN(dp), chars: c.key.length + raw.length, at: c.ts });
       } else {
         var d = J(raw, null), n = turnsN(d); if (n > maxT) maxT = n;
         items.push({ kind: c.kind, key: c.key, keyRaw: raw, data: raw, d: d, n: n, chars: c.key.length + raw.length, at: c.ts });
@@ -301,6 +325,7 @@
     for (var q = 0; q < items.length; q++) { var it = items[q]; if (it.why) continue;
       if (!isObj(it.d) || it.n < 0) { it.why = 'shape-unknown'; continue; }
       var f = fpOf(it.d); if (f && f !== id && f !== SLOT_PRE + id) { it.why = 'owner-foreign'; continue; }
+      if (it.kind === 'pull') { if (BKB_PRUNE_GO === true) todo.push(it); else it.why = 'pull-prune-only'; continue; }   /* ★PRUNE1 r4（Owner 決定 B）: 同じ系譜を前提にした確認（body-behind・other-lineage・lossWhy）はしない。物語の確認（上の全部）と下の「今の版が保存済み」は同じ */
       if (bn < maxT) { it.why = 'body-behind'; continue; }   /* 本体がどれかの控えより短い＝控えが唯一の写しかもしれない */
       var lg = lineageWhy(it.d, body); if (lg) { it.why = lg; continue; }   /* ★PRUNE1 r3（H1）: 別の物語の控え（fix490 が別の物語で上書きされる時に取った控え・saveto）は残す */
       var lw = lossWhy(it.d, curCfg); if (lw) { it.why = lw; continue; }
@@ -411,8 +436,8 @@
   /* 全部の物語を 1 つずつ → Promise<{ sum, plan }>（plan は消す道だけが使う・外へ出さない） */
   function survey(opt) {
     opt = opt || {};
-    var sum = { v: 1, at: 0, on: true, covered: 0, coveredChars: 0, kept: {}, byKind: { gen: 0, guard: 0, saveto: 0 }, stories: 0, cloudReads: 0, vaultStories: 0, vaultPath: vaultPathOn(), dryRun: opt.release !== true,
-      b2: b2Off() ? 'kill' : 'on', lockReads: 0, deposit: 0, depositChars: 0, depByKind: { gen: 0, guard: 0, saveto: 0 }, b2kept: {}, curReads: 0 };   /* ★B2: 預けられる（数だけ） */
+    var sum = { v: 1, at: 0, on: true, covered: 0, coveredChars: 0, kept: {}, byKind: { gen: 0, guard: 0, saveto: 0, pull: 0 }, stories: 0, cloudReads: 0, vaultStories: 0, vaultPath: vaultPathOn(), dryRun: opt.release !== true,
+      b2: b2Off() ? 'kill' : 'on', lockReads: 0, deposit: 0, depositChars: 0, depByKind: { gen: 0, guard: 0, saveto: 0, pull: 0 }, b2kept: {}, curReads: 0 };   /* ★B2: 預けられる（数だけ） */
     var cs = candidates(), plan = [], plan2 = []; if (cs.bad) bump(sum.kept, 'id-shape', cs.bad);
     var gap = opt.gapMs != null ? opt.gapMs : GAP_MS;
     return cs.order.reduce(function (p, id, k) {
@@ -458,6 +483,7 @@
   /* 1 つの控えを外す（段階 B: 確かめた hash = it.h / B2: 預けて読み戻した hash・proof に b2:true）。消す直前の確認は両方で同じ */
   function dropOne(sid, it, a, cur, hash, b2) {
     if (b2 ? !b2On(sid) : !deleteOn()) return Promise.resolve('off');
+    if (it.kind === 'pull' && (b2 || it.prune !== true || BKB_PRUNE_GO !== true)) return Promise.resolve('pull-prune-only');   /* ★PRUNE1 r4 */
     if (acct() !== a) return Promise.resolve('account-changed');
     if (!liveOnly(sid)) return Promise.resolve('not-live');
     var vaultNow = function () { var vw = vaultWhy(sid); if (vw && !(vw === 'vault' && it.vault === true && vaultPathOn())) return vw === 'vault' ? 'vault-skipped' : vw;
@@ -473,7 +499,7 @@
       var pw2 = pruneWhy(); if (pw2) return pw2;
       var hw2 = holdWhy(sid); if (hw2) return hw2;   /* ★PRUNE1 r3: Lock の照会を待つ間に戻すための記録ができた → 残す */
       var bodyRaw = g(SLOT_PRE + sid); if (bodyRaw == null) return 'body-missing';
-      var bn = turnsN(J(bodyRaw, null)); if (bn < 0) return 'body-unreadable'; if (bn < it.n) return 'body-behind';
+      var bn = turnsN(J(bodyRaw, null)); if (bn < 0) return 'body-unreadable'; if (it.kind !== 'pull' && bn < it.n) return 'body-behind';   /* ★PRUNE1 r4: 'pull' は本体より長くてもよい */
       var expect = Object.prototype.hasOwnProperty.call(cur, it.key) ? cur[it.key] : it.keyRaw;
       var raw = g(it.key);                                     /* ★GPT #127-ZQ: 消す直前に生の値を読み直して比べる */
       if (raw == null) return 'gone';
@@ -495,6 +521,7 @@
       try {
         var proof = { v: 1, kind: 'BKLESS1B', storyId: sid, key: it.key, bytes: raw.length, fnv: fnv, hash: hash, covered: true, accountId: a, armedAt: Date.now() };
         if (b2) proof.b2 = true;   /* ★B2: fix562 は BKB_DELETE_GO ではなく b2On(storyId) で登録する */
+        if (it.kind === 'pull') proof.pull = true;   /* ★PRUNE1 r4: fix562 は 'pull' の形のキーを proof.pull:true（b2 でない）のときだけ受ける */
         armed = I.bkless1bArm(proof);
         if (!armed) return 'arm-refused';
         var pol = null; try { pol = I.deletePolicy({ key: it.key, value: raw, intent: INTENT, bkless1bProof: armed }); } catch (eP) { pol = null; }
@@ -610,7 +637,7 @@
     var bk = s.byKind || {};
     var rl = st.releases ? ('／消した古い控え: ' + st.released + ' 件・約 ' + K(st.releasedChars) + ' 字' + (Object.keys(st.refused).length ? '（残した: ' + Object.keys(st.refused).map(function (k) { return k + ' ' + st.refused[k]; }).join('・') + '）' : '')) : '';
     return (BKB_PRUNE_GO === true ? '消してよい古い控え（今の版はクラウドに保存済み）: ' : 'クラウドと同じと確かめられた古い控え: ') + (s.covered || 0) + ' 件・約 ' + K(s.coveredChars) + ' 字' + (st.releases ? '' : '（まだ消していません）') + rl
-      + '（世代 ' + (bk.gen || 0) + '・上書き前 ' + (bk.guard || 0) + '・別の物語へ保存 ' + (bk.saveto || 0) + '）'
+      + '（世代 ' + (bk.gen || 0) + '・上書き前 ' + (bk.guard || 0) + '・別の物語へ保存 ' + (bk.saveto || 0) + '・置き換え前 ' + (bk.pull || 0) + '）'
       + '／確かめられず残す: ' + (ks.length ? ks.join('・') : 'なし') + '／物語 ' + (s.stories || 0) + '・照会 ' + (s.cloudReads || 0) + (s.vaultPath ? '・Vault の道 ON（' + (s.vaultStories || 0) + '）' : '')
       + (BKB_PRUNE_GO === true && !s.b2run ? '' : b2line(s));   /* ★PRUNE1: 預ける道は動かない（数えない）ので出さない */
   }

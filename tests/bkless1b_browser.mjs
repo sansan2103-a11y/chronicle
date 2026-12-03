@@ -169,6 +169,11 @@ async function sc2(browser) {
 }
 async function sc3(browser) {   // PRUNE1 (Owner ruling 2026-12-03 20:17): the shipped file (prune on) releases old backups of the CLEAN story on HOME, no cloud read
   const w = world(), W = mkServer(w); W.prune = true;
+  /* PRUNE1 r4 (Owner decision B): kind 'pull' backups of the CLEAN story (HOME pull-ahead wrapper with a longer body, fix469 of another first turn) + unrelated chr6_bk_ keys */
+  const PK = { ['chr6_bk_home_pull_ahead_' + (NOW - 7 * HOUR) + '_' + BODY(w.X)]: JSON.stringify({ at: NOW - 7 * HOUR, reason: 'fix659-adopt-cloud', ls: { [BODY(w.X)]: bodyOf(14) } }),
+    ['chr6_bk_fix469_' + BODY(w.X)]: JSON.stringify(Object.assign(JSON.parse(bodyOf(13)), { turns: [{ inputType: 'DO', playerText: '別', narrative: '別の始まり。' }] })) };
+  const UNREL = { chr6_bk_fix680: bodyOf(3), ['chr6_bk_cloudsync_del_' + NOW]: '{}', ['chr6_bk_home_meta_' + NOW]: '[]' };
+  Object.assign(w.dev, PK, UNREL);
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   try {
     await ctx.route('**/*', W.handle);
@@ -181,15 +186,16 @@ async function sc3(browser) {   // PRUNE1 (Owner ruling 2026-12-03 20:17): the s
     for (let i = 0; i < 120 && !line; i++) { await sleep(250); line = await page.evaluate(() => { const ds = [...document.querySelectorAll('#note .note[data-ext="bkless1b"]')]; const d = ds.find(x => /消した古い控え/.test(x.textContent)); return d ? d.textContent : null; }).catch(() => null); }
     const st = await page.evaluate(() => window.__v292DfixBKLESS1B && window.__v292DfixBKLESS1B.status()).catch(() => null);
     INFO('status', st && { auto: st.auto, released: st.released, refused: st.refused }); INFO('line', line);
-    A('PRUNE: the HOME auto run releases (code run-release): 3 released (2 generations + the guard backup), nothing refused', st && st.auto && st.auto.code === 'run-release' && st.released === 3 && JSON.stringify(st.refused) === '{}', st && { auto: st.auto, released: st.released, refused: st.refused });
-    A('PRUNE census line: 「消してよい古い控え（今の版はクラウドに保存済み）: 3 件…／消した古い控え: 3 件…」, kept loss-extra-top 1, no id', !!line && /消してよい古い控え（今の版はクラウドに保存済み）: 3 件・約 \d+K 字／消した古い控え: 3 件/.test(line) && /loss-extra-top 1/.test(line) && !line.includes(w.X) && !line.includes(w.Y), line);
+    A('PRUNE: the HOME auto run releases (code run-release): 5 released (2 generations + the guard backup + 2 pull backups, r4), nothing refused', st && st.auto && st.auto.code === 'run-release' && st.released === 5 && JSON.stringify(st.refused) === '{}', st && { auto: st.auto, released: st.released, refused: st.refused });
+    A('PRUNE census line: 「消してよい古い控え（今の版はクラウドに保存済み）: 5 件…／消した古い控え: 5 件…（…置き換え前 2）」, kept loss-extra-top 1, no id', !!line && /消してよい古い控え（今の版はクラウドに保存済み）: 5 件・約 \d+K 字／消した古い控え: 5 件/.test(line) && /・置き換え前 2）/.test(line) && /loss-extra-top 1/.test(line) && !line.includes(w.X) && !line.includes(w.Y), line);
     A('PRUNE: no listhistory, no putdevold (no cloud read for the old backups)', W.api.filter(a => a.op === 'listhistory' || a.op === 'putdevold').length === 0, W.api.filter(a => a.op === 'listhistory' || a.op === 'putdevold'));
     await sleep(1000);
     const after = await dumpLS(insp), gk = '__gen_chr6_slot_' + w.X, gd = 'chr6_bk_guard_', sv = 'chr6_bk_saveto_';
     A('PRUNE: both generation entries removed from the same __gen_ array (key kept, now [])', after[gk] === '[]', after[gk] && after[gk].slice(0, 60));
     const kG = Object.keys(before).filter(k => k.startsWith(gd)), kS = Object.keys(before).filter(k => k.startsWith(sv));
     A('PRUNE: the guard backup removed; the saveto backup with an extra top-level field kept byte-identical', kG.length === 1 && !(kG[0] in after) && kS.length === 1 && after[kS[0]] === before[kS[0]], { kG, kS });
-    const keep = Object.keys(before).filter(k => !k.startsWith(gd) && k !== gk && !/^v292Dfix(562|569|660)|^v292DfixSTORE1|^v292DfixBKLESS1B/.test(k) && /^(chr6_|v292Dfix402_|v292Dfix307|v292aiInstr)/.test(k));
+    A('PRUNE r4: the pull-ahead and fix469 backups removed; unrelated chr6_bk_ keys (fix680 / cloudsync_del / home_meta) byte-identical', Object.keys(PK).every(k => !(k in after)) && Object.keys(UNREL).every(k => after[k] === before[k]), { pk: Object.keys(PK).filter(k => k in after), un: Object.keys(UNREL).filter(k => after[k] !== before[k]) });
+    const keep = Object.keys(before).filter(k => !k.startsWith(gd) && k !== gk && !(k in PK) && !/^v292Dfix(562|569|660)|^v292DfixSTORE1|^v292DfixBKLESS1B/.test(k) && /^(chr6_|v292Dfix402_|v292Dfix307|v292aiInstr)/.test(k));
     A('PRUNE: the current bodies, side keys, sync markers and the other story byte-identical', keep.length >= 9 && keep.every(k => after[k] === before[k]), keep.filter(k => after[k] !== before[k]));
     A('PRUNE: no story write to the server, no page error, no dialog', !W.writes.some(x => STORY_WRITE.test(String(x))) && !W.cons.length, { writes: W.writes, cons: W.cons });
   } finally { await ctx.close(); }
