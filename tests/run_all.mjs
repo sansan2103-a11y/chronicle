@@ -454,6 +454,15 @@ try {
   check('BKLESS1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- BKLESS1B (stage B dry-run, GPT #127-ZQ; HOME only; same people as BKLESS1; real deletion HOLD: BKB_DELETE_GO = false; kill v292DfixBKLESS1BOff) ----------
+try {
+  const bb = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'bkless1b.test.mjs')], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(bb.stdout || '');
+  check('BKLESS1B: an old backup (generation without h / fix490 guard / saveto) of a live story is counted as covered only when its device V2 hash (fix743 builder + fix697 projectionV2From, = the Worker content_hash domain) equals a listhistory serverHash or the CLEAN marker fingerprint, nothing outside the record would be lost and the main slot is present and not shorter; deleted / Vault (default) / passcode / off / kill are skipped without reading values; the dry-run writes nothing and reports counts only; deletion is off in the shipped file and, when on in tests, deletes exactly the covered backups through the fix562 bkless1b-release permission + fix569 gate after re-reading the raw value', /^OK bkless1b/m.test(ok) && bb.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('BKLESS1B: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

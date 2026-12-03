@@ -334,10 +334,10 @@
      匿名経路の実行 model は worker が CHR_PUBLIC_MODEL へ強制する（client の model は捨てられる）。 -->
 <script src="v292Dsmrc1-model-registry.js?cb=20261122-allonb"></script>
 <script src="v292Dfix698-mutation-bus.js?cb=20260908-fix837"></script>
-<script src="v292Dfix569-gc-shadow.js?cb=20261203-restore1"></script>
+<script src="v292Dfix569-gc-shadow.js?cb=20261203-bkb1"></script>
 <!-- ★fix660(A): DeleteGateway。物理削除の唯一の実行者（fix569 が捕捉済みの native を借りる） -->
 <script src="v292Dfix660-delete-gateway.js?cb=v292Dfix680"></script>
-<script src="v292Dfix562-backup-inventory.js?cb=20261203-restore1"></script>
+<script src="v292Dfix562-backup-inventory.js?cb=20261203-bkb1"></script>
 <script src="v292Dfix564-snapshot.js?cb=20261112-key1"></script>
 <!-- v292Dfix721(STEP4F): SAFE RESTORE ENGINE。fix291のimportAllを委譲で受け、
      NON-DESTRUCTIVE MERGE + default-deny + durable journal + boot rollbackで復元する。
@@ -362,7 +362,7 @@
 <script src="v292Dav2-data.js?cb=20261125-startpick1r3"></script>
 <!-- ★fix859 STORY_PASSCODE: story 単位の unlock token supplier。★fix705 より前に読む -->
 <script src="v292Dfix859-story-session.js?cb=20260916-sp2"></script>
-<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-bk1"></script>
+<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-bkb1"></script>
 <!-- ★fix860 STORY_PASSCODE: unlock dialog / passcode 管理 UI（supplier と fix697 の狭い口に依存） -->
 <script src="v292Dfix860-story-unlock-ui.js?cb=20260916-sp2"></script>
 <script src="v292Dfix729-title-sync.js?cb=20260909-fix842"></script>
@@ -391,7 +391,7 @@
 <script src="v292Dfix710-home-delete-autoresume.js?cb=20261020-bundle34-a"></script>
 <!-- ★★DL2 (S-2 / GPT #127-FJ): 物語を一覧から削除する（サーバの版を基準にした削除・確認は画面内のシート・受け取り側の片づけ・止まっている削除の一覧）。
      fix587 / fix697 / fix933 / fix710 より後。下の inline script が window.__v292DhomeDL2（render / all）を出す。kill = localStorage v292DfixDL2Off=1 -->
-<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261203-restore1"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261203-restore1"></script><script src="v292DfixRESTORE1-restore.js?cb=20261203-rs6"></script><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
+<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261203-restore1"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261203-restore1"></script><script src="v292DfixRESTORE1-restore.js?cb=20261203-rs6"></script><script src="v292DfixBKLESS1B-old.js?cb=20261203-bkb1"></script><!-- ★BKLESS1B（GPT #127-ZQ・段階 B は dry-run だけ）: h の無い古い世代と fix490 の上書き前の控えを、端末の中で計算した V2 hash がクラウドの版（listhistory／CLEAN の印）と同じか数える。HOME を開いて約 60 秒後に 1 回・数だけをメモリに・?census=1 に 1 行。BKLESS1 と同じ人だけ（Owner のアカウント）。消す道は BKB_DELETE_GO=false（HOLD）。Vault の道は解錠中＋鍵 v292DfixBKLESS1BVault=1 のときだけ。kill v292DfixBKLESS1BOff --><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
 <!-- ★B37-D (GPT #127-HF D): 物語カードの「…」→「この物語を削除」= DL2 の確認シート（openDelete）をそのまま開くだけ。OFF=localStorage v292DfixB37dOff=1 -->
 <script src="v292DfixB37-home-menu.js?cb=20261021-bundle37-a"></script>
 <!-- ★JR1 (GPT #127-HC): サーバーで削除済み（墓標）と確かめた物語を指す fix750 journal だけを退避する（写して読み戻し一致 → 元キーを消す）。サーバー書込 0・UI 変更 0。OFF=localStorage v292DfixJR1Off=1 -->
@@ -3617,6 +3617,10 @@
   try { if (/[?&]census=1(&|$)/.test(location.search)) setTimeout(function(){ try { var A = window.__v292DfixARCHIVE1; if (!A || typeof A.refreshCount !== 'function' || typeof window.__v292DhomeNoteAdd !== 'function') return;
       A.refreshCount().then(function(r){ if (!r || r.count == null) return; var w = A.who();
         window.__v292DhomeNoteAdd('［移した控え］' + r.count + ' 件・' + Math.round((r.chars || 0) / 1024) + 'K（別のアカウント ' + (r.otherAcct || 0) + ' 件）・移す処理 ' + (w.on ? 'ON' : 'OFF') + '（' + String(w.why || '-') + '）・HOME を開いて約 1 分後に移す' + (function(){ var L = A.lastRun && A.lastRun(); if (!L) return ''; var sk = L.skipped || {}, ks = Object.keys(sk).map(function(k){ return k + ' ' + sk[k]; }); return '／前回（' + Math.max(0, Math.round((Date.now() - L.at) / 60000)) + ' 分前）移した ' + (L.moved || 0) + ' 件・移さなかった理由: ' + (ks.length ? ks.join('・') : 'なし'); })(), 'archive1'); }, function(){}); } catch (e) {} }, 3500); } catch (e) {}
+  /* ★BKLESS1B: ?census=1 のとき、古い控えの照合（dry-run・HOME を開いて約 1 分後）の結果を 1 行（数と理由コードだけ・id は出さない）。結果が出たときに足す */
+  try { if (/[?&]census=1(&|$)/.test(location.search)) setTimeout(function(){ try { var B = window.__v292DfixBKLESS1B; if (!B || typeof B.onSummary !== 'function' || typeof window.__v292DhomeNoteAdd !== 'function') return;
+      var w0 = B.who(); if (!w0.on) window.__v292DhomeNoteAdd(B.line({ on: false, why: w0.why }), 'bkless1b');
+      B.onSummary(function(s){ try { var t = B.line(s); if (t) window.__v292DhomeNoteAdd(t, 'bkless1b'); } catch(eB1){} }); } catch(eB){} }, 3600); } catch(eB0){}
   /* ★EVICT1 r6c: 取り込みが止まって戻ったとき、開く前の確認が何と答えていたかを短く添える（Owner のアカウントだけ・id や題名は持たない） */
   function hy1Tag(){ try { var o = J(sessionStorage.getItem('v292DfixEVICT1_open'), null);
       if (!o || typeof o.at !== 'number' || !(Date.now() - o.at < 300000) || o.owner !== true) return '';   /* r6d: owner の印は記録を書いた時点のもの（いまはまだアカウントの答えが無い） */

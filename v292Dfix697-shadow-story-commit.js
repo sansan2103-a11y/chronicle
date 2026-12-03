@@ -666,14 +666,17 @@
          turnCount = body.turns.length / snippet = snippetOf(body)（V1 と同一実装を共有）。
        ・serializer は既存 canonicalString（stableStringify）のみ。duplicate 実装 0。
      read-only（storage write 0 / 通信 0 / commit 0）。 */
-  function projectionV2(id){
+  function projectionV2(id){ return projectionV2From(id, lsg); }
+  /* ★BKLESS1B（GPT #127-ZQ）: 同じ導出を、読む口（nativeGet）だけ差し替えて使う（端末の古い控えを chr6_slot_<id> として読ませ、その版の V2 hash を端末の中だけで出す）。
+     projectionV2(id) は projectionV2From(id, lsg) と同じ＝今までと 1 バイトも変わらない。読むだけ（書かない・送らない）。 */
+  function projectionV2From(id, nativeGet){
     var sid = (id == null) ? '' : String(id);
-    if (!sid) return null;
+    if (!sid || typeof nativeGet !== 'function') return null;
     var C = null;
     try { C = window.__v292DfixCC2 || null; } catch(e){ return null; }
     if (!C || typeof C.buildSchema2Record !== 'function') return null;
     var built;
-    try { built = C.buildSchema2Record({ nativeGet: lsg }, sid); }
+    try { built = C.buildSchema2Record({ nativeGet: nativeGet }, sid); }
     catch(e){ return null; }
     if (!built || built.hold || !built.record || built.record.schema !== 2) return null;
     var r = built.record;
@@ -3882,6 +3885,7 @@
     projectionOf: projectionOf,
     /* ★fix755: schema2 server-parity content の read-only 口（fix705 の分類 / 検証用）。 */
     projectionV2: projectionV2,
+    projectionV2From: projectionV2From,   /* ★BKLESS1B: 読む口を差し替えた projectionV2（読むだけ） */
     contentHashV2: contentHashV2,
     contentHashOf: function(id, cb){
       var c = projectionOf(id);

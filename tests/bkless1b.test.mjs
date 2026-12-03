@@ -1,0 +1,256 @@
+// BKLESS1B (BKLESS1 stage B, GPT #127-ZQ: synthetic tests GO, real deletion HOLD): old device backups (fix228 generations without h,
+// fix490 guard / saveto backups) are counted as "covered" only when the V2 hash the device computes for that backup equals a cloud hash
+// (listhistory serverHash / the CLEAN marker fingerprint) and nothing outside the schema2 record would be lost. In node, synthetic data only.
+// The real fix743 (buildSchema2Record), fix697 (projectionV2From / canonicalString / contentHashV2), KEY1, fix569, fix562 and BKLESS1B run in a
+// vm sandbox with a fake localStorage that records every read / write / remove; listhistory is a fake answering rows whose serverHash is computed
+// with the Worker's own serializer (extracted from a Worker copy when one is available: env BKB_WORKER_FILE, else an independent re-implementation).
+import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let fail = 0, n = 0; const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d).slice(0, 400)); } };
+const rd = f => fs.readFileSync(path.join(root, f), 'utf8');
+const SRC = rd('v292DfixBKLESS1B-old.js');
+if (SRC.split('var BKB_DELETE_GO = false;').length !== 2) throw new Error('BKB_DELETE_GO = false not found exactly once');
+const SRC_DEL = SRC.replace('var BKB_DELETE_GO = false;', 'var BKB_DELETE_GO = true;');
+const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292Dfix743-cc2-client.js', 'v292Dfix697-shadow-story-commit.js'];
+const sha = s => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');
+const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
+
+// ---------- the Worker's serializer (content_hash domain) ----------
+function extract(src, name) {   // the declaration of `name` (function / async function / const) with balanced braces, skipping strings and comments
+  const m = new RegExp('^(?:async )?function ' + name + '\\(|^const ' + name + '\\b', 'm').exec(src); if (!m) throw new Error('not found in Worker: ' + name);
+  let i = m.index, depth = 0, seen = false;
+  for (; i < src.length; i++) {
+    const c = src[i], d = src[i + 1];
+    if (c === '/' && d === '/') { i = src.indexOf('\n', i); continue; }
+    if (c === '/' && d === '*') { i = src.indexOf('*/', i) + 1; continue; }
+    if (c === '"' || c === "'" || c === '`') { const q = c; for (i++; i < src.length && src[i] !== q; i++) if (src[i] === '\\') i++; continue; }
+    if (c === '{' || c === '(' || c === '[') { depth++; seen = true; }
+    else if (c === '}' || c === ')' || c === ']') { depth--; if (seen && depth === 0 && (src.startsWith('function', m.index) || src.startsWith('async', m.index)) && c === '}') return src.slice(m.index, i + 1); }
+    else if (c === ';' && depth === 0 && seen) return src.slice(m.index, i + 1);
+  }
+  throw new Error('unbalanced: ' + name);
+}
+const WNAMES = ['chrStableStringify', 'chrStorySnippet', 'CHR_CANONICAL_CFG_ALLOW', 'chrCanonicalStoryCfg', 'CHR_S2_FIELDS', 'CHR_S2_FIELD_NAMES', 'CHR_S2_OPTIONAL_NAMES', 'CHR_S2_REQUIRED_NAMES',
+  'chrIsPlainObject', 'chrValidateSchema2Sidecar', 'CHR_AV2_RESERVED_KEYS', 'chrAv2IsPlain', 'chrAv2State', 'chrAv2CanonSchema', 'chrAv2CanonPrep', 'chrAv2CanonBindings', 'chrCanonicalStoryContentV2', 'chrCanonicalStoryStringV2'];
+const WFILE = process.env.BKB_WORKER_FILE || '';
+let workerStr = null;
+if (WFILE && fs.existsSync(WFILE)) {
+  const ws = fs.readFileSync(WFILE, 'utf8');
+  const code = WNAMES.map(nm => extract(ws, nm)).join('\n') + '\n;({ str: chrCanonicalStoryStringV2 });';
+  workerStr = vm.runInNewContext(code, { Object, Array, JSON, String, Set }).str;
+}
+// independent re-implementation (the documented contract: stable stringify of { schema 2, id, title, deleted, body{cfg allowlist, cast, scene, turns, mode}, sidecar, turnCount, snippet })
+const ALLOW = ['authorNote', 'bannedPhrases', 'creepyMode', 'dialogueLevel', 'dramaLevel', 'engineMode', 'genrePresets', 'outLen', 'reactionLevel', 'toneKey', 'artPreset'];
+const stable = v => { if (v === undefined) return 'null'; if (v === null || typeof v !== 'object') return JSON.stringify(v); if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}'; };
+const indepStr = (id, r) => { const b0 = r.body || {}, turns = Array.isArray(b0.turns) ? b0.turns : [];
+  const cfg = (b0.cfg && typeof b0.cfg === 'object' && !Array.isArray(b0.cfg)) ? Object.fromEntries(ALLOW.filter(k => b0.cfg[k] !== undefined).map(k => [k, b0.cfg[k]])) : null;
+  const b = { cfg, cast: b0.cast === undefined ? null : b0.cast, scene: b0.scene === undefined ? null : b0.scene, turns, mode: b0.mode === undefined ? null : b0.mode };
+  const last = turns.length ? (turns[turns.length - 1] || {}) : null, snippet = last ? String(last.narrative || last.text || last.n || '').slice(0, 200) : '';
+  return stable({ schema: 2, id: String(id), title: r.title == null ? '' : String(r.title), deleted: r.deleted === true, body: b, sidecar: r.sidecar, turnCount: turns.length, snippet }); };
+const serverHash = (id, rec) => { const s1 = indepStr(id, rec); if (workerStr) { const s2 = workerStr(id, rec); if (s2 !== s1) throw new Error('independent serializer != Worker serializer'); } return sha(s1); };
+
+// ---------- synthetic story ----------
+const SID = 'sbkbunit01', SID2 = 'sbkbunit02', ACCT = 'acc_unit_bkb', NOW = Date.now();
+const SLOT = 'chr6_slot_' + SID, GEN = '__gen_chr6_slot_' + SID, MK = 'v292Dfix402_f781g_' + SID;
+const LINES = ['潮の匂いが路地の奥まで届いていた。', '千代は帳場の灯りを少しだけ絞った。', '遠くで汽笛が二度鳴り、犬が吠えた。', '凪は懐の手紙を確かめ、歩き出した。'];
+const bodyOf = (turns, extra) => JSON.stringify(Object.assign({ cfg: { authorNote: '港町の一夜。', toneKey: 'calm', artStyle: 'anime', orKey: 'k-synthetic', zzUnknown: 'same' },
+  cast: { hero: { name: '凪' }, npcs: [{ name: '千代' }] }, scene: { loc: '波止場' }, mode: 'x',
+  turns: Array.from({ length: turns }, (_, i) => ({ inputType: 'DO', playerText: '行動' + (i + 1), narrative: '第' + (i + 1) + '場。' + LINES[i % LINES.length] })) }, extra || {}));
+const SIDE = { ['chr6_relations_' + SID]: JSON.stringify({ 千代: '知人' }), ['chr6_char_states_' + SID]: JSON.stringify({ 千代: { hp: 3 } }), ['v292Dfix307Roster_slot_' + SID]: JSON.stringify([{ name: '千代', status: 'alive' }]) };
+const META = JSON.stringify([{ id: SID, name: '港町の物語', key: SLOT }, { id: SID2, name: '別の物語', key: 'chr6_slot_' + SID2 }]);
+const CUR = bodyOf(8);
+const V = { gA: bodyOf(6), gB: bodyOf(5, { mode: 'y' }), bk1: bodyOf(7), bk2: bodyOf(7, { longmem: { a: 1 } }), bk3: bodyOf(6, { cfg: { authorNote: '港町の一夜。', toneKey: 'calm', zzUnknown: 'OLD' } }), sv1: CUR };
+const K = { bk1: 'chr6_bk_guard_' + SID + '_' + (NOW - 7200e3), bk2: 'chr6_bk_saveto_chr6_slot_' + SID + '_' + (NOW - 7100e3), bk3: 'chr6_bk_guard_' + SID + '_' + (NOW - 7000e3), sv1: 'chr6_bk_saveto_' + SID + '_' + (NOW - 6900e3) };
+const genArr = () => JSON.stringify([{ t: NOW - 5000e3, turns: 6, data: V.gA }, { t: NOW - 5100e3, turns: 5, data: V.gB }, { t: NOW - 5200e3, turns: 4, data: bodyOf(4), h: 'c'.repeat(64) }]);
+function baseLs(extra) {
+  return Object.assign({ chr6_slots_meta: META, [SLOT]: CUR, [GEN]: genArr(), [K.bk1]: V.bk1, [K.bk2]: V.bk2, [K.bk3]: V.bk3, [K.sv1]: V.sv1,
+    ['chr6_slot_' + SID2]: bodyOf(2), ['chr6_bk_cloudsync_' + NOW]: 'not-a-story-backup', ['chr6_bk_guard_chr6_' + NOW]: 'legacy-default' }, SIDE, extra || {});
+}
+
+function world(o) {
+  o = o || {};
+  const data = new Map(Object.entries(baseLs(o.ls)).filter(([, v]) => v !== undefined));
+  const log = { reads: [], writes: [] };
+  const Proto = function () {};
+  Proto.prototype.getItem = function (k) { k = String(k); log.reads.push(k); return data.has(k) ? data.get(k) : null; };
+  Proto.prototype.setItem = function (k, v) { log.writes.push('set:' + k); data.set(String(k), String(v)); };
+  Proto.prototype.removeItem = function (k) { log.writes.push('rem:' + k); data.delete(String(k)); };
+  Proto.prototype.key = function (i) { const a = [...data.keys()]; return i < a.length ? a[i] : null; };
+  Proto.prototype.clear = function () { data.clear(); };
+  const ls = new Proxy(new Proto(), { get(t, p) { if (p === 'length') return data.size; if (p in Proto.prototype) return t[p]; return data.has(p) ? data.get(p) : undefined; },
+    ownKeys() { return [...data.keys()]; }, getOwnPropertyDescriptor(t, p) { return data.has(p) ? { value: data.get(p), enumerable: true, configurable: true, writable: true } : undefined; } });
+  const me = o.me === null ? null : Object.assign({ accountId: ACCT, status: 'active', entitlement: 'owner' }, o.me || {});
+  const timers = [];
+  const w = { localStorage: ls, Storage: Proto, sessionStorage: { getItem: k => (o.ss && o.ss[k]) || null, setItem() {}, removeItem() {} },
+    console: { log() {}, warn() {}, error() {}, info() {} }, Date, JSON, Math, Promise, Object, Array, String, Number, Uint8Array, TextEncoder, crypto: globalThis.crypto,
+    setTimeout: (f, ms) => { timers.push({ f, ms }); if (ms != null && ms < 5000) setTimeout(f, 0); return timers.length; }, clearTimeout() {}, setInterval() { return 0; }, clearInterval() {},
+    location: { pathname: o.home ? '/home.html' : '/unit', search: '', href: 'https://x.pages.dev/unit' }, document: { readyState: 'complete', addEventListener() {}, hidden: false, getElementById: () => null, createElement() { throw new Error('no script injection in unit test'); } },
+    navigator: { locks: { query: () => Promise.resolve({ held: o.held || [], pending: [] }) } }, addEventListener() {},
+    fetch: () => { throw new Error('no fetch in unit test'); } };
+  w.window = w; w.self = w;
+  w.__v292Dfix893 = { serverMe: () => me, active: true };
+  w.__chronicleStoryLifecycle = { tombstoneBarrierReady: true };
+  w.__v292Dfix889 = o.no889 ? undefined : { isHidden: id => !!(o.hidden && o.hidden.includes(id)), hiddenIds: () => (o.hidden || []) };
+  if (o.vaultUi) w.__v292Dvault2Ui = { status: () => o.vaultUi };
+  vm.createContext(w);
+  for (const f of FILES) vm.runInContext(rd(f), w, { filename: f });
+  // the cloud: listhistory answers; rows carry the Worker-domain hash of each server version
+  const hist = { calls: 0, ids: [] };
+  const W = w.__v292Dfix697;
+  W.historyReadOnce = (op, id, args, cb) => { hist.calls++; hist.ids.push(id); const r = typeof o.cloud === 'function' ? o.cloud(id, data) : (o.cloud || { status: 200, j: { ok: true, id, history: (o.rows || ROWS()).map((h, i) => ({ kind: 'last', rev: i + 1, savedAt: NOW - i, turnCount: 1, size: 10, serverHash: h })) } });
+    Promise.resolve().then(() => { if (o.duringCloud) o.duringCloud(data); r === 'neterr' ? cb(null, 'NETWORK_FAILED') : cb(r, null); }); };
+  vm.runInContext(o.src || SRC, w, { filename: 'v292DfixBKLESS1B-old.js' });
+  return { w, data, log, hist, timers, B: w.__v292DfixBKLESS1B, I: w.__v292Dfix562, G: w.__v292Dfix569, W, CC2: w.__v292DfixCC2, me };
+}
+// server versions = what the client would send for that body (real fix743 builder over the live side keys) hashed by the Worker serializer
+function recordFor(bodyRaw, ls) { const X = world({ ls }); const g = k => (k === SLOT ? bodyRaw : (X.data.has(k) ? X.data.get(k) : null)); const b = X.CC2.buildSchema2Record({ nativeGet: g }, SID); if (!b.record) throw new Error('builder hold ' + JSON.stringify(b.hold)); return b.record; }
+const HS = {}; for (const k of Object.keys(V)) HS[k] = serverHash(SID, recordFor(V[k]));
+const ROWS = () => [HS.gA, HS.bk1, HS.bk2, HS.bk3, HS.sv1];   // gB is not in the cloud
+const clean = fp => JSON.stringify({ v: 1, storyId: SID, state: 'CLEAN', localGeneration: 2, lastConfirmed: { serverRev: 9, fingerprint: fp }, inFlightSave: null });
+const run = async X => { let got = null; const ret = await X.B.dryRun(s => { got = s; }, { gapMs: 0 }); A(ret === got, 'dryRun: promise value == callback value'); return got; };
+const noSecrets = (s, label) => { const t = JSON.stringify(s); A(!t.includes(SID) && !Object.values(HS).some(h => t.includes(h)) && !t.includes('chr6_') && !t.includes('港町'), 'counts only (no id / hash / key / title): ' + label, t.slice(0, 300)); };
+
+// ---------- 0. device hash == Worker hash ----------
+{ const X = world();
+  const ch = await new Promise(res => X.W.contentHashV2(SID, h => res(h)));
+  const bh = await X.B._t.backupHashes(SID, CUR);
+  const srv = serverHash(SID, recordFor(CUR));
+  A(typeof ch === 'string' && ch === srv && bh.hs && bh.hs[0] === srv, 'device V2 hash of the current body (fix697 contentHashV2 and BKLESS1B backupHashes via projectionV2From) == Worker-domain hash' + (workerStr ? ' (Worker serializer extracted)' : ' (independent serializer; no Worker copy)'), { ch, bh, srv });
+  const pv = X.W.projectionV2(SID), pf = X.W.projectionV2From(SID, k => X.data.has(k) ? X.data.get(k) : null);
+  A(JSON.stringify(pv) === JSON.stringify(pf) && X.W.projectionV2From(SID) === null, 'fix697: projectionV2(id) == projectionV2From(id, live getter); no getter -> null');
+  const bA = await X.B._t.backupHashes(SID, V.gA); A(bA.hs[0] === HS.gA && bA.hs[0] !== srv, 'a backup body read as the slot hashes to its own server version (and not to the current one)');
+  A(bA.hs.length === 2, 'two variants (without / with memoryV1 from the device) on a page without fix793', bA.hs.length); }
+if (!workerStr) console.log('NOTE bkless1b: no Worker copy (set BKB_WORKER_FILE); compared against the independent serializer only');
+
+// ---------- 1. dry-run: covered vs kept, nothing written ----------
+{ const X = world({ ls: { [MK]: clean(HS.sv1) }, rows: [HS.gA, HS.bk1, HS.bk2, HS.bk3] });   // sv1 (= current) is proven only by the CLEAN marker
+  X.log.writes.length = 0;
+  const s = await run(X);
+  A(s && s.on === true && s.covered === 3 && s.byKind.gen === 1 && s.byKind.guard === 1 && s.byKind.saveto === 1, 'covered: gen gA (history row), guard bk1 (history row), saveto sv1 (CLEAN marker fingerprint)', s);
+  A(s.coveredChars === V.gA.length + K.bk1.length + V.bk1.length + K.sv1.length + V.sv1.length, 'coveredChars = generation data + backup key + value', s.coveredChars);
+  A(s.kept['not-in-cloud'] === 1 && s.kept['loss-extra-top'] === 1 && s.kept['loss-cfg-differs'] === 1 && s.kept['gen-tagged'] === 1 && s.kept['id-shape'] === 1, 'kept: gB not in cloud, bk2 extra top-level field, bk3 unknown cfg key differs, generation with h (BKLESS1), legacy id', s.kept);
+  A(X.log.writes.length === 0, 'dry-run writes / removes nothing', X.log.writes);
+  A(X.data.has(K.bk1) && X.data.get(GEN) === genArr(), 'all backups unchanged');
+  A(X.hist.calls === 1 && X.hist.ids[0] === SID, 'one listhistory for the one story that has old backups (none for the story without)', X.hist);
+  noSecrets(s, 'dryRun'); noSecrets(X.B.last(), 'last()'); noSecrets(X.B.status(), 'status()');
+  const ln = X.B.line(s); A(/クラウドと同じと確かめられた古い控え: 3 件・約 \d+K 字（まだ消していません）/.test(ln) && !ln.includes(SID), 'census line', ln); }
+{ const X = world(); const s = await run(X);
+  A(s.covered === 3 && s.byKind.saveto === 1 && s.kept['loss-extra-top'] === 1 && s.kept['not-in-cloud'] === 1, 'without the marker: the backup equal to the current body is covered by its history row', s); }
+{ const X = world({ rows: [HS.gA, HS.bk1, HS.sv1] }); const s = await run(X); A(s.covered === 3, 'history rows alone', s); }
+
+// ---------- 2. not covered ----------
+async function none(label, o, why, opt) {
+  const X = world(o); X.log.reads.length = 0; const s = await run(X);
+  A(s && s.on === true && s.covered === 0 && (!why || s.kept[why] >= 1) && X.log.writes.length === 0, 'not covered: ' + label + (why ? ' (' + why + ')' : ''), s);
+  if (opt && opt.noRead) A(!X.log.reads.some(k => k === K.bk1 || k === GEN || k === SLOT), 'no backup / body value read: ' + label, X.log.reads.filter(k => k.startsWith('chr6_bk') || k.startsWith('__gen') || k.startsWith('chr6_slot')));
+  if (opt && opt.noCloud) A(X.hist.calls === 0, 'no listhistory: ' + label, X.hist.calls);
+  return { X, s };
+}
+await none('side keys changed since the backups (hash mismatch)', { ls: { ['chr6_relations_' + SID]: JSON.stringify({ 千代: '敵' }) } }, 'not-in-cloud');
+await none('cloud has none of these hashes', { rows: ['d'.repeat(64)] }, 'not-in-cloud');
+await none('main slot missing (backups are the only local copy)', { ls: { [SLOT]: undefined } }, 'body-missing', { noCloud: true });
+await none('main slot unreadable', { ls: { [SLOT]: '{broken' } }, 'body-unreadable', { noCloud: true });
+await none('main slot shorter than a backup', { ls: { [SLOT]: bodyOf(6) } }, 'body-behind', { noCloud: true });
+await none('story deleted (tombstone row)', { ls: { chr6_slots_meta: JSON.stringify([{ id: SID, deleted: true, deletedAt: new Date().toISOString() }]) } }, 'not-live', { noRead: true, noCloud: true });
+await none('no meta row', { ls: { chr6_slots_meta: '[]' } }, 'not-live', { noRead: true, noCloud: true });
+await none('Vault hidden (default: skipped)', { hidden: [SID] }, 'vault-skipped', { noRead: true, noCloud: true });
+await none('Vault hidden, flag set but Vault locked', { hidden: [SID], ls: { v292DfixBKLESS1BVault: '1' }, vaultUi: { hasVault: true, unlocked: false } }, 'vault-skipped', { noRead: true, noCloud: true });
+await none('Vault hidden, unlocked but no flag', { hidden: [SID], vaultUi: { hasVault: true, unlocked: true } }, 'vault-skipped', { noRead: true, noCloud: true });
+await none('Vault state unknown (fix889 missing)', { no889: true }, 'vault-unavailable', { noRead: true, noCloud: true });
+await none('Vault cache lists it', { ls: { chr6_vault_hidden: JSON.stringify({ hidden: [SID] }) } }, 'vault-skipped', { noRead: true, noCloud: true });
+await none('passcode story', { ss: { ['chr6_storysess_' + SID]: 'tok' } }, 'passcode', { noRead: true, noCloud: true });
+await none('cloud: story not found / deleted on the server (404)', { cloud: { status: 404, j: { ok: false } } }, 'cloud-not-found');
+await none('cloud: network error', { cloud: 'neterr' }, 'cloud-unavailable');
+await none('cloud: 404 even with a CLEAN marker', { ls: { [MK]: clean(HS.sv1) }, cloud: { status: 404, j: { ok: false } } }, 'cloud-not-found');
+await none('backup of another story (fingerprint)', { ls: { [K.bk1]: bodyOf(7, { storyId: SID2 }), [GEN]: '[]', [K.sv1]: undefined } }, 'owner-foreign');
+{ const { s } = await none('generations unreadable', { ls: { [GEN]: '{bad', [K.bk1]: undefined, [K.sv1]: undefined } }, 'gen-unreadable'); }
+{ const X = world({ ls: { [MK]: clean(HS.sv1) }, cloud: 'neterr' }); const s = await run(X);
+  A(s.covered === 1 && s.byKind.saveto === 1 && s.kept['not-in-cloud-partial'] >= 1, 'network error with a CLEAN marker: only the marker version counts; the rest are kept (partial)', s); }
+// the Vault path: only when unlocked AND the flag
+{ const X = world({ hidden: [SID], ls: { v292DfixBKLESS1BVault: '1' }, vaultUi: { hasVault: true, unlocked: true } }); const s = await run(X);
+  A(s.covered === 3 && s.vaultPath === true && s.vaultStories === 1 && X.hist.calls === 1, 'Vault path (unlocked + flag): hidden story matched on device', s); noSecrets(s, 'Vault path'); }
+// off / kill / account
+async function off(label, o, why) { const X = world(o); X.log.reads.length = 0; const s = await run(X);
+  A(s && s.on === false && s.why === why && X.hist.calls === 0 && X.log.writes.length === 0 && !X.log.reads.some(k => k.startsWith('chr6_bk') || k.startsWith('__gen')), 'off: ' + label + ' (' + why + ')', s); }
+await off('own kill', { ls: { v292DfixBKLESS1BOff: '1' } }, 'kill');
+await off('BKLESS1 kill', { ls: { v292DfixBKLESS1Off: '1' } }, 'kill-bkless1');
+await off('non-owner', { me: { entitlement: 'member' } }, 'not-owner');
+await off('no account', { me: null }, 'no-account');
+await off('account not active', { me: { status: 'pending' } }, 'no-account');
+{ const X = world({ src: SRC.replace('var BKB_FOLLOW_OWNER_GO = true;', 'var BKB_FOLLOW_OWNER_GO = false;') }); const s = await run(X); A(s.on === false && s.why === 'not-enabled', 'stage closed without the BKLESS1 test key', s);
+  const X2 = world({ src: SRC.replace('var BKB_FOLLOW_OWNER_GO = true;', 'var BKB_FOLLOW_OWNER_GO = false;'), ls: { v292DfixBKLESS1On: '1' } }); const s2 = await run(X2); A(s2.on === true && s2.covered >= 1, 'stage closed + BKLESS1 test key = on', s2); }
+
+// ---------- 3. deletion path ----------
+{ const X = world(); const r = await X.B.releaseCovered(null, { gapMs: 0 });
+  A(r && r.code === 'off' && r.why === 'delete-hold' && X.log.writes.length === 0 && X.hist.calls === 0, 'shipped: releaseCovered does nothing (BKB_DELETE_GO = false)', r);
+  A(X.B.status().deleteGo === false, 'status: deleteGo false'); }
+async function release(o) { const X = world(Object.assign({ src: SRC_DEL }, o)); X.log.writes.length = 0; const r = await X.B.releaseCovered(null, { gapMs: 0 }); return { X, r }; }
+{ const { X, r } = await release({ ls: { [MK]: clean(HS.sv1) }, rows: [HS.gA, HS.bk1] });
+  const g = JSON.parse(X.data.get(GEN));
+  A(r && r.released === 3 && !X.data.has(K.bk1) && !X.data.has(K.sv1) && X.data.has(K.bk2) && X.data.has(K.bk3), 'on (tests): deletes exactly the covered guard / saveto backups; kept ones stay', { r, keys: [...X.data.keys()].filter(k => k.startsWith('chr6_bk')) });
+  A(g.length === 2 && g[0].data === V.gB && g[1].h === 'c'.repeat(64), 'on (tests): the covered generation entry is removed from the same __gen_ array; the uncovered and the h-tagged entries stay in order', g.map(x => x.turns));
+  A(X.log.writes.filter(w => w.startsWith('rem:')).sort().join() === ['rem:' + K.bk1, 'rem:' + K.sv1].sort().join() && X.log.writes.filter(w => w.startsWith('set:')).every(w => w === 'set:' + GEN), 'on (tests): removes only the covered backup keys (through the gate) and rewrites only the __gen_ key', X.log.writes);
+  const gl = X.G.gateLog().filter(e => e.intent === 'bkless1b-release'); A(gl.length === 2 && gl.every(e => e.code === 'deleted' && e.scoped === true && e.path === 'BKLESS1B'), 'the two backup deletions went through the fix569 scoped gate with intent bkless1b-release', gl);
+  A(X.data.get(SLOT) === CUR && X.data.has('chr6_relations_' + SID), 'main slot and side keys untouched'); }
+{ // raw changed between the survey and the delete -> refused, nothing deleted
+  const { X, r } = await release({ rows: [HS.bk1], ls: { [GEN]: '[]', [K.sv1]: undefined }, duringCloud: d => { d.set(K.bk1, d.get(K.bk1) + ' '); } });
+  A(r && r.released === 0 && r.refused.changed === 1 && X.data.has(K.bk1) && !X.log.writes.some(w => w.startsWith('rem:')), 'raw re-read right before deleting: changed -> refused, kept', r); }
+{ const { X, r } = await release({ rows: [HS.bk1], ls: { [GEN]: '[]', [K.sv1]: undefined }, held: [{ name: 'chronicle:story-open:' + SID }] });
+  A(r && r.released === 0 && r.refused['open-elsewhere'] === 1 && X.data.has(K.bk1), 'story open in another tab -> refused', r); }
+{ const { X, r } = await release({ rows: [HS.bk1], ls: { [GEN]: '[]', [K.sv1]: undefined, v292DfixBKLESS1BOff: '1' } });
+  A(r && r.code === 'off' && X.data.has(K.bk1) && X.log.writes.length === 0, 'kill beats the delete switch', r); }
+
+// ---------- 4. fix562 'bkless1b-release' permission ----------
+function attempt(o, opt) {
+  opt = opt || {}; const X = world(o); const key = opt.key || K.bk1, v = X.data.get(key);
+  const p = Object.assign({ v: 1, kind: 'BKLESS1B', storyId: SID, key, bytes: v == null ? 0 : v.length, fnv: X.I._a1Fnv(v || ''), hash: HS.bk1, covered: true, accountId: ACCT, armedAt: Date.now() }, opt.p || {});
+  const armed = X.I.bkless1bArm(p);
+  try { const pol = X.I.deletePolicy({ key, value: opt.polValue != null ? opt.polValue : v, intent: opt.intent || 'bkless1b-release', bkless1bProof: armed });
+    const rr = X.G.tryDeleteExact({ key, expectedBytes: v == null ? 0 : v.length, expectedHash: X.I._a1Fnv(v || ''), intent: opt.intent || 'bkless1b-release', path: 'unit' });
+    return { allow: pol.allow, code: pol.code, why: pol.bkless1bWhy, gate: rr && rr.code, gone: !X.data.has(key), armed: !!armed };
+  } finally { X.I.bkless1bDisarm(); } }
+{ const r = attempt(); A(r.allow && r.gate === 'deleted' && r.gone, 'fix562/fix569: armed proof for the guard backup (new key shape) -> allowed, deleted', r); }
+{ const r = attempt({}, { key: K.bk2 }); A(r.allow && r.gate === 'deleted' && r.gone, 'fix562/fix569: old key shape (chr6_bk_saveto_chr6_slot_<id>_<ts>) accepted', r); }
+for (const [label, o, opt, why] of [
+  ['proof expired', {}, { p: { armedAt: Date.now() - 61000 } }, 'proof-expired'],
+  ['another account', {}, { p: { accountId: 'acc_other' } }, 'proof-account'],
+  ['not covered', {}, { p: { covered: false } }, 'proof-not-covered'],
+  ['hash not hex64', {}, { p: { hash: 'zz' } }, 'proof-not-covered'],
+  ['another story id', {}, { p: { storyId: SID2 } }, 'key-not-in-proof'],
+  ['a generation key', {}, { key: GEN }, 'key-not-in-proof'],
+  ['the main slot', {}, { key: SLOT }, 'key-not-in-proof'],
+  ['story not live', { ls: { chr6_slots_meta: JSON.stringify([{ id: SID, deleted: true }]) } }, {}, 'not-live-story'],
+  ['main slot missing', { ls: { [SLOT]: undefined } }, {}, 'story-body-missing'],
+  ['value changed (policy)', {}, { polValue: 'changed' }, 'value-changed'] ]) {
+  const r = attempt(o, opt); A(!r.allow && r.why === why && (why === 'value-changed' || !r.gone), 'fix562 refuses: ' + label + ' (' + why + ')', r); }
+for (const k of ['v292DfixBKLESS1BOff', 'v292DfixBKLESS1Off']) { const r = attempt({ ls: { [k]: '1' } }); A(!r.armed && !r.allow && !r.gone, 'fix562: kill ' + k + ' -> arm refused, nothing deleted', r); }
+{ const r = attempt({}, { intent: 'archive-move' }); A(!r.allow && r.code === 'archive-move-requires-proof' && !r.gone, 'other intent (archive-move) unaffected by a BKLESS1B proof', r); }
+{ const X = world(); const v = X.data.get(K.bk1); const rr = X.G.tryDeleteExact({ key: K.bk1, expectedBytes: v.length, expectedHash: X.I._a1Fnv(v), intent: 'bkless1b-release', path: 'unit' });
+  A(rr.code === 'policy-unavailable' && X.data.has(K.bk1), 'gate: no armed proof -> policy-unavailable, kept', rr); }
+
+// ---------- 5. HOME auto run (quiet, once, after the delay) ----------
+{ const X = world({ home: true, ls: { v292DfixBKLESS1BDelayMs: '5', [MK]: clean(HS.sv1) } });
+  let seen = null; X.B.onSummary(s => { seen = s; });
+  for (let i = 0; i < 300 && !seen; i++) await new Promise(z => setTimeout(z, 10));
+  A(seen && seen.on === true && seen.covered >= 1 && X.hist.calls === 1 && X.log.writes.length === 0, 'HOME: one automatic dry-run after the delay; summary published to onSummary; nothing written', seen);
+  A(X.timers.some(t => t.ms === 5), 'HOME: delay from v292DfixBKLESS1BDelayMs'); }
+{ const X = world({ home: false }); await flush(); A(X.hist.calls === 0 && X.B.last() === null, 'not HOME: no automatic run'); }
+
+// ---------- 6. sources ----------
+{ const BK = rd('v292DfixBKLESS1-release.js');
+  const want = ['function vaultWhy', 'function markerProof', 'function fpOf', 'function turnsN', 'var REC_TOP', 'var CFG_ALLOW', 'var NONSTORY', 'function nonRecordCfg', 'function lossWhy'];
+  const grab = (s, start) => { const i = s.indexOf(start); if (i < 0) return null; let j = s.indexOf('\n  function ', i + 5), k = s.indexOf('\n  var ', i + 5); const ends = [j, k, s.indexOf('\n  /*', i + 5)].filter(x => x > 0); return s.slice(i, Math.min(...ends)).replace(/\/\*[\s\S]*?\*\//g, '').trim(); };
+  for (const w of want) { const a = grab(BK, w), b = grab(SRC, w); A(a && b && a === b, 'same text as BKLESS1: ' + w, { a: a && a.slice(0, 80), b: b && b.slice(0, 80) }); }
+  const go = /var BK_OWNER_GO = (true|false);/.exec(BK), fo = /var BKB_FOLLOW_OWNER_GO = (true|false);/.exec(SRC);
+  A(go && fo && go[1] === fo[1], 'BKB_FOLLOW_OWNER_GO equals BKLESS1 BK_OWNER_GO', { go: go && go[1], fo: fo && fo[1] });
+  A(SRC.split('var BKB_VAULT_GO = false;').length === 2, 'BKB_VAULT_GO = false');
+  const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
+  A(!/\bfetch\s*\(/.test(code) && !/removeItem/.test(code) && !/console\./.test(code), 'BKLESS1B: no fetch, no removeItem (deletes only through the fix569 gate), no console logging');
+  const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
+  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-bkb1"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-bkb1"');
+  A(a > b && b > 0 && c > 0 && c < a, 'home.html loads BKLESS1B (after RESTORE1, after fix697 with projectionV2From)', { a, b, c });
+  A(!idx.includes('v292DfixBKLESS1B'), 'index.html does not load BKLESS1B');
+  A(/__v292DfixBKLESS1B[\s\S]{0,400}onSummary[\s\S]{0,300}'bkless1b'/.test(home) && /census=1/.test(home), 'home.html: ?census=1 line with mark bkless1b'); }
+
+console.log(fail ? fail + ' FAIL / ' + n : 'OK bkless1b ' + n + ' checks'); process.exit(fail ? 1 : 0);

@@ -747,6 +747,11 @@
       if (a1.ok){ out.allow = true; out.code = 'archive-move-verified'; out.binding = a1.binding; return out; }
       out.code = 'archive-move-requires-proof'; out.archiveWhy = a1.why; return out;
     }
+    if (intent === B1B_INTENT){   /* ★BKLESS1B */
+      var b1b = bkless1bAuthorization(req);
+      if (b1b.ok){ out.allow = true; out.code = 'bkless1b-release-verified'; out.binding = b1b.binding; return out; }
+      out.code = 'bkless1b-release-requires-proof'; out.bkless1bWhy = b1b.why; return out;
+    }
     if (intent === E1_INTENT){
       var e1 = evict1Authorization(req, c);
       if (e1.ok){ out.allow = true; out.code = 'device-evict-verified'; out.binding = e1.binding; return out; }
@@ -1093,6 +1098,45 @@
       return live === 1;
     } catch(e){ return false; }
   }
+  /* ★BKLESS1B（GPT #127-ZQ: 合成の試験だけ GO・本物の削除は HOLD）: 生きている物語の古い上書き前の控え（fix490 の chr6_bk_guard_ / chr6_bk_saveto_）のうち、
+     BKLESS1B が「端末の中で計算した V2 hash ＝ クラウドの版（listhistory の serverHash か、CLEAN の印の fingerprint）」と確かめた 1 本だけを消す専用の許可。
+     intent 'bkless1b-release' のときだけ見る（ほかの intent の判断は 1 行も変わらない）。BKLESS1B が同じ実行の中で bkless1bArm で登録した proof の exact key・
+     その時の値（長さと fnv）だけを許す。60 秒より古い proof・アカウントの違い・生きた行がちょうど 1 行でない物語・本体 chr6_slot_<id> が無い物語（＝控えが唯一の写し）は断る。
+     kill: v292DfixBKLESS1BOff='1' / v292DfixBKLESS1Off='1'。BKLESS1B は BKB_DELETE_GO=false で出荷＝本番ではここへ来ない。 */
+  var B1B_INTENT = 'bkless1b-release', B1B_TTL_MS = 60000, b1bArmed = null;
+  var B1B_KEY_RE = /^chr6_bk_(guard|saveto)_(?:chr6_slot_)?([0-9a-z]+)_(\d{10,16})$/;
+  function b1bOff(){ return lsg('v292DfixBKLESS1BOff') === '1' || lsg('v292DfixBKLESS1Off') === '1'; }
+  function b1bKeyOk(k, sid){ var m = B1B_KEY_RE.exec(String(k)); return !!(m && m[2] === sid); }
+  function bkless1bArm(proof){
+    if (b1bOff()) return null;
+    if (!proof || typeof proof !== 'object' || proof.kind !== 'BKLESS1B') return null;
+    var c = null; try { c = JSON.parse(JSON.stringify(proof)); } catch(e){ return null; }
+    b1bArmed = s1Freeze(c);
+    return b1bArmed;
+  }
+  function bkless1bDisarm(){ b1bArmed = null; }
+  function b1bCore(p, k){
+    if (b1bOff()) return 'bkless1b-off';
+    if (!p || !b1bArmed || p !== b1bArmed) return 'proof-not-armed';
+    if (p.v !== 1 || p.kind !== 'BKLESS1B') return 'proof-shape';
+    var sid = String(p.storyId == null ? '' : p.storyId);
+    if (!S1_ID_RE.test(sid) || KEY1_LEGACY[sid]) return 'proof-story-shape';
+    if (k !== p.key || !b1bKeyOk(k, sid)) return 'key-not-in-proof';
+    if (p.covered !== true || !A1_HEX64.test(String(p.hash || ''))) return 'proof-not-covered';
+    if (typeof p.armedAt !== 'number' || !(Date.now() - p.armedAt >= 0 && Date.now() - p.armedAt <= B1B_TTL_MS)) return 'proof-expired';
+    var acct = archive1Acct(); if (!acct || p.accountId !== acct) return 'proof-account';
+    if (typeof p.bytes !== 'number' || typeof p.fnv !== 'string') return 'proof-shape';
+    if (!metaLiveOnly(sid)) return 'not-live-story';
+    if (lsg('chr6_slot_' + sid) == null) return 'story-body-missing';
+    return null;
+  }
+  function bkless1bAuthorization(req){
+    function no(why){ return { ok:false, why:why }; }
+    var p = req.bkless1bProof, k = String(req.key == null ? '' : req.key);
+    var w = b1bCore(p, k); if (w) return no(w);
+    if (typeof req.value !== 'string' || req.value.length !== p.bytes || a1Fnv(req.value) !== p.fnv) return no('value-changed');
+    return { ok:true, binding: { storyId: String(p.storyId), key: k, kind: 'BKLESS1B' } };
+  }
   function evict1Authorization(req, c){
     function no(why){ return { ok:false, why:why }; }
     if (!evict1On()) return no('evict-off');
@@ -1279,7 +1323,7 @@
    * ほかの intent（reclaim / retention / lifecycle-delete ほか）はこの関数を使わない（fix569 は今までどおり protectedSet() を取り直す）。
    * 返り値: { ok:true, protected:bool, why } ／ { ok:false, why }（判断できない＝fix569 は消さない）。何も書かない・何も消さない。
    * kill: fix569 側の localStorage v292DfixP0BOff='1'（今までの protectedSet() の読み方に戻る）。 */
-  var P0B_INTENTS = { 'device-free':1, 'purge-full':1, 'purge-blind':1, 'device-discard':1, 'snapshot-discard':1, 'device-evict':1, 'archive-move':1 };   /* ★ARCHIVE1 */   /* ★EVICT1 */   /* ★DISCARD2 */   /* ★DISCARD1: device-free と同じ名前だけの判断 */
+  var P0B_INTENTS = { 'device-free':1, 'purge-full':1, 'purge-blind':1, 'device-discard':1, 'snapshot-discard':1, 'device-evict':1, 'archive-move':1, 'bkless1b-release':1 };   /* ★BKLESS1B */   /* ★ARCHIVE1 */   /* ★EVICT1 */   /* ★DISCARD2 */   /* ★DISCARD1: device-free と同じ名前だけの判断 */
   function p0bKeyNamed(k){ var ks = keys(); for (var i = 0; i < ks.length; i++) if (ks[i] === k) return true; return false; }
   function scopedProtection(req){
     function no(why){ return { ok:false, why:why }; }
@@ -1294,6 +1338,12 @@
       if (wa) return yes(true, 'archive-' + wa);
       var va = lsg(ka); if (typeof va !== 'string' || va.length !== pa.bytes || a1Fnv(va) !== pa.fnv) return yes(true, 'archive-value-changed');   /* proof の key（Vault を通った物語の控え）だけ読む */
       return yes(false, 'archived-verified'); }
+    if (intent === B1B_INTENT){   /* ★BKLESS1B: proof の exact key（その物語の古い上書き前の控えの名前）だけ「保護しない」。ほかは全部「保護」 */
+      var pb = b1bArmed; if (!pb || typeof pb !== 'object' || pb.kind !== 'BKLESS1B') return no('proof-not-armed');
+      var kb = String(req.key == null ? '' : req.key), wb = b1bCore(pb, kb);
+      if (wb) return yes(true, 'bkless1b-' + wb);
+      var vb = lsg(kb); if (typeof vb !== 'string' || vb.length !== pb.bytes || a1Fnv(vb) !== pb.fnv) return yes(true, 'bkless1b-value-changed');   /* proof の key（Vault の判定を通った物語の控え）だけ読む */
+      return yes(false, 'bkless1b-covered'); }
     var p = intent === S1_INTENT ? s1Armed : (intent === D1_INTENT ? d1Armed : (intent === D2_INTENT ? d2Armed : (intent === E1_INTENT ? e1Armed : p1Armed)));   /* ★EVICT1 */
     if (!p || typeof p !== 'object') return no('proof-not-armed');
     if (intent !== S1_INTENT && intent !== D1_INTENT && intent !== D2_INTENT && intent !== E1_INTENT && p.mode !== (intent === P1_BLIND ? 'blind' : 'full')) return no('proof-mode');
@@ -1355,6 +1405,7 @@
     /* ★DISCARD2 */ discard2Arm: discard2Arm, discard2Disarm: discard2Disarm,
     /* ★EVICT1（既定 OFF） */ evict1Arm: evict1Arm, evict1Disarm: evict1Disarm,
     /* ★ARCHIVE1（既定 OFF） */ archive1Arm: archive1Arm, archive1Disarm: archive1Disarm, _a1Fnv: a1Fnv,
+    /* ★BKLESS1B（BKB_DELETE_GO=false で出荷） */ bkless1bArm: bkless1bArm, bkless1bDisarm: bkless1bDisarm,
     /* ★PURGE1 段階 1（既定 OFF） */
     purge1Arm: purge1Arm, purge1Disarm: purge1Disarm,
     /* ★P0-B: device-free / purge-* の保護判定（名前と凍結した proof だけ・値は読まない）。fix569 tryDeleteExact が使う */

@@ -212,7 +212,7 @@ await noH('raw changed without a turn change and not re-proven', { hash: (id, d)
 { const html = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
   const a = html.indexOf('<script src="v292DfixBKLESS1-release.js?cb='), b = html.indexOf('<script src="v292Dfix228-slot-generations.js'), c = html.indexOf('<script src="v292Dfix697-shadow-story-commit.js');
   A(a > 0 && b > a && c > 0, 'index.html loads BKLESS1 (before fix228)', { a, b, c });
-  A(!fs.readFileSync(path.join(root, 'home.html'), 'latin1').includes('v292DfixBKLESS1'), 'home.html does not load BKLESS1'); }
+  A(!fs.readFileSync(path.join(root, 'home.html'), 'latin1').includes('v292DfixBKLESS1-release.js'), 'home.html does not load BKLESS1 (BKLESS1B-old.js is a separate HOME file)'); }
 A(!/\bfetch\s*\(/.test(SRC_SHIP) && !/removeItem/.test(SRC_SHIP.replace(/\/\*[\s\S]*?\*\//g, '')), 'BKLESS1 has no fetch and no removeItem');
 
 console.log(fail ? fail + ' FAIL / ' + n : 'OK bkless1 ' + n + ' checks'); process.exit(fail ? 1 : 0);
