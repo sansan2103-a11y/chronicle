@@ -98,7 +98,11 @@ function mkServer(w0) {
     }
     const f = path.join(site, decodeURIComponent(u.pathname === '/' ? '/home.html' : u.pathname));
     if (!f.startsWith(site) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
-    return route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', headers: { 'Cache-Control': 'no-store' }, body: fs.readFileSync(f) });
+    let buf = fs.readFileSync(f);
+    if (path.basename(f) === 'v292DfixBKLESS1-release.js') {   // shipped owner stage (BK_OWNER_GO = true): the served copy closes the stage so the off / key / kill cases keep their meaning
+      const t = buf.toString('utf8'); if (t.split('var BK_OWNER_GO = true;').length !== 2) throw new Error('BK_OWNER_GO = true not found exactly once');
+      buf = Buffer.from(t.replace('var BK_OWNER_GO = true;', 'var BK_OWNER_GO = false;'), 'utf8'); }
+    return route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', headers: { 'Cache-Control': 'no-store' }, body: buf });
   };
   return W;
 }

@@ -31,7 +31,7 @@
   'use strict';
   if (!root || root.__v292DfixBKLESS1) return;
   var VERSION = 'BKLESS1-r2', ON = 'v292DfixBKLESS1On', OFF = 'v292DfixBKLESS1Off';
-  var BK_OWNER_GO = false;   /* 段階: 試験の鍵 → Owner のアカウント。出荷は false（kill v292DfixBKLESS1Off） */
+  var BK_OWNER_GO = true;    /* 12-03 GPT #127-ZP P1 条件付き GO（P2 を r2 で解決・外す直前に h＝histSaved.hash で一致を確認・RESTORE1 の iPhone 実機済み）→ Owner のアカウントで PC・iPhone 共通に ON（kill v292DfixBKLESS1Off） */
   var ID_RE = /^s[0-9a-z]{8,10}$/, LEGACY = { a: 1, b: 1, c: 1, 'default': 1, chr6: 1 }, HEX64 = /^[0-9a-f]{64}$/;
   var GEN_PRE = '__gen_chr6_slot_', SLOT_PRE = 'chr6_slot_', MK_PRE = 'v292Dfix402_f781g_';
   var st = { observe: 0, hashRuns: 0, proofs: 0, noProof: {}, tagged: 0, untagged: 0, saved: 0, released: 0, releasedChars: 0, skipped: {}, kept: {}, err: 0 };

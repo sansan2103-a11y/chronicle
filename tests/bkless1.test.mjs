@@ -7,9 +7,11 @@
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0, n = 0; const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d).slice(0, 400)); } };
-const SRC_SHIP = fs.readFileSync(path.join(root, 'v292DfixBKLESS1-release.js'), 'utf8');
-if (SRC_SHIP.split('var BK_OWNER_GO = false;').length !== 2) throw new Error('BK_OWNER_GO = false not found exactly once (shipped default OFF)');
-const SRC_GO = SRC_SHIP.replace('var BK_OWNER_GO = false;', 'var BK_OWNER_GO = true;');
+const SRC_FILE = fs.readFileSync(path.join(root, 'v292DfixBKLESS1-release.js'), 'utf8');
+if (SRC_FILE.split('var BK_OWNER_GO = true;').length !== 2) throw new Error('BK_OWNER_GO = true not found exactly once (owner stage shipped)');
+/* most cases run with the stage closed (key tests) as before; SRC_GO = the shipped owner stage */
+const SRC_SHIP = SRC_FILE.replace('var BK_OWNER_GO = true;', 'var BK_OWNER_GO = false;');
+const SRC_GO = SRC_FILE;
 const F228 = fs.readFileSync(path.join(root, 'v292Dfix228-slot-generations.js'), 'utf8');
 const F697 = fs.readFileSync(path.join(root, 'v292Dfix697-shadow-story-commit.js'), 'utf8');
 
