@@ -10,8 +10,9 @@
 //       -> one copyhistory (whitelisted fields) -> getstory(newId) -> HOME list refreshed -> the new story opens and the normal import (fix705)
 //       puts the chosen version on the device; the original story (device and server) and its history are unchanged; HOME lists both.
 //   f2  from the cast-changed refusal (the current version has one more character): the button is there; the fork opens the old version.
-//   f3  lost answers: not applied -> 「自動では送り直しません」, one copyhistory, getstory(newId) only, pending { newId, mid } in sessionStorage;
-//       「もう一度試す」 -> the same newId + mid once -> opens. Applied but the answer lost -> getstory(newId) finds it -> opens, one copyhistory.
+//   f3  lost answers: not applied -> 「自動では送り直しません」, one copyhistory, getstory(newId) only, pending { newId, mid, title } in the one
+//       localStorage key; the tab is CLOSED and HOME opened again -> the sheet says the last result is unconfirmed -> the same newId + mid +
+//       title once -> opens. Applied but the answer lost -> getstory(newId) finds it -> opens, one copyhistory.
 //   f4  off: shipped (no key) / old Worker without copyHistory -> no button and no root read by FORK1; Vault-hidden story (unlocked) -> FORK1.on
 //       false, openSheet off, run refused, no copyhistory; kill v292DfixFORK1Off -> no global; the RESTORE1 screens look as before.
 //   f5  Worker refusal (copy-history-not-found): plain message, nothing created, nothing opened, no retry button, no pending.
@@ -226,7 +227,7 @@ const NEWID_RE = /^s[0-9a-z]{8,10}$/;
 const verLabel = t => { const d = new Date(t); return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const fkText = page => page.evaluate(() => { const s = document.getElementById('fk1sheet'); if (!s) return null; return { text: s.textContent, go: !!s.querySelector('[data-fk1="go"]'), goText: (s.querySelector('[data-fk1="go"]') || {}).textContent || '', running: !!s.querySelector('button[disabled]'), msg: (s.querySelector('#fk1msg') || {}).textContent || '', kind: (s.querySelector('#fk1msg') || { className: '' }).className }; }).catch(() => null);
 async function waitFk(page, pred, ms) { const t0 = Date.now(); let t = null; while (Date.now() - t0 < ms) { t = await fkText(page); if (t && pred(t)) return t; await sleep(150); } return t; }
-const pendOf = page => page.evaluate(() => { try { return sessionStorage.getItem('v292DfixFORK1Pending'); } catch (e) { return 'ERR'; } }).catch(() => 'NAV');
+const pendOf = page => page.evaluate(() => { try { return localStorage.getItem('v292DfixFORK1Pending'); } catch (e) { return 'ERR'; } }).catch(() => 'NAV');
 async function toConfirm(page, X, turns) {   // HOME -> RESTORE1 sheet -> pick the version -> confirmation
   if (!(await waitBtn(page, X, 20000))) return null;
   await page.click('#detail #rs1Btn'); await waitSheet(page, t => t.rows > 0, 20000);
@@ -254,7 +255,7 @@ async function f1(browser, perTurn) {
     const want = TITLE + '（' + verLabel(h2.savedAt) + ' の版）';
     await page.click('#rs1sheet [data-rs1="fork"]');
     const F = await waitFk(page, t => t.go, 10000); INFO('fork sheet', F && F.text);
-    A('f1: the FORK1 sheet shows the new title 「' + want + '」 and the three notes; the RESTORE1 sheet is closed', F && F.text.indexOf('新しい物語の題名: 「' + want + '」') >= 0 && /元の物語は変わりません/.test(F.text) && /記憶（長期記憶）は引き継がれません/.test(F.text) && /人物の絵は、いまの絵を写します/.test(F.text) && !(await page.$('#rs1sheet')), F && F.text);
+    A('f1: the FORK1 sheet shows the new title 「' + want + '」 and the three notes; the RESTORE1 sheet is closed', F && F.text.indexOf('新しい物語の題名: 「' + want + '」') >= 0 && /元の物語は変わりません/.test(F.text) && /長期記憶は引き継がれません。新しい物語が、最近のターンからあらためて作ります/.test(F.text) && /人物の絵を写すのは、新しい形式の絵（asset v2）を使っている物語だけです/.test(F.text) && /いつもどおり絵を作り直します/.test(F.text) && !(await page.$('#rs1sheet')), F && F.text);
     A('f1: nothing sent before 「新しい物語として開く」', copyCalls(W).length === 0 && W.puts.length === 0);
     await page.click('#fk1sheet [data-fk1="go"]');
     A('f1: the new story page opens by itself', await waitUrl(page, /index\.html\?.*story=s/, 20000), page.url());
@@ -272,7 +273,7 @@ async function f1(browser, perTurn) {
     A('f1: the original story is unchanged on the server (rev 5, same hash, same history rows)', W.srv[X].j.rev === 5 && W.srv[X].j.serverHash === srv0.serverHash && stable(W.hist[X]) === hist0);
     A('f1: the original story is unchanged on the device; the other story too', sameStory(before, after, X).ok && sameStory(before, after, Y).ok, [sameStory(before, after, X), sameStory(before, after, Y)]);
     A('f1: no putcanonical / other story write, no page error, no dialog', W.puts.length === 0 && !W.writes.some(x => STORY_WRITE.test(String(x))) && !W.cons.length, { puts: W.puts.length, writes: W.writes, cons: W.cons });
-    A('f1: no pending left in sessionStorage', (await pendOf(page)) === null);
+    A('f1: no pending left in localStorage', (await pendOf(page)) === null);
     await home(page, 3000);
     const cards = await page.evaluate(ids => ids.map(id => !!document.querySelector('#grid .card[data-id="' + id + '"]')), [X, newId]);
     A('f1: HOME lists both the original and the new story', cards[0] && cards[1], cards);
@@ -306,7 +307,7 @@ async function f3(browser, perTurn) {   // lost answers
     const w = world([ST(X, '通信が切れる物語', 30 * MIN, { hist: HIST })], perTurn), W = mkServer(w); W.fail.copy = 'abort'; W.fail.copyOnce = true;
     const ctx = await browser.newContext({ serviceWorkers: 'block' });
     try {
-      const insp = await seedCtx(ctx, W, w.dev, KEYON), page = await newPage(ctx, W); await home(page);
+      const insp = await seedCtx(ctx, W, w.dev, KEYON); let page = await newPage(ctx, W); await home(page);
       await toConfirm(page, X, 20); await waitFork(page, 10000);
       await page.click('#rs1sheet [data-rs1="fork"]'); await waitFk(page, t => t.go, 10000);
       await page.click('#fk1sheet [data-fk1="go"]');
@@ -315,12 +316,19 @@ async function f3(browser, perTurn) {   // lost answers
       A('f3 lost: message 「自動では送り直しません」 + 「もう一度試す」', D && /自動では送り直しません/.test(D.msg) && D.goText === 'もう一度試す', D);
       A('f3 lost: one copyhistory, one getstory(newId), no story created', W.copies.length === 1 && W.api.filter(a => a.op === 'getstory' && a.id === newId).length === 1 && !W.srv[newId], W.api.map(a => a.op));
       const pend = await pendOf(page); let pv = null; try { pv = JSON.parse(pend); } catch (e) {}
-      A('f3 lost: sessionStorage holds the pending { newId, mid } (no source id, no title)', pv && pv.newId === newId && pv.mid === 'fk1:' + newId && pend.indexOf(X) < 0 && pend.indexOf('通信') < 0, pend);
+      A('f3 lost: the one localStorage key holds the pending { newId, mid, the new title, fingerprints } (no source id, no account id)', pv && pv.v === 2 && pv.newId === newId && pv.mid === 'fk1:' + newId && pv.title === (W.copies[0] || {}).title && pend.indexOf(X) < 0 && pend.indexOf(ACCT) < 0 && /^[0-9a-f]{16}$/.test(pv.a), pend);
       const ls = await dumpLS(insp); A('f3 lost: nothing about the new story in localStorage', !Object.keys(ls).some(k => k.indexOf(newId) >= 0) && String(ls.chr6_slots_meta || '').indexOf(newId) < 0);
       await sleep(3000); A('f3 lost: nothing sent by itself afterwards', W.copies.length === 1);
+      /* M1: the tab is closed (or discarded by iOS); HOME is opened again in a new tab -> the pending is still there */
+      await page.close(); const page2 = await newPage(ctx, W); await home(page2);
+      await toConfirm(page2, X, 20); await waitFork(page2, 10000);
+      await page2.click('#rs1sheet [data-rs1="fork"]'); const F2 = await waitFk(page2, t => t.go, 10000);
+      A('f3 new tab: the sheet says the last result is not confirmed yet and shows the stored title', F2 && /前回の操作の結果を、まだ確かめられていません/.test(F2.text) && F2.text.indexOf('「' + (W.copies[0] || {}).title + '」') >= 0, F2 && F2.text);
+      A('f3 new tab: nothing sent by opening the sheet', W.copies.length === 1);
+      page = page2;
       await page.click('#fk1sheet [data-fk1="go"]');
       A('f3 retry: the new story opens', await waitUrl(page, /index\.html\?.*story=s/, 20000), page.url());
-      A('f3 retry: one more copyhistory with the same newId + mid; one story created', W.copies.length === 2 && W.copies[1].newId === newId && W.copies[1].mid === W.copies[0].mid && !!W.srv[newId] && page.url().indexOf(newId) >= 0, W.copies.map(c => [c.newId, c.mid]));
+      A('f3 retry: one more copyhistory with the same newId + mid + title; one story created', W.copies.length === 2 && W.copies[1].newId === newId && W.copies[1].mid === W.copies[0].mid && W.copies[1].title === W.copies[0].title && !!W.srv[newId] && page.url().indexOf(newId) >= 0, W.copies.map(c => [c.newId, c.mid]));
       let s = await waitIndex(page, 60000); await sleep(2500); s = (await waitIndex(page, 30000)) || s;
       const after = await dumpLS(insp);
       A('f3 retry: imported (20 turns), pending cleared, no page error / dialog', (turnsOf(after[BODY(newId)]) || []).length === 20 && (await pendOf(page)) === null && !W.cons.length, { s, cons: W.cons });

@@ -8,14 +8,19 @@
  *   1. RESTORE1（前の版に戻す）の版の確認画面と、断った画面（cast-changed・title-differs）に「この版を新しい物語として開く」。
  *      出すのは on(id) のときだけ（下）。押すと、この部品の確認シート（window.confirm などのダイアログは使わない）。
  *   2. 「新しい物語として開く」→ 確認をやり直し（Owner・段階・kill・Worker のルートの copyHistory・Vault がその場で visible）→
- *      新しい id（HOME の newStory と同じ作り方）と mid（'fk1:' + 新しい id）を決め、sessionStorage に「送りかけ」{ newId, mid } を置いてから
+ *      新しい id（HOME の newStory と同じ作り方）と mid（'fk1:' + 新しい id）を決め、localStorage に「送りかけ」{ newId, mid, title } を置いてから
  *      fix697 copyHistoryOnce（op 'copyhistory'）を 1 回だけ送る。
  *   3. 200 → getstory(newId) で「クラウドの正本（canonical）として在る」ことを確かめる → HOME の一覧を取り直し（fix757 refresh）→
  *      「クラウドにだけある物語を開く」いつもの道（__v292DhomeRS1.open = openStory）で開く。取り込みは fix705。
  *   4. 答えが来ない（通信断・25 秒の時間切れ・5xx）→ 送り直さない。getstory(newId) で確かめるだけ。在れば成功、無ければ「送りかけ」を残し、
- *      利用者が「もう一度試す」を押したときだけ、同じ newId・mid で 1 回送る（サーバーの冪等で 2 つ目の物語は作られない）。
- *   ★書くのは sessionStorage の「送りかけ」1 つだけ（{ v, newId, mid, f, at }。f は 元 id・版の種類・rev・hash から作る短い指紋で、id そのものは入れない）。
- *     localStorage・IndexedDB には 1 バイトも書かない。題名・本文・人物の情報は端末に残さない。
+ *      利用者が「もう一度試す」を押したときだけ、同じ newId・mid・題名で 1 回送る（サーバーの冪等で 2 つ目の物語は作られない）。
+ *   ★r2（GPT #127-ZU）: 結果が決まるまで（getstory(newId) で在る＝成功／何も作っていないと分かる Worker の断り）は、時間がたっても
+ *     別の id では送らない。idem-processing は「決まった」ではない（送りかけを残し、あとで試してもらう）。
+ *   ★書くのは localStorage の決まった鍵 1 つ（v292DfixFORK1Pending）の「送りかけ」だけ（{ v:2, newId, mid, f, a, at, title }。
+ *     f は 元 id・版の種類・rev・hash から作る短い指紋、a はアカウント ID から作る短い指紋で、どちらも id そのものは入れない。
+ *     title は新しい物語の題名）。タブを閉じても・iOS がタブを捨てても同じ端末に残る。同じ端末の別の HOME のタブも同じ送りかけを使う。
+ *     違うアカウントの送りかけは読まずに消す。成功・断り（決まった結果）で消す。IndexedDB には書かない。本文・人物の情報は端末に残さない。
+ *     別の版の送りかけが残っているあいだは、それを getstory で確かめ、在れば片づけて進む。無い・分からないときは新しく送らない（'other-pending'）。
  *
  * 題名: 「元の題名（M月D日 H:MM の版）」。40 字に収まるよう元の題名を切り詰める（末尾に「…」）。元の題名は HOME の一覧の題名
  *   （無ければ版の題名、それも無ければ「無題」）。
@@ -32,7 +37,7 @@
   var ON = 'v292DfixFORK1On', OFF = 'v292DfixFORK1Off', SS_KEY = 'v292DfixFORK1Pending';
   var FK_OWNER_GO = false;   /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。出荷は false（GPT の GO まで） */
   var FK_VAULT_GO = false;   /* Vault で隠した物語（解錠中 'open' を含む）は扱わない。段階 2（GPT の再裁定）まで false */
-  var VERSION = 'FORK1-r1', ID_RE = /^s[0-9a-z]{8,10}$/, HEX64 = /^[0-9a-f]{64}$/, CAP = 'ch1', TITLE_MAX = 40, AUTH_MS = 10000, PEND_MAX_MS = 24 * 3600e3;
+  var VERSION = 'FORK1-r2', ID_RE = /^s[0-9a-z]{8,10}$/, HEX64 = /^[0-9a-f]{64}$/, CAP = 'ch1', TITLE_MAX = 40, AUTH_MS = 10000;
   var KINDS = { last: 1, spaced: 1, preshrink: 1, prerestore: 1, devold: 1 };
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
@@ -99,19 +104,33 @@
     return t;
   }
 
-  /* ---- 送りかけ（sessionStorage・{ newId, mid } と指紋だけ） ---- */
+  /* ---- 送りかけ（localStorage の決まった鍵 1 つ・{ v:2, newId, mid, f, a, at, title }。id そのものは newId だけ） ---- */
   function fnv(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
   function fpOf(src, row) { var s = src + '|' + row.kind + '|' + row.rev + '|' + row.hash; return fnv('a|' + s) + fnv('b|' + s); }
+  function acctFp() { var m = me(); if (!m || m.accountId == null || String(m.accountId) === '') return ''; var s = 'fk1acct|' + String(m.accountId); return fnv('c|' + s) + fnv('d|' + s); }
+  function okTitle(t) { return typeof t === 'string' && t.length > 0 && t.length <= TITLE_MAX && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(t); }
   var pendMem = null;
-  function validPend(o, f) { return !!(o && o.v === 1 && o.f === f && typeof o.newId === 'string' && ID_RE.test(o.newId) && o.mid === 'fk1:' + o.newId && typeof o.at === 'number' && Date.now() - o.at < PEND_MAX_MS); }
-  function readPend(f) {
-    var o = null; try { o = JSON.parse(root.sessionStorage.getItem(SS_KEY) || 'null'); } catch (e) { o = null; }
-    if (validPend(o, f)) return o;
-    if (validPend(pendMem, f)) return pendMem;
+  /* 形の正しい送りかけ（どの版・どのアカウントかは問わない）。時間では捨てない（GPT #127-ZU: 結果が決まるまで同じ id） */
+  function shapeOk(o) { return !!(o && o.v === 2 && typeof o.f === 'string' && typeof o.a === 'string' && o.a && typeof o.newId === 'string' && ID_RE.test(o.newId) && o.mid === 'fk1:' + o.newId && typeof o.at === 'number' && okTitle(o.title)); }
+  function lsSet(k, v) { try { root.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { if (root.localStorage.getItem(k) != null) root.localStorage.removeItem(k); } catch (e) {} }
+  /* 今のアカウントの送りかけ（版を問わない）。違うアカウントのものは消す。null = 無い */
+  function readAny() {
+    var a = acctFp(); if (!a) return null;
+    var raw = lsg(SS_KEY), o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { o = null; }
+    if (raw != null && !shapeOk(o)) { lsDel(SS_KEY); o = null; }                 /* 壊れた・古い形（r1 は sessionStorage だったので無いはず） */
+    if (o && o.a !== a) { lsDel(SS_KEY); bump('pend-other-account'); o = null; }   /* ★別のアカウントの送りかけは使わずに消す */
+    if (o) return o;
+    if (shapeOk(pendMem) && pendMem.a === a) return pendMem;                   /* localStorage に書けない端末: このタブの中だけ */
     return null;
   }
-  function writePend(o) { pendMem = o; try { root.sessionStorage.setItem(SS_KEY, JSON.stringify(o)); } catch (e) {} }
-  function clearPend() { pendMem = null; try { if (root.sessionStorage.getItem(SS_KEY) != null) root.sessionStorage.removeItem(SS_KEY); } catch (e) {} }
+  function readPend(f) { var o = readAny(); return (o && o.f === f) ? o : null; }
+  function writePend(o) { pendMem = o; lsSet(SS_KEY, JSON.stringify(o)); }
+  function clearPend(newId) {   /* 決まった結果で消す。別のタブが別の送りかけに置き換えていたら、それは消さない */
+    if (!newId || (pendMem && pendMem.newId === newId)) pendMem = null;
+    var o = null; try { o = JSON.parse(lsg(SS_KEY) || 'null'); } catch (e) { o = null; }
+    if (!newId || !o || o.newId === newId) lsDel(SS_KEY);
+  }
   function localIds() { var h = {}; try { var m = JSON.parse(lsg('chr6_slots_meta') || '[]'); if (Array.isArray(m)) for (var i = 0; i < m.length; i++) if (m[i] && m[i].id != null) h[String(m[i].id)] = 1; } catch (e) {} return h; }
   function mint(src) {   /* HOME の newStory と同じ作り方 */
     var have = localIds();
@@ -168,21 +187,38 @@
     st.busy = true; st.runs++;
     var title = (typeof opt.title === 'string' && opt.title) ? opt.title : forkTitle(opt.baseTitle, row.savedAt);
     var f = fpOf(src, row);
+    /* 前に送りかけた（答えを確かめられなかった）→ まず在るかを確かめる。無いときだけ同じ newId・mid・題名（L1）で 1 回。
+       時間がたっても別の id にはしない（GPT #127-ZU） */
+    function retry(pend) {
+      st.retries++;
+      return check(X, pend.newId).then(function (c) {
+        if (c.ok) { clearPend(pend.newId); return { code: 'copied', newId: pend.newId, readback: true }; }
+        if (c.why !== 'absent') return { code: 'unsettled', why: 'readback:' + c.why };
+        return send(X, src, row, pend.title, pend, true, onPhase);
+      });
+    }
     var p = precheck(src).then(function (why) {
       if (why) return { code: 'refused', why: why };
       var pend = readPend(f);
-      if (pend) {   /* 前に送りかけた（答えを確かめられなかった）→ まず在るかを確かめる。無いときだけ同じ newId・mid で 1 回 */
-        st.retries++;
-        return check(X, pend.newId).then(function (c) {
-          if (c.ok) { clearPend(); return { code: 'copied', newId: pend.newId, readback: true }; }
-          if (c.why !== 'absent') return { code: 'unsettled', why: 'readback:' + c.why };
-          return send(X, src, row, title, pend, true, onPhase);
-        });
-      }
-      var newId = mint(src); if (!newId) return { code: 'refused', why: 'mint-failed' };
-      var np = { v: 1, newId: newId, mid: 'fk1:' + newId, f: f, at: Date.now() };
-      writePend(np);   /* 送る前に置く（答えが来なくても、押し直しで同じ newId・mid を使う） */
-      return send(X, src, row, title, np, false, onPhase);
+      if (pend) return retry(pend);   /* 同じ版の送りかけ（このタブ・別の HOME のタブ・閉じる前のタブのどれでも同じ newId・mid） */
+      var other = readAny();
+      var first = other ? check(X, other.newId) : Promise.resolve(null);
+      return first.then(function (oc) {
+        if (other) {   /* 別の版の送りかけ: 在れば（作れていた）片づけて進む。無い・分からないうちは新しく送らない（結果が決まるまで） */
+          if (!oc || !oc.ok) return { code: 'refused', why: 'other-pending' };
+          clearPend(other.newId);
+        }
+        if (!okTitle(title)) return { code: 'refused', why: 'bad-title' };
+        var newId = mint(src); if (!newId) return { code: 'refused', why: 'mint-failed' };
+        var np = { v: 2, newId: newId, mid: 'fk1:' + newId, f: f, a: acctFp(), at: Date.now(), title: title };
+        if (!np.a) return { code: 'refused', why: 'off:no-account' };
+        var again = readAny();   /* 別のタブが今ちょうど置いた送りかけがあれば、それを使う */
+        if (again) return again.f === f ? retry(again) : { code: 'refused', why: 'other-pending' };
+        writePend(np);   /* 送る前に置く（答えが来なくても、押し直しで同じ newId・mid・題名を使う） */
+        var won = readAny();   /* 置いた直後に読み直す: 別のタブが上書きしていたら、そちらに合わせる（2 つ目を作らない） */
+        if (won && won.newId !== np.newId) return won.f === f ? retry(won) : { code: 'refused', why: 'other-pending' };
+        return send(X, src, row, title, np, false, onPhase);
+      });
     });
     return p.then(function (res) {
       st.busy = false; res = res || { code: 'refused', why: 'no-result' };
@@ -196,28 +232,28 @@
     st.sends++;
     return call(function (cb) { X.copyHistoryOnce({ id: src, kind: row.kind, rev: row.rev, hash: row.hash, newId: pend.newId, title: title, mid: pend.mid }, cb); }).then(function (pc) {
       var r = pc.r, j = r && r.j, c = String((j && j.errorCode) || '');
-      if (pc.e && !r && (/^BAD_/.test(String(pc.e)) || pc.e === 'NOT_LOGGED_IN')) { clearPend(); return { code: 'refused', why: 'client:' + String(pc.e).slice(0, 30) }; }   /* 口が断った（送っていない） */
+      if (pc.e && !r && (/^BAD_/.test(String(pc.e)) || pc.e === 'NOT_LOGGED_IN')) { clearPend(pend.newId); return { code: 'refused', why: 'client:' + String(pc.e).slice(0, 30) }; }   /* 口が断った（送っていない） */
       if (r && r.status === 200 && j && j.ok === true) {
         if (j.id != null && String(j.id) !== pend.newId) return { code: 'unverified', why: 'answer-id-mismatch' };
         var info = { imagesCopied: (typeof j.imagesCopied === 'number') ? j.imagesCopied : null, memoryDropped: j.memoryDropped === true };
         return check(X, pend.newId).then(function (v) {
           if (!v.ok) return { code: 'unverified', why: 'verify:' + v.why };
-          clearPend(); return { code: 'copied', newId: pend.newId, imagesCopied: info.imagesCopied, memoryDropped: info.memoryDropped };
+          clearPend(pend.newId); return { code: 'copied', newId: pend.newId, imagesCopied: info.imagesCopied, memoryDropped: info.memoryDropped };
         });
       }
-      if (r && (RETRYABLE[c] === 1 || (r.status === 409 && j && j.retryable === true))) return { code: 'pending', why: c || 'retryable' };   /* 送りかけを残す */
+      if (r && (RETRYABLE[c] === 1 || (r.status === 409 && j && j.retryable === true))) return { code: 'pending', why: c || 'retryable' };   /* 決まっていない（idem-processing 等）→ 送りかけを残す・あとで同じ id で */
       if (r && r.status >= 400 && r.status < 500) {
         /* 押し直しで同じ newId が「使われている」／同じ mid で中身が違う（題名が変わった等）→ 前の送信で作れていたかを確かめる */
         if (wasRetry && (c === 'copy-newid-taken' || c === 'idem-key-reuse')) {
-          return check(X, pend.newId).then(function (v) { if (v.ok) { clearPend(); return { code: 'copied', newId: pend.newId, readback: true }; } clearPend(); return { code: 'refused', why: c }; });
+          return check(X, pend.newId).then(function (v) { if (v.ok) { clearPend(pend.newId); return { code: 'copied', newId: pend.newId, readback: true }; } clearPend(pend.newId); return { code: 'refused', why: c }; });
         }
-        clearPend();   /* Worker の約束: 断ったときは何も書かない */
+        clearPend(pend.newId);   /* Worker の約束: 断ったときは何も書かない（何も作っていないと決まった） */
         return { code: 'refused', why: c || ('http:' + r.status) };
       }
       /* 答えが来ない（通信断・25 秒の時間切れ）／5xx: 届いたかどうか分からない → 送り直さない。getstory(newId) で確かめるだけ */
       try { onPhase('confirming'); } catch (e) {}
       return check(X, pend.newId).then(function (v) {
-        if (v.ok) { clearPend(); return { code: 'copied', newId: pend.newId, readback: true }; }
+        if (v.ok) { clearPend(pend.newId); return { code: 'copied', newId: pend.newId, readback: true }; }
         return { code: 'unsettled', why: v.why === 'absent' ? 'readback-absent' : 'readback:' + v.why };
       });
     });
@@ -249,7 +285,8 @@
     'cas-lost': 'クラウドの状態が途中で変わりました。' + NC + 'もう一度お試しください。',
     'idem-key-reuse': '前回の操作と内容が合いませんでした。' + NC + 'もう一度お試しください。',
     'copy-too-large': 'この版は大きすぎるため、新しい物語として作れません。' + NC,
-    'copy-not-keepable': 'この版は、いまのクラウドに残せない設定を含むため複製できません。' + NC
+    'copy-not-keepable': 'この版は、いまのクラウドに残せない設定を含むため複製できません。' + NC,
+    'other-pending': '前に別の版で始めた複製の結果を、まだ確かめられていません。' + NC + '先にその版の画面で「新しい物語として開く」を押して確かめてください。'
   };
   function whyText(why) {
     why = String(why || '');
@@ -258,7 +295,7 @@
     return 'いまは複製できません。' + NC + '（' + why.slice(0, 40) + '）';
   }
   var DONE_TEXT = {
-    pending: 'クラウドがまだ前回の操作を処理しています。少し待ってから「もう一度試す」を押してください（同じ内容で確かめます。二重には作りません）。',
+    pending: 'クラウドがまだ前回の操作を処理しています。しばらく待ってから「もう一度試す」を押してください（同じ内容で確かめます。二重には作りません）。',
     unsettled: '通信が途中で切れ、結果を確かめられませんでした。自動では送り直しません。少し待ってから「もう一度試す」を押すと、同じ内容で確かめます（二重には作りません）。',
     unverified: '「作った」という答えは来ましたが、新しい物語をクラウドで確かめられませんでした。念のため開きません。少し待ってから「もう一度試す」を押して確かめてください。'
   };
@@ -288,8 +325,8 @@
     if (M.phase === 'confirm') {
       h += '<div class="fk1soft" role="note"><b>' + esc(M.label) + '</b> の版を、新しい物語として作って開きます。<br>新しい物語の題名: 「' + esc(M.newTitle) + '」' +
            '<ul><li>元の物語は変わりません（そのまま残ります）。</li>' +
-           '<li>記憶（長期記憶）は引き継がれません。新しい物語で、あらためて作り直されます。</li>' +
-           '<li>人物の絵は、いまの絵を写します（この版のころの絵と違うことがあります）。</li></ul></div>' +
+           '<li>長期記憶は引き継がれません。新しい物語が、最近のターンからあらためて作ります。</li>' +
+           '<li>人物の絵を写すのは、新しい形式の絵（asset v2）を使っている物語だけです。写すのはいまの絵です（この版のころの絵と違うことがあります）。それ以外の物語では、いつもどおり絵を作り直します。</li></ul></div>' +
            (M.pend ? '<p>前回の操作の結果を、まだ確かめられていません。押すと、まず同じ内容で確かめます（二重には作りません）。</p>' : '') +
            '<div class="fk1btns"><button type="button" class="fk1go" data-fk1="go">新しい物語として開く</button><button type="button" data-fk1="close">やめる</button></div>';
     } else if (M.phase === 'running') {
@@ -348,7 +385,8 @@
     if (KINDS[row.kind] !== 1 || typeof row.rev !== 'number' || !(row.rev >= 1) || Math.floor(row.rev) !== row.rev || !HEX64.test(String(row.hash || ''))) return Promise.resolve({ code: 'refused', why: 'bad-row' });
     closeSheet();
     var label = (row.savedAt > 0 ? verLabel(row.savedAt) : '前') + (row.turnCount ? '・' + row.turnCount + 'ターン' : '');
-    M = { src: src, row: row, label: label, newTitle: forkTitle(spec.title, row.savedAt), phase: 'confirm', msg: '', kind: '', pend: !!readPend(fpOf(src, row)) };
+    var pd = readPend(fpOf(src, row));   /* L1: 送りかけがあれば、その題名で（押し直しで同じ内容を送る） */
+    M = { src: src, row: row, label: label, newTitle: pd ? pd.title : forkTitle(spec.title, row.savedAt), phase: 'confirm', msg: '', kind: '', pend: !!pd };
     st.opened++; draw();
     return Promise.resolve({ code: 'confirm' });
   }
@@ -362,6 +400,6 @@
     /* 試験・コンソール用（どれも入口と同じ確認を通る） */
     run: function (src, row, opt) { return run(String(src || ''), row, opt); },
     title: forkTitle, whyText: whyText,
-    status: function () { return JSON.parse(JSON.stringify({ version: VERSION, who: who(), cap: cap.v, probes: st.probes, opened: st.opened, runs: st.runs, sends: st.sends, copied: st.copied, readbacks: st.readbacks, retries: st.retries, refused: st.refused, last: st.last, busy: st.busy, sheet: M ? M.phase : null, pending: !!pendMem })); }
+    status: function () { return JSON.parse(JSON.stringify({ version: VERSION, who: who(), cap: cap.v, probes: st.probes, opened: st.opened, runs: st.runs, sends: st.sends, copied: st.copied, readbacks: st.readbacks, retries: st.retries, refused: st.refused, last: st.last, busy: st.busy, sheet: M ? M.phase : null, pending: !!(lsg(SS_KEY) != null || pendMem) })); }
   };
 })(typeof window !== 'undefined' ? window : null);

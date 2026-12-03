@@ -467,9 +467,18 @@ try {
 try {
   const fk = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'fork1.test.mjs')], { encoding: 'utf8', timeout: 120000 });
   const ok = String(fk.stdout || '');
-  check('FORK1: on only for the owner account with the test key (shipped FK_OWNER_GO = false), a Worker root with copyHistory ch1 and a Vault-visible story; one copyhistory (whitelisted fields, title 「元の題名（M月D日 H:MM の版）」 within 40) then getstory(newId) before opening through the HOME open path; refusals keep nothing pending; no answer = no resend, only getstory(newId), the manual retry reuses newId + mid; only sessionStorage holds the pending { newId, mid }; RESTORE1 shows the button only when FORK1 is on (confirmation, cast-changed, title-differs)', /^OK fork1/m.test(ok) && fk.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+  check('FORK1: on only for the owner account with the test key (shipped FK_OWNER_GO = false), a Worker root with copyHistory ch1 and a Vault-visible story; one copyhistory (whitelisted fields, title 「元の題名（M月D日 H:MM の版）」 within 40) then getstory(newId) before opening through the HOME open path; refusals keep nothing pending; no answer = no resend, only getstory(newId), the manual retry reuses newId + mid; only one fixed localStorage key holds the pending { newId, mid, title, account fingerprint } (reused by every HOME tab of this account until the outcome is definite; the pending of another account is cleared); RESTORE1 shows the button only when FORK1 is on (confirmation, cast-changed, title-differs)', /^OK fork1/m.test(ok) && fk.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
 } catch (e) {
   check('FORK1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
+// ---------- AV2-CO1 (FORK1 review H1): v292Dav2-data.js keeps clone_origin_character_id when it gives an entry back an id ----------
+try {
+  const co = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'av2co1.test.mjs'), site], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(co.stdout || '');
+  check('AV2-CO1: push F5b (re-appearance), adoptReappeared and the registrar applyAdopt carry clone_origin_character_id from the retired / known snapshot or the server entry (a copied story stays savable: no 409 CLONE_ORIGIN_IMMUTABLE); a never-copied story gets none', /^OK av2co1/m.test(ok) && co.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('AV2-CO1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
 // ---------- report ----------

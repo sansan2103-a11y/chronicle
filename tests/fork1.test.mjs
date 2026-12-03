@@ -6,7 +6,9 @@
 // Checks: who it is on for (owner + test key; shipped FK_OWNER_GO = false; kill; root capability copyHistory 'ch1'; Vault visible only);
 // the title (「元の題名（M月D日 H:MM の版）」 within 40); one copyhistory with whitelisted fields, then getstory(newId); every refusal sends
 // nothing more and keeps nothing pending; no answer = no resend, getstory(newId) only, the manual retry reuses the same newId + mid;
-// only sessionStorage holds { newId, mid } (no story id, no title); RESTORE1 shows the button only when FORK1 is on, on the confirmation
+// only one fixed localStorage key holds { newId, mid, title, f, a } (no source id; a = account fingerprint, not the id), shared by every HOME
+// tab of the device, cleared only on a definite outcome (never replaced by a new id because time passed: GPT #127-ZU), and ignored + cleared
+// for another account; RESTORE1 shows the button only when FORK1 is on, on the confirmation
 // and on the cast-changed / title-differs refusal screens; the success path refreshes the HOME list and opens through __v292DhomeRS1.
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,14 +45,15 @@ function click(dom, sheetId, attr, val) {
 
 function mk(o) {
   o = o || {};
-  const data = new Map(Object.entries(Object.assign({ ['chr6_slot_' + SID]: '{"turns":[]}', chr6_slots_meta: JSON.stringify([{ id: SID, name: TITLE }]) }, o.ls || {})));
-  const writes = [], ssWrites = [], ss = new Map();
-  const ls = { getItem: k => (data.has(String(k)) ? data.get(String(k)) : null), setItem: (k, v) => { writes.push('set:' + k); data.set(String(k), String(v)); }, removeItem: k => { writes.push('rem:' + k); data.delete(String(k)); }, key: i => [...data.keys()][i] || null, get length() { return data.size; } };
+  const data = (o.shared && o.shared.data) || new Map();   /* o.shared = two HOME tabs of one device (same localStorage, same Worker) */
+  for (const [k, v] of Object.entries(Object.assign(o.shared && o.shared.data ? {} : { ['chr6_slot_' + SID]: '{"turns":[]}', chr6_slots_meta: JSON.stringify([{ id: SID, name: TITLE }]) }, o.ls || {}))) data.set(k, v);
+  const writes = [], lsSets = [], ssWrites = [], ss = new Map();
+  const ls = { getItem: k => (data.has(String(k)) ? data.get(String(k)) : null), setItem: (k, v) => { writes.push('set:' + k); lsSets.push([String(k), String(v)]); data.set(String(k), String(v)); }, removeItem: k => { writes.push('rem:' + k); data.delete(String(k)); }, key: i => [...data.keys()][i] || null, get length() { return data.size; } };
   const sst = { getItem: k => (ss.has(String(k)) ? ss.get(String(k)) : null), setItem: (k, v) => { ssWrites.push('set:' + k + '=' + v); ss.set(String(k), String(v)); }, removeItem: k => { ssWrites.push('rem:' + k); ss.delete(String(k)); } };
   if (o.ss) for (const k in o.ss) ss.set(k, o.ss[k]);
   const calls = { copy: [], getstory: [], probe: 0, auth: 0, list: 0, get: [], put: [], open: [], refresh: 0 };
   /* fake Worker: copyhistory creates newId once per mid; same mid replays; another mid with a taken newId -> copy-newid-taken */
-  const created = new Map(Object.entries(o.created || {}));   // newId -> { mid }
+  const created = (o.shared && o.shared.created) || new Map(); for (const [k, v] of Object.entries(o.created || {})) created.set(k, v);   // newId -> { mid }
   const W697 = {
     endpointBase: () => 'https://worker.example',
     copyHistoryOnce(p, cb) {
@@ -64,6 +67,7 @@ function mk(o) {
         apply(); return tick(() => cb({ status: 200, j: { ok: true, shadow: true, id: p.newId, srcId: p.id, rev: 1, serverHash: HH('f'), castIdMap: { count: 3 }, imagesCopied: 2, memoryDropped: true, requestId: 'rq' } }, null));
       }
       if (plan === 'lost') return tick(() => cb(null, 'NETWORK_FAILED'));                       // never arrived
+      if (plan === 'hold') { o.release = () => { apply(); cb({ status: 200, j: { ok: true, shadow: true, id: p.newId, rev: 1, imagesCopied: 0, memoryDropped: false } }, null); }; return; }   // in flight until released
       if (plan === 'lostApplied') { apply(); return tick(() => cb(null, 'NETWORK_FAILED')); }     // applied, answer lost
       if (plan === '500') return tick(() => cb({ status: 500, j: { ok: false, errorCode: 'INTERNAL' } }, null));
       if (plan === 'okNoVerify') { return tick(() => cb({ status: 200, j: { ok: true, shadow: true, id: p.newId, rev: 1 } }, null)); }
@@ -102,7 +106,7 @@ function mk(o) {
   w.window = w; vm.createContext(w);
   if (!o.noRestore) vm.runInContext(SRC_RS, w, { filename: 'v292DfixRESTORE1-restore.js' });
   vm.runInContext(o.src || SRC_FK, w, { filename: 'v292DfixFORK1-copy.js' });
-  return { w, F: w.__v292DfixFORK1, R: w.__v292DfixRESTORE1, calls, writes, ssWrites, ss, data, created, dom };
+  return { w, F: w.__v292DfixFORK1, R: w.__v292DfixRESTORE1, calls, writes, lsSets, ssWrites, ss, data, created, dom, o };
 }
 const KEY = { v292DfixFORK1On: '1', v292DfixRESTORE1On: '1' };
 const ready = async X => { await X.F.prime(); return X; };
@@ -143,10 +147,11 @@ const ready = async X => { await X.F.prime(); return X; };
   A(JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['hash', 'id', 'kind', 'mid', 'newId', 'rev', 'title']), 'run: the port gets only the whitelisted fields', Object.keys(p));
   A(X.calls.getstory.length === 1 && X.calls.getstory[0] === r.newId, 'run: one getstory(newId) after the 200 (canonical verified)', X.calls.getstory);
   A(X.calls.auth === 1, 'run: a fresh Vault answer before sending');
-  A(X.writes.length === 0, 'run: nothing written to localStorage', X.writes);
-  A(X.ssWrites.length === 2 && X.ssWrites[0].startsWith('set:' + SS_KEY + '=') && X.ssWrites[1] === 'rem:' + SS_KEY && !X.ss.has(SS_KEY), 'run: sessionStorage = the pending { newId, mid } set before sending, removed after the verified success', X.ssWrites);
-  const pv = JSON.parse(X.ssWrites[0].split('=').slice(1).join('='));
-  A(pv.newId === r.newId && pv.mid === 'fk1:' + r.newId && X.ssWrites[0].indexOf(SID) < 0 && X.ssWrites[0].indexOf('港町') < 0 && JSON.stringify(Object.keys(pv).sort()) === JSON.stringify(['at', 'f', 'mid', 'newId', 'v']), 'pending value: newId, mid, a fingerprint, time (no source id, no title)', pv);
+  A(X.ssWrites.length === 0, 'run: nothing written to sessionStorage', X.ssWrites);
+  A(X.writes.join() === 'set:' + SS_KEY + ',rem:' + SS_KEY && !X.data.has(SS_KEY), 'run: localStorage = the one pending key set before sending, removed after the verified success', X.writes);
+  const pv = JSON.parse(X.lsSets[0][1]);
+  A(pv.v === 2 && pv.newId === r.newId && pv.mid === 'fk1:' + r.newId && pv.title === '港町の物語（12月1日 9:05 の版）' && X.lsSets[0][1].indexOf(SID) < 0 && X.lsSets[0][1].indexOf('acc1') < 0 && /^[0-9a-f]{16}$/.test(pv.a) && /^[0-9a-f]{16}$/.test(pv.f)
+    && JSON.stringify(Object.keys(pv).sort()) === JSON.stringify(['a', 'at', 'f', 'mid', 'newId', 'title', 'v']), 'pending value: newId, mid, the NEW title, version + account fingerprints, time (no source id, no account id)', pv);
   A(!X.calls.confirm && !X.calls.alert && !X.calls.prompt, 'run: no window.confirm / alert / prompt');
   const s = X.F.status(); A(s.copied === 1 && s.sends === 1 && JSON.stringify(s).indexOf(SID) < 0 && JSON.stringify(s).indexOf(r.newId) < 0 && JSON.stringify(s).indexOf('港町') < 0, 'status: counts only (no ids, no title)', s); }
 { const X = await ready(mk({ ls: KEY })); const r = await X.F.run(SID, ROW, { title: '指定の題名' }); A(r.code === 'copied' && X.calls.copy[0].title === '指定の題名', 'run: opt.title is sent as is'); }
@@ -158,62 +163,127 @@ for (const [label, o, why] of [['not on (no key)', {}, 'off:not-enabled'], ['non
   ['Vault hidden (state)', { ls: KEY, vgState: 'hidden' }, 'vault'], ['Vault authorize hidden', { ls: KEY, vgAuth: 'hidden' }, 'vault'], ['Vault hidden but unlocked (open, FK_VAULT_GO false)', { ls: KEY, vgAuth: 'open' }, 'vault'],
   ['Vault unknown', { ls: KEY, vgAuth: 'unknown' }, 'vault-unknown'], ['no fix697 port', { ls: KEY, no697: true }, 'no-transport']]) {
   const X = mk(o); await X.F.prime(); const r = await X.F.run(SID, ROW, {});
-  A(r.code === 'refused' && r.why === why && X.calls.copy.length === 0 && X.calls.getstory.length === 0 && X.ssWrites.length === 0, 'refused before sending: ' + label, { r, copy: X.calls.copy.length, ss: X.ssWrites }); }
+  A(r.code === 'refused' && r.why === why && X.calls.copy.length === 0 && X.calls.getstory.length === 0 && X.writes.length === 0 && X.ssWrites.length === 0, 'refused before sending: ' + label, { r, copy: X.calls.copy.length, w: X.writes }); }
 { const X = await ready(mk({ ls: KEY })); for (const bad of [{ kind: 'other', rev: 2, hash: HH('2') }, { kind: 'spaced', rev: 0, hash: HH('2') }, { kind: 'spaced', rev: 1.5, hash: HH('2') }, { kind: 'spaced', rev: 2, hash: 'abc' }, null]) { const r = await X.F.run(SID, bad, {}); A(r.code === 'refused' && r.why === 'bad-row', 'bad row refused', bad); }
   A(X.calls.copy.length === 0 && X.calls.auth === 0, 'bad rows: nothing asked'); }
 const CODES = [[409, 'copy-unavailable'], [404, 'not-found'], [409, 'not-canonical'], [409, 'copy-protected'], [409, 'copy-vault-hold'], [409, 'copy-history-not-found'], [409, 'copy-not-schema2'],
   [409, 'copy-newid-taken'], [400, 'bad-new-id'], [400, 'bad-title'], [409, 'copy-incompatible'], [409, 'copy-foreign-id'], [409, 'cas-lost']];
 for (const [status, code] of CODES) {
   const X = await ready(mk({ ls: KEY, copyResp: { status, j: { errorCode: code } } })); const r = await X.F.run(SID, ROW, {});
-  A(r.code === 'refused' && r.why === code && X.calls.copy.length === 1 && X.calls.getstory.length === 0 && !X.ss.has(SS_KEY) && X.writes.length === 0, 'Worker refuses ' + status + ' ' + code + ' -> refused, no getstory, nothing pending', { r, ss: X.ssWrites });
+  A(r.code === 'refused' && r.why === code && X.calls.copy.length === 1 && X.calls.getstory.length === 0 && !X.data.has(SS_KEY) && X.writes.join() === 'set:' + SS_KEY + ',rem:' + SS_KEY, 'Worker refuses ' + status + ' ' + code + ' -> refused, no getstory, nothing pending', { r, w: X.writes });
   A(X.F.whyText(code).indexOf('何も作っていません') >= 0, 'plain message for ' + code + ' says nothing was made', X.F.whyText(code)); }
 
 // ---------- no answer: no resend, getstory(newId) only; the manual retry reuses newId + mid ----------
 { const X = await ready(mk({ ls: KEY, copyPlan: ['lost', 'ok'] }));
   const r1 = await X.F.run(SID, ROW, {});
   A(r1.code === 'unsettled' && r1.why === 'readback-absent' && X.calls.copy.length === 1 && X.calls.getstory.length === 1 && X.calls.getstory[0] === X.calls.copy[0].newId, 'lost: no resend; one getstory(newId) -> absent -> unsettled', { r1, gs: X.calls.getstory });
-  A(X.ss.has(SS_KEY) && JSON.parse(X.ss.get(SS_KEY)).newId === X.calls.copy[0].newId, 'lost: the pending { newId, mid } stays in sessionStorage');
+  A(X.data.has(SS_KEY) && JSON.parse(X.data.get(SS_KEY)).newId === X.calls.copy[0].newId, 'lost: the pending { newId, mid } stays in localStorage');
   await sleep(30); A(X.calls.copy.length === 1, 'lost: nothing is sent by itself later');
   const r2 = await X.F.run(SID, ROW, {});
   A(r2.code === 'copied' && X.calls.copy.length === 2 && X.calls.copy[1].newId === X.calls.copy[0].newId && X.calls.copy[1].mid === X.calls.copy[0].mid, 'manual retry: getstory(newId) first, then the same newId + mid once', { r2, c: X.calls.copy.map(c => [c.newId, c.mid]) });
-  A(X.calls.getstory.length === 3 && !X.ss.has(SS_KEY) && X.created.size === 1, 'manual retry: verified, pending removed, one story created', { gs: X.calls.getstory.length, created: X.created.size }); }
+  A(X.calls.getstory.length === 3 && !X.data.has(SS_KEY) && X.created.size === 1, 'manual retry: verified, pending removed, one story created', { gs: X.calls.getstory.length, created: X.created.size }); }
 { const X = await ready(mk({ ls: KEY, copyPlan: ['lostApplied'] }));
   const r = await X.F.run(SID, ROW, {});
-  A(r.code === 'copied' && r.readback === true && X.calls.copy.length === 1 && !X.ss.has(SS_KEY), 'lost after the Worker applied it: getstory(newId) finds it -> copied, no resend', r);
+  A(r.code === 'copied' && r.readback === true && X.calls.copy.length === 1 && !X.data.has(SS_KEY), 'lost after the Worker applied it: getstory(newId) finds it -> copied, no resend', r);
   const r2 = await X.F.run(SID, ROW, {}); A(r2.code === 'copied' && X.calls.copy[1].newId !== X.calls.copy[0].newId, 'a later fresh press makes a new id (the pending was cleared)'); }
-{ /* pending from a previous page (sessionStorage only) and the story already exists -> no send, copied */
-  const X0 = await ready(mk({ ls: KEY, copyPlan: ['lost'] })); await X0.F.run(SID, ROW, {}); const pend = X0.ss.get(SS_KEY), nid = JSON.parse(pend).newId;
-  const X = await ready(mk({ ls: KEY, ss: { [SS_KEY]: pend }, created: { [nid]: { mid: 'fk1:' + nid } } }));
+{ /* pending from a previous page / a closed tab (localStorage) and the story already exists -> no send, copied */
+  const X0 = await ready(mk({ ls: KEY, copyPlan: ['lost'] })); await X0.F.run(SID, ROW, {}); const pend = X0.data.get(SS_KEY), nid = JSON.parse(pend).newId;
+  const X = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY), created: { [nid]: { mid: 'fk1:' + nid } } }));
   const r = await X.F.run(SID, ROW, {});
-  A(r.code === 'copied' && r.newId === nid && X.calls.copy.length === 0 && !X.ss.has(SS_KEY), 'after a reload: pending found, getstory(newId) shows it exists -> copied without sending', { r, copy: X.calls.copy.length });
-  const Y = await ready(mk({ ls: KEY, ss: { [SS_KEY]: pend } }));
+  A(r.code === 'copied' && r.newId === nid && X.calls.copy.length === 0 && !X.data.has(SS_KEY), 'after a reload: pending found, getstory(newId) shows it exists -> copied without sending', { r, copy: X.calls.copy.length });
+  const Y = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY) }));
   const ry = await Y.F.run(SID, ROW, {});
   A(ry.code === 'copied' && Y.calls.copy.length === 1 && Y.calls.copy[0].newId === nid && Y.calls.copy[0].mid === 'fk1:' + nid, 'after a reload: pending found, absent -> the same newId + mid once', Y.calls.copy);
-  const Z = await ready(mk({ ls: KEY, ss: { [SS_KEY]: pend } }));
+  const Z = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY) }));
   const rz = await Z.F.run(SID, Object.assign({}, ROW, { rev: 3 }), {});
-  A(rz.code === 'copied' && Z.calls.copy[0].newId !== nid, 'a pending of another version is not reused (fingerprint differs)'); }
+  A(rz.code === 'refused' && rz.why === 'other-pending' && Z.calls.copy.length === 0 && Z.calls.getstory.join() === nid && Z.data.get(SS_KEY) === pend, 'another version while a pending is unsettled (absent): nothing sent, no new id, the pending kept (GPT #127-ZU)', { rz, gs: Z.calls.getstory });
+  A(/まだ確かめられていません/.test(Z.F.whyText('other-pending')) && /何も作っていません/.test(Z.F.whyText('other-pending')), 'other-pending: plain message');
+  const Z2 = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY), created: { [nid]: { mid: 'fk1:' + nid } } }));
+  const rz2 = await Z2.F.run(SID, Object.assign({}, ROW, { rev: 3 }), {});
+  A(rz2.code === 'copied' && Z2.calls.copy.length === 1 && Z2.calls.copy[0].newId !== nid && !Z2.data.has(SS_KEY), 'another version while the old pending turns out to exist: settled (cleared), then the new copy with a new id', { rz2, c: Z2.calls.copy.map(c => c.newId) }); }
 { const X = await ready(mk({ ls: KEY, copyPlan: ['500'] })); const r = await X.F.run(SID, ROW, {});
-  A(r.code === 'unsettled' && X.calls.copy.length === 1 && X.calls.getstory.length === 1 && X.ss.has(SS_KEY), '5xx: treated like no answer (readback only, pending kept)', r); }
+  A(r.code === 'unsettled' && X.calls.copy.length === 1 && X.calls.getstory.length === 1 && X.data.has(SS_KEY), '5xx: treated like no answer (readback only, pending kept)', r); }
 { const X = await ready(mk({ ls: KEY, copyPlan: [{ status: 409, j: { errorCode: 'idem-processing', retryable: true } }, 'ok'] }));
-  const r = await X.F.run(SID, ROW, {}); A(r.code === 'pending' && r.why === 'idem-processing' && X.ss.has(SS_KEY) && X.calls.getstory.length === 0, 'idem-processing (retryable) -> pending kept, no readback, no resend', r);
+  const r = await X.F.run(SID, ROW, {}); A(r.code === 'pending' && r.why === 'idem-processing' && X.data.has(SS_KEY) && X.calls.getstory.length === 0, 'idem-processing (retryable) -> pending kept, no readback, no resend', r);
   const r2 = await X.F.run(SID, ROW, {}); A(r2.code === 'copied' && X.calls.copy[1].newId === X.calls.copy[0].newId && X.calls.copy[1].mid === X.calls.copy[0].mid, 'idem-processing: the manual retry reuses newId + mid'); }
 { const X = await ready(mk({ ls: KEY, copyPlan: ['okNoVerify', 'ok'] }));
-  const r = await X.F.run(SID, ROW, {}); A(r.code === 'unverified' && /^verify:absent/.test(r.why) && X.ss.has(SS_KEY), '200 but getstory(newId) does not show it -> unverified (not opened), pending kept', r);
+  const r = await X.F.run(SID, ROW, {}); A(r.code === 'unverified' && /^verify:absent/.test(r.why) && X.data.has(SS_KEY), '200 but getstory(newId) does not show it -> unverified (not opened), pending kept', r);
   const r2 = await X.F.run(SID, ROW, {}); A(r2.code === 'copied' && X.calls.copy.length === 2 && X.calls.copy[1].newId === X.calls.copy[0].newId, 'unverified: the retry checks then sends the same newId + mid'); }
 { const X = await ready(mk({ ls: KEY, copyPlan: ['ok'], newAuthority: 'shadow' })); const r = await X.F.run(SID, ROW, {}); A(r.code === 'unverified' && r.why === 'verify:not-canonical', '200 but the new row is not canonical -> unverified', r); }
 { const X = await ready(mk({ ls: KEY, copyPlan: ['okWrongId'] })); const r = await X.F.run(SID, ROW, {}); A(r.code === 'unverified' && r.why === 'answer-id-mismatch' && X.calls.getstory.length === 0, '200 with another id -> unverified', r); }
-{ const X0 = await ready(mk({ ls: KEY, copyPlan: ['lost'] })); await X0.F.run(SID, ROW, {}); const pend = X0.ss.get(SS_KEY), nid = JSON.parse(pend).newId;
-  const X = await ready(mk({ ls: KEY, ss: { [SS_KEY]: pend }, copyPlan: [{ status: 409, j: { errorCode: 'idem-key-reuse' } }] }));
-  const r = await X.F.run(SID, ROW, {}); A(r.code === 'refused' && r.why === 'idem-key-reuse' && !X.ss.has(SS_KEY) && X.calls.getstory.length === 2, 'retry answered idem-key-reuse and the story is absent -> refused, pending removed (next press = new id)', r); }
+{ const X0 = await ready(mk({ ls: KEY, copyPlan: ['lost'] })); await X0.F.run(SID, ROW, {}); const pend = X0.data.get(SS_KEY), nid = JSON.parse(pend).newId;
+  const X = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY), copyPlan: [{ status: 409, j: { errorCode: 'idem-key-reuse' } }] }));
+  const r = await X.F.run(SID, ROW, {}); A(r.code === 'refused' && r.why === 'idem-key-reuse' && !X.data.has(SS_KEY) && X.calls.getstory.length === 2, 'retry answered idem-key-reuse and the story is absent -> refused, pending removed (next press = new id)', r); }
 { const X = await ready(mk({ ls: KEY, getstoryNet: true, copyPlan: ['lost'] })); const r = await X.F.run(SID, ROW, {});
-  A(r.code === 'unsettled' && r.why === 'readback:net' && X.calls.copy.length === 1 && X.ss.has(SS_KEY), 'lost and the readback fails too -> unsettled, pending kept, no resend', r); }
+  A(r.code === 'unsettled' && r.why === 'readback:net' && X.calls.copy.length === 1 && X.data.has(SS_KEY), 'lost and the readback fails too -> unsettled, pending kept, no resend', r); }
+
+// ---------- M1 / L1 / GPT #127-ZU: the pending survives the tab, keeps its title, is per account, is shared by HOME tabs, never re-minted by time ----------
+const lostPend = async (o) => { const X0 = await ready(mk(Object.assign({ ls: KEY, copyPlan: ['lost'] }, o || {}))); await X0.F.run(SID, ROW, { baseTitle: TITLE }); return X0.data.get(SS_KEY); };
+{ /* L1: the retry sends the stored title even when the title computed now differs (the HOME title changed meanwhile) */
+  const pend = await lostPend(); const pv = JSON.parse(pend);
+  const X = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY) }));
+  const o = await X.F.openSheet({ srcId: SID, kind: 'spaced', rev: 2, hash: HH('2'), savedAt: SAVED, turnCount: 20, title: '改題した物語' });
+  const h = X.dom.byId.get('fk1sheet').innerHTML;
+  A(o.code === 'confirm' && h.indexOf('新しい物語の題名: 「' + pv.title + '」') >= 0 && /前回の操作の結果を、まだ確かめられていません/.test(h), 'L1 sheet: with a pending, the stored title is shown (not the one computed from today\'s HOME title)', h.slice(0, 300));
+  const r = await X.F.run(SID, ROW, { title: '改題した物語（12月1日 9:05 の版）' });
+  A(r.code === 'copied' && X.calls.copy.length === 1 && X.calls.copy[0].title === pv.title && X.calls.copy[0].newId === pv.newId && X.calls.copy[0].mid === pv.mid, 'L1 run: the retry sends the stored title with the same newId + mid', X.calls.copy[0]); }
+{ /* account separation: another account on the same device neither uses nor keeps the pending */
+  const pend = await lostPend(); const pv = JSON.parse(pend);
+  const X = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY), me: { accountId: 'acc2' } }));
+  const o = await X.F.openSheet({ srcId: SID, kind: 'spaced', rev: 2, hash: HH('2'), savedAt: SAVED, turnCount: 20, title: TITLE });
+  A(o.code === 'confirm' && !/前回の操作の結果/.test(X.dom.byId.get('fk1sheet').innerHTML) && !X.data.has(SS_KEY) && X.writes.join() === 'rem:' + SS_KEY, 'account: another account\'s pending is not offered and is cleared on first read', X.writes);
+  X.F.closeSheet();
+  const r = await X.F.run(SID, ROW, {});
+  A(r.code === 'copied' && X.calls.copy.length === 1 && X.calls.copy[0].newId !== pv.newId && X.calls.getstory.indexOf(pv.newId) < 0, 'account: the other account mints its own id; the first account\'s newId is never read or sent', { c: X.calls.copy[0], gs: X.calls.getstory });
+  A(X.F.status().refused['pend-other-account'] === 1, 'account: counted as pend-other-account (code only)', X.F.status().refused);
+  const Y = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY) }));
+  const ry = await Y.F.run(SID, ROW, {});
+  A(ry.code === 'copied' && Y.calls.copy[0].newId === pv.newId && Y.calls.copy[0].mid === pv.mid, 'account: the same account still reuses its pending', Y.calls.copy[0]);
+  A(pv.a && pend.indexOf('acc1') < 0 && pend.indexOf('acc2') < 0, 'account: the record stores a fingerprint, not the account id', pv.a); }
+{ /* no time-based re-mint (GPT #127-ZU): an old pending (2 h / 3 days) answered idem-processing keeps the same newId + mid */
+  for (const age of [2 * 3600e3, 3 * 86400e3]) {
+    const pv = JSON.parse(await lostPend()); pv.at = Date.now() - age; const pend = JSON.stringify(pv);
+    const X = await ready(mk({ ls: Object.assign({ [SS_KEY]: pend }, KEY), copyPlan: [{ status: 409, j: { errorCode: 'idem-processing', retryable: true } }, { status: 409, j: { errorCode: 'idem-processing', retryable: true } }, 'ok'] }));
+    const r1 = await X.F.run(SID, ROW, {}), r2 = await X.F.run(SID, ROW, {}), r3 = await X.F.run(SID, ROW, {});
+    A(r1.code === 'pending' && r2.code === 'pending' && r3.code === 'copied' && X.calls.copy.length === 3 && X.calls.copy.every(c => c.newId === pv.newId && c.mid === pv.mid && c.title === pv.title) && X.created.size === 1,
+      'no time-based mint (age ' + Math.round(age / 3600e3) + ' h): idem-processing keeps the pending; every retry uses the same newId + mid + title until it settles', { r: [r1.code, r2.code, r3.code], ids: X.calls.copy.map(c => c.newId) });
+    A(!X.data.has(SS_KEY), 'no time-based mint: settled -> pending removed'); } }
+{ /* a record of another shape (e.g. r1) is dropped, then a normal first send */
+  const X = await ready(mk({ ls: Object.assign({ [SS_KEY]: JSON.stringify({ v: 1, newId: 'sold000001', mid: 'fk1:sold000001', f: 'x', at: Date.now() }) }, KEY) }));
+  const r = await X.F.run(SID, ROW, {}); A(r.code === 'copied' && X.calls.copy[0].newId !== 'sold000001' && X.writes[0] === 'rem:' + SS_KEY, 'old-shape record: removed, not used', X.writes); }
+/* two HOME tabs on one device (same localStorage, same Worker) */
+const shared = () => ({ data: new Map(Object.entries(Object.assign({ ['chr6_slot_' + SID]: '{"turns":[]}', chr6_slots_meta: JSON.stringify([{ id: SID, name: TITLE }]) }, KEY))), created: new Map() });
+{ /* tab A lost the answer; tab B presses the same version -> B reuses A's newId + mid */
+  const sh = shared(); const TA = await ready(mk({ shared: sh, copyPlan: ['lost'] })), TB = await ready(mk({ shared: sh }));
+  const ra = await TA.F.run(SID, ROW, { baseTitle: TITLE }); const pv = JSON.parse(sh.data.get(SS_KEY));
+  const o = await TB.F.openSheet({ srcId: SID, kind: 'spaced', rev: 2, hash: HH('2'), savedAt: SAVED, turnCount: 20, title: TITLE });
+  A(ra.code === 'unsettled' && /前回の操作の結果/.test(TB.dom.byId.get('fk1sheet').innerHTML), 'two tabs: tab B\'s sheet sees tab A\'s pending');
+  TB.F.closeSheet();
+  const rb = await TB.F.run(SID, ROW, { baseTitle: TITLE });
+  A(rb.code === 'copied' && TB.calls.copy.length === 1 && TB.calls.copy[0].newId === pv.newId && TB.calls.copy[0].mid === pv.mid && sh.created.size === 1 && !sh.data.has(SS_KEY) && TB.calls.getstory[0] === pv.newId,
+    'two tabs: tab B checks then sends tab A\'s newId + mid (no second id); one story; pending cleared', { c: TB.calls.copy, created: sh.created.size }); }
+{ /* tab A still in flight; tab B presses -> same newId + mid (Worker: idem-processing) -> pending; A lands; B's next press settles by readback */
+  const sh = shared(); const TA = await ready(mk({ shared: sh, copyPlan: ['hold'] })), TB = await ready(mk({ shared: sh, copyPlan: [{ status: 409, j: { errorCode: 'idem-processing', retryable: true } }] }));
+  const pa = TA.F.run(SID, ROW, { baseTitle: TITLE }); for (let i = 0; i < 100 && !TA.o.release; i++) await sleep(2);
+  const pv = JSON.parse(sh.data.get(SS_KEY));
+  const rb = await TB.F.run(SID, ROW, { baseTitle: TITLE });
+  A(rb.code === 'pending' && TB.calls.copy.length === 1 && TB.calls.copy[0].newId === pv.newId && TB.calls.copy[0].mid === pv.mid && sh.data.has(SS_KEY), 'two tabs in flight: tab B sends the same newId + mid, gets idem-processing, keeps the pending', { rb, c: TB.calls.copy });
+  TA.o.release(); const ra = await pa;
+  A(ra.code === 'copied' && ra.newId === pv.newId && sh.created.size === 1 && !sh.data.has(SS_KEY), 'two tabs in flight: tab A lands; one story', ra);
+  /* a stale same-version record from tab B's memory is not used after tab A cleared the key: nothing pending anywhere */
+  A(TB.F.status().pending === false, 'two tabs: tab B sees no pending after tab A settled', TB.F.status()); }
+{ /* both tabs press at the same moment with nothing pending: the second writer wins, the first adopts it before sending */
+  const sh = shared(); const TA = await ready(mk({ shared: sh })), TB = await ready(mk({ shared: sh }));
+  const [ra, rb] = await Promise.all([TA.F.run(SID, ROW, { baseTitle: TITLE }), TB.F.run(SID, ROW, { baseTitle: TITLE })]);
+  const ids = TA.calls.copy.concat(TB.calls.copy).map(c => c.newId);
+  A(ra.code === 'copied' && rb.code === 'copied' && new Set(ids).size === 1 && sh.created.size === 1 && ra.newId === rb.newId, 'two tabs pressed together: one newId between them, one story', { ids, created: sh.created.size }); }
 
 // ---------- sheet (own UI) ----------
 { const X = await ready(mk({ ls: KEY }));
   const o = await X.F.openSheet({ srcId: SID, kind: 'spaced', rev: 2, hash: HH('2'), savedAt: SAVED, turnCount: 20, title: TITLE });
   const box = X.dom.byId.get('fk1sheet'), h = box ? box.innerHTML : '';
   A(o.code === 'confirm' && box && /新しい物語の題名: 「港町の物語（12月1日 9:05 の版）」/.test(h) && /12月1日 9:05・20ターン/.test(h), 'sheet: confirmation with the version and the new title', h.slice(0, 300));
-  A(/元の物語は変わりません/.test(h) && /記憶（長期記憶）は引き継がれません。新しい物語で、あらためて作り直されます/.test(h) && /人物の絵は、いまの絵を写します（この版のころの絵と違うことがあります）/.test(h) && /新しい物語として開く/.test(h), 'sheet: says the original is unchanged, memory is rebuilt, portraits are today\'s');
+  A(/元の物語は変わりません/.test(h) && /長期記憶は引き継がれません。新しい物語が、最近のターンからあらためて作ります/.test(h) && /人物の絵を写すのは、新しい形式の絵（asset v2）を使っている物語だけです/.test(h) && /それ以外の物語では、いつもどおり絵を作り直します/.test(h) && /この版のころの絵と違うことがあります/.test(h) && /新しい物語として開く/.test(h), 'sheet (L4): original unchanged; long-term memory not carried, rebuilt from recent turns; portraits copied only for asset v2 stories, otherwise made again');
   A(X.calls.copy.length === 0 && X.calls.auth === 0, 'sheet: opening it sends nothing');
   A(click(X.dom, 'fk1sheet', 'data-fk1', 'go'), 'sheet: 「新しい物語として開く」 pressed');
   for (let i = 0; i < 100 && !X.calls.open.length; i++) await sleep(10);
@@ -295,13 +365,13 @@ async function rsTo(X, phaseWanted) { await X.R.openSheet(SID); for (let i = 0; 
 
 // ---------- static: the file and the page ----------
 { const code = SRC_FK.replace(/\/\*[\s\S]*?\*\//g, '');
-  A(!/localStorage\.(setItem|removeItem|clear)/.test(code) && !/indexedDB/i.test(code), 'FORK1: never writes localStorage / IndexedDB');
+  A((code.match(/localStorage\.setItem\(/g) || []).length === 1 && (code.match(/\blsSet\(/g) || []).length === 2 && /lsSet\(SS_KEY,/.test(code) && (code.match(/localStorage\.removeItem\(/g) || []).length === 1 && (code.match(/lsDel\(SS_KEY\)/g) || []).length === (code.match(/\blsDel\(/g) || []).length - 1
+    && !/localStorage\.clear/.test(code) && !/sessionStorage/.test(code) && !/indexedDB/i.test(code), 'FORK1: writes only the one localStorage key (the pending); no sessionStorage, no IndexedDB');
   A(!/\b(confirm|alert|prompt)\s*\(/.test(code.replace(/closeSheet|onClick/g, '')), 'FORK1: no window.confirm / alert / prompt');
-  A((code.match(/sessionStorage\.setItem\(/g) || []).length === 1 && /sessionStorage\.setItem\(SS_KEY,/.test(code), 'FORK1: one sessionStorage write (the pending key)');
   A(!/\bcopyHistoryOnce\b[\s\S]{0,40}\bsetTimeout/.test(code) && (code.match(/copyHistoryOnce\(/g) || []).length === 1, 'FORK1: one call site of copyHistoryOnce (no automatic resend)');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixFORK1-copy.js?cb=20261203-fk1"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js?cb=20261203-fk1"></script>'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-fk1"></script>');
-  A(a > 0 && b > 0 && c > 0 && c < b && b < a, 'home.html loads FORK1 (cb 20261203-fk1) after RESTORE1 and fix697 (both bumped)', { a, b, c });
+  const a = home.indexOf('<script src="v292DfixFORK1-copy.js?cb=20261203-fk2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js?cb=20261203-fk1"></script>'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-fk1"></script>');
+  A(a > 0 && b > 0 && c > 0 && c < b && b < a, 'home.html loads FORK1 (cb 20261203-fk2) after RESTORE1 and fix697 (cb 20261203-fk1)', { a, b, c });
   A(idx.indexOf('v292DfixFORK1-copy.js') < 0, 'index.html does not load FORK1 (HOME only)'); }
 
 console.log(fail ? fail + ' FAIL / ' + n : 'OK fork1 ' + n + ' checks'); process.exit(fail ? 1 : 0);

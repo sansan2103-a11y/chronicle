@@ -63,6 +63,8 @@
     return out;
   }
 
+  /* ★FORK1 H1: the clone origin of a snapshot / server entry (a string or nothing) */
+  function coOf(e){ return (isObj(e) && typeof e.clone_origin_character_id === 'string') ? e.clone_origin_character_id : undefined; }
   /* ---- D1 push: local body → canonical body. Returns the SAME object when nothing applies. ---- */
   function push(body, storyId){
     if (!isObj(body) || !isObj(body.cast) || !Object.prototype.hasOwnProperty.call(body.cast, 'av2')) return body;
@@ -92,7 +94,11 @@
       if (!isObj(n) || n.character_id !== undefined || typeof n.name !== 'string') return n;
       var bid = binds[n.name.normalize('NFC').trim()];
       if (!departed(bid)) return n;
-      var m = {}; for (var k in n) m[k] = n[k]; m.character_id = bid; present[bid] = 1; return m;
+      var m = {}; for (var k in n) m[k] = n[k]; m.character_id = bid; present[bid] = 1;
+      /* ★FORK1 H1: a copied story's entry carries clone_origin_character_id (server-written, immutable: Worker CO). The id taken back
+         carries the stored value from its retired / known snapshot; never invented (absent when the snapshot has none). */
+      var co = coOf(retiredById[bid] || known[bid]); if (co !== undefined) m.clone_origin_character_id = co; else delete m.clone_origin_character_id;
+      return m;
     });
     retired.forEach(function(r){ if (isObj(r) && typeof r.character_id === 'string' && !present[r.character_id]){ npcs.push(r); present[r.character_id] = 1; } });
     Object.keys(known).sort().forEach(function(id){                // F5 (GPT 905): removed by legacy code → DEPARTED (never DELETED, never dropped)
@@ -213,7 +219,8 @@
       var b = push({ cast: S.cast }, id); if (!b || !isObj(b.cast) || !isArr(b.cast.npcs)) return 0;
       var n = 0;
       S.cast.npcs.forEach(function(e, i){ var o = b.cast.npcs[i];
-        if (isObj(e) && e.character_id === undefined && isObj(o) && typeof o.character_id === 'string' && o.name === e.name){ e.character_id = o.character_id; n++; } });
+        if (isObj(e) && e.character_id === undefined && isObj(o) && typeof o.character_id === 'string' && o.name === e.name){ e.character_id = o.character_id;
+          var co = coOf(o); if (co !== undefined) e.clone_origin_character_id = co; else delete e.clone_origin_character_id; n++; } });   /* ★FORK1 H1 */
       if (n){ try { S.save(); } catch(e){} note({ kind: 'AV2_REAPPEARED_ADOPTED', id: id, n: n }); }
       return n;
     } catch(e){ return 0; }
@@ -328,7 +335,7 @@
       var nk = nameKey(le);
       var bid = (nk && Object.prototype.hasOwnProperty.call(srvBind, nk) && typeof srvBind[nk] === 'string') ? srvBind[nk] : null;
       var hit = bid ? srvById[bid] : null;
-      if (hit && !localIds[bid] && hit.e.status !== 'DELETED'){ adopt.push({ path: lp, m: le, character_id: bid }); return { adopt: bid }; }   // registered first by another device → same character
+      if (hit && !localIds[bid] && hit.e.status !== 'DELETED'){ adopt.push({ path: lp, m: le, character_id: bid, clone_origin: coOf(hit.e) }); return { adopt: bid }; }   // registered first by another device → same character
       return { e: le };
     };
     var hero = null;
@@ -359,7 +366,8 @@
   }
   function applyAdopt(S, id, adopt){
     if (!adopt.length) return 0;
-    adopt.forEach(function(a){ a.m.character_id = a.character_id; delete a.m.av2_aliases; });
+    adopt.forEach(function(a){ a.m.character_id = a.character_id; delete a.m.av2_aliases;
+      if (a.clone_origin !== undefined) a.m.clone_origin_character_id = a.clone_origin; else delete a.m.clone_origin_character_id; });   /* ★FORK1 H1: the server entry's value */
     note({ kind: 'AV2_ID_ADOPTED_FROM_SERVER', id: id, n: adopt.length });
     try { S.save(); } catch(e){}
     return adopt.length;
@@ -629,6 +637,7 @@
         if (!m2){ missing++; continue; }                              // this device has no such entry (S9a on a stale device): the pull brings it
         if (!pend.s9a) { /* new characters must map; otherwise the readback is not ours for this device */ }
         m2.character_id = sid2; delete m2.av2_aliases; applied++;
+        var co2 = coOf(getAt(b1.cast, p)); if (co2 !== undefined) m2.clone_origin_character_id = co2;   /* ★FORK1 H1: carried when the server entry has one */
         local.forEach(function(x){ if (x.e === m2) used[x.path] = 1; });
       }
       if (!pend.s9a && missing){

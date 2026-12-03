@@ -6,9 +6,11 @@
 // is denied). VAULTGATE2 / fix893 are stubs (owner, visible); the Vault refusal is checked on the Worker side. Nothing is deployed.
 //   node tests/fork1_integration.mjs --worker=<w_v4664_fork1.js> --harness=<dir with harness.mjs + prod_schema.sql> [--verbose]
 // Scenarios (each in a fresh Worker + device):
+//   stuck   a stuck idem reservation of the same mid: every retry sends the same newId + mid + title and keeps the pending (idem-processing);
+//           once the reservation is gone (24 h GC) the same newId is inserted once (GPT #127-ZU: never a new id by time)
 //   ok      root copyHistory ch1 -> run() = one copyhistory + getstory(newId) -> copied; D1: the new row (rev 1, canonical, title
 //           「元の題名（M月D日 H:MM の版）」, content_hash = serverHash = sha256(blob)) whose body equals the history version; the source row and
-//           its history rows are byte-identical before / after; the device wrote nothing to localStorage, sessionStorage only set + removed the
+//           its history rows are byte-identical before / after; the device wrote nothing to sessionStorage, localStorage only set + removed the
 //           pending; the same copyhistory (same mid) again = the same answer, no second story; another mid with the same newId = copy-newid-taken;
 //           the new story takes a normal putcanonical; deleting the source (deletestory2) leaves the new story.
 //   lost    the request never reaches the Worker -> unsettled (getstory(newId) 404), pending kept, no resend; the manual retry sends the same
@@ -153,7 +155,7 @@ TAG = 'ok';
   const nb = JSON.parse(nr.blob), hb = JSON.parse(hv.blob);
   A_('D1: the new story\'s body = the history version\'s body (6 turns); id and title are the new ones', JSON.stringify(nb.body.turns) === JSON.stringify(hb.body.turns) && nb.body.turns.length === 6 && nb.id === newId && nb.title === want, { n: nb.body.turns.length, id: nb.id });
   A_('D1: the source row and its history rows are byte-identical before / after', snapSrc(X) === src0);
-  A_('device: nothing written to localStorage; sessionStorage = the pending set then removed', X.C.log.writes.length === 0 && X.C.log.ss.join() === 'set:' + SS_KEY + ',rem:' + SS_KEY && !X.C.ss.has(SS_KEY), { ls: X.C.log.writes, ss: X.C.log.ss });
+  A_('device: nothing written to sessionStorage; localStorage = only the pending key, set then removed', X.C.log.ss.length === 0 && X.C.log.writes.join() === 'set:' + SS_KEY + ',rem:' + SS_KEY && !X.C.data.has(SS_KEY), { ls: X.C.log.writes, ss: X.C.log.ss });
   /* same mid again = same answer, no second story; another mid with the same newId = copy-newid-taken */
   const n0 = X.rows().length;
   const again = await X.op(Object.assign({}, ch[0].body));
@@ -176,10 +178,10 @@ TAG = 'lost';
   let n = 0; X.failOp = op => op === 'copyhistory' && ++n === 1;
   const r1 = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE }); INFO('first', r1);
   const c1 = calls(X, 'copyhistory'), nid = c1[0] && c1[0].body.newId;
-  A_('lost: unsettled (readback-absent), one copyhistory attempt, one getstory(newId), no new row, pending kept', r1.code === 'unsettled' && r1.why === 'readback-absent' && c1.length === 1 && calls(X, 'getstory').length === 1 && X.rows().length === 1 && X.C.ss.has(SS_KEY), { r1, rows: X.rows() });
+  A_('lost: unsettled (readback-absent), one copyhistory attempt, one getstory(newId), no new row, pending kept', r1.code === 'unsettled' && r1.why === 'readback-absent' && c1.length === 1 && calls(X, 'getstory').length === 1 && X.rows().length === 1 && X.C.data.has(SS_KEY), { r1, rows: X.rows() });
   const r2 = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE }); INFO('retry', r2);
   const c2 = calls(X, 'copyhistory');
-  A_('retry: getstory(newId) first, then the same newId + mid once -> copied; one new row', r2.code === 'copied' && r2.newId === nid && c2.length === 2 && c2[1].body.newId === nid && c2[1].body.mid === c1[0].body.mid && c2[1].status === 200 && X.rows().length === 2 && !X.C.ss.has(SS_KEY), { r2, rows: X.rows().length });
+  A_('retry: getstory(newId) first, then the same newId + mid once -> copied; one new row', r2.code === 'copied' && r2.newId === nid && c2.length === 2 && c2[1].body.newId === nid && c2[1].body.mid === c1[0].body.mid && c2[1].status === 200 && X.rows().length === 2 && !X.C.data.has(SS_KEY), { r2, rows: X.rows().length });
 }
 
 // ============ applied: answer lost after the Worker wrote ============
@@ -188,10 +190,32 @@ TAG = 'applied';
   X.after = op => op === 'copyhistory';
   const r = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE }); INFO('run', r);
   const c = calls(X, 'copyhistory');
-  A_('applied + lost: getstory(newId) finds it -> copied (readback), one copyhistory, one new row', r.code === 'copied' && r.readback === true && c.length === 1 && c[0].status === 200 && X.rows().length === 2 && X.row(r.newId) && X.row(r.newId).rev === 1 && !X.C.ss.has(SS_KEY), { r, rows: X.rows() });
+  A_('applied + lost: getstory(newId) finds it -> copied (readback), one copyhistory, one new row', r.code === 'copied' && r.readback === true && c.length === 1 && c[0].status === 200 && X.rows().length === 2 && X.row(r.newId) && X.row(r.newId).rev === 1 && !X.C.data.has(SS_KEY), { r, rows: X.rows() });
   X.after = null;
   const again = await X.op(Object.assign({}, c[0].body));
   A_('applied + lost: a stale resend with the same mid answers the same, no second story', again.status === 200 && again.json.id === r.newId && X.rows().length === 2, { st: again.status, e: again.json && again.json.errorCode });
+}
+
+// ============ stuck: a reservation of the same mid stays 'processing' (GPT #127-ZU: no new id by time; same newId + mid until definite) ============
+TAG = 'stuck';
+{ const X = await world(); await X.C.F.prime();
+  let n = 0; X.failOp = op => op === 'copyhistory' && ++n === 1;
+  const r1 = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE });
+  const c1 = calls(X, 'copyhistory'), b1 = c1[0].body, nid = b1.newId;
+  /* a stuck reservation of this exact request (same reqHash as the Worker computes), 25 h old: e.g. a Worker run that died after reserving */
+  const rh = 'ch1:' + SID + ':' + b1.kind + ':' + b1.rev + ':' + b1.hash + ':' + nid + ':' + sha(String(b1.title)).slice(0, 32);
+  X.db.prepare("INSERT INTO idem2 (u,mid,op,reqHash,status,ts) VALUES (?,?,?,?,'processing',?)").run(X.U, b1.mid, 'copyhistory', rh, Date.now() - 25 * 3600e3);
+  const pv = JSON.parse(X.C.data.get(SS_KEY)); pv.at = Date.now() - 25 * 3600e3; X.C.data.set(SS_KEY, JSON.stringify(pv));   /* the pending is as old */
+  const r2 = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE }), r3 = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE });
+  const c3 = calls(X, 'copyhistory');
+  A_('stuck: every retry is getstory(newId) (absent) then the same newId + mid + title -> idem-processing -> pending kept; no new id, no row',
+    r1.code === 'unsettled' && r2.code === 'pending' && r2.why === 'idem-processing' && r3.code === 'pending' && c3.length === 3 && c3.every(c => c.body.newId === nid && c.body.mid === b1.mid && c.body.title === b1.title) && c3.slice(1).every(c => c.status === 409 && c.j.errorCode === 'idem-processing')
+    && X.rows().length === 1 && JSON.parse(X.C.data.get(SS_KEY)).newId === nid, { r: [r1.code, r2.code, r3.code], st: c3.map(c => c.status), rows: X.rows().length });
+  /* the Worker's idem GC (24 h) removes the stuck reservation -> the same mid gets a fresh one -> the same newId is inserted once */
+  X.db.prepare('DELETE FROM idem2 WHERE ts < ?').run(Date.now() - 86400e3);
+  const r4 = await X.C.F.run(SID, X.ROW, { baseTitle: TITLE }); const c4 = calls(X, 'copyhistory');
+  A_('stuck: after the reservation is gone, the same newId + mid inserts once -> copied; exactly one new row; pending cleared',
+    r4.code === 'copied' && r4.newId === nid && c4.length === 4 && c4[3].status === 200 && c4[3].body.mid === b1.mid && X.rows().length === 2 && X.row(nid) && X.row(nid).rev === 1 && !X.C.data.has(SS_KEY), { r4, rows: X.rows() });
 }
 
 // ============ refuse: Worker refusals through the client ============
@@ -208,7 +232,7 @@ for (const [label, prep, code, rowMod] of [
   const src0 = snapSrc(X), n0 = X.rows().length;
   const r = await X.C.F.run(SID, rowMod ? rowMod(X.ROW) : X.ROW, { baseTitle: TITLE }); INFO(label, r);
   const c = calls(X, 'copyhistory');
-  A_(label + ': refused with ' + code + ' (one copyhistory, no getstory), nothing pending, no new row, the source unchanged', r.code === 'refused' && code.split('|').indexOf(r.why) >= 0 && c.length === 1 && calls(X, 'getstory').length === 0 && !X.C.ss.has(SS_KEY) && X.rows().length === n0 && snapSrc(X) === src0, { r, st: c.map(x => [x.status, x.j && x.j.errorCode]) });
+  A_(label + ': refused with ' + code + ' (one copyhistory, no getstory), nothing pending, no new row, the source unchanged', r.code === 'refused' && code.split('|').indexOf(r.why) >= 0 && c.length === 1 && calls(X, 'getstory').length === 0 && !X.C.data.has(SS_KEY) && X.rows().length === n0 && snapSrc(X) === src0, { r, st: c.map(x => [x.status, x.j && x.j.errorCode]) });
   A_(label + ': the plain message says nothing was made', /何も作っていません/.test(X.C.F.whyText(r.why)), X.C.F.whyText(r.why));
 }
 

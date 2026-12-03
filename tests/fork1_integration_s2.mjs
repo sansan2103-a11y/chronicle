@@ -11,7 +11,9 @@
 //            its local V2 hash equals the server hash, and a normal putcanonical with one more turn (fix743 builder + av2 push) is accepted
 //            by the av2 contract (rev 2, ids and clone_origin kept); an NPC leaving (legacy splice) is accepted too (DEPARTED re-emit).
 //   reappear the av2 F5b re-appearance path on the copy (an id-less NPC whose bound name is a DEPARTED id takes that id back) versus the
-//            same steps on a story that was never copied. Reported as XFAIL / XPASS lines (review finding), not counted in the exit code.
+//            same steps on a story that was never copied. Required (review H1, GPT #127-ZU): on the copy both saves are accepted (200, 200),
+//            the re-appeared entry carries its id AND its clone_origin_character_id, a later save is accepted too and the device
+//            re-hydrates to the server hash; the never-copied control is unchanged (200, 200, no clone_origin_character_id anywhere).
 //   imgoff   env CHR_FORK_IMG_OFF='1': the story is created (castIdMap 3, memoryDropped true) but imagesCopied 0 and no pointer rows.
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,7 +33,6 @@ const FILES = ['v292Dfix743-cc2-client.js', 'v292Dfix697-shadow-story-commit.js'
 const sha = s => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');
 const R = []; let TAG = '';
 const A_ = (name, ok, d) => { R.push({ tag: TAG, name, ok: !!ok }); LOG((ok ? 'PASS ' : 'FAIL ') + '[' + TAG + '] ' + name + (d !== undefined && (!ok || VERBOSE) ? '  -> ' + (typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 900) : '')); };
-const XF = (name, bugPresent, d) => LOG((bugPresent ? 'XFAIL ' : 'XPASS ') + '[' + TAG + '] ' + name + (d !== undefined ? '  -> ' + (typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 600) : ''));
 const INFO = (name, d) => LOG('INFO [' + TAG + '] ' + name + '  -> ' + (typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 900));
 const NEWID_RE = /^s[0-9a-z]{8,10}$/, SS_KEY = 'v292DfixFORK1Pending';
 const S2SC = () => ({ aiInstr: null, genderMap: null, relations: {}, charStates: {}, charFlags: {}, pendingDice: null, states77: {}, roster307: [], turnSummaryOverrides: {}, chapterTitles: {}, sceneBreaks: [], sceneSummaries: {}, coverSeed: null });
@@ -201,7 +202,7 @@ TAG = 's2';
     Array.isArray(P) && P.length === 2 && JSON.stringify(P.map(p => p.character_id).sort()) === JSON.stringify([NEW[1], NEW[2]].sort())
     && P.every(p => { const a = X.db.prepare('SELECT b.data FROM asset_v2_blob b WHERE b.asset_id=?').get(p.asset_id); const src = X.db.prepare("SELECT b.data FROM portrait_pointer q JOIN asset_v2_blob b ON b.asset_id=q.asset_id WHERE q.account_id=? AND q.story_id=? AND q.character_id=?").get(X.U, SID, Object.keys(NEWMAP).find(k => NEWMAP[k] === p.character_id)); return a && src && a.data === src.data; }), P);
   A_('the source (row, history, asset rows, image_owner) is byte-identical before / after; exactly one new story row', X.srcSnap(SID) === src0 && X.rows().length === n0 + 1);
-  A_('device: nothing written to localStorage by FORK1; sessionStorage pending set then removed', X.C.log.writes.length === 0 && X.C.log.ss.join() === 'set:' + SS_KEY + ',rem:' + SS_KEY, { ls: X.C.log.writes, ss: X.C.log.ss });
+  A_('device: FORK1 wrote only its localStorage pending key (set then removed), nothing to sessionStorage', X.C.log.ss.length === 0 && X.C.log.writes.join() === 'set:' + SS_KEY + ',rem:' + SS_KEY, { ls: X.C.log.writes, ss: X.C.log.ss });
   /* the device opens it (fresh device hydrate) and plays on */
   const g = await hydrate(X, newId);
   const lsl = slot(X, newId);
@@ -215,16 +216,25 @@ TAG = 's2';
   A_('after the save: the same 3 new ids, clone_origin kept, bindings unchanged', nb2.body.cast.hero.character_id === NEW[0] && nb2.body.cast.npcs.map(n => n.character_id).join() === NEW.slice(1).join()
     && nb2.body.cast.npcs.every(n => typeof n.clone_origin_character_id === 'string') && JSON.stringify(nb2.body.bindings) === JSON.stringify(nb.body.bindings));
   A_('the source is still byte-identical after the copy was played', X.srcSnap(SID) === src0);
-  /* XFAIL: F5b re-appearance on the copy vs on a never-copied story */
+  /* F5b re-appearance on the copy vs on a never-copied story (review H1: required) */
   TAG = 'reappear';
   await hydrate(X, newId);
   const fk = await reappear(X, newId, 'fk');
   A_('copy: an NPC leaving (legacy splice) is saved (DEPARTED re-emitted with clone_origin from the av2 known snapshot)', fk.a.status === 200, { st: fk.a.status, code: fk.a.code });
-  INFO('copy: re-added 澪 as sent by av2 push', { hasId: !!(fk.sentMio && fk.sentMio.character_id), hasCloneOrigin: !!(fk.sentMio && fk.sentMio.clone_origin_character_id) });
-  XF('copy: the re-appeared NPC (av2 F5b takes the DEPARTED id back, without clone_origin_character_id) is refused by the Worker -> every later save of this story is blocked', fk.b.status === 409 && fk.b.code === 'CLONE_ORIGIN_IMMUTABLE', { st: fk.b.status, code: fk.b.code });
+  A_('copy: re-added 澪 as sent by av2 push carries its old id (NEW[1]) and its clone_origin_character_id (the source id)', fk.sentMio && fk.sentMio.character_id === NEW[1] && fk.sentMio.clone_origin_character_id === S.ids.mio && fk.sentMio.status === undefined, fk.sentMio);
+  A_('copy: the save with the re-appeared NPC is accepted by the Worker (no 409 CLONE_ORIGIN_IMMUTABLE)', fk.b.status === 200, { st: fk.b.status, code: fk.b.code });
+  const nb3 = JSON.parse(X.row(newId).blob), m3 = nb3.body.cast.npcs.filter(n => n.name === '澪');
+  A_('copy: the server keeps one 澪 with the same id and clone origin, ACTIVE again; ids / bindings unchanged', m3.length === 1 && m3[0].character_id === NEW[1] && m3[0].clone_origin_character_id === S.ids.mio && m3[0].status === undefined
+    && JSON.stringify(nb3.body.bindings) === JSON.stringify(nb.body.bindings) && nb3.body.cast.npcs.length === 2, { m3, n: nb3.body.cast.npcs.length });
+  const g3 = await hydrate(X, newId); const lh3 = await localHash(X, newId);
+  A_('copy: after re-hydration the local V2 hash equals the server hash', lh3 === g3.serverHash, { lh: String(lh3).slice(0, 16), sv: String(g3.serverHash).slice(0, 16) });
+  const s4 = slot(X, newId); s4.turns.push({ inputType: 'DO', playerText: '澪と話す', narrative: '澪は灯台の話をした。' }); setSlot(X, newId, s4);
+  const sv4 = await save(X, newId, 'rp-c-fk');
+  A_('copy: a later ordinary save of the story is accepted (the story is not blocked)', sv4.status === 200, { st: sv4.status, code: sv4.code });
   await hydrate(X, SID);
   const ct = await reappear(X, SID, 'ctl');
   A_('control (never-copied S2 story): the same two steps are both accepted (200, 200)', ct.a.status === 200 && ct.b.status === 200, { a: [ct.a.status, ct.a.code], b: [ct.b.status, ct.b.code] });
+  A_('control: no clone_origin_character_id in what was sent or stored (never invented)', JSON.stringify(ct.b.sent).indexOf('clone_origin_character_id') < 0 && X.row(SID).blob.indexOf('clone_origin_character_id') < 0);
 }
 
 // ============ imgoff ============
@@ -242,5 +252,5 @@ TAG = 'imgoff';
 TAG = 'net-out';
 A_('no outside network from the Worker', NET.length === 0, NET);
 const fails = R.filter(r => !r.ok).length;
-LOG('\n' + (R.length - fails) + ' PASS / ' + fails + ' FAIL (XFAIL / XPASS lines are review findings, not counted)');
+LOG('\n' + (R.length - fails) + ' PASS / ' + fails + ' FAIL');
 process.exit(fails ? 1 : 0);
