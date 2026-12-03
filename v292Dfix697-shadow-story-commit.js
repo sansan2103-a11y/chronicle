@@ -3092,6 +3092,16 @@
      ・maxMs を超えたら ok:false（timeout）。保存完了とはみなさない。marker は DIRTY のまま残り、再訪時に fix895 が拾う。
      ・新しいキュー・Store・retry は作らない。in-flight 中の intent は既存 fix781c がまとめる。 */
   function sn1Marker(id){ try { var m = JSON.parse(lsg('v292Dfix402_f781g_' + id) || 'null'); return (m && typeof m === 'object') ? m : null; } catch(e){ return null; } }
+  /* ★SN1c（2026-12-03, kill: v292DfixSN1cOff='1' → SN1(a) のまま）🏠 で離れる時の「保存の途中切れ」対策。
+     いままで: (1) 送信中（getstory → putcanonical → 読み戻し）でも 3 s で打ち切って遷移していた → 保存の途中で document が
+       消え、marker が DIRTY_LOCAL + inFlightSave のまま残った（次に開くまでクラウドが古い・ホームは IN_FLIGHT_SAVE で止まる）。
+       (2) 送信中に後から書込（sidecar / S.save）があると、確定後も DIRTY のまま fix781c が 12 s の予約（pushTimer）を
+       作り直すが、flushForNav はそれを送らずに NOT_CONFIRMED で返していた。
+     ここでは: (A1) 送信が終わって CLEAN でなく、作り直された予約（pushTimer）があるときだけ、その予約を今すぐ既存の
+       commit('nav-flush') で始める（1 回の flushForNav につき最大 1 回。予約の前倒しであって新しい送信ではない）。
+       (A2) 期限に達した時点で送信中（または A1 の再送を始めた）なら、期限を 1 回だけ合計 8 s まで延ばす（上限 10 s は維持）。
+     新しいキュー・retry・送信経路・CAS の変更は無い。NOTHING_PENDING / NOT_SENT の判定は変えない。 */
+  var SN1C_EXT_MS = 8000;
   function flushForNav(maxMs){
     var t0 = Date.now(); maxMs = Math.max(500, Math.min(10000, +maxMs || 3000));
     return new Promise(function(resolve){
@@ -3101,13 +3111,29 @@
       if (!pushTimer && !inFlight && (!m0 || m0.state === 'CLEAN')) { resolve({ ok: true, why: 'NOTHING_PENDING', ms: 0 }); return; }
       if (pushTimer) { try { clearTimeout(pushTimer); } catch(e){} pushTimer = null; firstDirtyTs = 0; commit('nav-flush'); }
       var sawFlight = inFlight;
+      var c = (lsg('v292DfixSN1cOff') === '1') ? null : { retry: 0, tR: 0, sawR: false, ext: 0 };   /* ★SN1c: null = 従来どおり */
+      var nt = function(row){ if (c){ row.sn1cRetry = c.retry; row.sn1cExt = c.ext; } note(row); };
       (function poll(){
         var m = sn1Marker(id), ms = Date.now() - t0;
-        if (inFlight) sawFlight = true;
-        if (!inFlight && !pushTimer && m && m.state === 'CLEAN') { note({ kind: 'SN1_NAV_FLUSH', id: id, ok: true, ms: ms }); resolve({ ok: true, why: 'ACK', ms: ms }); return; }
-        if (!inFlight && !pushTimer && ms >= 600 && !sawFlight) { note({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'NOT_SENT', state: m && m.state, ms: ms }); resolve({ ok: false, why: 'NOT_SENT', state: m && m.state, ms: ms }); return; }
-        if (!inFlight && sawFlight && ms >= 200 && !(m && m.state === 'CLEAN')) { note({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'NOT_CONFIRMED', state: m && m.state, ms: ms }); resolve({ ok: false, why: 'NOT_CONFIRMED', state: m && m.state, ms: ms }); return; }
-        if (ms >= maxMs) { note({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'TIMEOUT', ms: ms }); resolve({ ok: false, why: 'TIMEOUT', state: m && m.state, ms: ms }); return; }
+        if (inFlight) { sawFlight = true; if (c && c.retry) c.sawR = true; }
+        if (!inFlight && !pushTimer && m && m.state === 'CLEAN') { nt({ kind: 'SN1_NAV_FLUSH', id: id, ok: true, ms: ms }); resolve({ ok: true, why: 'ACK', ms: ms }); return; }
+        if (!inFlight && !pushTimer && ms >= 600 && !sawFlight) { nt({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'NOT_SENT', state: m && m.state, ms: ms }); resolve({ ok: false, why: 'NOT_SENT', state: m && m.state, ms: ms }); return; }
+        /* ★SN1c A1: 送信は終わったが CLEAN でなく、fix781c が予約を作り直した → その予約を今すぐ 1 回だけ送る */
+        if (c && !c.retry && !inFlight && sawFlight && pushTimer && !(m && m.state === 'CLEAN')) {
+          try { clearTimeout(pushTimer); } catch(e){} pushTimer = null; firstDirtyTs = 0;
+          c.retry = 1; c.tR = Date.now();
+          note({ kind: 'SN1C_NAV_RETRY', id: id, state: m && m.state, ms: ms });
+          commit('nav-flush');
+          setTimeout(poll, 100); return;
+        }
+        /* ★SN1c: 再送を始めた直後は、送信が始まるまで（最大 600 ms）NOT_CONFIRMED と判定しない（NOT_SENT と同じ猶予） */
+        var rWait = !!(c && c.retry && !c.sawR && !inFlight && (Date.now() - c.tR) < 600);
+        if (!inFlight && sawFlight && ms >= 200 && !rWait && !(m && m.state === 'CLEAN')) { nt({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'NOT_CONFIRMED', state: m && m.state, ms: ms }); resolve({ ok: false, why: 'NOT_CONFIRMED', state: m && m.state, ms: ms }); return; }
+        if (ms >= maxMs) {
+          /* ★SN1c A2: 期限の時点で送信中（または再送を始めた）なら、1 回だけ合計 8 s まで待つ（上限 10 s は維持） */
+          if (c && !c.ext && (inFlight || c.retry) && maxMs < SN1C_EXT_MS) { c.ext = 1; maxMs = SN1C_EXT_MS; setTimeout(poll, 100); return; }
+          nt({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'TIMEOUT', ms: ms }); resolve({ ok: false, why: 'TIMEOUT', state: m && m.state, ms: ms }); return;
+        }
         setTimeout(poll, 100);
       })();
     });

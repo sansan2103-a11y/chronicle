@@ -436,6 +436,15 @@ try {
   check('RESTORE1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- SN1c (default ON: 🏠 leave waits for a save in flight up to 8 s and sends a rescheduled save once; kill v292DfixSN1cOff = SN1(a) as before) ----------
+try {
+  const sn = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'sn1c.test.mjs')], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(sn.stdout || '');
+  check('SN1c: flushForNav waits for a save in flight (once, up to 8 s total, 10 s cap kept); a save rescheduled by a late write during the flight is sent once more (never twice) and ends CLEAN; fast saves / NOTHING_PENDING / NOT_SENT unchanged; kill = TIMEOUT at 3 s / NOT_CONFIRMED as before', /^OK sn1c/m.test(ok) && sn.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('SN1c: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };
