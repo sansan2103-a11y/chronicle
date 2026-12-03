@@ -1102,7 +1102,9 @@
      BKLESS1B が「端末の中で計算した V2 hash ＝ クラウドの版（listhistory の serverHash か、CLEAN の印の fingerprint）」と確かめた 1 本だけを消す専用の許可。
      intent 'bkless1b-release' のときだけ見る（ほかの intent の判断は 1 行も変わらない）。BKLESS1B が同じ実行の中で bkless1bArm で登録した proof の exact key・
      その時の値（長さと fnv）だけを許す。60 秒より古い proof・アカウントの違い・生きた行がちょうど 1 行でない物語・本体 chr6_slot_<id> が無い物語（＝控えが唯一の写し）は断る。
-     kill: v292DfixBKLESS1BOff='1' / v292DfixBKLESS1Off='1'。BKLESS1B は BKB_DELETE_GO=false で出荷＝本番ではここへ来ない。 */
+     kill: v292DfixBKLESS1BOff='1' / v292DfixBKLESS1Off='1'。段階 B（BKB_DELETE_GO）は false のまま。★PRUNE1（Owner 裁定 2026-12-03・BKB_PRUNE_GO=true）で本番の HOME の自動の回がここへ来る。
+     ★PRUNE1 r3（独立レビュー L3）: b2:true でない proof は、proof.hash が今の同期の印（v292Dfix402_f781g_<id>）の CLEAN・送信中なし・storyId 一致の
+     lastConfirmed.fingerprint と同じときだけ許す（違う・読めない → 'proof-not-clean'）。 */
   var B1B_INTENT = 'bkless1b-release', B1B_TTL_MS = 60000, b1bArmed = null;
   var B1B_KEY_RE = /^chr6_bk_(guard|saveto)_(?:chr6_slot_)?([0-9a-z]+)_(\d{10,16})$/;
   function b1bOff(){ return lsg('v292DfixBKLESS1BOff') === '1' || lsg('v292DfixBKLESS1Off') === '1'; }
@@ -1129,6 +1131,9 @@
     if (!S1_ID_RE.test(sid) || KEY1_LEGACY[sid]) return 'proof-story-shape';
     if (k !== p.key || !b1bKeyOk(k, sid)) return 'key-not-in-proof';
     if (p.covered !== true || !A1_HEX64.test(String(p.hash || ''))) return 'proof-not-covered';
+    if (p.b2 !== true){ var mk = null; try { mk = JSON.parse(lsg('v292Dfix402_f781g_' + sid)); } catch(eM){ mk = null; }   /* ★PRUNE1 r3（L3） */
+      var lc = mk && typeof mk === 'object' ? mk.lastConfirmed : null;
+      if (!mk || String(mk.state || '') !== 'CLEAN' || mk.inFlightSave || String(mk.storyId) !== sid || !lc || lc.fingerprint !== p.hash) return 'proof-not-clean'; }
     if (typeof p.armedAt !== 'number' || !(Date.now() - p.armedAt >= 0 && Date.now() - p.armedAt <= B1B_TTL_MS)) return 'proof-expired';
     var acct = archive1Acct(); if (!acct || p.accountId !== acct) return 'proof-account';
     if (typeof p.bytes !== 'number' || typeof p.fnv !== 'string') return 'proof-shape';

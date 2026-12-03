@@ -27,7 +27,7 @@
  *   ?census=1 の知らせに 1 行（印 'bkless1b'）。
  * 消す道: BKB_DELETE_GO = false で出荷（GPT #127-ZQ: 本物の削除は HOLD）。試験で true にしたときだけ releaseCovered() が、確かめた控えを 1 つずつ:
  *   消す直前に生の値を読み直して比べ（#127-ZQ の条件）、上書き前の控えは fix562 の intent 'bkless1b-release'（bkless1bArm → deletePolicy）→ fix569 tryDeleteExact、
- *   世代は同じ __gen_ の配列からその項目だけを抜いて書き戻す（BKLESS1 r2 と同じ）。自動の回は消さない。
+ *   世代は同じ __gen_ の配列からその項目だけを抜いて書き戻す（BKLESS1 r2 と同じ）。段階 B の自動の回は消さない（PRUNE1 の自動の回は消す＝下の PRUNE1）。
  * 口: window.__v292DfixBKLESS1B = { dryRun(cb), releaseCovered(cb), depositOld(cb), b2On(id), last(), onSummary(fn), line(s), who(), status() }。
  *
  * r2（段階 B2・GPT #127-ZR 条件付き GO）: クラウドに同じ版が無い（not-in-cloud / cloud-empty）古い控えを、クラウドの story_history に
@@ -54,14 +54,22 @@
  *
  * PRUNE1（Owner 裁定 2026-12-03 20:17・定数 BKB_PRUNE_GO）: 古い版をクラウドに預けずに消してよい。条件は「今の版がクラウドに保存済み」:
  *   同期の印が CLEAN・送信中なし・storyId 一致・fingerprint（64 桁）があり、今の本体の V2 hash（端末の中・memoryV1 の有無の 2 形）＝ fingerprint。
- *   ほかの確認（生きている・Vault／パスコード／v2 保留・持ち主・本体あり・どの控えよりターン数が少なくない・失う物）は段階 B と同じ。クラウドは読まない。
+ *   ほかの確認（生きている・Vault／パスコード／v2 保留・持ち主・本体あり・どの控えよりターン数が少なくない・失う物）は段階 B と同じ。クラウドの版は読まない（r3: パスコードの判定に listshadow を 1 回だけ）。
  *   消す直前に、印が同じ fingerprint の CLEAN・本体の生の値が確かめた時と同じ・控えの生の値が同じかを見る。HOME の自動の回で消す（B2 は動かない）。
  *   Vault の物語は Vault（v2）を解錠している間だけ（パスコードの物語は残す）。本文・id・hash は外へ出さない（数と理由コードだけ）。
+ * PRUNE1 r3（独立レビュー）: どの道でも次は残す（理由コード）:
+ *   'other-lineage' 控えの 1 ターン目が今の本体と違う・どちらかに 1 ターン目が無い（fix490 summarize/check の t1 と同じ比べ方＝別の物語の控え）。
+ *   'recovery-pending' 保存の失敗から戻すための記録がある（STORE1b localBlock と同じ印: f911 stash・f697p journal・fix945 rescue・fix587 dl2conflict・
+ *     fix750 matTxn・fix587 pending の開いた計画・fix721 txn の PREPARED/APPLYING）。判定の前と消す直前（Lock の照会の前後）に見る。
+ *   'open-lock-off' v292DfixSOL1Off='1'（物語画面が Lock を持たない＝「開いていない」を確かめられない。STORE1b globalBlock と同じ）。
+ *   'vault-v1' Vault の道は Vault（v2）で隠した物語だけ（fix889／chr6_vault_hidden に載る＝v1 の隠し・VAULTGATE2 が v2 の解錠中と言わない → 残す）。
+ *   'passcode' / 'passcode-unknown' PRUNE1 はパスコードの物語を、端末の印（chr6_storysess_）に加えて STORE1b と同じサーバーの行の locked で見る
+ *     （fix697 listShadowBasisOnce＝listshadow を 1 回の実行で 1 回だけ・本文は返らない・id と locked だけ使う）。読めない・行が無い → 全部残す。
  */
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixBKLESS1B) return;
-  var VERSION = 'BKLESS1B-r2', OFF = 'v292DfixBKLESS1BOff', VFLAG = 'v292DfixBKLESS1BVault', BK_ON = 'v292DfixBKLESS1On', BK_OFF = 'v292DfixBKLESS1Off';
+  var VERSION = 'BKLESS1B-r3', OFF = 'v292DfixBKLESS1BOff', VFLAG = 'v292DfixBKLESS1BVault', BK_ON = 'v292DfixBKLESS1On', BK_OFF = 'v292DfixBKLESS1Off';
   var BKB_FOLLOW_OWNER_GO = true;   /* BKLESS1 の BK_OWNER_GO と同じ値にする（試験で一致を確かめる） */
   var BKB_DELETE_GO = false;        /* GPT #127-ZQ: 本物の削除は HOLD（再裁定まで false） */
   var BKB_VAULT_GO = false;         /* Vault の道（既定 OFF・再裁定の後に定数を変えて出荷するときだけ開く） */
@@ -158,6 +166,38 @@
     return live === 1;
   }
   function mineWhy(id) { try { var I = root.__v292DfixISO1; if (!I || typeof I.verdict !== 'function') return null; var v = I.verdict(id); return v == null ? null : 'not-mine'; } catch (e) { return 'mine-threw'; } }
+  /* ★PRUNE1 r3（独立レビュー M1・L1）: 保存の失敗から戻すための記録・物語画面の Lock の OFF。STORE1b localBlock / globalBlock（v292DfixSTORE1b-device-free.js）の
+     同じ印を写した最小の確認（STORE1b の関数は外へ出ていない）。読めない → 残す。null = どれも無い */
+  function holdWhy(id) {
+    if (g('v292DfixSOL1Off') === '1') return 'open-lock-off';
+    if (g('v292Dfix402_f911_' + id) != null || g('v292Dfix402_f697p_' + id) != null || g('v292Dfix945_rescue_' + id) != null) return 'recovery-pending';
+    var cf = g('v292Dfix587_dl2conflict'); if (cf != null) { var co = J(cf, null); if (!co || typeof co !== 'object' || Object.prototype.hasOwnProperty.call(co, id)) return 'recovery-pending'; }
+    var mt = g('v292Dfix750_matTxn'); if (mt != null) { var to = J(mt, null); if (!to || typeof to !== 'object' || String(to.storyId) === id || String(to.slotId) === id) return 'recovery-pending'; }
+    var pd = g('v292Dfix587_pending'); if (pd != null) { var pa = J(pd, null); if (!isArr(pa)) return 'recovery-pending';
+      for (var p = 0; p < pa.length; p++) { var pl = pa[p]; if (!pl || (String(pl.slotId) !== id && String(pl.storyId || '') !== id)) continue;
+        if (!(pl.sdTerminal === true && (pl.sdResolution === 'SERVER_TOMBSTONED_BY_DL2' || pl.sdResolution === 'SERVER_TOMBSTONED_BY_LDR'))) return 'recovery-pending'; } }
+    var tx = g('v292Dfix721_txn'); if (tx != null) { var t = J(tx, null); if (!t || typeof t !== 'object' || /PREPARED|APPLYING/.test(String(t.state || t.phase || ''))) return 'recovery-pending'; }
+    return null;
+  }
+  /* ★PRUNE1 r3（L2）: Vault の道は Vault（v2）で隠した物語だけ。v1（fix889・chr6_vault_hidden）に載る → 'vault-v1'。VAULTGATE2 の openWhy が ''（v2 で隠し・解錠中）でない → 'vault-v2-unknown' */
+  function vaultV2Why(id) {
+    try { var F = root.__v292Dfix889; if (!F || typeof F.isHidden !== 'function' || F.isHidden(id)) return 'vault-v1'; } catch (e) { return 'vault-v1'; }
+    var v = J(g('chr6_vault_hidden'), null); if (v && isArr(v.hidden) && v.hidden.map(String).indexOf(id) >= 0) return 'vault-v1';
+    try { var G2 = root.__v292DfixVAULTGATE2; if (!G2 || typeof G2.openWhy !== 'function' || G2.openWhy(id) !== '') return 'vault-v2-unknown'; } catch (e2) { return 'vault-v2-unknown'; }
+    return null;
+  }
+  /* ★PRUNE1 r3（H1）: 控えが同じ物語の系譜か。fix490 summarize の t1（JSON.stringify(turns[0]).slice(0, 400)）を比べる（fix490 check は名前を比べない）。null = 同じ */
+  function t1Of(d) { try { return (d && isArr(d.turns) && d.turns.length > 0 && d.turns[0] !== undefined) ? JSON.stringify(d.turns[0]).slice(0, 400) : ''; } catch (e) { return ''; } }
+  function lineageWhy(d, body) { var a = t1Of(d), b = t1Of(body); return (!a || !b || a !== b) ? 'other-lineage' : null; }
+  /* ★PRUNE1 r3（M2）: パスコードの物語＝サーバーの行の locked（STORE1b serverMeta／vcPrep と同じ listshadow の列）。1 回の実行で 1 回だけ読む（sum に見えない欄で持つ・数だけ数える） */
+  function lockWhy(id, sum) {
+    if (!sum._lk) { sum.lockReads++; Object.defineProperty(sum, '_lk', { enumerable: false, value: new Promise(function (res) {
+      var W = root.__v292Dfix697; if (!W || typeof W.listShadowBasisOnce !== 'function') return res(null);
+      try { W.listShadowBasisOnce(function (rows) { res(isArr(rows) ? rows : null); }); } catch (e) { res(null); } }) }); }
+    return sum._lk.then(function (rows) { if (!rows) return 'passcode-unknown';
+      for (var i = 0; i < rows.length; i++) { var r = rows[i]; if (!r || String(r.id) !== id) continue; return r.deleted === true ? 'not-live' : (r.locked ? 'passcode' : null); }
+      return 'passcode-unknown'; }, function () { return 'passcode-unknown'; });
+  }
   function lsKeys() { var out = []; try { var L = root.localStorage; for (var i = 0; i < L.length; i++) { var k = L.key(i); if (k != null) out.push(k); } } catch (e) {} return out; }
 
   /* ---- hash（端末の中だけ） ---- */
@@ -231,8 +271,12 @@
     if (!liveOnly(id)) return keepAll('not-live');
     var vw = vaultWhy(id), vault = false;
     if (vw) { if (vw === 'vault' && vaultPathOn()) vault = true; else return keepAll(vw === 'vault' ? 'vault-skipped' : vw); }
-    if (vault) { var pw0 = passWhy(id); if (pw0) return keepAll(pw0); }   /* ★PRUNE1 r2: vaultWhy は 'vault' で先に戻るので、Vault の物語のパスコードはここで見る */
+    if (vault) { var pw0 = passWhy(id); if (pw0) return keepAll(pw0); var v2w = vaultV2Why(id); if (v2w) return keepAll(v2w); }   /* ★PRUNE1 r2: vaultWhy は 'vault' で先に戻るので、Vault の物語のパスコードはここで見る ／ ★r3 L2: v2 の隠しだけ */
     var mw = mineWhy(id); if (mw) return keepAll(mw);
+    var hw = holdWhy(id); if (hw) return keepAll(hw);   /* ★PRUNE1 r3（M1・L1） */
+    if (BKB_PRUNE_GO !== true) return judgeBody();
+    return lockWhy(id, sum).then(function (lw) { return lw ? keepAll(lw) : judgeBody(); });   /* ★PRUNE1 r3（M2）: 値を読む前にパスコードの物語を外す */
+    function judgeBody() {
     if (vault) sum.vaultStories++;
     var bodyRaw = g(SLOT_PRE + id); if (bodyRaw == null) return keepAll('body-missing');
     var body = J(bodyRaw, null), bn = turnsN(body); if (bn < 0 || !isObj(body)) return keepAll('body-unreadable');
@@ -258,6 +302,7 @@
       if (!isObj(it.d) || it.n < 0) { it.why = 'shape-unknown'; continue; }
       var f = fpOf(it.d); if (f && f !== id && f !== SLOT_PRE + id) { it.why = 'owner-foreign'; continue; }
       if (bn < maxT) { it.why = 'body-behind'; continue; }   /* 本体がどれかの控えより短い＝控えが唯一の写しかもしれない */
+      var lg = lineageWhy(it.d, body); if (lg) { it.why = lg; continue; }   /* ★PRUNE1 r3（H1）: 別の物語の控え（fix490 が別の物語で上書きされる時に取った控え・saveto）は残す */
       var lw = lossWhy(it.d, curCfg); if (lw) { it.why = lw; continue; }
       todo.push(it); }
     if (!todo.length) return Promise.resolve(items);
@@ -293,6 +338,7 @@
         return items;
       });
     });
+    }   /* judgeBody */
   }
 
   /* ---- B2: クラウドに同じ版が無い控えを「預けられるか」（読むだけ） ---- */
@@ -366,7 +412,7 @@
   function survey(opt) {
     opt = opt || {};
     var sum = { v: 1, at: 0, on: true, covered: 0, coveredChars: 0, kept: {}, byKind: { gen: 0, guard: 0, saveto: 0 }, stories: 0, cloudReads: 0, vaultStories: 0, vaultPath: vaultPathOn(), dryRun: opt.release !== true,
-      b2: b2Off() ? 'kill' : 'on', deposit: 0, depositChars: 0, depByKind: { gen: 0, guard: 0, saveto: 0 }, b2kept: {}, curReads: 0 };   /* ★B2: 預けられる（数だけ） */
+      b2: b2Off() ? 'kill' : 'on', lockReads: 0, deposit: 0, depositChars: 0, depByKind: { gen: 0, guard: 0, saveto: 0 }, b2kept: {}, curReads: 0 };   /* ★B2: 預けられる（数だけ） */
     var cs = candidates(), plan = [], plan2 = []; if (cs.bad) bump(sum.kept, 'id-shape', cs.bad);
     var gap = opt.gapMs != null ? opt.gapMs : GAP_MS;
     return cs.order.reduce(function (p, id, k) {
@@ -415,15 +461,17 @@
     if (acct() !== a) return Promise.resolve('account-changed');
     if (!liveOnly(sid)) return Promise.resolve('not-live');
     var vaultNow = function () { var vw = vaultWhy(sid); if (vw && !(vw === 'vault' && it.vault === true && vaultPathOn())) return vw === 'vault' ? 'vault-skipped' : vw;
-      if (!vw && it.vault === true) return 'vault-changed'; return it.vault === true ? passWhy(sid) : null; };
+      if (!vw && it.vault === true) return 'vault-changed'; return it.vault === true ? (passWhy(sid) || vaultV2Why(sid)) : null; };
     var vn1 = vaultNow(); if (vn1) return Promise.resolve(vn1);
     var pruneWhy = function () { if (it.prune !== true) return null; var mpD = markerProof(sid, g(MK_PRE + sid)); if (!mpD.fp) return mpD.why; if (mpD.fp !== it.h) return 'marker-moved';
       return g(SLOT_PRE + sid) === it.bodyRaw ? null : 'body-changed'; };   /* ★PRUNE1: 消す直前にも、印が同じ fingerprint の CLEAN・本体が確かめた時のまま */
+    var hw1 = holdWhy(sid); if (hw1) return Promise.resolve(hw1);   /* ★PRUNE1 r3（M1・L1）: 消す直前にも */
     var pw1 = pruneWhy(); if (pw1) return Promise.resolve(pw1);
     return openElsewhere(sid).then(function (ow) {
       if (ow) return ow;
       var vn2 = vaultNow(); if (vn2) return vn2;   /* ★PRUNE1 r2: Web Locks の照会を待つ間に Vault が閉じた・印や本体が動いた → 残す */
       var pw2 = pruneWhy(); if (pw2) return pw2;
+      var hw2 = holdWhy(sid); if (hw2) return hw2;   /* ★PRUNE1 r3: Lock の照会を待つ間に戻すための記録ができた → 残す */
       var bodyRaw = g(SLOT_PRE + sid); if (bodyRaw == null) return 'body-missing';
       var bn = turnsN(J(bodyRaw, null)); if (bn < 0) return 'body-unreadable'; if (bn < it.n) return 'body-behind';
       var expect = Object.prototype.hasOwnProperty.call(cur, it.key) ? cur[it.key] : it.keyRaw;
@@ -595,7 +643,7 @@
   root.__v292DfixBKLESS1B = { deleteOn: deleteOn, b2On: b2On,
     VER: VERSION, INTENT: INTENT, who: who, dryRun: dryRun, releaseCovered: releaseCovered, depositOld: depositOld, onSummary: onSummary, line: line,
     last: function () { return st.last ? JSON.parse(JSON.stringify(st.last)) : null; },
-    status: function () { var o = JSON.parse(JSON.stringify(st)); o.ver = VERSION; o.who = who(); o.deleteGo = BKB_DELETE_GO === true; o.vaultPath = vaultPathOn(); o.b2Go = BKB2_GO === true; o.b2 = b2Off() ? 'kill' : (b2Armed() ? 'armed' : 'dry-run'); return o; },
+    status: function () { var o = JSON.parse(JSON.stringify(st)); o.ver = VERSION; o.who = who(); o.deleteGo = BKB_DELETE_GO === true || BKB_PRUNE_GO === true; o.prune = BKB_PRUNE_GO === true; o.vaultPath = vaultPathOn(); o.b2Go = BKB2_GO === true; o.b2 = b2Off() ? 'kill' : (b2Armed() ? 'armed' : 'dry-run'); return o; },
     _t: { shapeOf: shapeOf, lossWhy: lossWhy, nonRecordCfg: nonRecordCfg, backupHashes: backupHashes, castMissing: castMissing, consts: { BKB_DELETE_GO: BKB_DELETE_GO, BKB_VAULT_GO: BKB_VAULT_GO, BKB_PRUNE_GO: BKB_PRUNE_GO, BKB_FOLLOW_OWNER_GO: BKB_FOLLOW_OWNER_GO, BKB2_GO: BKB2_GO } }
   };
   try { if (root.document && root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', boot); else boot(); } catch (e) {}
