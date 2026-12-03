@@ -59,6 +59,7 @@
   var BKB_FOLLOW_OWNER_GO = true;   /* BKLESS1 の BK_OWNER_GO と同じ値にする（試験で一致を確かめる） */
   var BKB_DELETE_GO = false;        /* GPT #127-ZQ: 本物の削除は HOLD（再裁定まで false） */
   var BKB_VAULT_GO = false;         /* Vault の道（既定 OFF・再裁定の後に定数を変えて出荷するときだけ開く） */
+  var BKB_PRUNE_GO = true;          /* ★PRUNE1（Owner 裁定 2026-12-03 20:17）: 今の版がクラウドに保存済み（同期の印 CLEAN・送信中なし）の物語の古い控えは、クラウドに同じ版が無くても消してよい（古い版に戻せなくなるのは許容）。本体より長い控え・用途の分からない項目を持つ控え・削除済みの物語・パスコード・Vault の保留は残す。Vault の物語は解錠中だけ（本文は端末の中で長さを比べるだけ・外へ出さない）。kill v292DfixBKLESS1BOff */
   var BKB2_GO = false;              /* ★B2（GPT #127-ZR）: クラウドへ預けて外す道。出荷は false＋試験の鍵 v292DfixBKLESS1B2Only = 物語 id の両方がそろうときだけ送る */
   var B2_ONLY = 'v292DfixBKLESS1B2Only', B2_OFF = 'v292DfixBKLESS1B2Off', B2_MAX = 3, B2_MAX_BYTES = 1900000, B2_MAX_CHARS = 1000000;   /* Worker と同じ: CHR_HIST_DEVOLD_MAX_BYTES（UTF-8）・CHR_STORY_BLOB_MAX_V403（文字数） */
   var DELAY_MS = 60000, GAP_MS = 800, RETRY_MS = 15000, TRIES = 6, CC2_SRC = 'v292Dfix743-cc2-client.js?cb=20261006-n2';
@@ -88,9 +89,9 @@
     if (BKB_FOLLOW_OWNER_GO === true) return { on: true, why: 'owner' };
     return { on: false, why: 'not-enabled' };
   }
-  function deleteOn() { return BKB_DELETE_GO === true && who().on; }
+  function deleteOn() { return (BKB_DELETE_GO === true || BKB_PRUNE_GO === true) && who().on; }
   function vaultOpen() { try { var U = root.__v292Dvault2Ui, s = (U && typeof U.status === 'function') ? U.status() : null; return !!(s && s.hasVault === true && s.unlocked === true); } catch (e) { return false; } }
-  function vaultPathOn() { return BKB_VAULT_GO === true && vaultOpen(); }   /* ★r1b（独立レビュー 中 1）: localStorage の鍵だけでは開かない。出荷の定数 BKB_VAULT_GO（false）だけ */
+  function vaultPathOn() { return (BKB_VAULT_GO === true || BKB_PRUNE_GO === true) && vaultOpen(); }   /* ★r1b（独立レビュー 中 1）: localStorage の鍵だけでは開かない。出荷の定数 BKB_VAULT_GO（false）だけ */
   /* ★B2: 数える（dry-run）のは B2 の kill が無いとき。送る・外すのは定数 BKB2_GO ＋ 試験の鍵がその物語 id のときだけ */
   function b2Off() { return g(B2_OFF) === '1'; }
   function b2Armed() { var k = g(B2_ONLY); return BKB2_GO === true && !b2Off() && who().on && idOk(k) ? k : null; }
@@ -248,6 +249,11 @@
       var lw = lossWhy(it.d, curCfg); if (lw) { it.why = lw; continue; }
       todo.push(it); }
     if (!todo.length) return Promise.resolve(items);
+    if (BKB_PRUNE_GO === true) {   /* ★PRUNE1: hash・クラウドの照会をしない。今の版がクラウドに保存済み（CLEAN の印）であることだけを確かめる */
+      var mpP = markerProof(id, g(MK_PRE + id));
+      for (var pz = 0; pz < todo.length; pz++) { var ip = todo[pz]; if (!mpP.fp) { ip.why = mpP.why; continue; } ip.covered = true; ip.h = mpP.fp; ip.vault = vault; ip.prune = true; }
+      return Promise.resolve(items);
+    }
     var hp = new Promise(function (res) { loadCC2(function (ok) { res(ok); }); }).then(function (ok) {
       if (!ok) { todo.forEach(function (it) { it.why = 'no-cc2'; }); return; }
       return todo.reduce(function (p, it) { return p.then(function () { return backupHashes(id, it.data).then(function (r) { if (r.why) it.why = r.why; else { it.hs = r.hs; it.cs = r.cs; it.strs = r.strs; it.di = r.dep; } }); }); }, Promise.resolve());
@@ -387,6 +393,7 @@
     if (!liveOnly(sid)) return Promise.resolve('not-live');
     var vw = vaultWhy(sid); if (vw && !(vw === 'vault' && it.vault === true && vaultPathOn())) return Promise.resolve(vw === 'vault' ? 'vault-skipped' : vw);
     if (!vw && it.vault === true) return Promise.resolve('vault-changed');
+    if (it.prune === true) { var mpD = markerProof(sid, g(MK_PRE + sid)); if (!mpD.fp) return mpD.why; if (mpD.fp !== it.h) return 'marker-moved'; }   /* ★PRUNE1: 消す直前にもクラウドに保存済みかを確かめる */
     return openElsewhere(sid).then(function (ow) {
       if (ow) return ow;
       var bodyRaw = g(SLOT_PRE + sid); if (bodyRaw == null) return 'body-missing';
@@ -523,7 +530,8 @@
     if (s.err) return '［古い控えの照合］途中で止まった（' + String(s.err) + '）';
     var K = function (x) { return Math.round((x || 0) / 1024) + 'K'; }, kp = s.kept || {}, ks = Object.keys(kp).sort(function (x, y) { return kp[y] - kp[x]; }).map(function (k) { return k + ' ' + kp[k]; });
     var bk = s.byKind || {};
-    return 'クラウドと同じと確かめられた古い控え: ' + (s.covered || 0) + ' 件・約 ' + K(s.coveredChars) + ' 字（まだ消していません）'
+    var rl = st.releases ? ('／消した古い控え: ' + st.released + ' 件・約 ' + K(st.releasedChars) + ' 字' + (Object.keys(st.refused).length ? '（残した: ' + Object.keys(st.refused).map(function (k) { return k + ' ' + st.refused[k]; }).join('・') + '）' : '')) : '';
+    return (BKB_PRUNE_GO === true ? '消してよい古い控え（今の版はクラウドに保存済み）: ' : 'クラウドと同じと確かめられた古い控え: ') + (s.covered || 0) + ' 件・約 ' + K(s.coveredChars) + ' 字' + (st.releases ? '' : '（まだ消していません）') + rl
       + '（世代 ' + (bk.gen || 0) + '・上書き前 ' + (bk.guard || 0) + '・別の物語へ保存 ' + (bk.saveto || 0) + '）'
       + '／確かめられず残す: ' + (ks.length ? ks.join('・') : 'なし') + '／物語 ' + (s.stories || 0) + '・照会 ' + (s.cloudReads || 0) + (s.vaultPath ? '・Vault の道 ON（' + (s.vaultStories || 0) + '）' : '')
       + b2line(s);
@@ -549,8 +557,8 @@
     if (!w.on) { if (w.why === 'no-account' && ++tries <= TRIES) { root.setTimeout(kick, RETRY_MS); return; } kicked = true; st.auto = { at: Date.now(), code: 'off', why: w.why }; publish({ v: 1, on: false, why: w.why, at: Date.now() }); return; }
     var hidden = false; try { hidden = !!root.document.hidden; } catch (e) {}
     if (hidden || st.busy) { if (++tries <= TRIES) root.setTimeout(kick, RETRY_MS); return; }
-    kicked = true; st.auto = { at: Date.now(), code: b2Armed() ? 'run-b2' : 'run' };
-    if (b2Armed()) depositOld(null); else dryRun(null);   /* ★B2: 定数と試験の鍵がそろったときだけ預ける（ほかは dry-run だけ） */
+    kicked = true; st.auto = { at: Date.now(), code: b2Armed() ? 'run-b2' : (deleteOn() ? 'run-release' : 'run') };
+    if (b2Armed()) depositOld(null); else if (deleteOn()) releaseCovered(null); else dryRun(null);   /* ★PRUNE1: 消してよいときは消す（確かめた控えだけ） */   /* ★B2: 定数と試験の鍵がそろったときだけ預ける（ほかは dry-run だけ） */
   }
   function boot() { if (!onHome()) return; var d = +g('v292DfixBKLESS1BDelayMs'); root.setTimeout(kick, d > 0 ? d : DELAY_MS); }
 
@@ -558,7 +566,7 @@
     VER: VERSION, INTENT: INTENT, who: who, dryRun: dryRun, releaseCovered: releaseCovered, depositOld: depositOld, onSummary: onSummary, line: line,
     last: function () { return st.last ? JSON.parse(JSON.stringify(st.last)) : null; },
     status: function () { var o = JSON.parse(JSON.stringify(st)); o.ver = VERSION; o.who = who(); o.deleteGo = BKB_DELETE_GO === true; o.vaultPath = vaultPathOn(); o.b2Go = BKB2_GO === true; o.b2 = b2Off() ? 'kill' : (b2Armed() ? 'armed' : 'dry-run'); return o; },
-    _t: { shapeOf: shapeOf, lossWhy: lossWhy, nonRecordCfg: nonRecordCfg, backupHashes: backupHashes, castMissing: castMissing, consts: { BKB_DELETE_GO: BKB_DELETE_GO, BKB_VAULT_GO: BKB_VAULT_GO, BKB_FOLLOW_OWNER_GO: BKB_FOLLOW_OWNER_GO, BKB2_GO: BKB2_GO } }
+    _t: { shapeOf: shapeOf, lossWhy: lossWhy, nonRecordCfg: nonRecordCfg, backupHashes: backupHashes, castMissing: castMissing, consts: { BKB_DELETE_GO: BKB_DELETE_GO, BKB_VAULT_GO: BKB_VAULT_GO, BKB_PRUNE_GO: BKB_PRUNE_GO, BKB_FOLLOW_OWNER_GO: BKB_FOLLOW_OWNER_GO, BKB2_GO: BKB2_GO } }
   };
   try { if (root.document && root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', boot); else boot(); } catch (e) {}
 })(typeof window !== 'undefined' ? window : null);
