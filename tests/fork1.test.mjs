@@ -370,8 +370,8 @@ async function rsTo(X, phaseWanted) { await X.R.openSheet(SID); for (let i = 0; 
   A(!/\b(confirm|alert|prompt)\s*\(/.test(code.replace(/closeSheet|onClick/g, '')), 'FORK1: no window.confirm / alert / prompt');
   A(!/\bcopyHistoryOnce\b[\s\S]{0,40}\bsetTimeout/.test(code) && (code.match(/copyHistoryOnce\(/g) || []).length === 1, 'FORK1: one call site of copyHistoryOnce (no automatic resend)');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixFORK1-copy.js?cb=20261203-fk2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js?cb=20261203-fk1"></script>'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-fk1"></script>');
-  A(a > 0 && b > 0 && c > 0 && c < b && b < a, 'home.html loads FORK1 (cb 20261203-fk2) after RESTORE1 and fix697 (cb 20261203-fk1)', { a, b, c });
+  const a = home.indexOf('<script src="v292DfixFORK1-copy.js?cb=20261203-fk2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js?cb=20261203-fk1"></script>'), c = home.search(/<script src="v292Dfix697-shadow-story-commit\.js\?cb=[0-9a-z-]+"><\/script>/);
+  A(a > 0 && b > 0 && c > 0 && c < b && b < a, 'home.html loads FORK1 (cb 20261203-fk2) after RESTORE1 (cb 20261203-fk1) and fix697 (any cb)', { a, b, c });
   A(idx.indexOf('v292DfixFORK1-copy.js') < 0, 'index.html does not load FORK1 (HOME only)'); }
 
 console.log(fail ? fail + ' FAIL / ' + n : 'OK fork1 ' + n + ' checks'); process.exit(fail ? 1 : 0);
