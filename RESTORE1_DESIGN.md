@@ -63,8 +63,10 @@
 
 ## 試験（すべて合成データ・外へ通信しない）
 - `tests/restore1.test.mjs`（run_all に登録・r2 で 105 checks）: 有効の条件、入口、一覧（重複・順・壊れた行）、戻す＝putcanonical 1 回（CAS・題名・本文）、断る／失敗の 17 通り（送る回数・保存への書き込み 0）、Vault、fix697 の口の白リスト、STORE1b の既存の呼び手は L5 のまま。
+- r2 の追加（`restore1_browser.mjs`）: r1 に「戻す前の版」からの元に戻し（undo）、r5 に送信中・SOL1 の kill、r7 に J5（端末の写しが違う）・サーバーのエラー 4 種・「戻す前の版」が無い・古い Worker（restored:true 無し）・答えが失われた（適用済み）・本物の 25 秒の時間切れ。偽のサーバーは restoreFrom の約束（hash と record の一致・sidecar を補わない・prerestore を新しい 2 つ・エラーコード）をまねる。
 - `tests/restore1_browser.mjs`（実ブラウザ・run_all 外）: r1 一覧と復元と取り込み／r2 失敗 5 通り（gethistory 500・壊れた版・409・通信断・取り込みの失敗）／r3 Vault（解錠中・施錠中）／r4 Owner 以外・kill・段階の鍵なし／r5 別タブ（一覧の前・後）と未同期／r6 狭い画面の「…」。偽のサーバーは CLOUDHIST1 の動き（CAS・置き換えた版を last へ）をまねる。
-- 結果（2026-12-03・この枝）: key モード Chromium 73/0・WebKit 73/0、owner モード（RS_OWNER_GO=true の配信）r1+r4 Chromium 27/0・WebKit 27/0。`node tests/run_all.mjs` 59 PASS / 2 FAIL（既知の「Vault send gate is the first script」2 件だけ）。`tests/smoke_browser.mjs` Chromium 9/0・WebKit 9/0。回帰: `archive1_browser` a1/a2b Chromium 20/0、`evict1gates_browser` Chromium 98/0。
+- 結果 r2（2026-12-03・この枝）: `restore1.test.mjs` 105 checks OK。key モード Chromium 130/0・WebKit 128/2 → r1 を単独で 2 回やり直して 29/0・29/0（2 件は Chromium と並べて走らせたときの WebKit の「ページ移動で取り消された通信」のページエラー＝試験の時間の揺れ。物語の判定ではない）。owner モード r1+r4 Chromium 38/0・WebKit 38/0。`node tests/run_all.mjs` 59 PASS / 2 FAIL（既知の 2 件だけ。evict1.test の公開口の一覧に restoreProof を除外として追加）。`tests/smoke_browser.mjs` Chromium 9/0・WebKit 9/0。
+- 結果 r1（参考）: key モード Chromium 73/0・WebKit 73/0、owner モード（RS_OWNER_GO=true の配信）r1+r4 Chromium 27/0・WebKit 27/0。`node tests/run_all.mjs` 59 PASS / 2 FAIL（既知の「Vault send gate is the first script」2 件だけ）。`tests/smoke_browser.mjs` Chromium 9/0・WebKit 9/0。回帰: `archive1_browser` a1/a2b Chromium 20/0、`evict1gates_browser` Chromium 98/0。
 - 未確認: 本物の Worker v46.58 との結合（偽のサーバーだけ）・Owner の PC / iPhone の実機。
 
 ## GPT への確認事項
@@ -74,4 +76,7 @@
 4. 断る範囲: 保護の物語（PROTECT）・パスコードの物語・☁ の行（端末に本体が無い・iso2 が持ち主を確かめられない）。Owner の大事な物語が保護の対象のときに戻せないが、それでよいか。
 5. 同期の印が CLEAN でも、端末の中身が印の指紋と違う（本来は起きない）と、開いたときに fix705 が UNRESOLVED_GUARD_STATE で止める。HOME で中身の hash までは比べていない。比べるべきか（費用: 開くたびではなく押したときだけ・本体を 1 回読む）。
 6. 「最近開いた・最後に開いた物語」は止めない（遊んでいてすぐ戻したい場面が主）。別タブは Web Lock で止める。これでよいか。
+8. （r2）題名の違う版は断る（`title-differs`）でよいか。record を変えずに送る約束では題名も戻るが、端末の題名と合わないと fix705 が取り込みを止める。題名を変えた後に、変える前の版へは戻せない。Worker が題名を別に持つ（record から外す）なら、この制限は外せる。
+9. （r2）J5 に加えて「いまのサーバーの版＝同期の印の版」も求めている（ほかの端末で進んでいたら、一度開いて取り込んでから）。厳しすぎないか。
+10. （r2）答えが来ないときに、読み直して「選んだ版＋戻す前の版」が見えたら成功として開く。見えなければ開かない・送り直さない。届くのが遅れて後から反映される場合は、次に一覧を開くと分かる（自動では何もしない）。
 7. 出荷の段階: この枝は既定 OFF。Owner の PC と iPhone で、本物の Worker で「一覧 → 戻す → 開いて取り込む → `last` から元に戻す」を確かめた後に `RS_OWNER_GO = true`。端末だけの控えを減らす（ARCHIVE1 の再開など）は、その後の別の裁定。
