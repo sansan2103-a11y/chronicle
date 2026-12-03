@@ -3614,6 +3614,14 @@
     var body = { op: 'putcanonical', id: id, expectedRev: Math.floor(xr), expectedHash: xh,
                  record: p.record, mid: mid };
     if (p.clientMeta && typeof p.clientMeta === 'object') body.clientMeta = p.clientMeta;
+    /* ★RESTORE1 r2（GPT #127-ZJ・Worker v46.59-restore1）: 前の版に戻すときだけ restoreFrom = { rev, kind, hash } を足す。
+       渡されたときは形を確かめ、崩れていれば送らない（BAD_RESTORE_FROM）。渡さない通常の保存の body は 1 バイトも変わらない。 */
+    if (p.restoreFrom != null){
+      var rf = p.restoreFrom;
+      if (typeof rf !== 'object' || (rf.kind !== 'last' && rf.kind !== 'spaced' && rf.kind !== 'preshrink' && rf.kind !== 'prerestore') ||
+          typeof rf.rev !== 'number' || !isFinite(rf.rev) || rf.rev < 0 || Math.floor(rf.rev) !== rf.rev || typeof rf.hash !== 'string' || !/^[0-9a-f]{64}$/.test(rf.hash)){ cb(null, 'BAD_RESTORE_FROM'); return; }
+      body.restoreFrom = { rev: rf.rev, kind: rf.kind, hash: rf.hash };
+    }
     /* ★★fix750(C1_WRITE_PATH_WIRING): schema2 canonical write のときだけ
          clientCanonicalSchemaMax を whitelist に加える。
        ・Worker v39 は schema2 record に対して clientCanonicalSchemaMax >= 2 を要求し、
@@ -3960,7 +3968,7 @@
     },
     /* ★★RESTORE1（CLOUDHIST1 の復元・Worker v46.58）: 物語の過去の版を読む **狭い read 口**（getStoryV2Once と同じ作法）。
        ・通すのは op 'listhistory'（版の一覧。本文なし）と 'gethistory'（1 版の正本）の 2 つだけ。caller が渡せるのは
-         exact storyId と、gethistory のときの kind（last | spaced | preshrink）・rev（0 以上の整数）だけ。ほかの欄は 1 つも通さない。
+         exact storyId と、gethistory のときの kind（last | spaced | preshrink | prerestore）・rev（0 以上の整数）だけ。ほかの欄は 1 つも通さない。
        ・clientCanonicalSchemaMax は内部で 2 固定（Worker の OLD CLIENT READ GATE は getstory と同じ）。
        ・request は exactly 1。自動 retry しない。localStorage / sessionStorage へ 1 バイトも書かない。
          2 op とも f733 の side-port 表（TYPE_R / TYPE_A）に無い＝docRevAuthority を無効化しない。
@@ -3973,7 +3981,7 @@
       var body = { op: op, id: storyId, clientCanonicalSchemaMax: 2 };
       if (op === 'gethistory'){
         var a = (args && typeof args === 'object') ? args : {};
-        if (a.kind !== 'last' && a.kind !== 'spaced' && a.kind !== 'preshrink'){ cb(null, 'BAD_KIND'); return; }
+        if (a.kind !== 'last' && a.kind !== 'spaced' && a.kind !== 'preshrink' && a.kind !== 'prerestore'){ cb(null, 'BAD_KIND'); return; }   /* ★RESTORE1 r2: prerestore（Worker v46.59-restore1） */
         if (typeof a.rev !== 'number' || !isFinite(a.rev) || a.rev < 0 || Math.floor(a.rev) !== a.rev){ cb(null, 'BAD_REV'); return; }
         body.kind = a.kind; body.rev = a.rev;
       }

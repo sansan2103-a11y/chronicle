@@ -1,6 +1,19 @@
 # RESTORE1 — 物語を「前の版に戻す」（CLOUDHIST1 の復元）設計メモ
 
-作業用の枝 `wip/restore1-20261203`。状態: IMPLEMENTED / LOCAL_PASS（本番未出荷・REVIEWED 前）。
+作業用の枝 `wip/restore1-20261203`。状態: r2 IMPLEMENTED / LOCAL_PASS（本番未出荷・Worker v46.59-restore1 との結合は未確認）。
+
+## r2（GPT #127-ZJ ＋ 別の目のレビュー）で変えたこと
+- **Worker との約束**: `putcanonical` に `restoreFrom = { rev, kind, hash }`（hash ＝履歴の行の中身の hash）を付け、`gethistory` の record を **1 文字も変えずに** 送る。サーバーは hash と record を確かめ（`restore-mismatch`）、省略できる sidecar を補わない。成功の答えは `restored:true` と `prerestoreRev`。
+  - `fix697.putCanonicalOnce` は `restoreFrom` を形を確かめて（kind 4 種・rev 整数・hash 64 桁）そのまま通す。崩れていれば送らない（`BAD_RESTORE_FROM`）。渡さない通常の保存の body は変わらない（試験で確認）。`historyReadOnce` は kind `prerestore` も通す。
+  - サーバーのエラー `restore-unavailable`・`restore-mismatch`・`restore-incompatible`・`restore-current-not-keepable` は、それぞれ平易な日本語で「…何も変わっていません」と出す。端末は変えない。
+- **題名**: 題名は record の中にあり hash にも入る。record を変えずに送るので、**題名は版と一緒に戻る**。確認の画面に「題名: 「…」（題名も版と一緒に戻ります）」と出す。ただし、いまの題名と違う版は断る（`title-differs`）。端末の題名と合わないと fix705 が取り込みを止め（TITLE_CONTRACT_UNRESOLVED）、戻したのに取り込めない物語になるため。→ GPT への確認事項 8。
+- **種類 `prerestore`**: 一覧では「戻す前の版」と出す（同じ版が `last` にもあるときは「戻す前の版」の名で 1 行）。確認の文は「いまの版は『戻す前の版』としてクラウドに残ります（最大 2 つ）」。「ひとつ前の保存から戻せる」という言い過ぎの文は消した。
+- **送った後の確かめ（3）**: 送れたら `listhistory` を 1 回読み、`prerestore`・rev ＝戻す前の rev の行があるときだけ物語を開く。無い・読めない・`restored:true` が無い（「戻す」に対応していない Worker が普通の保存として受けた可能性）・`prerestoreRev` が違う → 開かずに知らせる。記録は理由コードだけ（id は持たない）。
+- **J5（必須）**: 送る直前に、この端末の写しが「最後にクラウドと確かめた版」（同期の印 f781g の `lastConfirmed` の hash）と同じかを `STORE1b.restoreProof` で確かめる（EVICT1 の S5 と同じ導出：fix697.projectionV2 → canonicalString → SHA-256。記憶 memoryV1 を含む形・含まない形のどちらかで一致すればよい）。違う／確かめられない → 送らない。さらに、いまのサーバーの版（getstory）も同じ rev・hash でなければ送らない（`server-moved`：ほかの端末で進んでいる）。
+- **J6**: 編集中・送信中・未同期（印 DIRTY・送信中・f911 控え・f697p journal・945 rescue・conflict・fix750・削除の計画・この画面の保存中）は STORE1b の確認（`restoreCheck`＝evLocalTail の L6 以降）で断る。別タブは Web Lock。**SOL1 の kill（`v292DfixSOL1Off='1'`）や Web Lock の無いブラウザは断る**（物語画面が「開いている」印を持たないので、別のタブを確かめられない）。
+- **J1**: 送るのは 1 回だけ（Lock・busy・決定的な mid）。答えが来ない（通信断・25 秒の時間切れ）ときは送り直さない。シートに「結果を確かめています…（自動では送り直しません）」と出し、`getstory` と `listhistory` で読み直す。サーバーが選んだ版（hash 一致・rev が進んだ）で「戻す前の版」もあれば成功として開く。変わっていなければ「確かめた時点では、クラウドの版は変わっていませんでした。自動では送り直しません」、それ以外は「結果を確かめられませんでした」。「何も変わっていません」とは確かめる前には言わない。戻した後の取り込みの失敗は、次に開いたときの普通の取り込み（読むだけ）で直り、送り直さない。
+- **レビューの低**: 直接 `openSheet` を呼ばれても、確認（Vault ほか）を通るまで題名を読まない・出さない。版を選んだときに `gethistory`（読むだけ）を 1 回して確認の画面に題名を出し、「この版に戻す」ではその record をそのまま使う（Lock の中で確認と J5 をやり直す）。
+
 
 ## 何を作ったか
 - HOME の物語の詳細欄（PC）と、カードの「…」メニュー（狭い画面・`v292Dvault2-ui.js`）に「前の版に戻す」。
@@ -15,10 +28,9 @@
 ## 流れ
 1. 入口を出す条件（同期・通信なし）: このアカウントで有効（下記）・端末に物語の本体がある・VAULTGATE2 が「隠していない（visible）」と答えている。☁ の行（端末に本体が無い）には出さない。Vault の答えが未確定なら出さず、確定したら HOME に描き直してもらう。
 2. 押したときの確認（読むだけ）: STORE1b `restoreCheck`（Vault・判定待ち・持ち主・行が 1 つ・同期の印 CLEAN・送信中や控え／計画が無い。※「最近開いた」は止めない）→ VAULTGATE2 `authorize`（その場の答えが visible のときだけ）→ Web Lock `chronicle:story-open:<id>` を誰も持っていない。全部通ったら `listhistory` を 1 回。
-3. 「この版に戻す」: `chronicle:story-open:<id>` を exclusive・ifAvailable で取り（取れない＝別のタブで開いている）、その中で 2 の確認をやり直す → `getstory`（いまの rev・hash・題名）→ `gethistory`（選んだ版）→ `putcanonical` を 1 回（`fix697.putCanonicalOnce`＝通常の保存 canonicalCommit2 と同じ 1 本の実装・strict CAS・決定的な mid）。
-   - サーバーは更新の前に、いまの版を `last` に移す（CLOUDHIST1）。だから何も失わない（戻した直後に「ひとつ前の保存」から元に戻せる）。
-   - 題名はいまの題名のまま（版の中身だけを戻す）。題名まで戻すと端末の題名と合わず、fix705 が取り込みを止める（TITLE_CONTRACT）。
-4. 送れたら、HOME の `openStory`（空きの確認つき）で物語を開く。端末への取り込みは今までの取り込み（fix705 の CLEAN_CROSS_DEVICE_PULL・HYDRB1 の巻き戻しつき）がそのまま行う。
+3. 版を選ぶ → 確認をやり直して `gethistory`（読むだけ）→ 確認の画面（日時・題名）。「この版に戻す」: `chronicle:story-open:<id>` を exclusive・ifAvailable で取り（取れない＝別のタブで開いている）、その中で 2 の確認をやり直す → J5（`restoreProof`）→ `getstory`（いまの rev・hash・題名。J5 の版と同じか）→ `putcanonical` を 1 回（`fix697.putCanonicalOnce`・strict CAS・`restoreFrom`・決定的な mid・record は gethistory のまま）。
+   - サーバーは更新の前に、いまの版を `prerestore`（新しい 2 つまで・通常の保存では消えない）に残す。だから「戻す前の版」から元に戻せる（試験 r1 の undo）。
+4. `listhistory` で「戻す前の版」を確かめてから、HOME の `openStory`（空きの確認つき）で物語を開く。端末への取り込みは今までの取り込み（fix705 の CLEAN_CROSS_DEVICE_PULL・HYDRB1 の巻き戻しつき）がそのまま行う。
 
 ### 指示からの変更点（理由つき）
 指示は「gethistory → 端末へ取り込む → 通常の保存で最新にする」の順だった。実装は「サーバーを先に（CAS で）最新にする → 開くと今までの取り込みが端末へ入れる」の順にした。
@@ -32,7 +44,10 @@
 | 確認で断る（Vault・未同期・別タブ・保護・パスコードなど） | 理由を表示。通信は確認の分だけ。サーバーも端末も変わらない |
 | getstory / gethistory の失敗・壊れた版 | 「うまくいきませんでした。何も変わっていません」。putcanonical は送らない |
 | putcanonical 409（CAS 負け・ほかの端末で更新） | 「ほかの端末で更新されました」。サーバーは CAS で変わらない |
-| putcanonical の答えが来ない | getstory で 1 回だけ読み直す。変わっていなければ「送れませんでした」、変わっていれば「結果を確かめられませんでした」（自動の再送はしない・開かない） |
+| J5（端末の写し ≠ 最後に確かめた版）・サーバーが先に進んでいる・題名の違う版 | 理由を表示。putcanonical は送らない |
+| restore-unavailable / -mismatch / -incompatible / -current-not-keepable | 平易な文で「何も変わっていません」。端末は変えない（サーバーも変えない約束） |
+| putcanonical の答えが来ない（通信断・25 秒） | 送り直さない。「結果を確かめています」→ getstory と listhistory で読み直す。選んだ版＋「戻す前の版」なら成功として開く／変わっていなければ「確かめた時点では変わっていません」／それ以外は「確かめられませんでした」（開かない） |
+| 送れたが「戻す前の版」を確かめられない・restored:true が無い | 開かない。理由コードだけ記録 |
 | 開いた後の取り込みの失敗 | fix705 が止まる（HYDRB1 は書いた分を戻す）。端末は元の版のまま。次に開けば取り込み直す |
 この部品は localStorage / sessionStorage / IndexedDB に何も書かない（記録はメモリの `status()` だけ・id や題名は持たない）。
 
@@ -47,7 +62,7 @@
 - 通常のプレイ: 通信・AI 呼び出しは増えない（入口の判定は同期・通信なし。listhistory 以降は利用者がシートを開いたときだけ）。
 
 ## 試験（すべて合成データ・外へ通信しない）
-- `tests/restore1.test.mjs`（run_all に登録・62 checks）: 有効の条件、入口、一覧（重複・順・壊れた行）、戻す＝putcanonical 1 回（CAS・題名・本文）、断る／失敗の 17 通り（送る回数・保存への書き込み 0）、Vault、fix697 の口の白リスト、STORE1b の既存の呼び手は L5 のまま。
+- `tests/restore1.test.mjs`（run_all に登録・r2 で 105 checks）: 有効の条件、入口、一覧（重複・順・壊れた行）、戻す＝putcanonical 1 回（CAS・題名・本文）、断る／失敗の 17 通り（送る回数・保存への書き込み 0）、Vault、fix697 の口の白リスト、STORE1b の既存の呼び手は L5 のまま。
 - `tests/restore1_browser.mjs`（実ブラウザ・run_all 外）: r1 一覧と復元と取り込み／r2 失敗 5 通り（gethistory 500・壊れた版・409・通信断・取り込みの失敗）／r3 Vault（解錠中・施錠中）／r4 Owner 以外・kill・段階の鍵なし／r5 別タブ（一覧の前・後）と未同期／r6 狭い画面の「…」。偽のサーバーは CLOUDHIST1 の動き（CAS・置き換えた版を last へ）をまねる。
 - 結果（2026-12-03・この枝）: key モード Chromium 73/0・WebKit 73/0、owner モード（RS_OWNER_GO=true の配信）r1+r4 Chromium 27/0・WebKit 27/0。`node tests/run_all.mjs` 59 PASS / 2 FAIL（既知の「Vault send gate is the first script」2 件だけ）。`tests/smoke_browser.mjs` Chromium 9/0・WebKit 9/0。回帰: `archive1_browser` a1/a2b Chromium 20/0、`evict1gates_browser` Chromium 98/0。
 - 未確認: 本物の Worker v46.58 との結合（偽のサーバーだけ）・Owner の PC / iPhone の実機。

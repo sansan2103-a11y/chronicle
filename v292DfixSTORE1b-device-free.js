@@ -2691,6 +2691,24 @@
     if (!ready()) return Promise.resolve('not-ready');
     return vgThen(function () { var w = null; try { w = rsLocal(String(id), benv()); } catch (e) { w = 'check-threw'; } return w; });
   }
+  /* ★RESTORE1 r2（GPT #127-ZJ J5・必須）: 送る前に、この端末の写しが「最後にクラウドと確かめた版」（同期の印 f781g の lastConfirmed）と同じか。
+     中身の hash は EVICT1 の S5 と同じ導出（fix697.projectionV2 → canonicalString → SHA-256・evLiveProofB）。記憶（memoryV1）を含む形・含まない形のどちらかで一致すればよい（STALE1 と同じ）。
+     読むだけ。Promise<{ rev, fp } | { why }>（why: 印の理由・device-differs〔違う〕・device-unproven〔確かめられない〕） */
+  function restoreProof(id) {
+    id = String(id);
+    if (!ID_RE.test(id)) return Promise.resolve({ why: 'id-shape' });
+    if (!ready()) return Promise.resolve({ why: 'not-ready' });
+    var mk = null; try { mk = evMarker(id, benv()); } catch (e) { mk = { why: 'marker-unreadable' }; }
+    if (mk.why) return Promise.resolve({ why: mk.why });
+    var bad = function (w) { return w === 'content-differs' ? 'device-differs' : 'device-unproven'; };
+    return Promise.resolve(evLiveProofB(id, mk.fp, { mem: true })).then(function (h1) {
+      if (h1 == null) return { rev: mk.rev, fp: mk.fp, mem: true };
+      return Promise.resolve(evLiveProofB(id, mk.fp, undefined)).then(function (h2) {
+        if (h2 == null) return { rev: mk.rev, fp: mk.fp, mem: false };
+        return { why: (h1 === 'content-differs' || h2 === 'content-differs') ? 'device-differs' : bad(h2) };
+      });
+    }).then(null, function () { return { why: 'device-unproven' }; });
+  }
   var api = { version: VERSION, NOTICE: NOTICE, ID_RE: ID_RE, MAX_MULTI: MAX_MULTI, OPEN_LOCK: OPEN_LOCK, MAT_LOCK: MAT_LOCK, keysFor: keysFor, purgeList: purgeList, localBlock: localBlock, candidates: candidates,
               serverEval: serverEval, survey: survey, freeOne: freeOne, freeMany: freeMany, lockCtx: lockCtx, stable: stable,
               writeLog: writeLog, logOfSurvey: logOfSurvey, _memLog: function () { return memLog.slice(); },
@@ -3622,6 +3640,8 @@
       return vgThen(function () { var env = benv(), vb = null; try { vb = vaultBlock(id, env); } catch (e1) { vb = 'vault-check-threw'; } if (vb) return vb; var mo = evMine(id); return mo ? 'not-mine' : null; }); } catch (e) { return Promise.resolve('threw'); } },
     /* ★RESTORE1: 前の版に戻す前の確認（Vault・判定待ち・持ち主・本体・同期の印・送信中・控え／計画）。Promise<null | 理由> */
     restoreCheck: function (id) { try { return restoreCheck(id); } catch (e) { return Promise.resolve('threw'); } },
+    /* ★RESTORE1 r2: 端末の写し＝最後にクラウドと確かめた版か（J5）。Promise<{ rev, fp } | { why }> */
+    restoreProof: function (id) { try { return restoreProof(id); } catch (e) { return Promise.resolve({ why: 'threw' }); } },
     archiveIdle: function () { try { return ready() && !evAutoBusy && acBusyN === 0 && acIdle(); } catch (e) { return false; } },
     status: function () { return JSON.parse(JSON.stringify({ version: VERSION, evict: evStatus(), vaultGuard: { on: vgOn(), state: VG.state, hidden: VG.n, blocked: st.vgBlocked || 0, killBlocked: st.vgKillBlocked || 0 }, stuck1: { v: SVERSION, on: benv().stuck1 === true }, ready: ready(), opened: st.opened, surveys: st.surveys, freed: st.freed, last: st.last, lastSurvey: st.lastSurvey, dry: st.dry, memLog: memLog })); }
   };
