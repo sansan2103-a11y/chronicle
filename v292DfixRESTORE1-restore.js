@@ -42,8 +42,8 @@
   'use strict';
   if (!root || !root.document || root.__v292DfixRESTORE1) return;
   var ON = 'v292DfixRESTORE1On', OFF = 'v292DfixRESTORE1Off', SOL1_OFF = 'v292DfixSOL1Off';
-  var RS_OWNER_GO = false;   /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。この枝では false */
-  var VERSION = 'RESTORE1-r4', ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
+  var RS_OWNER_GO = true;    /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。12-03 PC の実機の関門を通ったので true（kill v292DfixRESTORE1Off） */
+  var VERSION = 'RESTORE1-r5', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
   if (killed()) return;   /* kill: このキー 1 本を読んだだけ。入口も global も作らない */
@@ -95,8 +95,18 @@
   function lockHeld(id) {
     try { var L = locksApi(); if (!L) return Promise.resolve('locks-unavailable');
       var nm = LOCK_PRE + id;
-      return L.query().then(function (q) { var a = [].concat((q && q.held) || [], (q && q.pending) || []);
-        for (var i = 0; i < a.length; i++) if (a[i] && a[i].name === nm) return 'open-elsewhere'; return null; }, function () { return 'locks-query-failed'; });
+      /* ★r5（PC 実機 12-03）: 物語画面からホームへ戻った直後は、閉じた画面の印（Web Lock）が 1〜20 秒ほど残ることがある
+         → 印があれば 1 秒ごとに見直し、LOCK_WAIT_MS まで消えるのを待つ。消えなければ「別のタブで開いています」 */
+      var tries = 0;   /* 回数で数える（1 秒ごと × LOCK_WAIT_MS/1000 回） */
+      var once = function () {
+        return L.query().then(function (q) { var a = [].concat((q && q.held) || [], (q && q.pending) || []);
+          for (var i = 0; i < a.length; i++) if (a[i] && a[i].name === nm) {
+            if (++tries > LOCK_WAIT_MS / 1000) return 'open-elsewhere';
+            return new Promise(function (r) { root.setTimeout(r, 1000); }).then(once);
+          }
+          return null; }, function () { return 'locks-query-failed'; });
+      };
+      return once();
     } catch (e) { return Promise.resolve('locks-query-failed'); }
   }
   function precheck(id, inLock) {   /* inLock: 自分が story-open の Lock を持っている（query では自分が見えるので見ない） */
@@ -144,8 +154,11 @@
       for (var i = 0; i < L.hist.length; i++) { var h = L.hist[i];
         if (!h || KIND_ORDER[h.kind] === undefined || typeof h.rev !== 'number' || !(h.rev >= 1) || Math.floor(h.rev) !== h.rev) continue;   /* r3: rev 1 以上（Worker の restoreFrom と同じ境界） */
         var row = { kind: String(h.kind), rev: h.rev, hash: hashOfRow(h), savedAt: +h.savedAt || 0, turnCount: Math.max(0, +h.turnCount || 0), size: Math.max(0, +h.size || 0) };
-        var k = String(row.rev) + ':' + (row.hash || ''), p = by[k];   /* 同じ版（rev・hash）が 2 つの種類にあるときは 1 行 */
-        if (!p) { by[k] = row; out.push(row); } else if (KIND_ORDER[row.kind] < KIND_ORDER[p.kind]) { p.kind = row.kind; p.savedAt = Math.max(p.savedAt, row.savedAt); }
+        /* ★r5（PC 実機 12-03）: 中身が同じ版（hash が同じ）は rev が違っても 1 行（戻す・戻し直すを繰り返すと同じ中身が何行も並ぶため）。
+           残す行は種類の順（戻す前の版 → ひとつ前の保存 → …）、同じ種類なら新しい方。送るのはその行の rev・kind・hash そのまま */
+        var k = row.hash ? ('h:' + row.hash) : ('r:' + row.rev), p = by[k];
+        if (p === undefined) { by[k] = out.length; out.push(row); }
+        else { var q0 = out[p]; if (KIND_ORDER[row.kind] < KIND_ORDER[q0.kind] || (KIND_ORDER[row.kind] === KIND_ORDER[q0.kind] && row.savedAt > q0.savedAt)) out[p] = row; }
       }
       out.sort(function (a, b) { return (b.savedAt - a.savedAt) || (b.rev - a.rev); });
       return { rows: out };
@@ -340,7 +353,7 @@
   var WHY_TEXT = {
     'vault': 'この物語は戻せません。', 'vault-v2-pending': '隠した物語かどうかを確かめられませんでした。少し待ってから、もう一度開いてください。',
     'vault-unknown': '隠した物語かどうかを確かめられませんでした。少し待ってから、もう一度開いてください。',
-    'open-elsewhere': 'この物語を別のタブ（または画面）で開いています。閉じてから、もう一度お試しください。',
+    'open-elsewhere': 'この物語を別のタブ（または画面）で開いています。閉じてから、もう一度お試しください。（閉じたばかりのときは、少し待ってからもう一度お試しください）',
     'open-lock-off': 'この端末では、物語を別のタブで開いているかを確かめられない設定になっているため、戻せません。',
     'locks-unavailable': 'このブラウザでは、物語を別のタブで開いているかを確かめられないため、戻せません。',
     'unsynced': 'この端末に、まだクラウドへ送っていない変更があります。物語を開いて保存が終わってから、もう一度お試しください。',

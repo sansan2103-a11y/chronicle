@@ -153,10 +153,10 @@ function mkServer(w0) {   // one server shared by every context of a scenario
     const f = path.join(site, decodeURIComponent(u.pathname === '/' ? '/home.html' : u.pathname));
     if (!f.startsWith(site) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
     let buf = fs.readFileSync(f);
-    if (MODE === 'owner' && path.basename(f) === 'v292DfixRESTORE1-restore.js') {   // served copy only: RESTORE1 on for the owner account
-      const t = buf.toString('utf8');
-      if (t.split('var RS_OWNER_GO = false;').length === 2) { buf = Buffer.from(t.replace('var RS_OWNER_GO = false;', 'var RS_OWNER_GO = true;'), 'utf8'); patchCount++; }
-      else if (t.split('var RS_OWNER_GO = true;').length === 2) patchCount++;
+    if (path.basename(f) === 'v292DfixRESTORE1-restore.js') {   // served copy only: --mode=owner -> stage open (true); default mode -> stage closed (false, key tests)
+      const t = buf.toString('utf8'), want = MODE === 'owner' ? 'true' : 'false', other = MODE === 'owner' ? 'false' : 'true';
+      if (t.split('var RS_OWNER_GO = ' + other + ';').length === 2) { buf = Buffer.from(t.replace('var RS_OWNER_GO = ' + other + ';', 'var RS_OWNER_GO = ' + want + ';'), 'utf8'); if (MODE === 'owner') patchCount++; }
+      else if (t.split('var RS_OWNER_GO = ' + want + ';').length === 2) { if (MODE === 'owner') patchCount++; }
       else throw new Error('RS_OWNER_GO line not found exactly once'); }
     return route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', headers: { 'Cache-Control': 'no-store' }, body: buf });
   };
@@ -385,7 +385,7 @@ async function r5(browser, perTurn) {
       const lockPage = await newPage(ctx, W); await lockPage.goto(ORIGIN + '/__seed.html'); await lockPage.evaluate(id => { navigator.locks.request('chronicle:story-open:' + id, { mode: 'shared' }, () => new Promise(() => {})); }, X);
       const page = await newPage(ctx, W); await home(page);
       if (!(await waitBtn(page, X, 20000))) { A('r5 other tab: entry shown', false); return; }
-      await page.click('#detail #rs1Btn'); const D = await waitSheet(page, t => /ng/.test(t.kind), 20000);
+      await page.click('#detail #rs1Btn'); const D = await waitSheet(page, t => /ng/.test(t.kind), 35000);   // r5: a held lock is re-checked for up to 20 s before refusing
       A('r5 other tab: refused before listing (別のタブ)', D && /別のタブ/.test(D.msg) && hcalls(W).length === 0, { msg: D && D.msg, h: hcalls(W) });
     } finally { await ctx.close(); } }
   // (b) the other tab opens the story after the list was shown

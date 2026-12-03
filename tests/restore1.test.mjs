@@ -7,8 +7,11 @@
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0, n = 0; const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d).slice(0, 300)); } };
-const SRC = fs.readFileSync(path.join(root, 'v292DfixRESTORE1-restore.js'), 'utf8');
-if (SRC.split('var RS_OWNER_GO = false;').length !== 2) throw new Error('RS_OWNER_GO = false not found exactly once (this branch keeps the owner stage closed)');
+const SRC_SHIP = fs.readFileSync(path.join(root, 'v292DfixRESTORE1-restore.js'), 'utf8');
+/* r5: the shipped file opens the owner stage (RS_OWNER_GO = true). The unit tests run on a copy with the stage closed (false) so the key / kill
+   cases stay meaningful; the owner-stage cases below flip it back to true. */
+if (SRC_SHIP.split('var RS_OWNER_GO = true;').length !== 2) throw new Error('RS_OWNER_GO = true not found exactly once (owner stage shipped in r5)');
+const SRC = SRC_SHIP.replace('var RS_OWNER_GO = true;', 'var RS_OWNER_GO = false;');
 const SID = 'sunitrs001', TITLE = '試験の物語';
 const RS_ERR = new Set(['restore-unavailable', 'restore-mismatch', 'restore-incompatible', 'restore-current-not-keepable']);
 
@@ -55,7 +58,7 @@ function mk(o) {
       restoreProof: () => { calls.proof++; return Promise.resolve(o.proof || { rev: 5, fp: HH('a'), mem: false }); } } };
   w.window = w; vm.createContext(w);
   vm.runInContext(o.src || SRC, w, { filename: 'v292DfixRESTORE1-restore.js' });
-  return { w, R: w.__v292DfixRESTORE1, calls, writes, data, srv, hist };
+  return { w, R: w.__v292DfixRESTORE1, calls, writes, data, srv, hist, held };
 }
 const ROW = { kind: 'spaced', rev: 2 };
 
@@ -95,6 +98,15 @@ const KEY = { v292DfixRESTORE1On: '1' };
 { const X = mk({ ls: KEY, check: 'unsynced' }); const L = await X.R.list(SID); A(L.why === 'unsynced' && X.calls.list === 0 && X.calls.auth === 0, 'list: STORE1b says unsynced -> refused before Vault ask and listhistory', L); }
 { const X = mk({ ls: KEY, noStore: true }); const L = await X.R.list(SID); A(L.why === 'no-store1b' && X.calls.list === 0, 'list: STORE1b missing (or its kill) -> refused', L); }
 { const X = mk({ ls: KEY, held: ['chronicle:story-open:' + SID] }); const L = await X.R.list(SID); A(L.why === 'open-elsewhere' && X.calls.list === 0, 'list: story open in another tab -> refused', L); }
+// ---------- r5 (PC 12-03): the lock of a just-closed story page lingers a few seconds -> wait for it; same content (hash) listed once ----------
+{ const X = mk({ ls: KEY, held: ['chronicle:story-open:' + SID] }); const nm = 'chronicle:story-open:' + SID; const H = X.held;
+  if (H) setTimeout(() => { H.length = 0; }, 30);
+  const L = await X.R.list(SID); A(!H || (L.rows && L.rows.length >= 1 && X.calls.list === 1), 'r5 list: a lingering lock that goes away -> waited, then listed', L); }
+{ const X = mk({ ls: KEY, hist: [{ kind: 'last', rev: 9, savedAt: 9000, turnCount: 25, hash: HH('9') }, { kind: 'prerestore', rev: 9, savedAt: 9000, turnCount: 25, hash: HH('9') }, { kind: 'prerestore', rev: 7, savedAt: 8000, turnCount: 25, hash: HH('9') }, { kind: 'spaced', rev: 6, savedAt: 7000, turnCount: 26, hash: HH('6') }, { kind: 'spaced', rev: 4, savedAt: 5000, turnCount: 26, hash: HH('6') }, { kind: 'spaced', rev: 3, savedAt: 4000, turnCount: 24, hash: HH('3') }] });
+  const L = await X.R.list(SID);
+  A(L.rows && L.rows.length === 3, 'r5 list: same content (hash) on different revs -> one row each', L.rows);
+  A(L.rows && L.rows[0].kind === 'prerestore' && L.rows[0].rev === 9 && L.rows[0].hash === HH('9'), 'r5 list: the kept row is the newest prerestore for that content', L.rows && L.rows[0]);
+  A(L.rows && L.rows[1].rev === 6 && L.rows[1].kind === 'spaced' && L.rows[2].rev === 3, 'r5 list: same kind -> newest kept; order newest first', L.rows); }
 { const X = mk({ ls: KEY, noLocks: true }); const L = await X.R.list(SID); A(L.why === 'locks-unavailable' && X.calls.list === 0 && X.calls.check === 0, 'list: no Web Locks -> refused', L); }
 { const X = mk({ ls: Object.assign({ v292DfixSOL1Off: '1' }, KEY) }); const L = await X.R.list(SID); A(L.why === 'open-lock-off' && X.calls.list === 0 && X.calls.check === 0, 'list: SOL1 kill (story pages hold no open lock) -> refused', L); }
 { const X = mk({ me: { entitlement: 'beta' }, ls: KEY }); const L = await X.R.list(SID); A(/^off:/.test(L.why) && X.calls.list === 0 && X.calls.check === 0, 'list: non-owner -> off, nothing asked', L); }
