@@ -445,6 +445,15 @@ try {
   check('SN1c: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- BKLESS1 (release on proof, GPT #127-ZO; default OFF: test key v292DfixBKLESS1On or BK_OWNER_GO, owner account only; kill v292DfixBKLESS1Off) ----------
+try {
+  const bk = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'bkless1.test.mjs')], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(bk.stdout || '');
+  check('BKLESS1: fix228 adds h to a generation only when the raw it saves was last observed CLEAN, not in flight, with contentHashV2 = lastConfirmed.fingerprint (and only when on); onSaved removes only generations whose h equals histSaved.hash (non-empty kinds), in place on the same key; off / kill / non-owner / no or other hash / empty kinds / main slot missing or shorter / bad id / Vault / passcode do nothing; no other key is written; fix697 calls onSaved only for 200 ok putcanonical / putstory with histSaved', /^OK bkless1/m.test(ok) && bk.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('BKLESS1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
 const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };

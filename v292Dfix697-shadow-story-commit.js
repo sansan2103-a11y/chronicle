@@ -2925,6 +2925,7 @@
           if (typeof j.rev === 'number') advanceDocRev(id, j.rev);   // 200 normal / 200 noop
           /* ■fix781: ACK 済み事実の durable 化（shadow 200 / noop） */
           g781Confirm(id, (typeof j.rev === 'number' ? j.rev : null), localHash);
+          try { bk1Saved(payload, r.status, j); } catch(eB){}   /* ★BKLESS1: shadow の putstory（postSaveOnce を通らない）も同じ口へ */
           return;
         }
         if (r.status === 409 && j.conflict){
@@ -3602,6 +3603,17 @@
   function sz1Send(body, opts, go){ var p0 = null, called = false; var g = function(){ called = true; p0 = go(); return p0; };
     try { var Z = window.__v292DfixSTORYSIZE1; if (Z && typeof Z.send === 'function'){ var p = Z.send(body, opts, g); if (p && typeof p.then === 'function') return p; } } catch(eZ){}
     return called ? p0 : go(); }
+  /* ★BKLESS1（GPT #127-ZO・既定 OFF）: 保存（putcanonical / putstory）が 200 ok で通り、Worker（v46.61-hist3 以上・Owner）が
+     histSaved = { rev, hash, kinds }（同じ取引で履歴へ写した保存前の版）を返したら、端末の世代の写しの照合
+     （v292DfixBKLESS1-release.js の onSaved）へ渡すだけ。部品が無い・形が違う → 何もしない。送る・送らない・callback・状態は変えない。 */
+  function bk1Saved(body, status, j){
+    try {
+      var B = window.__v292DfixBKLESS1;
+      if (!B || typeof B.onSaved !== 'function' || !body || status !== 200 || !j || j.ok !== true || !j.histSaved || typeof j.histSaved !== 'object') return;
+      var op = String(body.op || ''); if (op !== 'putcanonical' && op !== 'putstory') return;
+      B.onSaved(String(body.id), j.histSaved);
+    } catch(e){}
+  }
   function postSaveOnce(body, cb){
     if (!isLoggedIn()){ cb(null, 'NOT_LOGGED_IN'); return; }
     try { f733SidePortAttempt(body); } catch(e){}          /* ★fix733: 送信を試みた時点で invalidate */
@@ -3618,6 +3630,7 @@
          ここ 1 箇所で全 op を覆うので、各 getstory callback に手を入れずに済む。 */
       try { f871NoteEnvelope(body && body.op, r.j, r.status); } catch(e2){}
       cb({ status: r.status, j: r.j || {} }, null);
+      try { bk1Saved(body, r.status, r.j); } catch(eB){}   /* ★BKLESS1: callback の後・何も変えない */
     })['catch'](function(e){
       if (timer) clearTimeout(timer);
       cb(null, 'NETWORK_FAILED');

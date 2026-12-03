@@ -95,7 +95,11 @@
       var cur = localStorage.getItem(k);
       if (cur == null) return;
       if (lastSeen === null){ lastSeen = cur; armed = true; return; } /* 初回観測は基準取りのみ */
-      if (cur === lastSeen) return;
+      if (cur === lastSeen){
+        /* ★BKLESS1（GPT #127-ZO・既定 OFF）: 値が変わっていない回に「この値はサーバーと同じ」と確かめて覚える（効かないときは何もしない） */
+        try { var B1 = window.__v292DfixBKLESS1; if (B1 && typeof B1.observe === 'function') B1.observe(k, cur); } catch(eB){}
+        return;
+      }
       var prevTurns = turnsOf(lastSeen), curTurns = turnsOf(cur);
       if (prevTurns !== curTurns && prevTurns >= 0){
         /* ★退避の直前に、いま退避しようとしている値が本当にこのスロットのものか確かめ直す */
@@ -110,7 +114,10 @@
         }
         /* 変化前の値を世代へ退避 */
         var gens = loadGens(k);
-        gens.unshift({ t: Date.now(), turns: prevTurns, data: lastSeen });
+        var ent = { t: Date.now(), turns: prevTurns, data: lastSeen };
+        /* ★BKLESS1: 退避する値が「最後に見たときサーバーと同じと確かめた値」のときだけ、その hash を h として添える（それ以外は今までどおり） */
+        try { var B2 = window.__v292DfixBKLESS1; var h1 = (B2 && typeof B2.proofFor === 'function') ? B2.proofFor(k, lastSeen) : null; if (typeof h1 === 'string' && /^[0-9a-f]{64}$/.test(h1)) ent.h = h1; } catch(eB){}
+        gens.unshift(ent);
         if (gens.length > 3) gens.length = 3;
         saveGens(k, gens);
         if (prevTurns >= 5 && curTurns >= 0 && curTurns < prevTurns / 2){
