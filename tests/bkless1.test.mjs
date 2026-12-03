@@ -71,6 +71,19 @@ const HS = (hash, kinds) => ({ rev: 5, hash, kinds: kinds === undefined ? ['last
 { const t = mk({ src: SRC_GO, ls: { [SLOT]: body(7), [GEN]: JSON.stringify([gen(6, HH('b'))]) } });
   A(t.B.who().why === 'owner' && t.B.onSaved(SID, HS(HH('b'))).ok, 'owner stage: on for the owner account without the key'); }
 
+// ---------- r2 (GPT #127-ZP P2): only release when nothing outside the schema2 record is lost ----------
+{ const cur = { cfg: { toneKey: 'calm', artStyle: 'anime', orKey: 'k1', _spiceT: 9, zzUnknown: 'new' }, cast: {}, scene: {}, mode: 'x' };
+  const same = gen(6, HH('b'), { cfg: { toneKey: 'old', artStyle: 'real', orKey: 'k0', zzUnknown: 'new' }, cast: {}, scene: {}, mode: 'x' });          // record / known-setting keys differ, unknown key equal -> release
+  const diffCfg = gen(5, HH('b'), { cfg: { toneKey: 'calm', artStyle: 'real', orKey: 'k2', _spiceT: 3, zzUnknown: 'old' }, cast: {}, scene: {}, mode: 'x' });      // an unknown non-record cfg key differs -> keep (known settings artStyle / orKey / _spiceT are not compared)
+  const extraTop = gen(4, HH('b'), { cfg: { toneKey: 'calm', artStyle: 'anime', orKey: 'k1' }, longmem: { a: 1 } });                 // a top-level field outside the record -> keep
+  const t = mk({ ls: Object.assign({ [SLOT]: body(7, cur), [GEN]: JSON.stringify([same, diffCfg, extraTop]) }, ON) });
+  const r = t.B.onSaved(SID, HS(HH('b'))); const left = t.gens(); const st = t.B.status();
+  A(r.ok && r.released === 1 && left.length === 2 && left[0].turns === 5 && left[1].turns === 4, 'r2: releases when only record keys / known settings (artStyle, keys, _spiceT) differ; keeps one whose unknown non-record key differs and one with an extra top-level field', { r, left: left && left.map(x => x.turns) });
+  A(st.kept && st.kept['loss-cfg-differs'] === 1 && st.kept['loss-extra-top'] === 1, 'r2: kept reasons counted', st.kept);
+  const t2 = mk({ ls: Object.assign({ [SLOT]: body(7, cur), [GEN]: JSON.stringify([diffCfg]) }, ON) });
+  const r2 = t2.B.onSaved(SID, HS(HH('b')));
+  A(!r2.ok && r2.why === 'no-match' && t2.writes.length === 0, 'r2: nothing releasable -> no write', r2); }
+
 // ---------- onSaved: no-op cases ----------
 function noop(label, o, id, hs, why) {
   const base = { [SLOT]: body(7), [GEN]: JSON.stringify([gen(6, HH('b')), gen(5)]) };

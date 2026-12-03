@@ -30,11 +30,11 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixBKLESS1) return;
-  var VERSION = 'BKLESS1-r1', ON = 'v292DfixBKLESS1On', OFF = 'v292DfixBKLESS1Off';
+  var VERSION = 'BKLESS1-r2', ON = 'v292DfixBKLESS1On', OFF = 'v292DfixBKLESS1Off';
   var BK_OWNER_GO = false;   /* 段階: 試験の鍵 → Owner のアカウント。出荷は false（kill v292DfixBKLESS1Off） */
   var ID_RE = /^s[0-9a-z]{8,10}$/, LEGACY = { a: 1, b: 1, c: 1, 'default': 1, chr6: 1 }, HEX64 = /^[0-9a-f]{64}$/;
   var GEN_PRE = '__gen_chr6_slot_', SLOT_PRE = 'chr6_slot_', MK_PRE = 'v292Dfix402_f781g_';
-  var st = { observe: 0, hashRuns: 0, proofs: 0, noProof: {}, tagged: 0, untagged: 0, saved: 0, released: 0, releasedChars: 0, skipped: {}, err: 0 };
+  var st = { observe: 0, hashRuns: 0, proofs: 0, noProof: {}, tagged: 0, untagged: 0, saved: 0, released: 0, releasedChars: 0, skipped: {}, kept: {}, err: 0 };
   function bump(o, k) { k = String(k || 'x').slice(0, 40); o[k] = (o[k] || 0) + 1; }
   function g(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function J(s, d) { try { return JSON.parse(s); } catch (e) { return d; } }
@@ -119,6 +119,26 @@
     for (var i = 0; i < c.length; i++) if (typeof c[i] === 'string' && c[i]) return c[i]; return null; } catch (e) { return null; } }
   function turnsN(d) { return (d && typeof d === 'object' && isArr(d.turns)) ? d.turns.length : -1; }
   function skip(why) { bump(st.skipped, why); return { ok: false, why: why }; }
+  var REC_TOP = { cfg: 1, cast: 1, scene: 1, turns: 1, mode: 1 };
+  var CFG_ALLOW = { authorNote: 1, bannedPhrases: 1, creepyMode: 1, dialogueLevel: 1, dramaLevel: 1, engineMode: 1, genrePresets: 1, outLen: 1, reactionLevel: 1, toneKey: 1, artPreset: 1 };   /* fix743 HY_CFG_ALLOW と同じ 11 本 */
+  /* 記録に入らないが本文に関わらない設定の鍵（STORE1b EXTRA1 の EX1_NAMES と同じ 13 個・GPT #127-VL で「本文に関わらない設定」と認めた分類）:
+     秘密の鍵（key・naiKey・orKey・pollKey＝クラウドへ送らない）・端末の設定（provider・model・orModel・artStyle・aiAvatar・debug・showInner・simpleMode）・
+     _spiceT（fix192 の間隔の数え）。今の本体に今の値があり、古い値は物語の復旧に要らない → 比べない。それ以外の未知の鍵は今の本体と同じ値のときだけ外す */
+  var NONSTORY = { provider: 1, model: 1, orModel: 1, artStyle: 1, aiAvatar: 1, debug: 1, showInner: 1, simpleMode: 1, _spiceT: 1, key: 1, naiKey: 1, orKey: 1, pollKey: 1 };
+  function nonRecordCfg(c) {   /* 記録に入らず、本文に関わらない設定でもない cfg の鍵と値（並びを固定した文字列）。cfg が無い → '' */
+    if (!c || typeof c !== 'object' || isArr(c)) return '';
+    var ks = Object.keys(c).filter(function (k) { return !CFG_ALLOW[k] && !NONSTORY[k]; }).sort(), o = {};
+    for (var i = 0; i < ks.length; i++) o[ks[i]] = c[ks[i]];
+    try { return JSON.stringify(o); } catch (e) { return null; }
+  }
+  function lossWhy(d, curCfg) {   /* null = 外しても記録の外の情報は失われない */
+    if (!d || typeof d !== 'object' || isArr(d)) return 'loss-unreadable';
+    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k) && !REC_TOP[k]) return 'loss-extra-top';
+    if (curCfg == null) return null;   /* 本体が無い・読めない → 後の bodyWhy の判定で必ず何もしない（理由はそちらで数える） */
+    var gc = nonRecordCfg(d.cfg); if (gc == null) return 'loss-unreadable';
+    if (gc !== curCfg) return 'loss-cfg-differs';
+    return null;
+  }
   function onSaved(id, hs) {
     try {
       st.saved++;
@@ -129,12 +149,15 @@
       var vw = vaultWhy(id); if (vw) return skip(vw);
       var key = GEN_PRE + id, raw = g(key); if (raw == null) return skip('no-gens');
       var gens = J(raw, null); if (!isArr(gens)) return skip('gens-unreadable');
+      /* ★r2（GPT #127-ZP P2）: hash は schema2 の記録の hash。記録に入らない項目（cfg の許可外の鍵＝秘密の鍵・端末の表示設定）の
+         古い値が、外す世代にしか無いなら外さない＝今の本体と同じ値のときだけ外す。最上位の項目が 5 つ（cfg・cast・scene・turns・mode）の外にあるときも外さない */
+      var curD = J(g(SLOT_PRE + id), null), curCfg = (curD && typeof curD === 'object') ? nonRecordCfg(curD.cfg) : null;
       var keep = [], drop = 0, maxT = -1;
       for (var i = 0; i < gens.length; i++) {
         var x = gens[i]; if (!x || typeof x !== 'object' || typeof x.data !== 'string') return skip('gen-shape-unknown');
         var d = J(x.data, null); if (d && typeof d === 'object') { var f = fpOf(d); if (f && f !== id && f !== SLOT_PRE + id) return skip('owner-foreign-gen'); }
         var n = turnsN(d); if (n > maxT) maxT = n;
-        if (x.h === hs.hash) drop++; else keep.push(x);
+        if (x.h === hs.hash) { var lw = lossWhy(d, curCfg); if (lw) { keep.push(x); bump(st.kept, lw); } else drop++; } else keep.push(x);
       }
       if (!drop) return skip('no-match');
       /* 唯一のローカル復旧元を守る（GEN1 の bodyWhy と同じ）: 本体が無い・読めない・どれかの世代より短い → 何もしない */
