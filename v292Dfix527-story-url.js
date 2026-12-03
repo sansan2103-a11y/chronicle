@@ -165,7 +165,10 @@
   var sn1Going = false;
   function sn1GoHome(btn){
     if (sn1Going) return; sn1Going = true;
-    var go = function(){ try { location.href = HOME; } catch(e){} };
+    var gone = false;
+    var go = function(){ if (gone) return; gone = true; try { location.href = HOME; } catch(e){} };
+    /* ★SN1c（独立レビュー 中1）: 保存待ちがどんな理由で止まっても 11 s で必ずホームへ移る安全網（待ちの上限は 10 s）。kill: v292DfixSN1cOff='1' */
+    try { if (localStorage.getItem('v292DfixSN1cOff') !== '1') setTimeout(function(){ if (!gone) { try { console.log(TAG, 'SN1c safety net: go home after 11 s'); } catch(e){} go(); } }, 11000); } catch(e){}
     var f = window.__v292Dfix697;
     if (localStorage.getItem('v292DfixSN1aOff') === '1' || !f || typeof f.flushForNav !== 'function') { setTimeout(go, 150); return; }
     try { if (btn) { btn.disabled = true; btn.textContent = '☁ 保存中…'; } } catch(e){}

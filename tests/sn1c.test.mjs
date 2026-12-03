@@ -15,6 +15,7 @@ if (a < 0 || b < 0 || b < a) throw new Error('sn1Marker / flushForNav block not 
 const CUT = t.slice(a, b);
 A(/★SN1c/.test(CUT) && /v292DfixSN1cOff/.test(CUT), 'the cut block carries SN1c and its kill key');
 
+const ON = { v292DfixSN1cOn: '1' };
 const SID = 'sunitsn1c01', MK = 'v292Dfix402_f781g_' + SID;
 const DEBOUNCE = 12000;
 function mk(o) {
@@ -22,7 +23,7 @@ function mk(o) {
   let now = 0, seq = 0; const timers = new Map();
   const setT = (f, ms) => { const id = ++seq; timers.set(id, { at: now + Math.max(0, +ms || 0), f, id }); return id; };
   const clrT = id => { timers.delete(id); };
-  const ls = new Map(Object.entries(o.ls || {}));
+  const ls = new Map(Object.entries(o.ls || ON));   /* stage closed in the shipped file: the 'on' cases set the test key */
   const W = { commits: [], puts: 0, notes: [], flights: 0, late: o.late || [], ls };
   const setMarker = m => ls.set(MK, JSON.stringify(Object.assign({ v: 1, storyId: SID }, m)));
   setMarker(o.marker || { state: 'DIRTY_LOCAL', localGeneration: 3, inFlightSave: null });
@@ -82,8 +83,14 @@ ${CUT}
 const OFF = { v292DfixSN1cOff: '1' };
 const navs = W => W.commits.filter(c => c.why === 'nav-flush').length;
 
+// ---------- stage: SN1C_GO=false -> without the test key it behaves like the kill; kill beats the key ----------
+A(/var SN1C_GO = false;/.test(CUT), 'stage closed in this file (SN1C_GO = false)');
+{ const W = mk({ ls: { x: '1' }, pending: true, flights: [4000] }); const r = await W.flush(3000);
+  A(r.ok === false && r.why === 'TIMEOUT' && r.ms < 3500 && !W.notes.some(x => x.kind === 'SN1C_NAV_RETRY'), 'stage closed, no key: previous behaviour (timeout at 3 s, no extension)', r); }
+{ const W = mk({ ls: { v292DfixSN1cOn: '1', v292DfixSN1cOff: '1' }, pending: true, flights: [4000] }); const r = await W.flush(3000);
+  A(r.ok === false && r.why === 'TIMEOUT' && r.ms < 3500, 'key + kill: kill wins (previous behaviour)', r); }
 // ---------- (v) normal fast save: same result with and without SN1c ----------
-for (const ls of [{}, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
+for (const ls of [ON, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
   const W = mk({ ls, pending: true, flights: [400] }); const r = await W.flush(3000, 20000);
   A(r.ok === true && r.why === 'ACK' && r.ms < 1000 && W.atResolve.marker.state === 'CLEAN', `(v) ${L}: fast save -> ACK under 1 s, marker CLEAN`, r);
   A(W.commits.length === 1 && W.puts === 1, `(v) ${L}: one commit, one putcanonical, nothing more afterwards`, { c: W.commits, p: W.puts });
@@ -132,7 +139,7 @@ for (const ls of [{}, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
   A(r.ok === false && r.why === 'TIMEOUT' && r.ms < 3200, '(iii) kill: a save already in flight -> TIMEOUT at ~3 s as before', r); }
 
 // ---------- unchanged: NOTHING_PENDING / NOT_SENT / OFF / no story ----------
-for (const ls of [{}, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
+for (const ls of [ON, OFF]) { const L = ls.v292DfixSN1cOff ? 'kill' : 'on';
   { const W = mk({ ls, marker: { state: 'CLEAN', inFlightSave: null } }); const r = await W.flush(3000); A(r.ok === true && r.why === 'NOTHING_PENDING' && r.ms === 0 && W.commits.length === 0, `${L}: NOTHING_PENDING unchanged`, r); }
   { const W = mk({ ls, pending: true, flights: ['none'] }); const r = await W.flush(3000); A(r.ok === false && r.why === 'NOT_SENT' && r.ms >= 600 && r.ms < 800 && W.commits.length === 1, `${L}: NOT_SENT unchanged`, r); }
   { const W = mk({ ls: Object.assign({ v292DfixSN1aOff: '1' }, ls), pending: true, flights: [400] }); const r = await W.flush(3000); A(r.ok === false && r.why === 'OFF' && W.commits.length === 0, `${L}: SN1a kill unchanged`, r); }
