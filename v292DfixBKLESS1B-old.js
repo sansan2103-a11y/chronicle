@@ -51,6 +51,12 @@
  *     生の値を読み直して同じ → 外す（上書き前の控えは fix562 intent 'bkless1b-release'（proof に b2:true）→ fix569、世代は同じ __gen_ の配列から抜く）。
  *     どこかで失敗・通信失敗・容量・kill・照合できない → 残す。1 回の HOME で送るのは最大 3 件。
  *   kill: v292DfixBKLESS1BOff（全部）／v292DfixBKLESS1B2Off（B2 だけ。getstory も読まない）。
+ *
+ * PRUNE1（Owner 裁定 2026-12-03 20:17・定数 BKB_PRUNE_GO）: 古い版をクラウドに預けずに消してよい。条件は「今の版がクラウドに保存済み」:
+ *   同期の印が CLEAN・送信中なし・storyId 一致・fingerprint（64 桁）があり、今の本体の V2 hash（端末の中・memoryV1 の有無の 2 形）＝ fingerprint。
+ *   ほかの確認（生きている・Vault／パスコード／v2 保留・持ち主・本体あり・どの控えよりターン数が少なくない・失う物）は段階 B と同じ。クラウドは読まない。
+ *   消す直前に、印が同じ fingerprint の CLEAN・本体の生の値が確かめた時と同じ・控えの生の値が同じかを見る。HOME の自動の回で消す（B2 は動かない）。
+ *   Vault の物語は Vault（v2）を解錠している間だけ（パスコードの物語は残す）。本文・id・hash は外へ出さない（数と理由コードだけ）。
  */
 (function (root) {
   'use strict';
@@ -59,7 +65,7 @@
   var BKB_FOLLOW_OWNER_GO = true;   /* BKLESS1 の BK_OWNER_GO と同じ値にする（試験で一致を確かめる） */
   var BKB_DELETE_GO = false;        /* GPT #127-ZQ: 本物の削除は HOLD（再裁定まで false） */
   var BKB_VAULT_GO = false;         /* Vault の道（既定 OFF・再裁定の後に定数を変えて出荷するときだけ開く） */
-  var BKB_PRUNE_GO = true;          /* ★PRUNE1（Owner 裁定 2026-12-03 20:17）: 今の版がクラウドに保存済み（同期の印 CLEAN・送信中なし）の物語の古い控えは、クラウドに同じ版が無くても消してよい（古い版に戻せなくなるのは許容）。本体より長い控え・用途の分からない項目を持つ控え・削除済みの物語・パスコード・Vault の保留は残す。Vault の物語は解錠中だけ（本文は端末の中で長さを比べるだけ・外へ出さない）。kill v292DfixBKLESS1BOff */
+  var BKB_PRUNE_GO = true;          /* ★PRUNE1（Owner 裁定 2026-12-03 20:17）: 今の版がクラウドに保存済み（同期の印 CLEAN・送信中なし）の物語の古い控えは、クラウドに同じ版が無くても消してよい（古い版に戻せなくなるのは許容）。本体より長い控え・用途の分からない項目を持つ控え・削除済みの物語・パスコード・Vault の保留は残す。Vault の物語は解錠中だけ（本文は端末の中でターン数と hash を見るだけ・外へ出さない）。r2: 今の本体の V2 hash（端末の中）＝印の fingerprint のときだけ・消す直前に印と本体が同じか。kill v292DfixBKLESS1BOff */
   var BKB2_GO = false;              /* ★B2（GPT #127-ZR）: クラウドへ預けて外す道。出荷は false＋試験の鍵 v292DfixBKLESS1B2Only = 物語 id の両方がそろうときだけ送る */
   var B2_ONLY = 'v292DfixBKLESS1B2Only', B2_OFF = 'v292DfixBKLESS1B2Off', B2_MAX = 3, B2_MAX_BYTES = 1900000, B2_MAX_CHARS = 1000000;   /* Worker と同じ: CHR_HIST_DEVOLD_MAX_BYTES（UTF-8）・CHR_STORY_BLOB_MAX_V403（文字数） */
   var DELAY_MS = 60000, GAP_MS = 800, RETRY_MS = 15000, TRIES = 6, CC2_SRC = 'v292Dfix743-cc2-client.js?cb=20261006-n2';
@@ -104,6 +110,11 @@
     if (vh != null) { var v = J(vh, null); if (!v || typeof v !== 'object' || isArr(v)) return 'vault-cache-unreadable'; if (v.hidden !== undefined && !isArr(v.hidden)) return 'vault-cache-unreadable'; if (isArr(v.hidden) && v.hidden.map(String).indexOf(id) >= 0) return 'vault'; }
     try { var F = root.__v292Dfix889; if (!F || typeof F.isHidden !== 'function' || typeof F.hiddenIds !== 'function') return 'vault-unavailable';
       if (F.isHidden(id)) return 'vault'; var hs = F.hiddenIds(); if (!isArr(hs)) return 'vault-state-unknown'; if (hs.map(String).indexOf(id) >= 0) return 'vault'; } catch (e) { return 'vault-check-threw'; }
+    if (g('chr6_storysess_' + id) != null) return 'passcode';
+    try { if (root.sessionStorage && root.sessionStorage.getItem('chr6_storysess_' + id) != null) return 'passcode'; } catch (e2) { return 'vault-check-threw'; }
+    return null;
+  }
+  function passWhy(id) {   /* vaultWhy のパスコードの判定だけ（Vault の道の物語にも効かせる） */
     if (g('chr6_storysess_' + id) != null) return 'passcode';
     try { if (root.sessionStorage && root.sessionStorage.getItem('chr6_storysess_' + id) != null) return 'passcode'; } catch (e2) { return 'vault-check-threw'; }
     return null;
@@ -220,6 +231,7 @@
     if (!liveOnly(id)) return keepAll('not-live');
     var vw = vaultWhy(id), vault = false;
     if (vw) { if (vw === 'vault' && vaultPathOn()) vault = true; else return keepAll(vw === 'vault' ? 'vault-skipped' : vw); }
+    if (vault) { var pw0 = passWhy(id); if (pw0) return keepAll(pw0); }   /* ★PRUNE1 r2: vaultWhy は 'vault' で先に戻るので、Vault の物語のパスコードはここで見る */
     var mw = mineWhy(id); if (mw) return keepAll(mw);
     if (vault) sum.vaultStories++;
     var bodyRaw = g(SLOT_PRE + id); if (bodyRaw == null) return keepAll('body-missing');
@@ -249,10 +261,21 @@
       var lw = lossWhy(it.d, curCfg); if (lw) { it.why = lw; continue; }
       todo.push(it); }
     if (!todo.length) return Promise.resolve(items);
-    if (BKB_PRUNE_GO === true) {   /* ★PRUNE1: hash・クラウドの照会をしない。今の版がクラウドに保存済み（CLEAN の印）であることだけを確かめる */
-      var mpP = markerProof(id, g(MK_PRE + id));
-      for (var pz = 0; pz < todo.length; pz++) { var ip = todo[pz]; if (!mpP.fp) { ip.why = mpP.why; continue; } ip.covered = true; ip.h = mpP.fp; ip.vault = vault; ip.prune = true; }
-      return Promise.resolve(items);
+    if (BKB_PRUNE_GO === true) {   /* ★PRUNE1: クラウドの照会をしない。今の版がクラウドに保存済み（CLEAN の印）であることを確かめる */
+      var mpP = markerProof(id, g(MK_PRE + id)), pwhy = function (w) { todo.forEach(function (it) { it.why = w; }); return items; };
+      if (!mpP.fp) return Promise.resolve(pwhy(mpP.why));
+      /* ★PRUNE1 r2（レビュー）: 印が CLEAN でも、本体がその版のままとは限らない（HOME には fix781 が無く HOME での書き込みは印を DIRTY にしない・
+         v292Dfix781Off の端末では印が古い CLEAN のまま残る）。今の本体の V2 hash（端末の中だけ・STORE1b evLiveProofB と同じ導出）＝印の fingerprint のときだけ */
+      return new Promise(function (res) { loadCC2(function (ok) { res(ok); }); }).then(function (ok) {
+        if (!ok) return pwhy('no-cc2');
+        return backupHashes(id, bodyRaw).then(function (r) {
+          if (r.why) return pwhy(r.why);
+          if (r.hs.indexOf(mpP.fp) < 0) return pwhy('body-not-in-cloud');
+          if (g(SLOT_PRE + id) !== bodyRaw || markerProof(id, g(MK_PRE + id)).fp !== mpP.fp) return pwhy('changed-during-check');
+          for (var pz = 0; pz < todo.length; pz++) { var ip = todo[pz]; ip.covered = true; ip.h = mpP.fp; ip.vault = vault; ip.prune = true; ip.bodyRaw = bodyRaw; }
+          return items;
+        });
+      });
     }
     var hp = new Promise(function (res) { loadCC2(function (ok) { res(ok); }); }).then(function (ok) {
       if (!ok) { todo.forEach(function (it) { it.why = 'no-cc2'; }); return; }
@@ -391,11 +414,16 @@
     if (b2 ? !b2On(sid) : !deleteOn()) return Promise.resolve('off');
     if (acct() !== a) return Promise.resolve('account-changed');
     if (!liveOnly(sid)) return Promise.resolve('not-live');
-    var vw = vaultWhy(sid); if (vw && !(vw === 'vault' && it.vault === true && vaultPathOn())) return Promise.resolve(vw === 'vault' ? 'vault-skipped' : vw);
-    if (!vw && it.vault === true) return Promise.resolve('vault-changed');
-    if (it.prune === true) { var mpD = markerProof(sid, g(MK_PRE + sid)); if (!mpD.fp) return mpD.why; if (mpD.fp !== it.h) return 'marker-moved'; }   /* ★PRUNE1: 消す直前にもクラウドに保存済みかを確かめる */
+    var vaultNow = function () { var vw = vaultWhy(sid); if (vw && !(vw === 'vault' && it.vault === true && vaultPathOn())) return vw === 'vault' ? 'vault-skipped' : vw;
+      if (!vw && it.vault === true) return 'vault-changed'; return it.vault === true ? passWhy(sid) : null; };
+    var vn1 = vaultNow(); if (vn1) return Promise.resolve(vn1);
+    var pruneWhy = function () { if (it.prune !== true) return null; var mpD = markerProof(sid, g(MK_PRE + sid)); if (!mpD.fp) return mpD.why; if (mpD.fp !== it.h) return 'marker-moved';
+      return g(SLOT_PRE + sid) === it.bodyRaw ? null : 'body-changed'; };   /* ★PRUNE1: 消す直前にも、印が同じ fingerprint の CLEAN・本体が確かめた時のまま */
+    var pw1 = pruneWhy(); if (pw1) return Promise.resolve(pw1);
     return openElsewhere(sid).then(function (ow) {
       if (ow) return ow;
+      var vn2 = vaultNow(); if (vn2) return vn2;   /* ★PRUNE1 r2: Web Locks の照会を待つ間に Vault が閉じた・印や本体が動いた → 残す */
+      var pw2 = pruneWhy(); if (pw2) return pw2;
       var bodyRaw = g(SLOT_PRE + sid); if (bodyRaw == null) return 'body-missing';
       var bn = turnsN(J(bodyRaw, null)); if (bn < 0) return 'body-unreadable'; if (bn < it.n) return 'body-behind';
       var expect = Object.prototype.hasOwnProperty.call(cur, it.key) ? cur[it.key] : it.keyRaw;
@@ -509,17 +537,19 @@
   /* 確かめた控えを 1 つずつ消す（BKB_DELETE_GO が false なら何もしない）。cb({ released, releasedChars, refused }) */
   function releaseCovered(cb, opt) {
     var done = function (r) { if (typeof cb === 'function') { try { cb(r); } catch (e) {} } return r; };
-    if (!deleteOn()) return Promise.resolve(done({ ok: false, code: 'off', why: BKB_DELETE_GO !== true ? 'delete-hold' : who().why }));
+    if (!deleteOn()) return Promise.resolve(done({ ok: false, code: 'off', why: (BKB_DELETE_GO !== true && BKB_PRUNE_GO !== true) ? 'delete-hold' : who().why }));
     if (st.busy) return Promise.resolve(done({ ok: false, code: 'busy' }));
     var a = acct(); if (!a) return Promise.resolve(done({ ok: false, code: 'no-account' }));
     st.busy = true; st.releases++;
-    var out = { ok: true, released: 0, releasedChars: 0, refused: {} }, cur = {};
+    var out = { ok: true, released: 0, releasedChars: 0, refused: {} }, cur = {}, sum = null;
     var o2 = {}; for (var k0 in (opt || {})) o2[k0] = opt[k0]; o2.release = true;
     return survey(o2).then(function (r) {
-      publish(r.sum);
+      sum = r.sum;
       return r.plan.reduce(function (p, e) { return p.then(function () { return releaseOne(e.sid, e.it, a, cur).then(function (x) {
         if (x && x.ok) { out.released++; out.releasedChars += x.chars; } else bump(out.refused, x); }, function () { bump(out.refused, 'threw'); }); }); }, Promise.resolve());
-    }).then(function () { st.busy = false; st.released += out.released; st.releasedChars += out.releasedChars; for (var k in out.refused) bump(st.refused, k, out.refused[k]); return done(out); },
+    }).then(function () { st.busy = false; st.released += out.released; st.releasedChars += out.releasedChars; for (var k in out.refused) bump(st.refused, k, out.refused[k]);
+      if (sum) publish(sum);   /* ★PRUNE1 r2: 消し終わってから知らせる（?census=1 の行に消した数が入る） */
+      return done(out); },
       function () { st.busy = false; st.err++; return done({ ok: false, code: 'threw' }); });
   }
 
@@ -534,7 +564,7 @@
     return (BKB_PRUNE_GO === true ? '消してよい古い控え（今の版はクラウドに保存済み）: ' : 'クラウドと同じと確かめられた古い控え: ') + (s.covered || 0) + ' 件・約 ' + K(s.coveredChars) + ' 字' + (st.releases ? '' : '（まだ消していません）') + rl
       + '（世代 ' + (bk.gen || 0) + '・上書き前 ' + (bk.guard || 0) + '・別の物語へ保存 ' + (bk.saveto || 0) + '）'
       + '／確かめられず残す: ' + (ks.length ? ks.join('・') : 'なし') + '／物語 ' + (s.stories || 0) + '・照会 ' + (s.cloudReads || 0) + (s.vaultPath ? '・Vault の道 ON（' + (s.vaultStories || 0) + '）' : '')
-      + b2line(s);
+      + (BKB_PRUNE_GO === true && !s.b2run ? '' : b2line(s));   /* ★PRUNE1: 預ける道は動かない（数えない）ので出さない */
   }
   function b2line(s) {   /* ★B2: 預けられる件数と字数（数と理由コードだけ） */
     if (s.b2 === 'kill') return '／クラウドへ預ける道: OFF（kill）';

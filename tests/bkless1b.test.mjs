@@ -8,7 +8,9 @@ import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0, n = 0; const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d).slice(0, 400)); } };
 const rd = f => fs.readFileSync(path.join(root, f), 'utf8');
-const SRC = rd('v292DfixBKLESS1B-old.js');
+const SRC_SHIP = rd('v292DfixBKLESS1B-old.js');   // PRUNE1 (Owner ruling 2026-12-03 20:17): the shipped source prunes; the stage-B / B2 tests below run with the prune constant off
+if (SRC_SHIP.split('var BKB_PRUNE_GO = true;').length !== 2) throw new Error('BKB_PRUNE_GO = true not found exactly once');
+const SRC = SRC_SHIP.replace('var BKB_PRUNE_GO = true;', 'var BKB_PRUNE_GO = false;');
 if (SRC.split('var BKB_DELETE_GO = false;').length !== 2) throw new Error('BKB_DELETE_GO = false not found exactly once');
 const SRC_DEL = SRC.replace('var BKB_DELETE_GO = false;', 'var BKB_DELETE_GO = true;');
 const SRC_VAULT = SRC.replace('var BKB_VAULT_GO = false;', 'var BKB_VAULT_GO = true;');
@@ -96,6 +98,7 @@ function world(o) {
   w.__chronicleStoryLifecycle = { tombstoneBarrierReady: true };
   w.__v292Dfix889 = o.no889 ? undefined : { isHidden: id => !!(o.hidden && o.hidden.includes(id)), hiddenIds: () => (o.hidden || []) };
   if (o.vaultUi) w.__v292Dvault2Ui = { status: () => o.vaultUi };
+  if (o.uni) w.__v292DfixVAULTUNI1 = o.uni;
   vm.createContext(w);
   for (const f of FILES) vm.runInContext(rd(f), w, { filename: f });
   // the cloud: listhistory answers; rows carry the Worker-domain hash of each server version
@@ -422,6 +425,104 @@ await keep('quota: the __gen_ rewrite fails', { failSet: GEN }, 'write-failed');
   const grab = (s, start) => { const i = s.indexOf(start); if (i < 0) return null; const ends = [s.indexOf('\n  function ', i + 5), s.indexOf('\n  var ', i + 5), s.indexOf('\n  /*', i + 5)].filter(x => x > 0); return s.slice(i, Math.min(...ends)).replace(/\/\*[\s\S]*?\*\//g, '').trim(); };
   for (const w of ['function castEntries', 'function nameKey', 'function idKey', 'function castMissing']) { const a = grab(RS, w), b = grab(SRC, w); A(a && b && a === b, 'same text as RESTORE1: ' + w, { a: a && a.slice(0, 80), b: b && b.slice(0, 80) }); }
   A(SRC.split('var BKB2_GO = false;').length === 2, 'shipped: BKB2_GO = false'); }
+
+// ---------- 8. PRUNE1 (Owner ruling 2026-12-03 20:17, shipped source): old backups of a story whose current version is in the cloud ----------
+// condition: CLEAN marker (no in-flight save, same storyId, fingerprint) and the current body's device V2 hash == that fingerprint; no cloud read.
+// Expected with the base data + a CLEAN marker on the current body (HS.sv1): gen gA + gB, guard bk1, saveto sv1 released; bk2 (extra top-level field),
+// bk3 (unknown cfg key differs), the h-tagged generation (BKLESS1) and the legacy-id backup kept.
+const UNRELATED = () => { const X0 = world(); return [...X0.data.keys()].filter(k => !k.startsWith('chr6_bk_guard_' + SID) && !k.startsWith('chr6_bk_saveto_') && k !== GEN); };
+const snap = (X, keys) => Object.fromEntries(keys.map(k => [k, X.data.has(k) ? X.data.get(k) : null]));
+async function prune(o) { const X = world(Object.assign({ src: SRC_SHIP }, o, { ls: Object.assign({ [MK]: clean(HS.sv1) }, (o && o.ls) || {}) }));
+  let fetches = 0; X.w.fetch = () => { fetches++; throw new Error('no fetch'); };
+  X.log.writes.length = 0; X.log.reads.length = 0; const r = await X.B.releaseCovered(null, { gapMs: 0 }); return { X, r, fetches: () => fetches }; }
+{ A(X0consts().BKB_PRUNE_GO === true && X0consts().BKB_DELETE_GO === false && X0consts().BKB_VAULT_GO === false && X0consts().BKB2_GO === false, 'shipped: BKB_PRUNE_GO true; BKB_DELETE_GO / BKB_VAULT_GO / BKB2_GO stay false', X0consts()); }
+function X0consts() { return world({ src: SRC_SHIP }).B._t.consts; }
+{ const keys = UNRELATED(); const before = snap(world({ ls: { [MK]: clean(HS.sv1) } }), keys.concat([MK]));
+  const { X, r, fetches } = await prune({});
+  const g = JSON.parse(X.data.get(GEN));
+  A(r && r.ok && r.released === 4 && JSON.stringify(r.refused) === '{}', 'PRUNE: 4 old backups released (gen gA, gen gB, guard bk1, saveto sv1)', r);
+  A(g.length === 1 && g[0].h === 'c'.repeat(64), 'PRUNE: both generations without h removed from the same __gen_ array; the h-tagged one (BKLESS1) stays', g);
+  A(!X.data.has(K.bk1) && !X.data.has(K.sv1) && X.data.get(K.bk2) === V.bk2 && X.data.get(K.bk3) === V.bk3, 'PRUNE: guard bk1 + saveto sv1 removed; bk2 (extra top-level field) and bk3 (unknown cfg differs) kept byte-identical');
+  A(JSON.stringify(snap(X, keys.concat([MK]))) === JSON.stringify(before), 'PRUNE: current body, side keys, marker, the other story, legacy-id backup and unrelated keys byte-identical', keys.filter(k => before[k] !== (X.data.has(k) ? X.data.get(k) : null)));
+  A(X.log.writes.filter(w => w.startsWith('rem:')).sort().join() === ['rem:' + K.bk1, 'rem:' + K.sv1].sort().join() && X.log.writes.filter(w => w.startsWith('set:')).every(w => w === 'set:' + GEN), 'PRUNE: removes only the two backup keys (through the gate) and rewrites only the __gen_ key', X.log.writes);
+  const gl = X.G.gateLog().filter(e => e.intent === 'bkless1b-release'); A(gl.length === 2 && gl.every(e => e.code === 'deleted' && e.scoped === true && e.path === 'BKLESS1B'), 'PRUNE: backup keys deleted through fix562 (proof hash = marker fingerprint) + fix569 scoped gate', gl);
+  A(X.hist.calls === 0 && X.cur.calls === 0 && X.puts.length === 0 && fetches() === 0, 'PRUNE: no cloud read, no getstory, no putdevold, no fetch', { h: X.hist.calls, c: X.cur.calls, p: X.puts.length, f: fetches() });
+  const s = X.B.last(), ln = X.B.line(s); noSecrets(s, 'PRUNE summary'); noSecrets(X.B.status(), 'PRUNE status()');
+  A(/消してよい古い控え（今の版はクラウドに保存済み）: 4 件・約 \d+K 字／消した古い控え: 4 件・約 \d+K 字/.test(ln) && !ln.includes('まだ消していません') && !ln.includes(SID) && !Object.values(HS).some(h => ln.includes(h)) && !ln.includes('港町'), 'PRUNE: census line = counts only (released 4), published after the release', ln); }
+{ const X = world({ src: SRC_SHIP, ls: { [MK]: clean(HS.sv1) } }); X.log.writes.length = 0; const s = await run(X);
+  A(s.covered === 4 && s.byKind.gen === 2 && s.byKind.guard === 1 && s.byKind.saveto === 1 && s.cloudReads === 0 && X.hist.calls === 0 && X.log.writes.length === 0, 'PRUNE dryRun: counts 4, reads no cloud, writes nothing', s); }
+// keeps
+async function pkeep(label, o, why, opt) { const { X, r, fetches } = await prune(o);
+  A(r && r.ok && r.released === 0 && !X.log.writes.length && X.data.get(GEN) === (o.genAfter || genArr()) && fetches() === 0 && X.hist.calls === 0 && (!why || (X.B.last().kept[why] || 0) + (r.refused[why] || 0) >= 1), 'PRUNE keeps: ' + label + (why ? ' (' + why + ')' : ''), { r, kept: X.B.last() && X.B.last().kept, w: X.log.writes });
+  if (opt && opt.noRead) A(!X.log.reads.some(k => k === K.bk1 || k === GEN || k === SLOT), 'PRUNE: no backup / body value read: ' + label, X.log.reads.filter(k => /^(chr6_bk|__gen|chr6_slot)/.test(k)));
+  return { X, r }; }
+await pkeep('no sync marker', { ls: { [MK]: undefined } }, 'no-marker');
+await pkeep('marker not CLEAN', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID, state: 'DIRTY_LOCAL', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 }, inFlightSave: null }) } }, 'unsynced');
+await pkeep('save in flight', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID, state: 'CLEAN', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 }, inFlightSave: { generation: 2, fingerprint: HS.sv1, startedAt: NOW } }) } }, 'in-flight');
+await pkeep('marker for another story id', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID2, state: 'CLEAN', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 }, inFlightSave: null }) } }, 'marker-id-mismatch');
+await pkeep('marker fingerprint not hex64', { ls: { [MK]: clean('zz') } }, 'ack-unconfirmed');
+await pkeep('marker unreadable', { ls: { [MK]: '{bad' } }, 'marker-unreadable');
+await pkeep('CLEAN marker but the body changed since the save (fix781 killed / a HOME write): body hash != fingerprint', { ls: { [SLOT]: bodyOf(9) } }, 'body-not-in-cloud');
+await pkeep('CLEAN marker on an older version (side keys changed after the save)', { ls: { ['chr6_relations_' + SID]: JSON.stringify({ 千代: '敵' }) } }, 'body-not-in-cloud');
+{ const b6 = bodyOf(6), h6 = serverHash(SID, recordFor(b6)); await pkeep('body has fewer turns than a backup (CLEAN on that shorter body)', { ls: { [SLOT]: b6, [MK]: clean(h6) } }, 'body-behind'); }
+await pkeep('deleted story (tombstone row)', { ls: { chr6_slots_meta: JSON.stringify([{ id: SID, deleted: true, deletedAt: new Date().toISOString() }]) } }, 'not-live', { noRead: true });
+await pkeep('no meta row', { ls: { chr6_slots_meta: '[]' } }, 'not-live', { noRead: true });
+await pkeep('passcode story', { ss: { ['chr6_storysess_' + SID]: 'tok' } }, 'passcode', { noRead: true });
+await pkeep('Vault v2 pending', { uni: { on: () => true, del: () => 'hold' } }, 'vault-v2-pending', { noRead: true });
+await pkeep('Vault hidden, Vault locked', { hidden: [SID], vaultUi: { hasVault: true, unlocked: false } }, 'vault-skipped', { noRead: true });
+await pkeep('Vault hidden, no Vault UI state', { hidden: [SID] }, 'vault-skipped', { noRead: true });
+await pkeep('Vault (VAULTUNI1) hidden, Vault locked', { uni: { on: () => true, del: () => 'vault' }, vaultUi: { hasVault: true, unlocked: false } }, 'vault-skipped', { noRead: true });
+await pkeep('Vault hidden + unlocked but a passcode story', { hidden: [SID], vaultUi: { hasVault: true, unlocked: true }, ss: { ['chr6_storysess_' + SID]: 'tok' } }, 'passcode', { noRead: true });
+await pkeep('Vault state unknown (fix889 missing)', { no889: true }, 'vault-unavailable', { noRead: true });
+await pkeep('backup of another story (fingerprint)', { ls: { [K.bk1]: bodyOf(7, { storyId: SID2 }), [GEN]: '[]', [K.sv1]: undefined }, genAfter: '[]' }, 'owner-foreign');
+await pkeep('story open in another tab', { held: [{ name: 'chronicle:story-open:' + SID }] }, 'open-elsewhere');
+{ // Vault unlocked: released on the device, nothing sent
+  const { X, r, fetches } = await prune({ hidden: [SID], vaultUi: { hasVault: true, unlocked: true } });
+  A(r.released === 4 && !X.data.has(K.bk1) && JSON.parse(X.data.get(GEN)).length === 1 && X.data.get(SLOT) === CUR, 'PRUNE Vault story while the Vault is unlocked: released on the device', r);
+  A(fetches() === 0 && X.hist.calls === 0 && X.cur.calls === 0 && X.puts.length === 0, 'PRUNE Vault: no network at all (no fetch / listhistory / getstory / putdevold)', { f: fetches(), h: X.hist.calls });
+  const s = X.B.last(); A(s.vaultPath === true && s.vaultStories === 1, 'PRUNE Vault: counted as a Vault-path story', s); noSecrets(s, 'PRUNE Vault summary'); }
+{ // Vault locked between the survey and the delete -> vault-skipped
+  let lk = 0; const ui = { hasVault: true, unlocked: true }; const X = world({ src: SRC_SHIP, hidden: [SID], vaultUi: ui, ls: { [MK]: clean(HS.sv1) } });
+  X.w.navigator.locks.query = () => { if (!lk++) ui.unlocked = false; return Promise.resolve({ held: [], pending: [] }); };
+  const r = await X.B.releaseCovered(null, { gapMs: 0 });
+  A(r.released === 0 && r.refused['vault-skipped'] === 4 && X.data.has(K.bk1) && X.data.get(GEN) === genArr(), 'PRUNE Vault: locked after the survey -> nothing deleted', r); }
+// marker / body change between the survey and the delete
+{ let q = 0; const X = world({ src: SRC_SHIP, ls: { [MK]: clean(HS.sv1) } });
+  X.w.navigator.locks.query = () => { if (!q++) X.data.set(MK, clean(HS.gA)); return Promise.resolve({ held: [], pending: [] }); };
+  const r = await X.B.releaseCovered(null, { gapMs: 0 });
+  A(r.released === 0 && r.refused['marker-moved'] === 4 && X.data.get(GEN) === genArr() && X.data.has(K.bk1) && X.data.has(K.sv1), 'PRUNE: marker fingerprint moved after the survey (during the lock query) -> marker-moved, nothing deleted', r); }
+{ let q = 0; const X = world({ src: SRC_SHIP, ls: { [MK]: clean(HS.sv1) } });
+  X.w.navigator.locks.query = () => { if (!q++) X.data.set(MK, JSON.stringify({ v: 1, storyId: SID, state: 'DIRTY_INTENT', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 } })); return Promise.resolve({ held: [], pending: [] }); };
+  const r = await X.B.releaseCovered(null, { gapMs: 0 });
+  A(r.released === 0 && r.refused.unsynced === 4 && X.data.get(GEN) === genArr(), 'PRUNE: marker became DIRTY after the survey -> unsynced, nothing deleted', r); }
+{ let q = 0; const X = world({ src: SRC_SHIP, ls: { [MK]: clean(HS.sv1) } });
+  X.w.navigator.locks.query = () => { if (!q++) X.data.set(SLOT, bodyOf(8, { mode: 'z' })); return Promise.resolve({ held: [], pending: [] }); };
+  const r = await X.B.releaseCovered(null, { gapMs: 0 });
+  A(r.released === 0 && r.refused['body-changed'] === 4 && X.data.get(GEN) === genArr(), 'PRUNE: body rewritten after the survey (marker unchanged) -> body-changed, nothing deleted', r); }
+{ // memoryV1 on the device: the marker fingerprint of the form with memoryV1 also proves the body
+  const mem = JSON.stringify({ v: 1, records: [{ id: 'r1', text: '港で手紙を受け取った' }], edges: [] });
+  const X0 = world({ ls: { ['v292Dmem1_slot_' + SID]: mem } }); const bh = await X0.B._t.backupHashes(SID, CUR);
+  const { r } = await prune({ ls: { ['v292Dmem1_slot_' + SID]: mem, [MK]: clean(bh.hs[1]) } });
+  A(bh.hs.length === 2 && bh.hs[1] !== HS.sv1 && r.released === 4, 'PRUNE: fingerprint of the form with memoryV1 (fix793 page) also proves the body', { n: bh.hs.length, r }); }
+// off
+{ const { X, r } = await prune({ ls: { v292DfixBKLESS1BOff: '1' } }); A(r.code === 'off' && r.why === 'kill' && !X.log.writes.length && X.data.get(GEN) === genArr(), 'PRUNE: kill v292DfixBKLESS1BOff -> nothing', r); }
+{ const { X, r } = await prune({ ls: { v292DfixBKLESS1Off: '1' } }); A(r.code === 'off' && r.why === 'kill-bkless1' && !X.log.writes.length, 'PRUNE: BKLESS1 kill -> nothing', r); }
+{ const { X, r } = await prune({ me: { entitlement: 'member' } }); A(r.code === 'off' && r.why === 'not-owner' && !X.log.writes.length && X.data.get(GEN) === genArr(), 'PRUNE: non-owner -> nothing', r); }
+{ const { X, r } = await prune({ me: null }); A(r.code === 'off' && r.why === 'no-account' && !X.log.writes.length, 'PRUNE: no account -> nothing', r); }
+{ const X = world({ src: SRC_SHIP, ls: { [MK]: clean(HS.sv1) } }); const armed = X.I.bkless1bArm({ v: 1, kind: 'BKLESS1B', storyId: SID, key: K.bk1, bytes: 1, fnv: 'x', hash: HS.sv1, covered: true, accountId: ACCT, armedAt: Date.now() }); X.I.bkless1bDisarm();
+  const X2 = world({ src: SRC_SHIP, me: { entitlement: 'member' } }); const a2 = X2.I.bkless1bArm({ v: 1, kind: 'BKLESS1B', storyId: SID, key: K.bk1, bytes: 1, fnv: 'x', hash: HS.sv1, covered: true, accountId: ACCT, armedAt: Date.now() });
+  A(!!armed && a2 === null, 'fix562 arms for the shipped PRUNE (deleteOn) only for the owner', { a: !!armed, b: a2 }); }
+// HOME auto run releases
+{ const X = world({ src: SRC_SHIP, home: true, search: '?census=1', ls: { v292DfixBKLESS1BDelayMs: '5', [MK]: clean(HS.sv1) } });
+  let seen = null; X.B.onSummary(s => { seen = s; });
+  for (let i = 0; i < 300 && !seen; i++) await new Promise(z => setTimeout(z, 10));
+  const st = X.B.status(), ln = seen && X.B.line(seen);
+  A(seen && st.auto && st.auto.code === 'run-release' && st.released === 4 && !X.data.has(K.bk1) && JSON.parse(X.data.get(GEN)).length === 1 && X.data.get(SLOT) === CUR, 'PRUNE HOME auto run: releases the old backups once (code run-release)', { st: st.auto, rel: st.released });
+  A(X.hist.calls === 0 && X.cur.calls === 0 && X.puts.length === 0, 'PRUNE HOME auto run (even with ?census=1): no cloud reads', { h: X.hist.calls, c: X.cur.calls });
+  A(ln && /消した古い控え: 4 件/.test(ln) && !ln.includes(SID), 'PRUNE HOME: the published summary line carries the released count', ln); }
+{ const X = world({ src: SRC_SHIP, home: true, ls: { v292DfixBKLESS1BDelayMs: '5', [MK]: clean(HS.sv1), v292DfixBKLESS1BOff: '1' } });
+  for (let i = 0; i < 30; i++) await new Promise(z => setTimeout(z, 10));
+  A(X.data.get(GEN) === genArr() && X.data.has(K.bk1) && X.B.status().auto && X.B.status().auto.code === 'off', 'PRUNE HOME auto run with the kill: nothing deleted', X.B.status().auto); }
 
 // ---------- 6. sources ----------
 { const BK = rd('v292DfixBKLESS1-release.js');

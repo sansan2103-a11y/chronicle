@@ -12,6 +12,9 @@
 //   v292DfixBKLESS1B2Only = the story id: HOME runs once -> one putdevold for the generation not in the cloud (record = the device V2 record,
 //   deviceHash == the hash the fake server computes) -> listhistory read-back shows the devold row -> the entry is removed from the same __gen_ array;
 //   every other backup / slot key byte-identical; the census line says 「預けた 1・同じ版あり 0・外した 1 件」.
+// sc3 (PRUNE1, Owner ruling 2026-12-03 20:17): the shipped file (BKB_PRUNE_GO = true; sc1 / sc2 are served with it patched off): HOME runs once and
+//   releases the old backups of the CLEAN story whose current body hashes to the marker fingerprint (2 generations + the guard backup), keeps the
+//   saveto backup with an extra top-level field, reads no history; bodies / markers / the other story byte-identical; census 「消した古い控え: 3 件」.
 // usage: node tests/bkless1b_browser.mjs [--only=chromium|webkit] [--verbose]
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
@@ -64,12 +67,15 @@ function world() {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function mkServer(w0) {
-  const W = { srv: w0.srv, hist: w0.hist, api: [], blocked: [], writes: [], cons: [], puts: [], patchB2: false };
+  const W = { srv: w0.srv, hist: w0.hist, api: [], blocked: [], writes: [], cons: [], puts: [], patchB2: false, prune: false };
   W.handle = async route => {
     const req = route.request(), u = new URL(req.url());
     if (u.hostname !== HOST) { W.blocked.push(u.hostname); return route.abort(); }
-    if (W.patchB2 && u.pathname === '/v292DfixBKLESS1B-old.js') { const src = fs.readFileSync(path.join(site, 'v292DfixBKLESS1B-old.js'), 'utf8'); if (src.split('var BKB2_GO = false;').length !== 2) throw new Error('BKB2_GO = false not found');
-      return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'Cache-Control': 'no-store' }, body: src.replace('var BKB2_GO = false;', 'var BKB2_GO = true;') }); }
+    if (u.pathname === '/v292DfixBKLESS1B-old.js') { let src = fs.readFileSync(path.join(site, 'v292DfixBKLESS1B-old.js'), 'utf8');   /* PRUNE1: served with the prune constant off unless the scenario is the shipped prune (sc3) */
+      if (src.split('var BKB_PRUNE_GO = true;').length !== 2) throw new Error('BKB_PRUNE_GO = true not found');
+      if (!W.prune) src = src.replace('var BKB_PRUNE_GO = true;', 'var BKB_PRUNE_GO = false;');
+      if (W.patchB2) { if (src.split('var BKB2_GO = false;').length !== 2) throw new Error('BKB2_GO = false not found'); src = src.replace('var BKB2_GO = false;', 'var BKB2_GO = true;'); }
+      return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'Cache-Control': 'no-store' }, body: src }); }
     if (u.pathname === '/__seed.html') return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>seed</title>' });
     if (u.pathname.indexOf('/api/') === 0) {
       let op = null, body = null; try { body = JSON.parse(req.postData() || 'null'); op = body && body.op; } catch (e) {}
@@ -161,12 +167,40 @@ async function sc2(browser) {
     A('no story write (putcanonical / putstory / delete), no page error, no dialog', !W.writes.some(x => STORY_WRITE.test(String(x))) && !W.cons.length, { writes: W.writes, cons: W.cons });
   } finally { await ctx.close(); }
 }
+async function sc3(browser) {   // PRUNE1 (Owner ruling 2026-12-03 20:17): the shipped file (prune on) releases old backups of the CLEAN story on HOME, no cloud read
+  const w = world(), W = mkServer(w); W.prune = true;
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    await ctx.route('**/*', W.handle);
+    const insp = await ctx.newPage(); await insp.goto(ORIGIN + '/__seed.html');
+    await insp.evaluate(e => { localStorage.clear(); for (const k in e) localStorage.setItem(k, e[k]); }, w.dev);
+    const page = await ctx.newPage(); page.on('pageerror', e => W.cons.push('PAGEERROR ' + String(e && e.message || e).slice(0, 160))); page.on('dialog', d => { W.cons.push('DIALOG ' + d.message().slice(0, 120)); d.dismiss().catch(() => {}); });
+    const before = await dumpLS(insp);
+    await page.goto(ORIGIN + '/home.html?census=1', { waitUntil: 'load', timeout: 60000 });
+    let line = null;
+    for (let i = 0; i < 120 && !line; i++) { await sleep(250); line = await page.evaluate(() => { const ds = [...document.querySelectorAll('#note .note[data-ext="bkless1b"]')]; const d = ds.find(x => /消した古い控え/.test(x.textContent)); return d ? d.textContent : null; }).catch(() => null); }
+    const st = await page.evaluate(() => window.__v292DfixBKLESS1B && window.__v292DfixBKLESS1B.status()).catch(() => null);
+    INFO('status', st && { auto: st.auto, released: st.released, refused: st.refused }); INFO('line', line);
+    A('PRUNE: the HOME auto run releases (code run-release): 3 released (2 generations + the guard backup), nothing refused', st && st.auto && st.auto.code === 'run-release' && st.released === 3 && JSON.stringify(st.refused) === '{}', st && { auto: st.auto, released: st.released, refused: st.refused });
+    A('PRUNE census line: 「消してよい古い控え（今の版はクラウドに保存済み）: 3 件…／消した古い控え: 3 件…」, kept loss-extra-top 1, no id', !!line && /消してよい古い控え（今の版はクラウドに保存済み）: 3 件・約 \d+K 字／消した古い控え: 3 件/.test(line) && /loss-extra-top 1/.test(line) && !line.includes(w.X) && !line.includes(w.Y), line);
+    A('PRUNE: no listhistory, no putdevold (no cloud read for the old backups)', W.api.filter(a => a.op === 'listhistory' || a.op === 'putdevold').length === 0, W.api.filter(a => a.op === 'listhistory' || a.op === 'putdevold'));
+    await sleep(1000);
+    const after = await dumpLS(insp), gk = '__gen_chr6_slot_' + w.X, gd = 'chr6_bk_guard_', sv = 'chr6_bk_saveto_';
+    A('PRUNE: both generation entries removed from the same __gen_ array (key kept, now [])', after[gk] === '[]', after[gk] && after[gk].slice(0, 60));
+    const kG = Object.keys(before).filter(k => k.startsWith(gd)), kS = Object.keys(before).filter(k => k.startsWith(sv));
+    A('PRUNE: the guard backup removed; the saveto backup with an extra top-level field kept byte-identical', kG.length === 1 && !(kG[0] in after) && kS.length === 1 && after[kS[0]] === before[kS[0]], { kG, kS });
+    const keep = Object.keys(before).filter(k => !k.startsWith(gd) && k !== gk && !/^v292Dfix(562|569|660)|^v292DfixSTORE1|^v292DfixBKLESS1B/.test(k) && /^(chr6_|v292Dfix402_|v292Dfix307|v292aiInstr)/.test(k));
+    A('PRUNE: the current bodies, side keys, sync markers and the other story byte-identical', keep.length >= 9 && keep.every(k => after[k] === before[k]), keep.filter(k => after[k] !== before[k]));
+    A('PRUNE: no story write to the server, no page error, no dialog', !W.writes.some(x => STORY_WRITE.test(String(x))) && !W.cons.length, { writes: W.writes, cons: W.cons });
+  } finally { await ctx.close(); }
+}
 for (const [bname, bt] of [['chromium', pw.chromium], ['webkit', pw.webkit]]) {
   if (ONLY && ONLY !== bname) continue;
   TAG = bname; const t0 = Date.now();
   const browser = await bt.launch();
   try { await sc1(browser); } catch (e) { A('scenario ran', false, String(e && e.stack || e)); }
   try { await sc2(browser); } catch (e) { A('scenario 2 (B2) ran', false, String(e && e.stack || e)); }
+  try { await sc3(browser); } catch (e) { A('scenario 3 (PRUNE1) ran', false, String(e && e.stack || e)); }
   finally { await browser.close(); INFO('time', Math.round((Date.now() - t0) / 1000) + ' s'); }
 }
 const fails = R.filter(r => !r.ok); console.log((R.length - fails.length) + ' PASS / ' + fails.length + ' FAIL');

@@ -29,7 +29,9 @@ const LOG = console.log.bind(console); console.log = () => {}; console.warn = ()
 const NET = []; globalThis.fetch = async function (input) { NET.push(String(input && input.url || input)); return new Response('{"error":"QA_EGRESS_DENIED"}', { status: 502 }); };
 
 const rd = f => fs.readFileSync(path.join(site, f), 'utf8');
-const SRC = rd('v292DfixBKLESS1B-old.js');
+const SRC_SHIP = rd('v292DfixBKLESS1B-old.js');   // PRUNE1: B2 runs with the prune constant off (with it on, B2 has nothing to deposit)
+if (SRC_SHIP.split('var BKB_PRUNE_GO = true;').length !== 2) throw new Error('BKB_PRUNE_GO = true not found exactly once');
+const SRC = SRC_SHIP.replace('var BKB_PRUNE_GO = true;', 'var BKB_PRUNE_GO = false;');
 if (SRC.split('var BKB2_GO = false;').length !== 2) throw new Error('BKB2_GO = false not found exactly once');
 const SRC_B2 = SRC.replace('var BKB2_GO = false;', 'var BKB2_GO = true;');
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292Dfix743-cc2-client.js', 'v292Dfix697-shadow-story-commit.js'];
