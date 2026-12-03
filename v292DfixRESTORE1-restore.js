@@ -21,6 +21,8 @@
  *   ・Worker の asset v2 契約が復元を断る（この版のあとで登場人物が増えた＝CHARACTER_ID_REMOVED など・409・何も書かない）→ 平易な文 'cast-changed'。
  *   ・古い保存の形（schema 1）の版を選んだとき（listhistory は形を返さないので一覧には出る）→ 平易な文。
  *   ・版の rev は 1 以上だけ扱う（Worker の restoreFrom と同じ境界）。
+ * r7（BKLESS1B 段階 B2・GPT #127-ZR）: kind 'devold'（端末にあった古い控えをクラウドへ預けた版）を一覧に出し「端末にあった古い版」と添える。
+ *   戻し方はほかの版と同じ（gethistory → putcanonical restoreFrom・fix697 の口は devold を通す）。
  * r4（独立レビュー・裁定 #127-ZK K1）: いまのクラウドの版にいる登場人物が選んだ版にいなければ、どの形の物語でも送らずに断る（'cast-changed'）。
  *   戻した後の表示から 0.9 秒で開くとき、その間にシートを閉じていたら開かない。
  *
@@ -43,7 +45,7 @@
   if (!root || !root.document || root.__v292DfixRESTORE1) return;
   var ON = 'v292DfixRESTORE1On', OFF = 'v292DfixRESTORE1Off', SOL1_OFF = 'v292DfixSOL1Off';
   var RS_OWNER_GO = true;    /* 段階: 試験の鍵 → Owner のアカウント（PC・iPhone 共通）。12-03 PC の実機の関門を通ったので true（kill v292DfixRESTORE1Off） */
-  var VERSION = 'RESTORE1-r6', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
+  var VERSION = 'RESTORE1-r7', LOCK_WAIT_MS = 20000, ID_RE = /^s[0-9a-z]{8,10}$/, LOCK_PRE = 'chronicle:story-open:', AUTH_MS = 10000, HEX64 = /^[0-9a-f]{64}$/;
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function killed() { return lsg(OFF) === '1'; }
   if (killed()) return;   /* kill: このキー 1 本を読んだだけ。入口も global も作らない */
@@ -133,7 +135,7 @@
   function call(fn) { return new Promise(function (res) { try { fn(function (r, e) { res({ r: r || null, e: e || null }); }); } catch (ex) { res({ r: null, e: 'THREW' }); } }); }
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function hashOfRow(h) { var x = (h && (h.hash != null ? h.hash : h.serverHash)); return (typeof x === 'string' && HEX64.test(x)) ? x : null; }
-  var KIND_ORDER = { prerestore: 0, last: 1, spaced: 2, preshrink: 3 };   /* 同じ版が 2 つの種類にあるときに見せる名前の順 */
+  var KIND_ORDER = { prerestore: 0, last: 1, spaced: 2, preshrink: 3, devold: 4 };   /* 同じ版が 2 つの種類にあるときに見せる名前の順。★r7: devold（BKLESS1B B2 が預けた「端末にあった古い版」・Worker v46.63-devold） */
   /* listhistory を 1 回。{ hist: [そのままの行] } / { why } */
   function listRaw(id) {
     var X = W(); if (!X) return Promise.resolve({ why: 'no-transport' });
@@ -351,7 +353,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function label(row) { var d = new Date(row.savedAt || 0); return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + d.getHours() + ':' + p2(d.getMinutes()) + '・' + row.turnCount + 'ターン'; }
-  function hint(row) { return row.kind === 'prerestore' ? '戻す前の版' : (row.kind === 'last' ? (row.lastTop ? 'ひとつ前の保存' : '') : (row.kind === 'preshrink' ? 'ターンが大きく減る前' : '')); }
+  function hint(row) { return row.kind === 'prerestore' ? '戻す前の版' : (row.kind === 'last' ? (row.lastTop ? 'ひとつ前の保存' : '') : (row.kind === 'preshrink' ? 'ターンが大きく減る前' : (row.kind === 'devold' ? '端末にあった古い版' : ''))); }
   var NC = '何も変わっていません。';
   var WHY_TEXT = {
     'vault': 'この物語は戻せません。', 'vault-v2-pending': '隠した物語かどうかを確かめられませんでした。少し待ってから、もう一度開いてください。',

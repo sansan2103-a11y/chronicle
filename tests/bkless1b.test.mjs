@@ -12,6 +12,8 @@ const SRC = rd('v292DfixBKLESS1B-old.js');
 if (SRC.split('var BKB_DELETE_GO = false;').length !== 2) throw new Error('BKB_DELETE_GO = false not found exactly once');
 const SRC_DEL = SRC.replace('var BKB_DELETE_GO = false;', 'var BKB_DELETE_GO = true;');
 const SRC_VAULT = SRC.replace('var BKB_VAULT_GO = false;', 'var BKB_VAULT_GO = true;');
+if (SRC.split('var BKB2_GO = false;').length !== 2) throw new Error('BKB2_GO = false not found exactly once');
+const SRC_B2 = SRC.replace('var BKB2_GO = false;', 'var BKB2_GO = true;');   // B2 (GPT #127-ZR): tests patch the shipped constant
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292Dfix743-cc2-client.js', 'v292Dfix697-shadow-story-commit.js'];
 const sha = s => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
@@ -75,7 +77,7 @@ function world(o) {
   const log = { reads: [], writes: [] };
   const Proto = function () {};
   Proto.prototype.getItem = function (k) { k = String(k); log.reads.push(k); return data.has(k) ? data.get(k) : null; };
-  Proto.prototype.setItem = function (k, v) { log.writes.push('set:' + k); data.set(String(k), String(v)); };
+  Proto.prototype.setItem = function (k, v) { if (o.failSet && String(k) === o.failSet) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } log.writes.push('set:' + k); data.set(String(k), String(v)); };
   Proto.prototype.removeItem = function (k) { log.writes.push('rem:' + k); data.delete(String(k)); };
   Proto.prototype.key = function (i) { const a = [...data.keys()]; return i < a.length ? a[i] : null; };
   Proto.prototype.clear = function () { data.clear(); };
@@ -99,14 +101,21 @@ function world(o) {
   // the cloud: listhistory answers; rows carry the Worker-domain hash of each server version
   const hist = { calls: 0, ids: [] };
   const W = w.__v292Dfix697;
+  // B2: getstory (the cloud's current version) and putdevold are fakes too; putdevold hashes the sent record with the Worker-domain serializer
+  const cur = { calls: 0 }, puts = [];
+  W.getStoryV2Once = (id, cb) => { cur.calls++; const r = typeof o.cur === 'function' ? o.cur(id) : (o.cur || { status: 200, j: { ok: true, id, authority: 'canonical', deleted: false, rev: 9, recordSchema: 2, serverHash: HS.sv1, record: CURREC() } });
+    Promise.resolve().then(() => { r === 'neterr' ? cb(null, 'NETWORK_FAILED') : cb(r, null); }); };
+  W.putDevOldOnce = (body, cb) => { puts.push(JSON.parse(JSON.stringify(body))); const r = o.put ? o.put(body, data) : { status: 500, j: { ok: false } };
+    Promise.resolve().then(() => { if (o.duringPut) o.duringPut(data); r === 'neterr' ? cb(null, 'NETWORK_FAILED') : cb(r, null); }); };
   W.historyReadOnce = (op, id, args, cb) => { hist.calls++; hist.ids.push(id); const r = typeof o.cloud === 'function' ? o.cloud(id, data) : (o.cloud || { status: 200, j: { ok: true, id, history: (o.rows || ROWS()).map((h, i) => ({ kind: 'last', rev: i + 1, savedAt: NOW - i, turnCount: 1, size: 10, serverHash: h })) } });
     Promise.resolve().then(() => { if (o.duringCloud) o.duringCloud(data); r === 'neterr' ? cb(null, 'NETWORK_FAILED') : cb(r, null); }); };
   vm.runInContext(o.src || SRC, w, { filename: 'v292DfixBKLESS1B-old.js' });
-  return { w, data, log, hist, timers, B: w.__v292DfixBKLESS1B, I: w.__v292Dfix562, G: w.__v292Dfix569, W, CC2: w.__v292DfixCC2, me };
+  return { w, data, log, hist, cur, puts, timers, B: w.__v292DfixBKLESS1B, I: w.__v292Dfix562, G: w.__v292Dfix569, W, CC2: w.__v292DfixCC2, me };
 }
 // server versions = what the client would send for that body (real fix743 builder over the live side keys) hashed by the Worker serializer
 function recordFor(bodyRaw, ls) { const X = world({ ls }); const g = k => (k === SLOT ? bodyRaw : (X.data.has(k) ? X.data.get(k) : null)); const b = X.CC2.buildSchema2Record({ nativeGet: g }, SID); if (!b.record) throw new Error('builder hold ' + JSON.stringify(b.hold)); return b.record; }
 const HS = {}; for (const k of Object.keys(V)) HS[k] = serverHash(SID, recordFor(V[k]));
+let curRec0 = null; function CURREC() { if (!curRec0) curRec0 = recordFor(CUR); return JSON.parse(JSON.stringify(curRec0)); }
 const ROWS = () => [HS.gA, HS.bk1, HS.bk2, HS.bk3, HS.sv1];   // gB is not in the cloud
 const clean = fp => JSON.stringify({ v: 1, storyId: SID, state: 'CLEAN', localGeneration: 2, lastConfirmed: { serverRev: 9, fingerprint: fp }, inFlightSave: null });
 const run = async X => { let got = null; const ret = await X.B.dryRun(s => { got = s; }, { gapMs: 0 }); A(ret === got, 'dryRun: promise value == callback value'); return got; };
@@ -243,6 +252,142 @@ for (const k of ['v292DfixBKLESS1BOff', 'v292DfixBKLESS1Off']) { const r = attem
   A(X.timers.some(t => t.ms === 5), 'HOME: delay from v292DfixBKLESS1BDelayMs'); }
 { const X = world({ home: false }); await flush(); A(X.hist.calls === 0 && X.B.last() === null, 'not HOME: no automatic run'); }
 
+// ---------- 7. B2 (GPT #127-ZR): deposit old backups not in the cloud as kind 'devold', then release ----------
+// a fake server for putdevold: hashes the sent record with the Worker-domain serializer, refuses a deviceHash that differs, answers dup for a
+// known hash, refuses a 6th devold, appends the row; listhistory answers its rows (so a read-back sees what putdevold wrote)
+function mkSrv(hashes) {
+  const S = { rows: hashes.map((h, i) => ({ kind: 'last', rev: i + 1, savedAt: NOW - i, turnCount: 1, size: 10, serverHash: h })) };
+  S.put = body => { const h = serverHash(body.id, body.record);
+    if (body.deviceHash !== h) return { status: 409, j: { ok: false, errorCode: 'devold-hash-mismatch', serverHash: h } };
+    const ex = S.rows.find(r => r.serverHash === h); if (ex) return { status: 200, j: { ok: true, dup: true, kind: ex.kind, rev: ex.rev, serverHash: h } };
+    const dv = S.rows.filter(r => r.kind === 'devold'); if (dv.length >= 5) return { status: 409, j: { ok: false, errorCode: 'devold-full' } };
+    const rev = dv.reduce((m, r) => Math.max(m, r.rev), 0) + 1;
+    S.rows.push({ kind: 'devold', rev, savedAt: body.savedAt || NOW, turnCount: body.record.body.turns.length, size: 1, serverHash: h });
+    return { status: 200, j: { ok: true, shadow: true, id: body.id, kind: 'devold', rev, serverHash: h, dup: false } }; };
+  S.cloud = id => ({ status: 200, j: { ok: true, id, history: S.rows.map(r => Object.assign({}, r)) } });
+  return S;
+}
+const MKL = { [MK]: clean(HS.sv1) };
+HS.gB = serverHash(SID, recordFor(V.gB));
+const b2world = (o, src) => { const S = o.S || mkSrv(ROWS()); return Object.assign(world(Object.assign({ src: src || SRC_B2, cloud: id => S.cloud(id), put: b => S.put(b) }, o, { ls: Object.assign({}, MKL, o.ls || {}) })), { S }); };
+const dep = async X => { let got = null; const r = await X.B.depositOld(x => { got = x; }, { gapMs: 0 }); A(r === got, 'depositOld: promise value == callback value'); return r; };
+// dry-run (shipped): counts what could be deposited, sends nothing
+{ const X = b2world({}, SRC); X.log.writes.length = 0; const s = await run(X);
+  A(s.b2 === 'on' && s.deposit === 1 && s.depByKind.gen === 1 && s.depositChars === V.gB.length && s.kept['not-in-cloud'] === 1, 'B2 dry-run: the generation not in the cloud (gB) can be deposited: 1, chars = its data', s);
+  A(X.cur.calls === 1 && X.hist.calls === 1 && X.puts.length === 0 && X.log.writes.length === 0, 'B2 dry-run: one getstory (the cloud current version) + one listhistory; no putdevold; nothing written', { cur: X.cur.calls, hist: X.hist.calls, puts: X.puts.length, w: X.log.writes });
+  noSecrets(s, 'B2 dry-run'); noSecrets(X.B.status(), 'B2 status()');
+  const ln = X.B.line(s); A(/クラウドへ預けられる古い控え: 1 件・約 \d+K 字（まだ預けていません）/.test(ln) && !ln.includes(SID), 'B2 census line: deposit count + chars, no id', ln);
+  const r = await X.B.depositOld(null); A(r.code === 'off' && r.why === 'b2-hold' && X.puts.length === 0, 'shipped BKB2_GO=false: depositOld sends nothing', r);
+  A(X.B.status().b2Go === false && X.B.status().b2 === 'dry-run', 'status: b2Go false, dry-run'); }
+{ const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID } }, SRC); const r = await X.B.depositOld(null); A(r.code === 'off' && r.why === 'b2-hold' && X.puts.length === 0, 'shipped constant false + test key: still nothing sent (both needed)', r); }
+{ const X = b2world({}); const r = await X.B.depositOld(null); A(r.code === 'off' && r.why === 'b2-no-key' && X.puts.length === 0, 'BKB2_GO true without the test key: nothing sent', r); }
+{ const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID2 } }); const r = await dep(X); A(r.ok && r.sent === 0 && r.refused['not-this-story'] === 1 && X.puts.length === 0 && X.data.get(GEN) === genArr(), 'test key names another story: nothing sent for this one', r); }
+// not depositable
+async function nodep(label, o, why) { const X = b2world(o, SRC); const s = await run(X); A(s.deposit === 0 && (!why || s.b2kept[why] >= 1) && X.puts.length === 0, 'B2 not depositable: ' + label + (why ? ' (' + why + ')' : ''), s); return { X, s }; }
+{ const { X } = await nodep('no sync marker', { ls: { [MK]: undefined } }, 'no-marker'); A(X.cur.calls === 0, 'no marker -> no getstory'); }
+await nodep('marker not CLEAN', { ls: { [MK]: JSON.stringify({ v: 1, storyId: SID, state: 'DIRTY', lastConfirmed: { serverRev: 9, fingerprint: HS.sv1 } }) } }, 'unsynced');
+await nodep('cloud title differs (not restorable)', { cur: id => ({ status: 200, j: { ok: true, id, authority: 'canonical', deleted: false, rev: 9, recordSchema: 2, serverHash: HS.sv1, record: Object.assign(CURREC(), { title: '改題した物語' }) } }) }, 'not-restorable');
+{ const rec = CURREC(); rec.body.cast = { hero: { name: '凪' }, npcs: [{ name: '千代' }, { name: '新顔' }] };
+  await nodep('the cloud version has a character the backup lacks (not restorable)', { cur: id => ({ status: 200, j: { ok: true, id, authority: 'canonical', deleted: false, rev: 9, recordSchema: 2, serverHash: HS.sv1, record: rec } }) }, 'not-restorable'); }
+{ const rec = CURREC(); rec.body.cast = { hero: { name: '凪', character_id: 'ch_aaaaaaaaaaaa' }, npcs: [{ name: '千代' }] };
+  await nodep('the cloud hero has a character_id the backup lacks', { cur: id => ({ status: 200, j: { ok: true, id, authority: 'canonical', deleted: false, rev: 9, recordSchema: 2, serverHash: HS.sv1, record: rec } }) }, 'not-restorable'); }
+await nodep('getstory network error', { cur: 'neterr' }, 'cur-unavailable');
+await nodep('cloud story not canonical', { cur: id => ({ status: 200, j: { ok: true, id, authority: 'shadow', deleted: false, rev: 9, record: CURREC() } }) }, 'not-canonical');
+await nodep('cloud story deleted', { cur: id => ({ status: 200, j: { ok: true, id, authority: 'canonical', deleted: true, rev: 9, recordSchema: 2, record: CURREC() } }) }, 'cur-deleted');
+await nodep('listhistory 404', { cloud: { status: 404, j: { ok: false } } });
+await nodep('listhistory partial (network error, marker only)', { cloud: 'neterr' });
+{ const { X, s } = await nodep('B2 kill', { ls: { v292DfixBKLESS1B2Off: '1' } }); A(s.b2 === 'kill' && X.cur.calls === 0 && /預ける道: OFF/.test(X.B.line(s)), 'B2 kill: no getstory, census says OFF', s); }
+{ const X = b2world({ src: SRC_VAULT.replace('var BKB2_GO = false;', 'var BKB2_GO = true;'), hidden: [SID], vaultUi: { hasVault: true, unlocked: true }, ls: { v292DfixBKLESS1B2Only: SID } });
+  const r = await dep(X); A(X.puts.length === 0 && X.cur.calls === 0 && X.B.last().b2kept.vault === 1, 'Vault path story: never deposited (no getstory, no putdevold)', { r, last: X.B.last() }); }
+{ const X = b2world({ hidden: [SID], ls: { v292DfixBKLESS1B2Only: SID } }); X.log.reads.length = 0; const r = await dep(X);
+  A(X.puts.length === 0 && !X.log.reads.some(k => k === GEN || k.startsWith('chr6_bk')), 'Vault hidden: skipped without reading values, nothing sent', r); }
+// deposit + release (tests: constant patched + the test key)
+{ const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID } }); X.log.writes.length = 0; const r = await dep(X);
+  const g = JSON.parse(X.data.get(GEN)), p = X.puts[0], row = X.S.rows.find(x => x.kind === 'devold');
+  A(r.ok && r.sent === 1 && r.deposited === 1 && r.released === 1 && r.releasedChars > 0, 'B2: one deposit, released', r);
+  A(p && JSON.stringify(Object.keys(p)) === JSON.stringify(['id', 'record', 'deviceHash', 'savedAt']) && p.id === SID && p.deviceHash === HS.gB && p.savedAt === NOW - 5100e3 && JSON.stringify(Object.keys(p.record)) === JSON.stringify(['schema', 'title', 'deleted', 'body', 'sidecar']), 'putdevold payload: id, record (fix743 shape), deviceHash = device V2 hash, savedAt = the generation time', p && Object.keys(p));
+  A(row && row.serverHash === HS.gB && row.rev === 1, 'server stored the devold row; its hash (Worker serializer over the sent record) == the device hash', row);
+  A(g.length === 2 && g[0].data === V.gA && g[1].h === 'c'.repeat(64), 'the deposited generation entry is removed from the same __gen_ array; others stay in order', g.map(x => x.turns));
+  A(X.log.writes.length === 1 && X.log.writes[0] === 'set:' + GEN && X.data.get(SLOT) === CUR && X.data.has(K.bk1), 'only the __gen_ key rewritten; main slot / other backups untouched', X.log.writes);
+  A(X.hist.calls === 2 && X.cur.calls === 1, 'listhistory twice (survey + read-back), getstory once', { h: X.hist.calls, c: X.cur.calls });
+  const s = X.B.last(); noSecrets(s, 'B2 run summary'); A(s.b2run && s.b2run.released === 1 && /預けた 1・同じ版あり 0・外した 1 件/.test(X.B.line(s)), 'summary + census line carry the run counts', X.B.line(s)); }
+{ // memoryV1 on the device: the record carries it (a restore keeps memory), and the server hash still equals the device hash
+  const mem = { v: 1, records: [{ id: 'r1', text: '港で手紙を受け取った' }], edges: [] };
+  const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID, ['v292Dmem1_slot_' + SID]: JSON.stringify(mem) } }); const r = await dep(X); const p = X.puts[0];
+  A(r.released === 1 && p && JSON.stringify(p.record.sidecar.memoryV1) === JSON.stringify(mem) && p.deviceHash === serverHash(SID, p.record), 'memoryV1 on the device: deposited with memoryV1, server hash == device hash', r); }
+{ const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID, ['v292Dmem1_slot_' + SID]: JSON.stringify({ v: 1, facts: ['x'] }) } }); const r = await dep(X); const p = X.puts[0];
+  A(r.released === 1 && p && !('memoryV1' in p.record.sidecar) && p.deviceHash === HS.gB, 'device memory not in the Worker memory_v1 shape: deposited without memoryV1 (plain form)', r); }
+{ // a guard backup goes through fix562 (proof b2:true) + fix569
+  const S = mkSrv([HS.gA, HS.bk3, HS.sv1]);   /* bk2 has the same record as bk1: longmem is outside the record */ const X = b2world({ S, ls: { v292DfixBKLESS1B2Only: SID, [GEN]: '[]' } }); X.log.writes.length = 0; const r = await dep(X);
+  const gl = X.G.gateLog().filter(e => e.intent === 'bkless1b-release');
+  A(r.released === 1 && !X.data.has(K.bk1) && X.data.has(K.sv1) && X.puts[0].savedAt === NOW - 7200e3, 'guard backup deposited (savedAt from the key) and removed', { r, p: X.puts[0] && X.puts[0].savedAt });
+  A(gl.length === 1 && gl[0].code === 'deleted' && gl[0].path === 'BKLESS1B' && X.log.writes.filter(w => w.startsWith('rem:')).join() === 'rem:' + K.bk1, 'through the fix569 scoped gate, intent bkless1b-release; only that key removed', { gl, w: X.log.writes }); }
+{ // dup: the server already has the same version (under another kind) -> read-back finds that row -> released
+  const S = mkSrv(ROWS()); const p0 = S.put; let hid = true; S.put = b => { const h = serverHash(b.id, b.record); S.rows.push({ kind: 'spaced', rev: 7, savedAt: NOW, turnCount: 5, size: 1, serverHash: h }); hid = false; return p0(b); };
+  const X = b2world({ S, ls: { v292DfixBKLESS1B2Only: SID } }); const r = await dep(X);
+  A(r.sent === 1 && r.dup === 1 && r.deposited === 0 && r.released === 1 && !S.rows.some(x => x.kind === 'devold'), 'dup answer (same hash under spaced rev 7) -> verified by read-back, released', r); }
+// any failure keeps the backup
+async function keep(label, o, why) { const X = b2world(Object.assign({}, o, { ls: Object.assign({ v292DfixBKLESS1B2Only: SID }, o.ls || {}) })); X.log.writes.length = 0; const r = await dep(X);
+  A(r.ok && r.released === 0 && (!why || r.refused[why] === 1) && X.data.get(GEN) === (o.genAfter || genArr()) && !X.log.writes.some(w => w.startsWith('rem:') || w === 'set:' + GEN), 'B2 keeps the backup: ' + label + ' (' + why + ')', { r, w: X.log.writes }); return { X, r }; }
+await keep('server hash differs', { put: b => ({ status: 200, j: { ok: true, shadow: true, id: b.id, kind: 'devold', rev: 1, serverHash: 'e'.repeat(64), dup: false } }) }, 'server-hash-differs');
+await keep('server refuses: hash mismatch', { put: b => ({ status: 409, j: { ok: false, errorCode: 'devold-hash-mismatch', serverHash: 'e'.repeat(64) } }) }, 'srv-devold-hash-mismatch');
+await keep('server refuses: full', { put: () => ({ status: 409, j: { ok: false, errorCode: 'devold-full' } }) }, 'srv-devold-full');
+await keep('server refuses: not restorable on the server (incompatible)', { put: () => ({ status: 409, j: { ok: false, errorCode: 'devold-incompatible' } }) }, 'srv-devold-incompatible');
+await keep('server refuses: too large', { put: () => ({ status: 413, j: { ok: false, errorCode: 'devold-too-large' } }) }, 'srv-devold-too-large');
+await keep('server: unavailable (kill on the Worker)', { put: () => ({ status: 409, j: { ok: false, errorCode: 'devold-unavailable' } }) }, 'srv-devold-unavailable');
+await keep('network error', { put: () => 'neterr' }, 'net-NETWORK_FAILED');
+await keep('answer kind not devold', { put: b => ({ status: 200, j: { ok: true, kind: 'last', rev: 1, serverHash: serverHash(b.id, b.record), dup: false } }) }, 'answer-shape');
+{ const S = mkSrv(ROWS()); const p0 = S.put; S.put = b => { const r = p0(b); S.rows.pop(); return r; };   // answers ok but the row is not there afterwards
+  await keep('read-back does not show the row', { S }, 'readback-missing'); }
+await keep('raw value changed while sending', { duringPut: d => { d.set(GEN, JSON.stringify(JSON.parse(d.get(GEN)).concat([{ t: 1, turns: 1, data: bodyOf(1) }]))); }, genAfter: JSON.stringify(JSON.parse(genArr()).concat([{ t: 1, turns: 1, data: bodyOf(1) }])) }, 'changed');
+await keep('B2 kill set while sending', { duringPut: d => { d.set('v292DfixBKLESS1B2Off', '1'); } }, 'off');
+await keep('story opened in another tab', { held: [{ name: 'chronicle:story-open:' + SID }] }, 'open-elsewhere');
+await keep('quota: the __gen_ rewrite fails', { failSet: GEN }, 'write-failed');
+{ // cap: at most 3 uploads per HOME run
+  const four = [4, 3, 2, 1].map(t => ({ t: NOW - (6000 + t) * 1e3, turns: t, data: bodyOf(t, { mode: 'm' + t }) }));
+  const X = b2world({ ls: { v292DfixBKLESS1B2Only: SID, [GEN]: JSON.stringify(four), [K.bk1]: undefined, [K.bk2]: undefined, [K.bk3]: undefined, [K.sv1]: undefined } }); const r = await dep(X);
+  A(r.sent === 3 && r.released === 3 && r.refused.cap === 1 && JSON.parse(X.data.get(GEN)).length === 1 && X.S.rows.filter(x => x.kind === 'devold').length === 3, 'at most 3 putdevold per HOME run; the 4th backup stays', r); }
+{ // HOME auto run with B2 armed: deposits (not just counts)
+  const X = b2world({ home: true, ls: { v292DfixBKLESS1BDelayMs: '5', v292DfixBKLESS1B2Only: SID } }); let seen = null; X.B.onSummary(s => { if (s.b2run) seen = s; });
+  for (let i = 0; i < 300 && !seen; i++) await new Promise(z => setTimeout(z, 10));
+  A(seen && seen.b2run.released === 1 && X.puts.length === 1 && X.B.status().auto.code === 'run-b2', 'HOME auto run with B2 armed: one deposit + release, summary published once with the run', seen && seen.b2run); }
+// fix562: b2 proofs
+{ const proof = (X, o) => { const v = X.data.get(K.bk1); return Object.assign({ v: 1, kind: 'BKLESS1B', storyId: SID, key: K.bk1, bytes: v.length, fnv: X.I._a1Fnv(v), hash: HS.bk1, covered: true, accountId: ACCT, armedAt: Date.now(), b2: true }, o || {}); };
+  const X1 = world({ src: SRC_B2, ls: { v292DfixBKLESS1B2Only: SID } }); const a1 = X1.I.bkless1bArm(proof(X1));
+  const pol = X1.I.deletePolicy({ key: K.bk1, value: X1.data.get(K.bk1), intent: 'bkless1b-release', bkless1bProof: a1 }); X1.I.bkless1bDisarm();
+  const X2 = world({ ls: { v292DfixBKLESS1B2Only: SID } }); const a2 = X2.I.bkless1bArm(proof(X2));
+  const X3 = world({ src: SRC_B2, ls: { v292DfixBKLESS1B2Only: SID2 } }); const a3 = X3.I.bkless1bArm(proof(X3));
+  const X4 = world({ src: SRC_B2, ls: { v292DfixBKLESS1B2Only: SID } }); const a4 = X4.I.bkless1bArm(proof(X4, { b2: undefined }));
+  const X5 = world({ src: SRC_B2, ls: { v292DfixBKLESS1B2Only: SID } }); const a5 = X5.I.bkless1bArm(proof(X5)); X5.data.set('v292DfixBKLESS1B2Off', '1');
+  const pol5 = X5.I.deletePolicy({ key: K.bk1, value: X5.data.get(K.bk1), intent: 'bkless1b-release', bkless1bProof: a5 }); X5.I.bkless1bDisarm();
+  A(!!a1 && pol.allow === true && a2 === null && a3 === null && a4 === null, 'fix562: a b2 proof arms only when BKLESS1B b2On(storyId) (constant + test key for that story); a proof without b2 still needs deleteOn()', { a1: !!a1, pol: pol.code, a2, a3, a4 });
+  A(!!a5 && pol5.allow !== true && pol5.bkless1bWhy === 'bkless1b2-off', 'fix562: B2 kill after arming -> refused (bkless1b2-off)', pol5); }
+// fix697: the putdevold port passes only the whitelist; gethistory / restoreFrom accept devold
+{ const t = rd('v292Dfix697-shadow-story-commit.js');
+  const m = /\n    putDevOldOnce: (function\(payload, cb\)\{[\s\S]*?\n    \}),\n/.exec(t); A(!!m, 'fix697: putDevOldOnce found');
+  if (m) { const sent = []; const f = vm.runInNewContext('(' + m[1] + ')', { postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
+    const res = []; const cb = (r, e) => res.push(e || 'ok'); const rec = { schema: 2, title: 't', body: {}, sidecar: {} };
+    f({ id: SID, record: rec, deviceHash: 'a'.repeat(64), savedAt: 123, op: 'putcanonical', expectedRev: 1, extra: 1 }, cb);
+    f({ id: SID, record: rec, deviceHash: 'b'.repeat(64) }, cb);
+    f({ id: SID, record: { schema: 1 }, deviceHash: 'a'.repeat(64) }, cb); f({ id: SID, record: rec, deviceHash: 'xyz' }, cb); f({ id: '', record: rec, deviceHash: 'a'.repeat(64) }, cb);
+    f({ id: SID, record: rec, deviceHash: 'a'.repeat(64), savedAt: -1 }, cb); f({ id: SID, record: rec, deviceHash: 'a'.repeat(64), savedAt: 1.5 }, cb); f(null, cb);
+    A(JSON.stringify(sent[0]) === JSON.stringify({ op: 'putdevold', id: SID, record: rec, deviceHash: 'a'.repeat(64), clientCanonicalSchemaMax: 2, savedAt: 123 }) && !('savedAt' in sent[1]), 'fix697 putdevold body = op, id, record, deviceHash, cap 2 (+ savedAt) only', sent);
+    A(sent.length === 2 && res.join() === 'ok,ok,BAD_RECORD,BAD_DEVICE_HASH,BAD_STORY_ID,BAD_SAVED_AT,BAD_SAVED_AT,BAD_PAYLOAD', 'fix697 putdevold: malformed input refused without a request', res); }
+  const m2 = /\n    historyReadOnce: (function\(op, storyId, args, cb\)\{[\s\S]*?\n    \}),\n/.exec(t);
+  if (m2) { const sent = []; const f = vm.runInNewContext('(' + m2[1] + ')', { postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
+    f('gethistory', SID, { kind: 'devold', rev: 2 }, () => {}); f('putdevold', SID, {}, () => {}); A(sent.length === 1 && sent[0].kind === 'devold', 'fix697: gethistory accepts kind devold; historyReadOnce does not pass putdevold', sent); }
+  const m3 = /\n  (function putCanonicalOnceImpl\(payload, cb\)\{[\s\S]*?\n  \})\n/.exec(t);
+  if (m3) { const sent = []; const f = vm.runInNewContext('(' + m3[1] + ')', { postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
+    f({ id: SID, expectedRev: 5, expectedHash: 'a'.repeat(64), record: { schema: 2 }, mid: 'm', restoreFrom: { rev: 3, kind: 'devold', hash: 'c'.repeat(64) } }, () => {});
+    A(sent.length === 1 && sent[0].restoreFrom.kind === 'devold', 'fix697: restoreFrom accepts kind devold', sent); }
+  A(!/F733_SIDEPORT_TYPE_[AR] = \{[^}]*putdevold/.test(t), 'fix697: putdevold is not a side-port that invalidates the document rev authority'); }
+// RESTORE1: devold shown as 「端末にあった古い版」; BKLESS1B carries RESTORE1's cast check verbatim
+{ const RS = rd('v292DfixRESTORE1-restore.js');
+  A(/var KIND_ORDER = \{ prerestore: 0, last: 1, spaced: 2, preshrink: 3, devold: 4 \}/.test(RS) && /row\.kind === 'devold' \? '端末にあった古い版'/.test(RS), 'RESTORE1: KIND_ORDER has devold; hint 「端末にあった古い版」');
+  const grab = (s, start) => { const i = s.indexOf(start); if (i < 0) return null; const ends = [s.indexOf('\n  function ', i + 5), s.indexOf('\n  var ', i + 5), s.indexOf('\n  /*', i + 5)].filter(x => x > 0); return s.slice(i, Math.min(...ends)).replace(/\/\*[\s\S]*?\*\//g, '').trim(); };
+  for (const w of ['function castEntries', 'function nameKey', 'function idKey', 'function castMissing']) { const a = grab(RS, w), b = grab(SRC, w); A(a && b && a === b, 'same text as RESTORE1: ' + w, { a: a && a.slice(0, 80), b: b && b.slice(0, 80) }); }
+  A(SRC.split('var BKB2_GO = false;').length === 2, 'shipped: BKB2_GO = false'); }
+
 // ---------- 6. sources ----------
 { const BK = rd('v292DfixBKLESS1-release.js');
   const want = ['function vaultWhy', 'function markerProof', 'function fpOf', 'function turnsN', 'var REC_TOP', 'var CFG_ALLOW', 'var NONSTORY', 'function nonRecordCfg', 'function lossWhy'];
@@ -254,7 +399,7 @@ for (const k of ['v292DfixBKLESS1BOff', 'v292DfixBKLESS1Off']) { const r = attem
   const code = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
   A(!/\bfetch\s*\(/.test(code) && !/removeItem/.test(code) && !/console\./.test(code), 'BKLESS1B: no fetch, no removeItem (deletes only through the fix569 gate), no console logging');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-bkb1"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-bkb1"');
+  const a = home.indexOf('<script src="v292DfixBKLESS1B-old.js?cb=20261203-b2c1"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js'), c = home.indexOf('<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-b2c1"');
   A(a > b && b > 0 && c > 0 && c < a, 'home.html loads BKLESS1B (after RESTORE1, after fix697 with projectionV2From)', { a, b, c });
   A(!idx.includes('v292DfixBKLESS1B'), 'index.html does not load BKLESS1B');
   A(/__v292DfixBKLESS1B[\s\S]{0,400}onSummary[\s\S]{0,300}'bkless1b'/.test(home) && /census=1/.test(home), 'home.html: ?census=1 line with mark bkless1b'); }

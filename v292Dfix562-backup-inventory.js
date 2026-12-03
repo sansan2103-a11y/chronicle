@@ -1109,7 +1109,11 @@
   function b1bKeyOk(k, sid){ var m = B1B_KEY_RE.exec(String(k)); return !!(m && m[2] === sid); }
   function bkless1bArm(proof){
     if (b1bOff()) return null;
-    try { var BB = window.__v292DfixBKLESS1B; if (!BB || typeof BB.deleteOn !== 'function' || BB.deleteOn() !== true) return null; } catch(eB){ return null; }   /* ★独立レビュー 低 2: BKLESS1B の削除の段階（BKB_DELETE_GO）が開いていなければ登録しない */
+    try { var BB = window.__v292DfixBKLESS1B; if (!BB) return null;
+      var okB = typeof BB.deleteOn === 'function' && BB.deleteOn() === true;   /* ★独立レビュー 低 2: BKLESS1B の削除の段階（BKB_DELETE_GO）が開いていなければ登録しない */
+      /* ★BKLESS1B r2（段階 B2・GPT #127-ZR）: proof に b2:true（クラウドへ預けて読み戻した控え）のときだけ、B2 の関門（BKB2_GO＋試験の鍵＝その物語 id）でも登録できる */
+      var okB2 = !okB && !!proof && typeof proof === 'object' && proof.b2 === true && typeof BB.b2On === 'function' && BB.b2On(String(proof.storyId == null ? '' : proof.storyId)) === true;
+      if (!okB && !okB2) return null; } catch(eB){ return null; }
     if (!proof || typeof proof !== 'object' || proof.kind !== 'BKLESS1B') return null;
     var c = null; try { c = JSON.parse(JSON.stringify(proof)); } catch(e){ return null; }
     b1bArmed = s1Freeze(c);
@@ -1118,6 +1122,7 @@
   function bkless1bDisarm(){ b1bArmed = null; }
   function b1bCore(p, k){
     if (b1bOff()) return 'bkless1b-off';
+    if (p && p.b2 === true && lsg('v292DfixBKLESS1B2Off') === '1') return 'bkless1b2-off';   /* ★BKLESS1B r2: B2 だけの kill */
     if (!p || !b1bArmed || p !== b1bArmed) return 'proof-not-armed';
     if (p.v !== 1 || p.kind !== 'BKLESS1B') return 'proof-shape';
     var sid = String(p.storyId == null ? '' : p.storyId);

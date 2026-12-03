@@ -3664,7 +3664,7 @@
        rev は 1 以上（Worker v46.59-restore1 の bad-restore-from と同じ境界。控えの行は rev 1 以上しか無い・integration 試験で照合）。 */
     if (p.restoreFrom != null){
       var rf = p.restoreFrom;
-      if (typeof rf !== 'object' || (rf.kind !== 'last' && rf.kind !== 'spaced' && rf.kind !== 'preshrink' && rf.kind !== 'prerestore') ||
+      if (typeof rf !== 'object' || (rf.kind !== 'last' && rf.kind !== 'spaced' && rf.kind !== 'preshrink' && rf.kind !== 'prerestore' && rf.kind !== 'devold') ||   /* ★BKLESS1B r2: devold */
           typeof rf.rev !== 'number' || !isFinite(rf.rev) || rf.rev < 1 || Math.floor(rf.rev) !== rf.rev || typeof rf.hash !== 'string' || !/^[0-9a-f]{64}$/.test(rf.hash)){ cb(null, 'BAD_RESTORE_FROM'); return; }
       body.restoreFrom = { rev: rf.rev, kind: rf.kind, hash: rf.hash };
     }
@@ -4028,9 +4028,30 @@
       var body = { op: op, id: storyId, clientCanonicalSchemaMax: 2 };
       if (op === 'gethistory'){
         var a = (args && typeof args === 'object') ? args : {};
-        if (a.kind !== 'last' && a.kind !== 'spaced' && a.kind !== 'preshrink' && a.kind !== 'prerestore'){ cb(null, 'BAD_KIND'); return; }   /* ★RESTORE1 r2: prerestore（Worker v46.59-restore1） */
+        if (a.kind !== 'last' && a.kind !== 'spaced' && a.kind !== 'preshrink' && a.kind !== 'prerestore' && a.kind !== 'devold'){ cb(null, 'BAD_KIND'); return; }   /* ★RESTORE1 r2: prerestore（Worker v46.59-restore1）／★BKLESS1B r2: devold（Worker v46.63-devold） */
         if (typeof a.rev !== 'number' || !isFinite(a.rev) || a.rev < 0 || Math.floor(a.rev) !== a.rev){ cb(null, 'BAD_REV'); return; }
         body.kind = a.kind; body.rev = a.rev;
+      }
+      postSaveOnce(body, cb);
+    },
+    /* ★★BKLESS1B r2（段階 B2・GPT #127-ZR・Worker v46.63-devold）: 端末にあった古い版をクラウドの story_history（kind 'devold'）へ預ける **狭い write 口**。
+       ・op は 'putdevold' 固定。caller が渡せるのは exact storyId・record（schema 2 の object）・deviceHash（64 桁 16 進）・savedAt（正の整数・任意）だけ。
+         ほかの欄は whitelist から組み直す時点で落ちる。clientCanonicalSchemaMax は内部で 2 固定。
+       ・預けるのは story_history の 1 行だけ（物語の正本の行・rev は動かない）→ f733 の side-port 表（TYPE_R / TYPE_A）に入れない。
+       ・request は exactly 1。自動 retry しない。localStorage / sessionStorage へ 1 バイトも書かない。
+       ・endpoint / auth / request は postSaveOnce（既存単一実装）を共有。新 fetch 0 / 新 endpoint 0 / 新 auth 0。
+       ・callback は fix697 正式契約 cb(result, errorCode)。 */
+    putDevOldOnce: function(payload, cb){
+      if (typeof cb !== 'function') return;
+      var p = (payload && typeof payload === 'object') ? payload : null;
+      if (!p){ cb(null, 'BAD_PAYLOAD'); return; }
+      if (typeof p.id !== 'string' || !p.id){ cb(null, 'BAD_STORY_ID'); return; }
+      if (!p.record || typeof p.record !== 'object' || p.record.schema !== 2){ cb(null, 'BAD_RECORD'); return; }
+      if (typeof p.deviceHash !== 'string' || !/^[0-9a-f]{64}$/.test(p.deviceHash)){ cb(null, 'BAD_DEVICE_HASH'); return; }
+      var body = { op: 'putdevold', id: p.id, record: p.record, deviceHash: p.deviceHash, clientCanonicalSchemaMax: 2 };
+      if (p.savedAt != null){
+        if (typeof p.savedAt !== 'number' || !isFinite(p.savedAt) || p.savedAt <= 0 || Math.floor(p.savedAt) !== p.savedAt){ cb(null, 'BAD_SAVED_AT'); return; }
+        body.savedAt = p.savedAt;
       }
       postSaveOnce(body, cb);
     },

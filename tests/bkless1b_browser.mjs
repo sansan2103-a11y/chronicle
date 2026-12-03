@@ -8,6 +8,10 @@
 //   HOME?census=1 with v292DfixBKLESS1BDelayMs=1500 -> one automatic dry-run -> the census note shows
 //   「クラウドと同じと確かめられた古い控え: 2 件・…（まだ消していません）」; exactly one listhistory (for the story with backups); no story write;
 //   localStorage byte-identical afterwards (nothing deleted); the line carries no id.
+// sc2 (B2, GPT #127-ZR): the same world with the served BKLESS1B patched to BKB2_GO = true (the shipped file stays false) and the test key
+//   v292DfixBKLESS1B2Only = the story id: HOME runs once -> one putdevold for the generation not in the cloud (record = the device V2 record,
+//   deviceHash == the hash the fake server computes) -> listhistory read-back shows the devold row -> the entry is removed from the same __gen_ array;
+//   every other backup / slot key byte-identical; the census line says 「預けた 1・同じ版あり 0・外した 1 件」.
 // usage: node tests/bkless1b_browser.mjs [--only=chromium|webkit] [--verbose]
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import crypto from 'node:crypto';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
@@ -60,10 +64,12 @@ function world() {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function mkServer(w0) {
-  const W = { srv: w0.srv, hist: w0.hist, api: [], blocked: [], writes: [], cons: [] };
+  const W = { srv: w0.srv, hist: w0.hist, api: [], blocked: [], writes: [], cons: [], puts: [], patchB2: false };
   W.handle = async route => {
     const req = route.request(), u = new URL(req.url());
     if (u.hostname !== HOST) { W.blocked.push(u.hostname); return route.abort(); }
+    if (W.patchB2 && u.pathname === '/v292DfixBKLESS1B-old.js') { const src = fs.readFileSync(path.join(site, 'v292DfixBKLESS1B-old.js'), 'utf8'); if (src.split('var BKB2_GO = false;').length !== 2) throw new Error('BKB2_GO = false not found');
+      return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'Cache-Control': 'no-store' }, body: src.replace('var BKB2_GO = false;', 'var BKB2_GO = true;') }); }
     if (u.pathname === '/__seed.html') return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>seed</title>' });
     if (u.pathname.indexOf('/api/') === 0) {
       let op = null, body = null; try { body = JSON.parse(req.postData() || 'null'); op = body && body.op; } catch (e) {}
@@ -77,6 +83,11 @@ function mkServer(w0) {
       if (u.pathname === '/api/save' && op === 'vault2status') return send(200, { ok: true, vault2: true, hasVault: false, unlocked: false });
       if (u.pathname === '/api/save' && op === 'meta') return send(200, { ok: true, meta: null });
       if (u.pathname === '/api/save' && op === 'listhistory') { if (!W.srv[body.id]) return NF(); return send(200, { ok: true, shadow: true, id: body.id, history: W.hist[body.id] || [], historyOn: true, copyable: true }); }
+      if (u.pathname === '/api/save' && op === 'putdevold' && W.patchB2) { W.puts.push(body); const h = hashOf(body.id, body.record), hs = W.hist[body.id] || (W.hist[body.id] = []);
+        if (body.deviceHash !== h) return send(409, { ok: false, errorCode: 'devold-hash-mismatch', serverHash: h });
+        const ex = hs.find(r => r.serverHash === h); if (ex) return send(200, { ok: true, dup: true, kind: ex.kind, rev: ex.rev, serverHash: h });
+        const rev = hs.filter(r => r.kind === 'devold').reduce((m, r) => Math.max(m, r.rev), 0) + 1; hs.push({ kind: 'devold', rev, savedAt: body.savedAt || Date.now(), turnCount: body.record.body.turns.length, serverHash: h });
+        return send(200, { ok: true, shadow: true, id: body.id, kind: 'devold', rev, serverHash: h, dup: false }); }
       if (u.pathname === '/api/' || u.pathname === '/api') return send(200, { ok: true, workerBuild: 'qa-fake-worker', capabilities: {} });
       W.writes.push(op || u.pathname);
       return send(404, { ok: false, error: 'not implemented in the test server', errorCode: 'NOT_FOUND' });
@@ -110,6 +121,7 @@ async function sc1(browser) {
     A('BKLESS1B on for the owner account (BKLESS1 owner stage)', await page.evaluate(() => { const w = window.__v292DfixBKLESS1B.who(); return w.on === true && w.why === 'owner'; }));
     A('dry-run: 2 covered (generation = history spaced rev 4, guard backup = history last rev 6), kept: not-in-cloud 1 + loss-extra-top 1', s && s.covered === 2 && s.byKind.gen === 1 && s.byKind.guard === 1 && s.kept['not-in-cloud'] === 1 && s.kept['loss-extra-top'] === 1, s);
     A('census line shown: 「クラウドと同じと確かめられた古い控え: 2 件・約 …K 字（まだ消していません）」, no id', !!line && /クラウドと同じと確かめられた古い控え: 2 件・約 \d+K 字（まだ消していません）/.test(line) && !line.includes(w.X) && !line.includes(w.Y), line);
+    A('B2 dry-run (shipped): 「クラウドへ預けられる古い控え: 1 件・…（まだ預けていません）」, no putdevold', s && s.deposit === 1 && /クラウドへ預けられる古い控え: 1 件・約 \d+K 字（まだ預けていません）/.test(line || '') && W.api.filter(a => a.op === 'putdevold').length === 0, { dep: s && s.deposit, line });
     const lh = W.api.filter(a => a.op === 'listhistory');
     A('exactly one listhistory (the story with backups), none for the other story', lh.length === 1 && lh[0].id === w.X, lh);
     await sleep(2000);
@@ -120,11 +132,41 @@ async function sc1(browser) {
     INFO('other hosts aborted by the rig (never reached a network)', [...new Set(W.blocked)]);
   } finally { await ctx.close(); }
 }
+async function sc2(browser) {
+  const w = world(), W = mkServer(w); W.patchB2 = true; w.dev.v292DfixBKLESS1B2Only = w.X;
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    await ctx.route('**/*', W.handle);
+    const insp = await ctx.newPage(); await insp.goto(ORIGIN + '/__seed.html');
+    await insp.evaluate(e => { localStorage.clear(); for (const k in e) localStorage.setItem(k, e[k]); }, w.dev);
+    const page = await ctx.newPage(); page.on('pageerror', e => W.cons.push('PAGEERROR ' + String(e && e.message || e).slice(0, 160))); page.on('dialog', d => { W.cons.push('DIALOG ' + d.message().slice(0, 120)); d.dismiss().catch(() => {}); });
+    const before = await dumpLS(insp);
+    await page.goto(ORIGIN + '/home.html?census=1', { waitUntil: 'load', timeout: 60000 });
+    let line = null;
+    for (let i = 0; i < 120 && !line; i++) { await sleep(250); line = await page.evaluate(() => { const ds = [...document.querySelectorAll('#note .note[data-ext="bkless1b"]')]; const d = ds.find(x => /預けた/.test(x.textContent)); return d ? d.textContent : null; }).catch(() => null); }
+    const s = await page.evaluate(() => window.__v292DfixBKLESS1B && window.__v292DfixBKLESS1B.last()).catch(() => null);
+    INFO('summary', s); INFO('line', line);
+    const pd = W.api.filter(a => a.op === 'putdevold');
+    A('B2 (served constant true + test key): exactly one putdevold, for this story', pd.length === 1 && pd[0].id === w.X && W.puts.length === 1, pd);
+    const p = W.puts[0] || {};
+    A('putdevold: deviceHash == the server-computed hash of the sent record; body keys = op, id, record, deviceHash, clientCanonicalSchemaMax, savedAt', p.deviceHash === hashOf(w.X, p.record || {}) && JSON.stringify(Object.keys(p).sort()) === JSON.stringify(['clientCanonicalSchemaMax', 'deviceHash', 'id', 'op', 'record', 'savedAt']), Object.keys(p));
+    A('run: deposited 1, released 1; census 「預けた 1・同じ版あり 0・外した 1 件」, no id', s && s.b2run && s.b2run.deposited === 1 && s.b2run.released === 1 && !!line && /預けた 1・同じ版あり 0・外した 1 件/.test(line) && !line.includes(w.X), { run: s && s.b2run, line });
+    A('read-back: two listhistory (survey + read-back), the devold row is on the server', W.api.filter(a => a.op === 'listhistory').length === 2 && (W.hist[w.X] || []).some(r => r.kind === 'devold' && r.serverHash === p.deviceHash));
+    await sleep(1000);
+    const after = await dumpLS(insp), gk = '__gen_chr6_slot_' + w.X;
+    const ga = JSON.parse(after[gk] || '[]'), gb = JSON.parse(before[gk] || '[]');
+    A('the deposited generation entry is removed from the same __gen_ array (the covered one stays)', gb.length === 2 && ga.length === 1 && ga[0].data === gb[0].data, { before: gb.length, after: ga.length });
+    const bk = Object.keys(before).filter(k => /^(chr6_bk_|chr6_slot_)/.test(k));
+    A('every other backup / slot key byte-identical', bk.length === 4 && bk.every(k => after[k] === before[k]), bk.filter(k => after[k] !== before[k]));
+    A('no story write (putcanonical / putstory / delete), no page error, no dialog', !W.writes.some(x => STORY_WRITE.test(String(x))) && !W.cons.length, { writes: W.writes, cons: W.cons });
+  } finally { await ctx.close(); }
+}
 for (const [bname, bt] of [['chromium', pw.chromium], ['webkit', pw.webkit]]) {
   if (ONLY && ONLY !== bname) continue;
   TAG = bname; const t0 = Date.now();
   const browser = await bt.launch();
   try { await sc1(browser); } catch (e) { A('scenario ran', false, String(e && e.stack || e)); }
+  try { await sc2(browser); } catch (e) { A('scenario 2 (B2) ran', false, String(e && e.stack || e)); }
   finally { await browser.close(); INFO('time', Math.round((Date.now() - t0) / 1000) + ' s'); }
 }
 const fails = R.filter(r => !r.ok); console.log((R.length - fails.length) + ' PASS / ' + fails.length + ' FAIL');
