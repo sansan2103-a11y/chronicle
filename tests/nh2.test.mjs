@@ -35,6 +35,7 @@ for (const cap of [undefined, false]) { const c = box({}, cap === undefined ? {}
   A(o.picked && o.picked.appearance === '【人外（怪異）】姿：人の背丈ほどの銅色の繭型の存在で・楕円の殻に縦の筋があり・底から黒い六本の脚が出ている', 'NH2 draft (non-humanoid)', o.picked && o.picked.appearance);
   A(N.nh2Draft(TAILOR, '怪異').app.indexOf('【混合（怪異）】姿：紺色の上着を着た痩せた人型の存在で・') === 0, 'NH2 draft (human-shaped = 混合)');
   A(N.nh2Draft(WORM, '怪異').app.indexOf('【人外（怪異）】姿：') === 0, 'NH2 draft (人型ならぬ = 人外)');
+  { const d = N.nh2Draft('銅繭は神崎 悠真を追う繭型の存在で、楕円の殻に縦の筋がある。', '怪異', ['銅繭', '神崎 悠真']); A(d && !/銅繭|神崎|悠真/.test(d.app) && /楕円の殻/.test(d.app), 'names are removed from the 姿 text', d && d.app); }
   A(N.nh2Draft('長い黒髪の女の幽霊で、白い着物を着ている。', '怪異') === null, 'a species the dictionary knows keeps the old path');
   A(N.nh2Draft('白い髭に濃紺のコートを着た老人。', '怪異') === null && N.nh2Draft(COCOON, '人物') === null, 'no creature words / a person → null');
   const sh = N.nh2ShapeOf(o.picked.appearance); A(sh && sh.ja === '人の背丈ほどの銅色の繭型の存在で、楕円の殻に縦の筋があり、底から黒い六本の脚が出ている' && sh.vals.length === 3, 'nh2ShapeOf', sh);

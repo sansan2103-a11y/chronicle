@@ -40,7 +40,9 @@ function box(file, ls0, extra) {
   A(run({ narrative: NAR, playerText: 'あなたの名前は？', _convSays: [{ who: '夜間警備の若い男', say: '志賀。' }] }) === 1, 'LP1a r2: asked by the player → the bare answer links');
   A(run({ narrative: NAR, playerText: '名前なんて知らない', _convSays: [{ who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r2: 名前なんて知らない is no question');
   A(run({ narrative: NAR, playerText: '廊下を進む', _convSays: [{ who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r2: not asked → no link');
-  A(run({ narrative: NAR, playerText: '', _convSays: [{ who: '柊 真白', say: 'あの、お名前は？' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 1, 'LP1a r2: asked by the line just before (another speaker)');
+  A(run({ narrative: NAR, playerText: '', _convSays: [{ who: '柊 真白', say: 'あの、お名前は？' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 1, 'LP1a r2: asked by the line just before (another speaker, the only two speakers of the turn)');
+  A(run({ narrative: NAR, playerText: '', _convSays: [{ who: '美優', say: '寒い' }, { who: '柊 真白', say: 'あの、お名前は？' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r3: three speakers in the turn → the addressee is not clear → no link');
+  A(run({ narrative: '夜間警備の若い男は名札を指で叩き、志賀と名乗った。志賀は懐中電灯を下げた。', playerText: '廊下を進む', _convSays: [{ who: '美優', say: '寒い' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 1, 'LP1a r3: the narration says 「W と名乗った」 → links without a question');
   A(run({ narrative: NAR, playerText: 'あなたの名前は？', _convSays: [{ who: '柊 真白', say: '寒いね' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r2: the question is not right before this line → no link');
   const A2 = box('v292Dfix277-quasi-pack.js', {}).__v292Dfix277Naming1; if (typeof A2.asks === 'function') A(A2.asks('君は誰だ？') && A2.asks('なんて呼べばいい') && !A2.asks('名前を忘れたんだ') && !A2.asks('いい天気だ'), 'LP1a r2: asks()');
 }

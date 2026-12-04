@@ -1075,7 +1075,7 @@
        「名字だけど、志賀です」「町内会の佐伯です」のように、名字・所属のあとに 名前＋です と続く自己紹介は新たに候補にする。 */
     var lp1a = false; try { lp1a = localStorage.getItem('v292DfixLP1aOff') !== '1'; } catch(eLa){ lp1a = false; }
     parts.forEach(function(p, pi){ var q = p.replace(/(?:だよ|です)$/, ''); if (/[？?]$/.test(p) || /(ちゃん|さん|くん|君|様)$/.test(p) || /(じゃな|ではな)/.test(p)) return;
-      if (lp1a && p === q && !(nm1Opt && nm1Opt.asked)){ var nx = parts[pi + 1] || ''; if (!(nx.length > q.length && nx.slice(-q.length) === q)) { nm1Drop('lp1a-bare-leading-word'); return; } }
+      if (lp1a && p === q && !(nm1Opt && nm1Opt.asked) && !(nm1Opt && nm1Opt.narr && q.length >= 2 && (nm1Opt.narr.indexOf(q + 'と名乗') >= 0 || nm1Opt.narr.indexOf(q + 'だと名乗') >= 0 || nm1Opt.narr.indexOf(q + 'と申') >= 0))){ var nx = parts[pi + 1] || ''; if (!(nx.length > q.length && nx.slice(-q.length) === q)) { nm1Drop('lp1a-bare-leading-word'); return; } }
       if (q.length >= 2 && q.length <= 8 && !/[をにがはでへと]$/.test(q)) add(q, 'name-leading'); });
     if (lp1a){
       var re4 = new RegExp('(?:^|[、。…！？!?\\s　])(?:名字|苗字|姓)(?:だけど|だけどね|は|なら|で言うと)?[、\\s　]*' + NM + '(?:です|だよ|っす)(?![かね？?])', 'g');
@@ -1123,7 +1123,10 @@
         says.forEach(function(c, ci){
           if (!c || !c.who) return;
           var pv = ci > 0 ? says[ci - 1] : null;
-          nm1Opt = { asked: pv ? (!!pv.who && String(pv.who) !== String(c.who) && nm1Asks(pv.say)) : nm1Asks(st.t && st.t.playerText) };
+          /* r3（GPT 裁定 2026-12-05 2 回目）: すぐ前の台詞の問いは、そのターンで話しているのがその 2 人だけのとき（相手がはっきりしているとき）に限る。
+             3 人以上が話しているターンでは、だれに尋ねたか分からないので結ばない。本文に「W と名乗った」とあれば、尋ねられていなくても候補にする（下の nm1Opt.narr）。 */
+          var spk = {}; says.forEach(function(x){ if (x && x.who) spk[String(x.who)] = 1; });
+          nm1Opt = { asked: pv ? (!!pv.who && String(pv.who) !== String(c.who) && Object.keys(spk).length === 2 && nm1Asks(pv.say)) : nm1Asks(st.t && st.t.playerText), narr: nm1Plain(st.t && st.t.narrative) };
           var who = String(c.who), cands = nm1Names(c.say);
           if (cands.some(function(o){ return nm1Registered(o.w, cast); })){ nm1Drop('names-registered-person'); return; }   /* ★r2: 登録人物の名を名乗る台詞では何も結ばない（呼び名は呼び名のまま） */
           cands.forEach(function(o){

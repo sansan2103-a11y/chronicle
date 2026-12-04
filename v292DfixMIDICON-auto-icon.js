@@ -560,7 +560,7 @@
         var nha = nhApp([String(c.e.appr || '')].concat(ev.hitS), c.e.kind);
         /* ★NH2: an unknown creature of the roster (a proper name, not a generic word) → 「姿：…」 from the roster's own appearance text.
            The check is the Worker's: the sentences about the figure, its own name removed, share a creature clue with the 姿 text; a leg / arm count the text contradicts = no request. */
-        var n2 = null; { var N2a = (!desc && !ga) ? nh2N(id) : null; n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind) : null;
+        var n2 = null; { var N2a = (!desc && !ga) ? nh2N(id) : null; n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind, f.concat(cast.map(function (o) { return o && o.name ? String(o.name) : ''; }), Object.keys(bindings))) : null;
           if (n2) { var sh2 = N2a.nh2ShapeOf(n2.app), cue2 = ev.near.join('。'); f.forEach(function (x) { if (x) cue2 = cue2.split(x).join('\u0001'); });
             var e2 = N2a.nh2Evidence(cue2, sh2 ? sh2.ja : ''); if (!e2.ok) { row.why = e2.why === 'FEW' ? 'FEW_FEATURES_NAMED:NH2' : 'APPEARANCE_CONFLICT:NH2_' + e2.why; }
             else if (so.nw && typeof so.nw[hk(c.nk)] === 'number' && so.nw[hk(c.nk)] > Date.now()) row.why = 'NH2_WAIT';   /* the Worker could not translate it a moment ago: other figures go first */

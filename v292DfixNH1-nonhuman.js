@@ -624,9 +624,12 @@
   var NH2_NOT_HUMANOID = /人型(?:ならぬ|ならざる|ではな|でな|じゃな)[^、。]*|人の形(?:ではな|でな|をして(?:い)?な)[^、。]*/g;
   var NH2_HUMANOID = /人型|人の形|人の姿|人のよう|人影|女|男|少女|少年|老人|老婆|子供|子ども/;
   /* the roster's appearance text of an unknown creature → { app: labeled draft, kind } (null = the path as before) */
-  function nh2Draft(appr, rosterKind) {
+  function nh2Draft(appr, rosterKind, names) {
     var rk = String(rosterKind || ''); if (!NH1_ROSTER_NH.test(rk)) return null;
     var t = String(appr == null ? '' : appr).normalize('NFC').replace(/[／・【】：|\u0000]/g, '、').trim();
+    /* r2（GPT 裁定）: 人物の名前（本人・登録キャラ）は 姿 の文に入れない（外へ送る文に名前を入れない。Worker も送る前に消す） */
+    (Array.isArray(names) ? names : []).forEach(function (nm) { nm = String(nm || ''); if (nm.length >= 2) { t = t.split(nm).join(''); var n2 = nm.replace(/[\s\u3000]+/g, ''); if (n2.length >= 2) t = t.split(n2).join(''); } });
+    t = t.replace(/^[、。\s\u3000はがも]+/, '').replace(/、{2,}/g, '、');
     if (t.length < 6) return null;
     var d = nh1DraftX(t, { rosterKind: rk, isVisual: function () { return false; } });
     if (d.base) return null;                                                   /* a species the dictionaries know (幽霊・ゾンビ・河童 …): the path as before */
