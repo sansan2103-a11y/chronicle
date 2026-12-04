@@ -59,7 +59,7 @@ R("""['mx:x:' + story_id + ':' + extra_id, caps.attPerExtra, 'attPerExtra']]);
 """['mx:x:' + story_id + ':' + extra_id, caps.attPerExtra, 'attPerExtra']]);
       if (a) return err(429, 'MX_CAP', { retry: false, cap: a });
       let p2 = pvm || prof;
-      { const nh = await nhPrepare(account_id, p2, st); if (nh) p2 = nh; }   /* ★v46.41-iconx1 nh1 */
+      { const nh = await nhPrepare(account_id, p2, st, nh2Req ? { nh2: true, names: [...forms, ...(st.cast || []).map(c => (c && typeof c.name === 'string') ? c.name : ''), ...Object.keys(st.bindings || {})] } : undefined); if (nh) p2 = nh; }   /* ★v46.41-iconx1 nh1 ★v46.65-nh2: the only caller that allows 姿 */
       /* ★v46.65-nh2 W4: a 姿 request without its translated body (the translation failed / nhPrepare gave nothing) is never drawn — not as a generic being, not by the previous path.
          422 MX_THIN (an existing not-yet answer: the device waits, the page goes on); the per-figure attempt is given back (the day's attempt counters stay counted). */
       if (nh2Req && !(p2.__nh && p2.__nh.shape)) { await mxGive(account_id, ['mx:x:' + story_id + ':' + extra_id]); return err(422, 'MX_THIN', { retry: false, why: 'NH2_UNRESOLVED' }); }""")
@@ -70,13 +70,16 @@ R("""    const nhOn = await nhOnFor(account_id);   /* ★v46.41-iconx1 */
     if (nh2ShapeOf(sanitizeAppearance(appearance))) return err(422, 'MX_THIN', { retry: false, why: 'NH2_OFF' });   /* ★v46.65-nh2: 姿 is for the unregistered figure only (first version) */
     if (MX_KINDS[kind].species && !MX_NONHUMAN_CUE.test(cue) && !mxNhCue(cue, nhOn)) return err(422, 'MX_KIND_NO_EVIDENCE', { retry: false });""")
 
+R("  async function nhPrepare(account_id, prof, story) {", "  async function nhPrepare(account_id, prof, story, opt) {")
 # ---- W2/W3 nhPrepare: 姿 → the creature translation → __nh.shape / view (only for an account with NH2; anyone else: 姿 stays an unknown label as before)
 R("""    const P = fx2 ? nh1ParseX2(a0) : fxB ? nh1ParseX(a0) : nh1Parse(a0); if (!P) return null;
     const parts = [], todo = [];
     for (const x of P.parts) {
       if (x.en) { parts.push({ slot: x.slot, en: x.en }); continue; }""",
 """    const P = fx2 ? nh1ParseX2(a0) : fxB ? nh1ParseX(a0) : nh1Parse(a0); if (!P) return null;
-    const nh2S = (story && !story.__mxVault && (await nh2OnFor(account_id))) ? nh2ShapeOf(a0) : null;   /* ★v46.65-nh2: 「姿：…」 = the free description of an unknown creature */
+    /* ★v46.65-nh2: 「姿：…」 = the free description of an unknown creature. ONLY when the caller says so (opt.nh2 === true: the unregistered-figure mx_ensure, after its own checks):
+       ensure_first / regenerate / the registered-NPC mx_ensure never pass it, so there 姿 stays an unknown label and everything is as before. */
+    const nh2S = (opt && opt.nh2 === true && story && !story.__mxVault && (await nh2OnFor(account_id))) ? nh2ShapeOf(a0) : null;
     const parts = [], todo = [];
     for (const x of P.parts) {
       if (nh2S && nh2S.vals.includes(x.ja)) continue;   /* ★nh2: translated as one text below */
@@ -85,7 +88,11 @@ R("""    if (!parts.length && !details.length && !P.tag && !fx3w) { nhLog('EMPTY
 """    let shape = '', shapeView = 'whole';   /* ★v46.65-nh2 */
     if (nh2S) {
       let r2 = null;
-      if (typeof deps.translateAppearance === 'function') { try { r2 = await deps.translateAppearance(account_id, nh2S.ja, '', { noRole: true, nh2: true }); } catch (e) { if (e instanceof Retry) throw e; r2 = null; } }
+      /* information minimisation BEFORE the text leaves the Worker: the figure's own name, its variants and every cast / binding name are removed from the 姿 text
+         (a name in the look text is never sent to the text AI). Too little left = not translated (mx_ensure then refuses, W4). */
+      let ja2 = nh2S.ja; for (const nm0 of (Array.isArray(opt.names) ? opt.names : [])) { const nm1 = String(nm0 || ''); if (nm1.length >= 2) { ja2 = ja2.split(nm1).join(''); const nm2 = nm1.replace(/[\\s\\u3000]+/g, ''); if (nm2.length >= 2) ja2 = ja2.split(nm2).join(''); } }
+      ja2 = ja2.replace(/^[、。\\s\\u3000]+|[、。\\s\\u3000]+$/g, '').replace(/、{2,}/g, '、');
+      if (ja2.length >= 6 && typeof deps.translateAppearance === 'function') { try { r2 = await deps.translateAppearance(account_id, ja2, '', { noRole: true, nh2: true }); } catch (e) { if (e instanceof Retry) throw e; r2 = null; } }
       if (r2 && r2.retry === true) throw new Retry();
       if (r2 && r2.ok === true && typeof r2.en === 'string' && r2.en && !P8E_CJK.test(r2.en)) { shape = sanitizeText(r2.en, 300); shapeView = r2.view === 'upper' ? 'upper' : 'whole'; }
       else { nhLog('NH2_UNRESOLVED'); dropped += 1; }   /* mx_ensure refuses (W4); ensure_first / regenerate go on as before without the body text */

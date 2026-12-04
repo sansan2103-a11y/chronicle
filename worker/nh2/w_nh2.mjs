@@ -150,5 +150,39 @@ for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日�
   NH2_ANSWER = { appearance_en: 'a naked little girl inside a shell', view: 'whole' };
   const X3 = await boot(CAND), a3 = await acct(X3, FLAGS); const c2 = await mx(X3, a3, COCOON_T, '銅繭', COCOON_A); const c3 = await mx(X3, a3, COCOON_T, '銅繭', COCOON_A); NH2_ANSWER = null;
   rec('N71', '訳に危ない英語が出た: 絵を作らない（1 回目も、キャッシュを使う 2 回目も）', c2.r.status === 422 && !c2.img.length && c3.r.status === 422 && !c3.img.length && c3.tr.length === 0, { a: [c2.r.status, ec(c2.r)], b: [c3.r.status, ec(c3.r), c3.tr.length] }); }
+/* ---- N8 the registered-person ops never run the new path: a 姿 label in a registered NPC's profile behaves exactly as on the base (Owner, nh1 ON) ---- */
+{ const reg = async (file, opn) => { const X = await boot(file), a = await acct(X, FLAGS); const HERO = cidOf(), NPC = cidOf(), sid = SID();
+    const body = { assetSchema: 2, bindings: { '神崎悠真': HERO, '銅繭': NPC }, cast: { hero: { character_id: HERO, name: '神崎悠真', status: 'ACTIVE', profile: { v: 1, gender: '男性', appearance: '短い黒髪' } },
+      npcs: [{ character_id: NPC, name: '銅繭', status: 'ACTIVE', profile: { v: 1, appearance: COCOON_A } }] }, turns: COCOON_T };
+    X.ENV.DB.__db.prepare("INSERT INTO story_shadow (u,story_id,rev,updatedAt,content_hash,blob,title,turn_count,snippet,deleted,device,build,authority) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").run(a.u, sid, 3, 1, 'h' + sid, JSON.stringify({ body }), 't', 3, '', 0, 'qa', 'qa', 'canonical');
+    const n0 = NET.length; const r1 = await save(X, a, { op: 'portrait.ensure_first', story_id: sid, character_id: NPC });
+    const r2 = opn === 'regenerate' ? await save(X, a, { op: 'portrait.regenerate', story_id: sid, character_id: NPC, variant: 7 }) : null; const net = NET.slice(n0);
+    return { st: [r1.status, ec(r1), r2 ? r2.status : null, r2 ? ec(r2) : null], prompts: net.filter(x => x.k === 'IMG').map(x => x.prompt), tr: net.filter(x => x.k === 'NH2TR').length, er: net.filter(x => x.k === 'ER1X').map(x => x.inp) }; };
+  for (const opn of ['ensure_first', 'regenerate']) { const b = await reg(BASE, opn), c = await reg(CAND, opn);
+    rec(opn === 'ensure_first' ? 'N80' : 'N81', '登録済みの人物の ' + opn + '（外見に 姿 のラベル）: 土台と同じ答え・同じ注文文・同じ文章 AI への入力・異形用の訳 0 回', JSON.stringify(b.st) === JSON.stringify(c.st) && JSON.stringify(b.prompts) === JSON.stringify(c.prompts) && JSON.stringify(b.er) === JSON.stringify(c.er) && c.tr === 0 && !c.prompts.some(p => /its body:/.test(String(p))), { b: b.st, c: c.st, imgs: [b.prompts.length, c.prompts.length], tr: c.tr }); } }
+/* ---- N9 a hidden (Vault) story, locked and unlocked: NH2 never translates and never draws ---- */
+{ const SECRET = ENV0.VAULT2_SESSION_SECRET; const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const v2tok = (acctHex, sid, lv = 1, expMs = Date.now() + 600000) => { const sb = crypto.createHash('sha256').update('v2sb|' + sid).digest('hex').slice(0, 32);
+    const p = b64u(Buffer.from(JSON.stringify({ v: 'v2s1', a: acctHex, lv, sb, exp: expMs }))); return p + '.' + b64u(crypto.createHmac('sha256', SECRET).update('v2s1\0' + p).digest()); };
+  const vaultHide = async (X, a, sid) => { await call(X.W, X.ENV, { method: 'GET', path: '/', cookie: a.sid }); const d = X.ENV.DB.__db;
+    d.exec("CREATE TABLE IF NOT EXISTS vault2_account (account_id TEXT PRIMARY KEY, kdf TEXT NOT NULL, salt TEXT NOT NULL, verifier TEXT NOT NULL, params TEXT NOT NULL, lock_version INTEGER NOT NULL DEFAULT 1, enabled INTEGER NOT NULL DEFAULT 1, fail_count INTEGER NOT NULL DEFAULT 0, fail_window_at INTEGER, lock_until INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)");
+    d.exec("CREATE TABLE IF NOT EXISTS vault2_story (account_id TEXT NOT NULL, story_id TEXT NOT NULL, hidden_at INTEGER NOT NULL, PRIMARY KEY (account_id, story_id))");
+    d.prepare("INSERT OR IGNORE INTO vault2_account (account_id, kdf, salt, verifier, params, lock_version, enabled, created_at, updated_at) VALUES (?, 'qa', 'qa', 'qa', '{}', 1, 1, 1, 1)").run(a.accountId);
+    d.prepare("INSERT OR IGNORE INTO vault2_story (account_id, story_id, hidden_at) VALUES (?, ?, 1)").run(a.accountId, sid); };
+  const ck = (a, tok) => ({ Cookie: '__Host-chr_sess=' + a.sid + (tok ? '; __Host-chr_v2u=' + tok : '') });
+  const vmx = async (env, unlocked, app) => { const X = await boot(CAND, env), a = await acct(X, FLAGS); const sid = story(X, a, COCOON_T); await vaultHide(X, a, sid); const tk = unlocked ? v2tok(a.accountId, a.sid) : null;
+    await call(X.W, X.ENV, { path: '/save', body: { op: 'portrait.mx_list', story_id: sid }, headers: ck(a, tk) }); const n0 = NET.length;
+    const r = await call(X.W, X.ENV, { path: '/save', body: { op: 'portrait.mx_ensure', story_id: sid, handle: '銅繭', expected_turn_count: COCOON_T.length, appearance: app || COCOON_A, kind: 'spirit' }, headers: ck(a, tk) }); const net = NET.slice(n0);
+    return { st: r.status, code: ec(r), why: r.json && r.json.why, tr: net.filter(x => x.k === 'NH2TR').length, img: net.filter(x => x.k === 'IMG').length, er: net.filter(x => x.k === 'ER1X').length }; };
+  const l0 = await vmx({}, false), l1 = await vmx({ CHR_MX_VAULT_ON: '1' }, false), u0 = await vmx({}, true), u1 = await vmx({ CHR_MX_VAULT_ON: '1' }, true);
+  rec('N90', '隠した物語・施錠中（MXVAULT の鍵 OFF／ON）: 訳 0・絵 0・文章 AI 0', [l0, l1].every(x => x.st >= 400 && x.tr === 0 && x.img === 0 && x.er === 0), [l0, l1]);
+  rec('N91', '隠した物語・解錠中・MXVAULT の鍵 OFF: 訳 0・絵 0・文章 AI 0', u0.st >= 400 && u0.tr === 0 && u0.img === 0 && u0.er === 0, u0);
+  rec('N92', '隠した物語・解錠中・MXVAULT の鍵 ON（物語は通る）: 422 MX_THIN（NH2_OFF）・訳 0・絵 0・文章 AI 0', u1.st === 422 && u1.code === 'MX_THIN' && u1.why === 'NH2_OFF' && u1.tr === 0 && u1.img === 0 && u1.er === 0, u1); }
+/* ---- N66 a name inside the 姿 text is removed before the text leaves the Worker ---- */
+{ const X2 = await boot(CAND), a2 = await acct(X2, FLAGS);
+  const c = await mx(X2, a2, COCOON_T, '銅繭', '【人外（怪異）】姿：銅繭は人の背丈ほどの繭型の存在で・神崎悠真を追う・楕円の殻に縦の筋があり・底から黒い六本の脚が出ている');
+  rec('N66', '姿 に人物の名前（本人・主人公）が混ざった: 訳へ送る文から名前を消してから送る', c.tr.length === 1 && !/銅繭|神崎悠真|神崎/.test(c.tr[0].inp) && /六本の脚/.test(c.tr[0].inp), c.tr[0] && c.tr[0].inp);
+  const d = await mx(X2, a2, COCOON_T, '銅繭', '【人外（怪異）】姿：銅繭・殻'); 
+  rec('N67', '名前を消すと残りが少なすぎる 姿（証拠は通る）: 訳さない・絵を作らない（422 MX_THIN）', d.r.status === 422 && d.tr.length === 0 && !d.img.length, { st: d.r.status, code: ec(d.r), why: d.r.json.why }); }
 const fails = R.filter(x => !x.ok); _log('\n' + (R.length - fails.length) + ' PASS / ' + fails.length + ' FAIL'); if (fails.length) _log('FAILED: ' + fails.map(x => x.id).join(' '));
 process.exit(fails.length ? 1 : 0);
