@@ -236,6 +236,58 @@
     return out.slice(0, 1800);
   }
   /* ---- NH1 core end ---- */
+  /* ---- NH2 core (laneNH2・2026-12-05) — the same text is inlined into the Pages module v292DfixNH1-nonhuman.js and the Worker. Pure functions, ES5.
+     An unknown creature (no species word of the dictionaries) is described by free Japanese text in the label 「姿：…」 of the labeled appearance.
+     nh2Slots: generic look slots of a creature, used ONLY for mx_ensure's "a look clue in the story text AND in the appearance" check and as the non-human cue. ---- */
+  var NH2_VER = 'nh2';
+  var NH2_SLOT = [
+    [/殻|甲殻|外殻|甲羅/, 'shell'],
+    [/(?:[三四五六七八九十百千]|何|数|無数)(?:十|百)?(?:本|対)(?:も)?の(?:脚|足|肢)|(?:脚|足|肢)が(?:[三四五六七八九十百千]|何|数|無数)(?:十|百)?(?:本|対)|[四六八]本脚|多脚|節足/, 'legs'],
+    [/(?:[三四五六七八]|何|無数)(?:本|対)(?:も)?の(?:腕|手)|(?:腕|手)が(?:[三四五六七八]|何|無数)(?:十)?(?:本|対)|多腕/, 'arms'],
+    [/(?:^|[^季関調音礼使小一文章骨])節(?:が|の|に|ごと|を|は)|体節/, 'segments'],
+    [/顔(?:が|も|は|の)(?:な[いくかし]|無[いくかし])|頭(?:が|も|は|の)(?:な[いくかし]|無[いくかし])|目も鼻も口も(?:な|無)|目(?:が|も|は)(?:な[いくかし]|無[いくかし])/, 'noface'],
+    [/真鍮|陶器|磁器|硝子|ガラス|水晶|青銅|蝋|針金|歯車|ゼンマイ|縫い目|継ぎ目|錆び/, 'material'],
+    [/半透明|透明|透け|透き通/, 'clear'],
+    [/(?:光|灯|灯り|明かり|炎|火)を(?:閉じ込め|宿|灯|放|帯)|発光|光る|光って|燐光|明滅/, 'glow'],
+    [/穴(?:が|の|から|に)|空洞/, 'hole'],
+    [/虫|蟲|蛹|ヤスデ|ムカデ|百足|蜘蛛|蛾|蟻|蜂|蠍|蛭/, 'insect'],
+    [/人型|人の形|人ならぬ|人ならざる|人ではな|人間ではな|蛹型|虫型|獣型|異形/, 'shape'],
+    [/無数の(?:目|眼|瞳)|(?:目|眼)が(?:三つ|四つ|五つ|六つ|八つ|無数|いくつも)/, 'eyes']
+  ];
+  function nh2Slots(text) {
+    var t = String(text == null ? '' : text), o = {};
+    for (var i = 0; i < NH2_SLOT.length; i++) if (NH2_SLOT[i][0].test(t)) o['nh2_' + NH2_SLOT[i][1]] = 1;
+    return o;
+  }
+  /* the free description of a labeled appearance: 「【人外（怪異）】姿：真鍮色の蛹型の存在・楕円の殻…」 → { ja: '真鍮色の蛹型の存在、楕円の殻…', vals: [...] } (null when there is none) */
+  function nh2ShapeOf(text) {
+    var t = String(text == null ? '' : text).normalize('NFC').trim(), h = NH1_HEAD.exec(t);
+    if (!h) return null;
+    var vals = [];
+    t.slice(h[0].length).split('／').forEach(function (seg) {
+      var m = /^姿：(.*)$/.exec(seg.trim()); if (!m) return;
+      m[1].split('・').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (v) { if (vals.indexOf(v) < 0) vals.push(v); });
+    });
+    return vals.length ? { ja: vals.join('、').slice(0, 300), vals: vals } : null;
+  }
+  /* the image prompt of a figure with a translated 姿. o = the nh1Prompt input + shape (English). No negation words are added here. */
+  function nh2Prompt(o) {
+    var st = NH1_STYLE[o.presetId] || NH1_STYLE['chronicle_dark_vn_v1@1'], tone = o.tone === 'horror' ? 'horror' : 'normal';
+    var b = String(o.base || ''), humanoid = o.form === 'mixed';
+    var ps = (o.parts || []).filter(function (p) { return p && p.en; }).map(function (p) { return { slot: p.slot, en: NH1B_EN[p.en] || p.en }; }).sort(function (x, y) { return NH1_ORDER.indexOf(x.slot) - NH1_ORDER.indexOf(y.slot); });
+    var plan = ps.filter(function (p) { return NH1_PLAN[p.slot]; }).map(function (p) { return p.en; });
+    var feat = ps.filter(function (p) { return !NH1_PLAN[p.slot]; }).map(function (p) { return p.en; });
+    var frame = (humanoid ? 'waist-up figure centered and filling the frame, the head and every limb inside the frame'
+      : 'the whole creature in view, centered and filling the frame, every limb inside the frame') + ', simple uncluttered background';
+    var subj = b || (humanoid ? 'uncanny human-shaped being' : 'strange non-human creature');
+    var details = (o.details || []).filter(Boolean).join(', ');
+    var out = st[tone] + '. ' + frame + '. portrait of one ' + subj + '. its body: ' + String(o.shape || '') +
+      (plan.length ? '. body plan: ' + plan.join(', ') : '') + (feat.length ? '. distinctive features: ' + feat.join(', ') : '') +
+      (details ? '. details: ' + details : '') + (o.traits ? '. traits: ' + o.traits : '') + '. mood: ' + (tone === 'horror' ? 'unsettling, uncanny stillness' : 'otherworldly') +
+      '. the body drawn exactly as described';
+    return out.slice(0, 1800);
+  }
+  /* ---- NH2 core end ---- */
   /* ---- ICONFIX1 b/c core (laneICONFIX1・2026-11-11・LOCAL) — the same text is inlined into the Pages module v292DfixNH1-nonhuman.js and the Worker.
      Pure functions only, ES5. Used ONLY when the fix is on (device: localStorage v292DfixICONFIX1bOff !== '1'; Worker: env CHR_ICONFIX1B_OFF / CHR_ICONFIX1C_OFF).
      The NH1 core above is not changed (its tables are read, never modified): with the fix off every function above gives the same result as before.
@@ -518,6 +570,38 @@
   /* ---- ICONFIX2 a core end ---- */
 
   function lsGet(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
+  /* ★NH2（laneNH2・2026-12-05・水守町 長期プレイの異形）: 辞書に種類の無い異形（名簿の種別が 怪異・化け物 など）は、名簿の外見の文をそのまま
+     「【人外（怪異）】姿：…」（人の形なら【混合】）の下書きにする。Worker（v46.65-nh2 以降・ルートの nh2: 'nh2'）が 姿 を異形用の指示で英訳して、体の全体が入る構図で描く。
+     Worker が古い（ルートに nh2 が無い）・kill v292DfixNH2Off='1'・鍵 nh1 が OFF のあいだは、何も変わらない（今までの下書き）。使うのは MIDICON（自動アイコン）だけ。 */
+  var nh2Cap = { v: null, p: 0, t: 0 };
+  function nh2Probe() {
+    if (nh2Cap.v !== null || nh2Cap.p) return;
+    var now = Date.now(); if (now - nh2Cap.t < 60000) return;
+    var ep = ''; try { var x = root.__v292Dfix697; ep = (x && typeof x.endpointBase === 'function') ? String(x.endpointBase() || '').replace(/\/+$/, '') : ''; } catch (e) { ep = ''; }
+    if (!ep || typeof root.fetch !== 'function') return;
+    nh2Cap.p = 1; nh2Cap.t = now;
+    try {
+      root.fetch(ep + '/', { method: 'GET', cache: 'no-store' }).then(function (r) { return (r && r.status === 200) ? r.json() : null; })
+        .then(function (j) { nh2Cap.p = 0; if (j && typeof j === 'object') nh2Cap.v = (j.nh2 === NH2_VER); }, function () { nh2Cap.p = 0; });
+    } catch (e) { nh2Cap.p = 0; }
+  }
+  function nh2On() { if (lsGet('v292DfixNH2Off') === '1' || !on()) return false; nh2Probe(); return nh2Cap.v === true; }
+  var NH2_NOT_HUMANOID = /人型(?:ならぬ|ならざる|ではな|でな|じゃな)[^、。]*|人の形(?:ではな|でな|をして(?:い)?な)[^、。]*/g;
+  var NH2_HUMANOID = /人型|人の形|人の姿|人のよう|人影|女|男|少女|少年|老人|老婆|子供|子ども/;
+  /* the roster's appearance text of an unknown creature → { app: labeled draft, kind } (null = the path as before) */
+  function nh2Draft(appr, rosterKind) {
+    var rk = String(rosterKind || ''); if (!NH1_ROSTER_NH.test(rk)) return null;
+    var t = String(appr == null ? '' : appr).normalize('NFC').replace(/[／・【】：|\u0000]/g, '、').trim();
+    if (t.length < 6) return null;
+    var d = nh1DraftX(t, { rosterKind: rk, isVisual: function () { return false; } });
+    if (d.base) return null;                                                   /* a species the dictionaries know (幽霊・ゾンビ・河童 …): the path as before */
+    if (!Object.keys(nh2Slots(t)).length && !d.parts.some(nh1Strong)) return null;   /* nothing creature-like is written */
+    var vals = [], n = 0;
+    t.split(/[、。\n]+/).map(function (x) { return x.trim(); }).forEach(function (c) { if (c.length < 2 || vals.indexOf(c) >= 0 || n + c.length + 1 > 220) return; vals.push(c); n += c.length + 1; });
+    if (!vals.length) return null;
+    var humanoid = NH2_HUMANOID.test(t.replace(NH2_NOT_HUMANOID, ''));
+    return { app: '【' + (humanoid ? '混合' : '人外') + '（怪異）】姿：' + vals.join('・'), kind: 'spirit', nh2: 1 };
+  }
   function on() {
     if (lsGet('v292DfixNH1Off') === '1') return false;
     try { var X = root.__v292DfixADMF1; return !!(X && typeof X.gate === 'function' && X.gate('nh1', false) === true); } catch (e) { return false; }
@@ -529,7 +613,8 @@
     draft: function (t, o) { calls.draft++; if (lsGet('v292DfixICONFIX1bOff') === '1') return nh1Draft(t, o); calls.fx1 = (calls.fx1 || 0) + 1; if (!fx2On() || !(o && o.fx2 === true)) return nh1DraftX(t, o); calls.fx2 = (calls.fx2 || 0) + 1; return nh1DraftX2(t, o); },   /* ★ICONFIX1 b ★ICONFIX2 a: only the caller that asks (LC1prop = STARTICON / 2-tap, a written description). MIDICON (story narrative) keeps fx1 */
     labeled: function (d, k) { calls.labeled++; return nh1Labeled(d, k, lsGet('v292DfixNH1bOff') === '1'); },   /* ★NH1b */
     isLabeled: nh1IsLabeled, parse: nh1Parse, parseX: nh1ParseX, draftX: nh1DraftX, draftX2: nh1DraftX2, draftOld: nh1Draft, slotsJa: nh1SlotsJa, anchors: nh1Anchors, anchorsS: nh1AnchorsS,
-    fx2On: fx2On, keepRest: fx2KeepRest,   /* ★ICONFIX2 a: draftX2 / keepRest are pure (LC1prop's fact check reads draftX2 even when this key is off) */
-    status: function () { return { ver: NH1_VER, on: on(), killed: lsGet('v292DfixNH1Off') === '1', nh1bKilled: lsGet('v292DfixNH1bOff') === '1', fx1b: lsGet('v292DfixICONFIX1bOff') === '1' ? 0 : FX1_VER, fx1c: lsGet('v292DfixICONFIX1cOff') === '1' ? 0 : 'worker-only', fx2a: fx2On() ? FX2_VER : 0, calls: JSON.parse(JSON.stringify(calls)) }; }
+    fx2On: fx2On, keepRest: fx2KeepRest,
+    nh2On: nh2On, nh2Draft: nh2Draft, nh2Slots: nh2Slots, nh2ShapeOf: nh2ShapeOf, nh2Prompt: nh2Prompt, nh2Cap: function (v) { if (v === true || v === false || v === null) nh2Cap.v = v; return nh2Cap.v; },   /* ★NH2 (nh2Cap(v): tests / diagnosis only) */   /* ★ICONFIX2 a: draftX2 / keepRest are pure (LC1prop's fact check reads draftX2 even when this key is off) */
+    status: function () { return { ver: NH1_VER, on: on(), killed: lsGet('v292DfixNH1Off') === '1', nh1bKilled: lsGet('v292DfixNH1bOff') === '1', fx1b: lsGet('v292DfixICONFIX1bOff') === '1' ? 0 : FX1_VER, fx1c: lsGet('v292DfixICONFIX1cOff') === '1' ? 0 : 'worker-only', fx2a: fx2On() ? FX2_VER : 0, nh2: lsGet('v292DfixNH2Off') === '1' ? 'killed' : nh2Cap.v === true ? NH2_VER : nh2Cap.v === false ? 'worker-old' : 'unknown', calls: JSON.parse(JSON.stringify(calls)) }; }
   };
 })(typeof window !== 'undefined' ? window : this);

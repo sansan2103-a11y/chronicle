@@ -191,7 +191,8 @@
     return { ok: recent && turns >= 3, t: turns, recent: recent, need: 3, win: win, near: near, hitS: hitS, latest: n > 0 && last === n - 1, multi: multi, conflict: conflict };
   }
   /* ★iconx1 B: look slots + the nh1 dictionary's part slots (only while nh1 is ON); the labeled non-human appearance */
-  function slotsU(text) { var s = vis(text).slots, o = {}; for (var k in s) o[k] = 1; var N = NH(); if (N) { var x = N.slotsJa(text); for (var k2 in x) o[k2] = 1; } return o; }
+  function nh2N() { var N = NH(); return (N && typeof N.nh2On === 'function' && N.nh2On()) ? N : null; }   /* ★NH2: the Worker knows 姿 (root nh2) + nh1 ON + not killed */
+  function slotsU(text) { var s = vis(text).slots, o = {}; for (var k in s) o[k] = 1; var N = NH(); if (N) { var x = N.slotsJa(text); for (var k2 in x) o[k2] = 1; var N2 = nh2N(); if (N2) { var y = N2.nh2Slots(text); for (var k3 in y) o[k3] = 1; } } return o; }
   function nhApp(texts, rosterKind) {
     var N = NH(); if (!N) return null;
     var d = N.draft(texts.join('。'), { rosterKind: rosterKind, isVisual: function (x) { return vis(x, true).nTokens > 0; } });
@@ -555,7 +556,9 @@
           var seq = []; (ev.nextS || []).forEach(function (pr) { seq.push(pr[0]); var s2 = pr[1]; if (s2 && !LP1F_PERSON.test(s2) && !oth1.some(function (o) { return s2.indexOf(o) >= 0; }) && !f.some(function (y) { return s2.indexOf(y) >= 0; })) seq.push(s2); });
           app = appearanceFromOwn(seq.concat([String(c.e.appr || '')]), f, desc, oth1, '');
         }
-        var nha = nhApp([String(c.e.appr || '')].concat(ev.hitS), c.e.kind); if (nha) app = nha.app;   /* ★iconx1 B: non-human / mixed → the labeled appearance */
+        var nha = nhApp([String(c.e.appr || '')].concat(ev.hitS), c.e.kind);
+        { var N2a = nh2N(), n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind) : null; if (n2) nha = n2; }   /* ★NH2: an unknown creature of the roster → 「姿：…」 from the roster's own appearance text */
+        if (nha) app = nha.app;   /* ★iconx1 B: non-human / mixed → the labeled appearance */
         var ts = slotsU(cue), as = slotsU(app), both = Object.keys(as).filter(function (s) { return ts[s]; });
         if (!app) row.why = 'NO_LOOK';
         else if (!desc && !both.length) row.why = 'FEW_FEATURES_NAMED';   /* ★mx3-c: = the Worker (a look clue in the text AND in the image-only appearance) */
