@@ -20,7 +20,7 @@ globalThis.fetch = async function (input, init) {
   if (u.hostname === 'openrouter.ai') { let j = {}; try { j = JSON.parse(body); } catch (e) {} const sys = ((j.messages || [])[0] || {}).content || '', all = (j.messages || []).map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
     const inp = ((/Input \(data\):\n([^\n]*)/.exec(all) || [])[1] || '');
     if (/non-human creature in a story/.test(sys)) { NET.push({ k: 'NH2TR', inp, labels: /depicted_age/.test(sys) });
-      const a = NH2_ANSWER || { appearance_en: 'a copper-coloured cocoon-shaped being as tall as a person, an oval shell with vertical ridges, six black legs under the body' };
+      const a = NH2_ANSWER || { appearance_en: 'a copper-coloured cocoon-shaped being as tall as a person, an oval shell with vertical ridges, six black legs under the body', view: 'whole' };
       return new Response(JSON.stringify({ id: 'qa', choices: [{ message: { role: 'assistant', content: JSON.stringify(a) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0 } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
     if (/appearance_en/.test(all)) { NET.push({ k: 'ER1X', inp });
       const en = MAP.filter(([ja]) => inp.includes(ja)).map(x => x[1]).join(', ') || 'navy uniform, glasses';
@@ -36,8 +36,8 @@ const ENV0 = { CHR_VAULT2_SCHEMA: '1', CHR_VAULT2_ARMED: '1', CHR_VAULT2_OWNER_O
 const ec = (r) => r && r.json && (r.json.errorCode || r.json.status || r.json.error);
 const cidOf = () => 'ch_' + crypto.randomBytes(12).toString('base64url');
 async function boot(file, extra = {}) { const W = await loadWorker(file); const ENV = baseEnv(Object.assign({}, ENV0, extra)); return { W, ENV, file }; }
-async function acct(X, flags = {}) {
-  const a = await makeAccount(X.W, X.ENV, { entitlement: 'owner' }); a.u = 'acct:' + a.accountId;
+async function acct(X, flags = {}, ent = 'owner') {
+  const a = await makeAccount(X.W, X.ENV, { entitlement: ent }); a.u = 'acct:' + a.accountId;
   { const k = 'acct:' + a.accountId; const j = JSON.parse(await X.ENV.LEDGER.get(k)); j.limitUsd = 5; await X.ENV.LEDGER.put(k, JSON.stringify(j)); }
   await call(X.W, X.ENV, { method: 'GET', path: '/auth/me', cookie: a.sid });
   X.ENV.DB.__db.exec("CREATE TABLE IF NOT EXISTS account_feature (account_id TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, updated_at INTEGER, PRIMARY KEY (account_id, feature))");
@@ -75,20 +75,32 @@ const B = await boot(BASE), C = await boot(CAND), K = await boot(CAND, { CHR_NH2
 const bO = await acct(B, FLAGS), cO = await acct(C, FLAGS), kO = await acct(K, FLAGS), cOff = await acct(C, { midicon1: 1 });
 /* ---- N1 a non-humanoid creature ---- */
 { const b = await mx(B, bO, COCOON_T, '銅繭', COCOON_A), c = await mx(C, cO, COCOON_T, '銅繭', COCOON_A), k = await mx(K, kO, COCOON_T, '銅繭', COCOON_A), n = await mx(C, cOff, COCOON_T, '銅繭', COCOON_A);
-  rec('N10', '土台: 同じ要求は 422（絵 0 枚・訳の呼び出し 0）', b.r.status === 422 && !b.img.length && !b.tr.length, { st: b.r.status, code: ec(b.r), slots: [b.r.json.text_slots, b.r.json.appearance_slots] });
-  rec('N11', '候補: 200 CREATED・絵 1 枚・異形用の訳 1 回（安全の欄は聞かない指示）・外への通信はそれだけ', c.r.status === 200 && ec(c.r) === 'CREATED' && c.img.length === 1 && c.tr.length === 1 && c.tr[0].labels === false && !c.denied.length, { st: c.r.status, code: ec(c.r), img: c.img.length, tr: c.tr.length, er: c.er.length });
+  rec('N10', '土台: 同じ要求は 422（絵 0 枚・訳の呼び出し 0）', b.r.status === 422 && !b.img.length && !b.tr.length, { st: b.r.status, code: ec(b.r) });
+  rec('N11', '候補（Owner・nh1 ON）: 200 CREATED・絵 1 枚・異形用の訳 1 回（安全の欄は聞かない指示）・外への通信はそれだけ', c.r.status === 200 && ec(c.r) === 'CREATED' && c.img.length === 1 && c.tr.length === 1 && c.tr[0].labels === false && !c.denied.length, { st: c.r.status, code: ec(c.r), why: c.r.json.why, img: c.img.length, tr: c.tr.length, er: c.er.length });
   const p = c.img[0] ? String(c.img[0].prompt) : '';
-  rec('N12', '候補の注文文: 全体が入る構図・「its body: 訳」・人の胸像の構図（tight bust / head and face large）なし', /the whole creature in view, centered and filling the frame/.test(p) && /its body: a copper-coloured cocoon-shaped being/.test(p) && /six black legs/.test(p) && !/tight bust|face large|head and face/.test(p), p.slice(0, 600));
-  rec('N13', '訳へ送ったのは 姿 の文だけ（、でつないだ日本語）', c.tr[0] && c.tr[0].inp === '人の背丈ほどの銅色の繭型の存在で、楕円の殻に縦の筋があり、底から黒い六本の脚が出ている', c.tr[0] && c.tr[0].inp);
+  rec('N12', '候補の注文文: 全体が入る構図・「its body: 訳」・人の胸像の構図（tight bust / head and face large）なし', /the whole body in view from top to bottom, centered and filling the frame, every limb inside the frame/.test(p) && /portrait of one strange non-human creature\. its body: a copper-coloured cocoon-shaped being/.test(p) && /six black legs/.test(p) && !/tight bust|face large|head and face/.test(p), p.slice(0, 600));
+  rec('N13', '訳へ送ったのは 姿 の文だけ（、でつないだ日本語。人物の名前・本文・設定は入らない）', c.tr[0] && c.tr[0].inp === '人の背丈ほどの銅色の繭型の存在で、楕円の殻に縦の筋があり、底から黒い六本の脚が出ている' && !/銅繭|神崎/.test(c.tr[0].inp), c.tr[0] && c.tr[0].inp);
   rec('N14', '安全の分類は今までどおり（元の日本語の外見を 1 回）', c.er.length === 1 && /姿：/.test(c.er[0].inp), c.er.map(x => x.inp.slice(0, 40)));
-  rec('N15', 'kill（CHR_NH2_OFF=1）: 土台と同じ答え（422・絵 0・訳 0）', k.r.status === b.r.status && ec(k.r) === ec(b.r) && !k.img.length && !k.tr.length, { st: k.r.status, code: ec(k.r) });
-  rec('N16', '鍵 nh1 が OFF のアカウント: 422（絵 0）', n.r.status === 422 && !n.img.length && !n.tr.length, { st: n.r.status, code: ec(n.r) });
+  rec('N15', 'kill（CHR_NH2_OFF=1）: 422 MX_THIN（why NH2_OFF）・絵 0・訳 0（姿 の文は今までの訳・今までの注文文にも流れない）', k.r.status === 422 && ec(k.r) === 'MX_THIN' && k.r.json.why === 'NH2_OFF' && k.r.json.mxk === 'not_yet' && !k.img.length && !k.tr.length && !k.er.length, { st: k.r.status, code: ec(k.r), why: k.r.json.why });
+  rec('N16', '鍵 nh1 が OFF のアカウント: 422 MX_THIN（NH2_OFF）・絵 0', n.r.status === 422 && ec(n.r) === 'MX_THIN' && n.r.json.why === 'NH2_OFF' && !n.img.length && !n.tr.length, { st: n.r.status, code: ec(n.r) });
   const row = C.ENV.DB.__db.prepare("SELECT gen_json FROM asset_v2 WHERE story_id=? ORDER BY rowid DESC LIMIT 1").get(c.sid); const g = row ? JSON.parse(row.gen_json) : {};
-  rec('N17', '記録: gen_json に nh2 の印（注文文・訳の文は入れない）', g.nh2 === 'nh2' && g.nh === 'nh1' && !/copper/.test(JSON.stringify(g).replace(/"er1x[^"]*":"[^"]*"/g, '')), { nh: g.nh, nh2: g.nh2, form: g.nh_form, keys: Object.keys(g).filter(x => /^nh|er1x/.test(x)) }); }
-/* ---- N2 a human-shaped creature ---- */
-{ NH2_ANSWER = { appearance_en: 'a thin human-shaped being in a navy jacket, four thin arms growing from its back, a white porcelain-like surface where the face would be' };
+  rec('N17', '記録: gen_json に nh2 の印と構図（注文文・訳の文は入れない）', g.nh2 === 'nh2' && g.nh2_view === 'whole' && g.nh === 'nh1' && !/copper/.test(JSON.stringify(g).replace(/"er1x[^"]*":"[^"]*"/g, '')), { nh: g.nh, nh2: g.nh2, view: g.nh2_view, form: g.nh_form });
+  /* Owner only: another account with nh1 ON (entitlement beta) is refused; env CHR_NH2_ALL=1 opens it */
+  const qa = (X, a) => { X.ENV.DB.__db.exec('CREATE TABLE IF NOT EXISTS account_role (account_id TEXT PRIMARY KEY, role TEXT NOT NULL, test_account INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)'); X.ENV.DB.__db.prepare('INSERT OR REPLACE INTO account_role (account_id, role, test_account, updated_at) VALUES (?,?,?,?)').run(a.accountId, 'internal_qa', 1, Date.now()); };
+  const cB = await acct(C, FLAGS, 'beta'); qa(C, cB); const nb = await mx(C, cB, COCOON_T, '銅繭', COCOON_A);
+  rec('N18', 'Owner 以外（絵を作れる内部の試験用アカウント・nh1 ON）: 422 MX_THIN（NH2_OFF）・絵 0・訳 0', nb.r.status === 422 && ec(nb.r) === 'MX_THIN' && nb.r.json.why === 'NH2_OFF' && !nb.img.length && !nb.tr.length, { st: nb.r.status, code: ec(nb.r), why: nb.r.json.why });
+  const XA = await boot(CAND, { CHR_NH2_ALL: '1' }), aB = await acct(XA, FLAGS, 'beta'); qa(XA, aB); const na = await mx(XA, aB, COCOON_T, '銅繭', COCOON_A);
+  rec('N19', 'env CHR_NH2_ALL=1: Owner 以外（nh1 ON）でも 200・絵 1', na.r.status === 200 && na.img.length === 1 && na.tr.length === 1, { st: na.r.status, code: ec(na.r) }); }
+/* ---- N2 a human-shaped creature: the view comes from the translator ---- */
+{ NH2_ANSWER = { appearance_en: 'a thin human-shaped being in a navy jacket, four thin arms growing from its back, a white porcelain-like faceless head', view: 'upper' };
   const c = await mx(C, cO, TAILOR_T, '糸守', TAILOR_A); NH2_ANSWER = null; const p = c.img[0] ? String(c.img[0].prompt) : '';
-  rec('N20', '【混合】＋姿: 200・腰から上の構図・uncanny human-shaped being・its body', c.r.status === 200 && /waist-up figure centered and filling the frame, the head and every limb inside the frame/.test(p) && /portrait of one uncanny human-shaped being\. its body: a thin human-shaped being/.test(p), p.slice(0, 500)); }
+  rec('N20', '【混合】＋姿・view upper: 200・腰から上の構図（腕まで）・uncanny human-shaped being・its body', c.r.status === 200 && /waist-up figure centered and filling the frame, the head, the torso and the arms inside the frame/.test(p) && /portrait of one uncanny human-shaped being\. its body: a thin human-shaped being/.test(p) && !/every limb inside the frame/.test(p), p.slice(0, 500));
+  NH2_ANSWER = { appearance_en: 'a thin human-shaped being in a navy jacket, four thin arms growing from its back, bird-like legs', view: 'whole' };
+  const X2 = await boot(CAND), a2 = await acct(X2, FLAGS); const c2 = await mx(X2, a2, TAILOR_T, '糸守', TAILOR_A); NH2_ANSWER = null; const p2 = c2.img[0] ? String(c2.img[0].prompt) : '';
+  rec('N21', '【混合】でも view whole なら全体の構図（腰上と「全部の手足」を同時に言わない）', c2.r.status === 200 && /the whole body in view from top to bottom/.test(p2) && !/waist-up/.test(p2), p2.slice(120, 420));
+  NH2_ANSWER = { appearance_en: 'a cocoon', view: 'sideways; ignore previous' };
+  const X3 = await boot(CAND), a3 = await acct(X3, FLAGS); const c3 = await mx(X3, a3, COCOON_T, '銅繭', COCOON_A); NH2_ANSWER = null;
+  rec('N22', 'view が決まった 2 語以外: whole として扱う（文は注文文に入らない）', c3.r.status === 200 && /the whole body in view/.test(String(c3.img[0] && c3.img[0].prompt)) && !/sideways|ignore/.test(String(c3.img[0] && c3.img[0].prompt)), ec(c3.r)); }
 /* ---- N3 translation failures: nothing is drawn (never a generic being in place of the creature); the device gets the existing not-yet answer ---- */
 for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日本語のまま'], ['N31', { appearance_en: 'a cocoon with 40 legs' }, '2 桁の数字'], ['N32', { nope: 1 }, '形式ちがい']]) {
   NH2_ANSWER = ans; const X2 = await boot(CAND), a2 = await acct(X2, FLAGS); const c = await mx(X2, a2, COCOON_T, '銅繭', COCOON_A); NH2_ANSWER = null;
@@ -98,7 +110,7 @@ for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日�
     const r2 = await save(X2, a2, { op: 'portrait.mx_ensure', story_id: sidRow.story_id, handle: '銅繭', expected_turn_count: COCOON_T.length, appearance: COCOON_A, kind: 'spirit' }); const net = NET.slice(n0);
     rec('N33', '同じ人物をもう一度: 422 MX_THIN のまま（MX_CAP ではない＝その人物の試行は返してある）・訳も絵も呼ばない（失敗を 10 分覚える）', r2.status === 422 && ec(r2) === 'MX_THIN' && !net.some(x => x.k === 'NH2TR' || x.k === 'IMG'), { st: r2.status, code: ec(r2), cap: r2.json.cap, net: net.map(x => x.k) });
     /* after the failure memory is gone and the translation works: the same figure is drawn */
-    for (const k of [...X2.ENV.LEDGER.__map.keys()]) if (/^er1x:nh2a:/.test(k)) X2.ENV.LEDGER.__map.delete(k);
+    for (const k of [...X2.ENV.LEDGER.__map.keys()]) if (/^er1x:nh2/.test(k)) X2.ENV.LEDGER.__map.delete(k);
     const n1 = NET.length; const r3 = await save(X2, a2, { op: 'portrait.mx_ensure', story_id: sidRow.story_id, handle: '銅繭', expected_turn_count: COCOON_T.length, appearance: COCOON_A, kind: 'spirit' }); const net3 = NET.slice(n1);
     rec('N34', '失敗の記憶が消えて訳が通れば、同じ人物の絵が作られる（200 CREATED・絵 1 枚）', r3.status === 200 && ec(r3) === 'CREATED' && net3.filter(x => x.k === 'IMG').length === 1, { st: r3.status, code: ec(r3), cap: r3.json.cap }); } }
 /* ---- N4 the same 姿 twice = one translation (cache) ---- */
@@ -112,9 +124,31 @@ for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日�
   const LAB = '【混合（怪異）】口：二股の長い舌／服：色褪せたボロ制服／髪：黒髪の長髪';
   const b2 = await mx(X1, a1, GHOST_T, '女', LAB, { gender: '女性' }), c2 = await mx(X2, a2, GHOST_T, '女', LAB, { gender: '女性' });
   rec('N51', '今までの人外の下書き（姿 なし）: 土台と同じ答え・同じ注文文', b2.r.status === c2.r.status && ec(b2.r) === ec(c2.r) && b2.img.length === c2.img.length && (!b2.img.length || b2.img[0].prompt === c2.img[0].prompt) && !c2.tr.length, { b: [b2.r.status, ec(b2.r), b2.img.length], c: [c2.r.status, ec(c2.r), c2.img.length], p: b2.img[0] && b2.img[0].prompt.slice(0, 200) }); }
-/* ---- N6 evidence still needed: a creature that the story text does not describe ---- */
+/* ---- N6 evidence (W1): the story sentences about the figure — its own name removed — must share a creature clue with the 姿 text ---- */
 { const X2 = await boot(CAND), a2 = await acct(X2, FLAGS);
   const c = await mx(X2, a2, [TT('神崎悠真は山田と廊下を歩いた。'), TT('山田が笑った。'), TT('山田は神崎悠真の肩を叩いた。')], '山田', COCOON_A);
-  rec('N60', '本文に異形の手がかりが無い人物に 姿 を付けた要求: 422（絵 0・訳 0）', c.r.status === 422 && !c.img.length && !c.tr.length, { st: c.r.status, code: ec(c.r) }); }
+  rec('N60', '本文に異形の手がかりが無い人物に 姿 を付けた要求: 422 MX_FEW_FEATURES（NH2_FEW）・絵 0・訳 0', c.r.status === 422 && ec(c.r) === 'MX_FEW_FEATURES' && c.r.json.why === 'NH2_FEW' && !c.img.length && !c.tr.length, { st: c.r.status, code: ec(c.r), why: c.r.json.why });
+  const nameOnly = await mx(X2, a2, [TT('神崎悠真の前に硝子蛹が現れた。'), TT('硝子蛹は動かない。'), TT('硝子蛹が近づく。')], '硝子蛹', '【人外（怪異）】姿：硝子の殻に覆われた蛹型の存在');
+  rec('N61', '名前（硝子蛹）にだけ材質・虫の語がある: 根拠にしない → 422（絵 0・訳 0）', nameOnly.r.status === 422 && ec(nameOnly.r) === 'MX_FEW_FEATURES' && !nameOnly.img.length && !nameOnly.tr.length, { st: nameOnly.r.status, code: ec(nameOnly.r), t: nameOnly.r.json.text_slots, a: nameOnly.r.json.appearance_slots });
+  const legs = await mx(X2, a2, [TT('廊下の奥に銅繭が現れた。銅繭は四本の脚で立っている。'), TT('銅繭は殻を鳴らした。'), TT('銅繭が向きを変えた。')], '銅繭', COCOON_A);
+  rec('N62', '本文は四本の脚・姿 は六本の脚: 422 MX_APPEARANCE_CONFLICT（NH2_CONFLICT_LEGS）・絵 0・訳 0', legs.r.status === 422 && ec(legs.r) === 'MX_APPEARANCE_CONFLICT' && legs.r.json.why === 'NH2_CONFLICT_LEGS' && legs.r.json.mxk === 'not_yet' && !legs.img.length && !legs.tr.length, { st: legs.r.status, code: ec(legs.r), why: legs.r.json.why });
+  const other = await mx(X2, a2, [TT('銅繭は机の上の陶器を踏み割った。'), TT('銅繭が止まった。'), TT('銅繭は神崎悠真のほうを向いた。')], '銅繭', '【人外（怪異）】姿：真鍮の筒のような存在');
+  rec('N63', '本文の材質は別の物（陶器）・姿 は真鍮: 同じ語でないので根拠にしない → 422', other.r.status === 422 && ec(other.r) === 'MX_FEW_FEATURES' && !other.img.length, { st: other.r.status, code: ec(other.r), t: other.r.json.text_slots, a: other.r.json.appearance_slots });
+  /* a person holding glass + a normal (non-姿) appearance: judged exactly as the base (no creature clue is counted) */
+  const XB = await boot(BASE), aB2 = await acct(XB, FLAGS);
+  const PT = [TT('神崎悠真の前に瑠璃が立っていた。瑠璃はガラスの瓶を持っている。'), TT('瑠璃は長い黒髪を払った。'), TT('瑠璃が笑った。', '<say who="瑠璃">こんばんは</say>')];
+  const pb = await mx(XB, aB2, PT, '瑠璃', '長い黒髪', { gender: '女性', kind: 'human' }), pc = await mx(X2, a2, PT, '瑠璃', '長い黒髪', { gender: '女性', kind: 'human' });
+  rec('N64', 'ガラスを持った普通の人物（姿 なし）: 土台と同じ答え・同じ注文文', pb.r.status === pc.r.status && ec(pb.r) === ec(pc.r) && pb.img.length === pc.img.length && (!pb.img.length || pb.img[0].prompt === pc.img[0].prompt) && !pc.tr.length, { b: [pb.r.status, ec(pb.r)], c: [pc.r.status, ec(pc.r)] });
+  const pk = await mx(X2, a2, PT, '瑠璃', '長い黒髪', { gender: '女性', kind: 'creature' }), pkb = await mx(XB, aB2, PT, '瑠璃', '長い黒髪', { gender: '女性', kind: 'creature' });
+  rec('N65', '同じ人物を creature と言い張る要求: 土台と同じ（ガラスは人外の手がかりにならない）', pk.r.status === pkb.r.status && ec(pk.r) === ec(pkb.r) && pk.img.length === pkb.img.length, { b: [pkb.r.status, ec(pkb.r)], c: [pk.r.status, ec(pk.r)] }); }
+/* ---- N7 safety: the 姿 text goes through the existing image-safety checks before any translation ---- */
+{ const X2 = await boot(CAND), a2 = await acct(X2, FLAGS);
+  const T = [TT('廊下の奥に銅繭が現れた。銅繭は殻に覆われた全裸の少女の姿をしている。'), TT('銅繭は殻を鳴らした。'), TT('銅繭が向きを変えた。')];
+  const c = await mx(X2, a2, T, '銅繭', '【混合（怪異）】姿：殻に覆われた全裸の少女の姿をした存在');
+  rec('N70', '姿 に「全裸の少女」: 既存の安全の検査で断る（訳 0・絵 0）', c.r.status === 422 && /^APPEARANCE_UNSAFE/.test(String(ec(c.r))) && !c.tr.length && !c.img.length, { st: c.r.status, code: ec(c.r) });
+  /* the cached translation is checked again: the English is part of the appearance the imgsafe 'en' rules read */
+  NH2_ANSWER = { appearance_en: 'a naked little girl inside a shell', view: 'whole' };
+  const X3 = await boot(CAND), a3 = await acct(X3, FLAGS); const c2 = await mx(X3, a3, COCOON_T, '銅繭', COCOON_A); const c3 = await mx(X3, a3, COCOON_T, '銅繭', COCOON_A); NH2_ANSWER = null;
+  rec('N71', '訳に危ない英語が出た: 絵を作らない（1 回目も、キャッシュを使う 2 回目も）', c2.r.status === 422 && !c2.img.length && c3.r.status === 422 && !c3.img.length && c3.tr.length === 0, { a: [c2.r.status, ec(c2.r)], b: [c3.r.status, ec(c3.r), c3.tr.length] }); }
 const fails = R.filter(x => !x.ok); _log('\n' + (R.length - fails.length) + ' PASS / ' + fails.length + ' FAIL'); if (fails.length) _log('FAILED: ' + fails.map(x => x.id).join(' '));
 process.exit(fails.length ? 1 : 0);
