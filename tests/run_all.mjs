@@ -480,6 +480,14 @@ try {
 } catch (e) {
   check('AV2-CO1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- LP1 (水守町 長期プレイ 2026-12-04): naming, auto-icon look text, state-memo lines, わし ----------
+try {
+  const lp = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'lp1.test.mjs'), site], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(lp.stdout || '');
+  check('LP1: a bare leading word is no self-naming (段差) while 名字／所属＋です are; auto-icon look text drops negated / other people\'s features, keeps longer look words, the last garment and the next sentence, and does not count absence; 「名前|姿勢:…|感情:…」 lines are removed; hiragana わし is counted; every kill restores the old output', /^OK lp1/m.test(ok) && lp.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('LP1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);

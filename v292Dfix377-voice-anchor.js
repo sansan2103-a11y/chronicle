@@ -45,7 +45,10 @@
   // ---------- 一人称語彙と性別整合 ----------
   var FP_ALL = ['わたくし','あたし','アタシ','わたし','私','俺','オレ','おれ','僕','ボク','ぼく','ウチ','ワシ'];
   // 部分一致の誤カウント対策(「渡した」「倒れ」等): 直後が助詞/句読点/「たち・達」のみ数える
-  var FP_RE = /(わたくし|あたし|アタシ|わたし|私|俺|オレ|おれ|僕|ボク|ぼく|ウチ|ワシ)(?:たち|達)?(?=[はがもをにでとのだねよさ、。．！？!?…\s」』]|$)/g;
+  /* ★LP1e（水守町 T92・kill v292DfixLP1eOff）: ひらがなの「わし」も一人称として数える（本人が使った表記のまま覚える）。
+     「こわしは」のように前が助詞でないひらがなのときは数えない。 */
+  var FP_RE = /(わたくし|あたし|アタシ|わたし|私|俺|オレ|おれ|僕|ボク|ぼく|ウチ|ワシ|わし)(?:たち|達)?(?=[はがもをにでとのだねよさ、。．！？!?…\s」』]|$)/g;
+  function lp1eSkip(fp, tx, at){ if (fp !== 'わし') return false; try { if (localStorage.getItem('v292DfixLP1eOff') === '1') return true; } catch(e){ return true; } var pv = at > 0 ? tx.charAt(at - 1) : ''; return !!pv && /[ぁ-ゖ]/.test(pv) && !/[はがをにでともへやのねよさかし]/.test(pv); }
   var FP_MALE_ONLY = {'俺':1,'オレ':1,'おれ':1,'僕':1,'ボク':1,'ぼく':1,'ワシ':1};
   var FP_FEMALE_ONLY = {'あたし':1,'アタシ':1,'ウチ':1};
   function normGender(g){
@@ -81,7 +84,7 @@
     eachSay(function(w, tx){
       if (w !== name) return;
       var m; FP_RE.lastIndex = 0;
-      while ((m = FP_RE.exec(tx))){ counts[m[1]] = (counts[m[1]] || 0) + 1; }
+      while ((m = FP_RE.exec(tx))){ if (lp1eSkip(m[1], tx, m.index)) continue; counts[m[1]] = (counts[m[1]] || 0) + 1; }
     });
     return counts;
   }

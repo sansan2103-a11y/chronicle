@@ -318,6 +318,9 @@
     var __nws1 = null; try { var __N1 = window.__v292DfixNAMEWS1; if (__N1 && __N1.on()) { __nws1 = {}; __regNames.forEach(function(r){ var k = __N1.key(r); if (k.length >= 2) __nws1[k] = 1; }); } } catch(eN1){ __nws1 = null; }
     function __nws1Reg(nm){ try { return !!(__nws1 && nm && __nws1[window.__v292DfixNAMEWS1.key(nm)] === 1); } catch(e){ return false; } }
     function __isAliasOfRegistered(nm){
+      /* ★LP1d（水守町 T80・kill v292DfixLP1dOff）: 1 文字の名「澪」が、登録名「篠原 澪」の空白・中黒で区切った名とちょうど一致し、
+         ほかの登録名に同じ部分が無いときは、同じ人として一覧に別の行を出さない（表示だけ）。 */
+      try { if (nm && nm.length === 1 && localStorage.getItem('v292DfixLP1dOff') !== '1'){ var __own = 0; for (var _j = 0; _j < __regNames.length; _j++){ var _parts = String(__regNames[_j] || '').split(/[\s\u3000・･]+/); if (_parts.length >= 2 && _parts.indexOf(nm) >= 0) __own++; } if (__own === 1) return true; } } catch(eLd){}
       if(!nm || nm.length<2) return false;
       for(var _i=0;_i<__regNames.length;_i++){ var _r=__regNames[_i]; if(!_r||_r===nm) continue;
         if((_r.length>=2 && nm.indexOf(_r)>=0) || (nm.length>=2 && _r.indexOf(nm)>=0)) return true; }

@@ -514,6 +514,19 @@
   //   出したカードまで既存扱いすると、fix66が自分のカードを追加せず、結果 base/fix64 の
   //   (最新ターンを最上部に置く等の)誤った順序のカードがそのまま残る。fix66が常に自分のカードを
   //   ターン順で追加し、base/fix64 の重複は dedup パス(下)で隠す方針。
+  function countExistingKeys(stream){   /* ★LP1b: collectExistingKeys と同じ鍵で、枚数を数える */
+    var cnt = Object.create(null);
+    var cards = stream.querySelectorAll('.v292Dfix66-restored');
+    for (var i = 0; i < cards.length; i++){
+      var c = cards[i], nameEl = c.querySelector('.dlg-name'), textEl = c.querySelector('.dlg-text');
+      if (!textEl) continue;
+      var name = '';
+      if (nameEl){ var fc = nameEl.firstChild; if (fc && fc.nodeType === 3) name = (fc.textContent || '').trim(); if (!name) name = (nameEl.textContent || '').trim().split(/\s|📖|⚔|💭|🎭|✨/)[0]; }
+      var text = (textEl.textContent || '').trim();
+      if (text){ var k = dialogueKey(name, text); cnt[k] = (cnt[k] || 0) + 1; }
+    }
+    return cnt;
+  }
   function collectExistingKeys(stream){
     var set = Object.create(null);
     var cards = stream.querySelectorAll('.v292Dfix66-restored');
@@ -688,6 +701,7 @@
 
   // 全カードに beat を後付け（base レンダラー由来も fix66 追記分も一律に処理）。
   // data-beat-checked で再処理を防ぐ（selfHeal 2s ループでの flicker/重複を回避）。
+  function lp1cOn(){ try { return localStorage.getItem('v292DfixLP1cOff') !== '1'; } catch(e){ return false; } }
   function enhanceBeats(stream, allNarr){
     if (!stream || !allNarr) return;
     try {
@@ -714,8 +728,18 @@
         var tx = (textEl.textContent || '').trim();
         c.setAttribute('data-beat-checked', '1');
         if (!tx) continue;
+        /* ★LP1c（kill v292DfixLP1cOff）: 元のターンが分かるカードは、そのターンの本文だけから添え書きを探す（別のターンの同じ台詞の動作を付けない）。
+           見つからなければ添え書きなし。元のターンが分からないカードは今までどおり。 */
+        var _ti = c.getAttribute('data-t66'), _segs = lp1cOn() && _ti != null && /^\d+$/.test(_ti) && allNarr.indexOf('\u0001') >= 0 ? allNarr.split('\u0001') : null;
+        var beat;
+        if (_segs){
+          var _seg = _segs[parseInt(_ti, 10) + 1] || '', _nthT = 0;
+          for (var _q = 0; _q < i; _q++){ if (cards[_q].getAttribute('data-t66') !== _ti) continue; var _t2 = cards[_q].querySelector('.dlg-text'); if (_t2 && (_t2.textContent || '').trim() === tx) _nthT++; }
+          beat = _seg ? findBeat(_seg, nm, tx, _nthT) : '';
+        } else {
         var _nth = 0; if (!sp1Off()){ for (var _p = 0; _p < i; _p++){ var _t = cards[_p].querySelector('.dlg-text'); if (_t && (_t.textContent || '').trim() === tx) _nth++; } }   // SP1-A: 同文カードの序数
-        var beat = findBeat(allNarr, nm, tx, _nth);
+        beat = findBeat(allNarr, nm, tx, _nth);
+        }
         if (beat){
           var bd = document.createElement('div');
           bd.className = 'dlg-beat';
@@ -1312,6 +1336,11 @@
       } catch(e){}
       var hero = getHero(st);
       var existing = collectExistingKeys(stream);
+      /* ★LP1b（水守町 長期プレイ 2026-12-04・kill v292DfixLP1bOff）: 同じ人が別のターンで同じ短い台詞（「……平気」「……ありがとう」）を言うと、
+         最初のターンのカードだけが「既にある」とされ、後のターンのカードが出なかった。同じ台詞のカードは「その台詞が出たターンの数」まで出す
+         （同じターンの中の重複は 1 枚のまま。何度呼ばれても数は増えない）。 */
+      var lp1bOn = false; try { lp1bOn = localStorage.getItem('v292DfixLP1bOff') !== '1'; } catch(eLb){ lp1bOn = false; }
+      var lp1bHave = lp1bOn ? countExistingKeys(stream) : null, lp1bOcc = Object.create(null), lp1bTurn = Object.create(null);
       // v292Dfix89: fix66 runs last, so remove non-speech cards that EARLIER
       // render hooks may have injected (additive repair never removed them).
       // Citations like 「X」という事実 are not dialogue and must not stay in the log.
@@ -1414,12 +1443,18 @@
           // v292Dfix110: clean the doubled-name glitch for display + dedup key.
           var sp = cleanSpeakerName(d.speaker);
           var k = dialogueKey(sp, d.text);
-          if (existing[k]) continue;
+          if (lp1bOn){
+            if (lp1bTurn[k + '#' + i]) continue;
+            if (lp1bTurn[k + '#' + (i - 1)] && String(d.text || '').length >= 12) continue;   /* 直前のターンの長い台詞のくり返し＝再掲とみなして足さない */
+            lp1bTurn[k + '#' + i] = 1; lp1bOcc[k] = (lp1bOcc[k] || 0) + 1;
+            if (lp1bOcc[k] <= (lp1bHave[k] || 0)) continue;
+          } else if (existing[k]) continue;
           var isHeroFlag = !!d.isHero || (sp && sp === hero);
           var card = buildCard(sp, d.text, isHeroFlag);
           if (typeof d._ci === 'number' && window.__v292DfixEDIT01 && typeof window.__v292DfixEDIT01.enabled === 'function' && window.__v292DfixEDIT01.enabled()){ try { card.setAttribute('data-ti', String(i)); card.setAttribute('data-ci', String(d._ci)); if (window.__v292DfixEDIT01 && typeof window.__v292DfixEDIT01.decorate === 'function') window.__v292DfixEDIT01.decorate(card); } catch(_e01){} }   /* EDIT-01: ✕ 手動削除の宛先(ターン番号/_convSays 添字)。kill: v292DfixEdit01Off */
+          try { card.setAttribute('data-t66', String(i)); } catch(eT66){}   /* ★LP1c: 元のターン（添え書きをそのターンの本文から取る） */
           stream.appendChild(card);
-          existing[k] = true;
+          existing[k] = true; if (lp1bOn) lp1bHave[k] = (lp1bHave[k] || 0) + 1;
           added++;
         }
       }

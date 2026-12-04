@@ -239,6 +239,17 @@
     } catch(e){ _stat.err++; return null; }
   }
 
+  /* ★LP1g（水守町 T39・kill v292DfixLP1gOff='1'）: 本文の独立した行に「篠原澪|姿勢:台車越しに前方を見ている|感情:早く離れたい」の形の状態メモが出た。
+     縦棒で区切り、決まった欄の名前（姿勢・感情・からだ・こころ・目的…）が 2 つ以上ある行だけを取り除く（台詞・地の文・引用の中は対象外）。 */
+  function lp1gOn(){ try { return localStorage.getItem('v292DfixLP1gOff') !== '1'; } catch(e){ return false; } }
+  var LP1G_F = '姿勢|感情|状態|からだ|こころ|目的|位置|場所|居場所|傷|負傷|体|心|行動|表情|呼吸|意図|関係|未解決|本能|反応|声|服装|所持品|持ち物';
+  var LP1G_RX = new RegExp('^\\s*[^|｜「」『』:：]{1,20}\\s*[|｜]\\s*(?:' + LP1G_F + ')\\s*[:：]');
+  function lp1gPipe(l){
+    var t = String(l || ''); if (!LP1G_RX.test(t) || /[「」『』]/.test(t)) return false;
+    var seen = {}, n = 0, re = new RegExp('[|｜]\\s*(' + LP1G_F + ')\\s*[:：]', 'g'), m;
+    while ((m = re.exec(t))){ if (!seen[m[1]]){ seen[m[1]] = 1; n++; } }
+    return n >= 2;
+  }
   // gate(narr, result, plan): 保存・表示の直前（最終境界）。返り値は本文（影=そのまま／適用=明らかな行を除いたもの）。
   function gate(narr, result, plan){
     /* ★LEAK3（GPT #127-VV ■4・既定 OFF＝影だけ）: sys 見出しの復唱・内部 JSON の断片の行を、LEAK1 の判定より前に除く。LEAK1 の kill とは独立（kill: v292DfixLEAK3Off='1'） */
@@ -246,12 +257,13 @@
     if (!on() || typeof narr !== 'string') return narr;
     try {
       var info = (result && result.__leak1) || null, ap = applyOn();
-      var lines = narr.split('\n'), kinds = { label: 0, attr: 0, frag: 0, meta: 0, jpmeta: 0, stf: 0, chk: 0, jkv: 0, tagx: 0 }, drop = {}, nL = 0, nC = 0, dL = 0, dC = 0, i, chk = chkLines(lines);
+      var lines = narr.split('\n'), kinds = { label: 0, attr: 0, frag: 0, meta: 0, jpmeta: 0, stf: 0, chk: 0, jkv: 0, tagx: 0, pipe: 0 }, drop = {}, nL = 0, nC = 0, dL = 0, dC = 0, i, chk = chkLines(lines);
       var memo = info ? info._memo : '', memoAll = info ? (info._memoAll || info._memo) : '', body = info ? info._body : '';
       function rem(x){ return x.length >= 6 && memo && memo.indexOf(x) >= 0 && body.indexOf(x) < 0; }
       for (i = 0; i < lines.length; i++){
         var l = lines[i], k = null, ok = false; if (!l.trim()) continue;
-        if (isStf(l)){ k = 'stf'; ok = true; }                                             // ★r3 状態の欄の書き出し
+        if (lp1gPipe(l)){ k = 'pipe'; ok = lp1gOn(); }                                     // ★LP1g 「名前|姿勢:…|感情:…」の状態メモ
+        else if (isStf(l)){ k = 'stf'; ok = true; }                                        // ★r3 状態の欄の書き出し
         else if (chk[i]){ k = 'chk'; ok = true; }                                          // ★r3 自己点検の塊
         else if (isKnownLabel(l)){ k = 'label'; ok = true; }                              // 限定 Apply ①
         else if (isTagx(l)){ k = 'tagx'; ok = tagxOn(); }                                 // ★TAGX1 山括弧の外れた react／state の行
@@ -261,6 +273,8 @@
         else if (memoAll){ var x = norm(l); if (x.length >= 6 && memoAll.indexOf(x) >= 0 && body.indexOf(x) < 0){ k = 'meta'; ok = rem(x); } }   // 作業メモの残り（英語のメモだけ限定 Apply ②）
         if (k){ kinds[k]++; nL++; nC += l.length; if (ok){ drop[i] = 1; dL++; dC += l.length; } }
       }
+      /* ★LP1g: 状態メモを除くと本文が空になる回は、状態メモの行を残す（本文を消さない） */
+      if (kinds.pipe){ var keepAny = false; for (var pi = 0; pi < lines.length; pi++){ if (String(lines[pi]).trim() && !drop[pi]){ keepAny = true; break; } } if (!keepAny){ for (var pj = 0; pj < lines.length; pj++){ if (lp1gPipe(lines[pj]) && drop[pj]){ delete drop[pj]; dL--; dC -= lines[pj].length; } } } }
       var rd = redoAt(lines);   /* ★REDO1 */
       if (rd){ kinds.redo = 1; _stat.redo = (_stat.redo || 0) + 1; if (redoOn() && rd.pre >= 150){ for (var ri = rd.line; ri < lines.length; ri++){ if (!drop[ri] && String(lines[ri]).trim()){ nL++; nC += lines[ri].length; drop[ri] = 1; dL++; dC += lines[ri].length; } } kinds.redoCut = 1; } }
       var mm = metaMarks(lines);   /* ★META2 数えるだけ */

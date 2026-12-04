@@ -362,7 +362,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261203-pr2';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261205-lp1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4628,7 +4628,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix135-longmem.js?cb=20261123-memspk1"></script>
 <script src="v292DfixMEM2-longmem-wire.js?cb=20261128-quiet1"></script>
 <script src="v292Dfix138-continue.js?cb=20260929-ac18"></script>
-<script src="v292Dfix145-charlist.js?cb=20261129-note1on"></script>
+<script src="v292Dfix145-charlist.js?cb=20261205-lp1"></script>
 <script src="v292Dfix777-icon-lightbox.js?cb=20261021-laneE-a"></script>
 <script src="v292DfixLE3-iphone-nav.js?cb=20261021-laneE-a"></script>
 <script src="v292DfixLE4-relock-follow.js?cb=20261022-bundle40-b"></script>
@@ -4655,7 +4655,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
   <script src="v292Dfix65-dialogue-rescue.js?cb=v292Dfix65b"></script>
   <script src="v292Dfix74-ext-dedup-and-say.js?cb=20260912-q119s4"></script>
   <script src="v292DfixSFL1-speaker-correct.js?cb=20261126-press1b"></script><!-- v292DfixSFL1(SFL-01): ✎ 編集パネル内の話者 <select>＋訂正台帳(turn._sflCorrections)。既定OFF・opt-in v292DfixSFL1On=1 / kill v292DfixSFL1Off=1（OFF/kill は新しい訂正だけを止め、保存済みの訂正の保護は常に効く・r3）。fix66 より前に置く(起動時 migrate の保護判定が参照する) -->
-  <script src="v292Dfix66-renderhook-repair.js?cb=20261110-beat1"></script>
+  <script src="v292Dfix66-renderhook-repair.js?cb=20261205-lp1"></script>
   <script src="v292DfixEDIT01-edit-reconcile.js?cb=20261126-same1"></script><!-- v292DfixEDIT01: 本文を編集したら会話ログを本文に合わせる(フェーズ1) + カード✕。OFF=localStorage v292DfixEdit01Off=1 -->
 <script src="v292DfixPTAP1-para-tap.js?cb=20261128-ptap1b"></script><!-- ★PTAP1（2026-11-28）: 段落を押す →「✎ ここを直す」→ その段落を選んだ状態で本文の編集が開く。kill v292DfixPTAP1Off -->
   <script src="v292DfixSFLTap-card-correct.js?cb=20261031-bundle65-sfltap-b"></script><!-- v292DfixSFLTap(bundle65): 会話ログのカードをタップして、その場で話者を直す（SFL の ✎ と同じ保存経路・同じ守り・同じ記録）。SFL が使えるとき（uiEnabled）だけ。停止 = localStorage v292DfixSFLTapOff=1（常に勝つ）・SFL の kill v292DfixSFL1Off=1 でも止まる -->
@@ -4718,7 +4718,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix274-build-flag-guard.js?cb=v292Dfix274"></script>
 <script src="v292Dfix275-settings-tabs.js?cb=v292Dfix275"></script>
 <script src="v292Dfix854-firstrun-key-tab.js?cb=20260916-ux4"></script>
-<script src="v292Dfix277-quasi-pack.js?cb=20261128-ym10"></script>
+<script src="v292Dfix277-quasi-pack.js?cb=20261205-lp1"></script>
 <script src="v292Dfix288-tooltips.js?cb=20260913-dsmrc1"></script>
 <script src="v292Dfix290-mobile.js?cb=v292Dfix290"></script>
 <script src="v292Dfix291-saveexport.js?cb=v292Dfix721"></script>
@@ -4812,7 +4812,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix372-gender-radio-guard.js?cb=v292Dfix372"></script>
 <script src="v292Dfix374-default-style-guard.js?cb=20260901-fix783"></script>
 <script src="v292Dfix376-speaker-guard.js?cb=20260902-fix800"></script>
-<script src="v292Dfix377-voice-anchor.js?cb=20261124-exp1pend"></script>
+<script src="v292Dfix377-voice-anchor.js?cb=20261205-lp1"></script>
 <script src="v292Dfix378-species-judge.js?cb=v292Dfix378"></script>
 <script src="v292Dfix379-wrap-keeper.js?cb=20261123-promog1on"></script>
 <!-- v292Dfix822: START_RULES_V1（GPT 裁定 2026-09-06(20)(21)）。keeper prio1 で【開始ルール】(毎turn)・【開始時の状況】(T0のみ) を
@@ -5047,7 +5047,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixSETAV1-settings-avatar.js?cb=20261101-bundle82-iconux-b"></script>
 <!-- ★MIDICON3-c (GPT #127-QM: Owner だけの CANARY): 途中から登場したキャラの自動アイコン（画像専用の控え）。鍵 midicon1（Worker が範囲を決める）。新しく遊んだターンだけ。S・長期記憶・名簿には何も書かない。kill = localStorage v292DfixMIDICONOff=1 -->
 <!-- ★OLDMX1 (Owner 2026-11-08・bundle93-h): 古い物語の続きで、名簿が判定より遅れて届いたターンを 1 回だけ判定し直す（MIDICON の中・規則と Worker の確認は同じ）。kill: localStorage v292DfixMIDICONrosOff=1 -->
-<script src="v292DfixMIDICON-auto-icon.js?cb=20261125-startpick1r3"></script>
+<script src="v292DfixMIDICON-auto-icon.js?cb=20261205-lp1"></script>
 <!-- ★STARTICON (Owner 2026-11-07・Local 候補): 物語を始めたとき、絵の無い主人公＋登録 NPC（最大 3 人）の最初の絵を自動で 1 回だけ作る（手動の 2 タップと同じ部品・同じ順）。鍵 starticon1（★STARTICON2: 管理者画面の切り替え・全アカウント共通。鍵 0 = 通信 0。外見には由来 origin=starticon_auto。新しい物語だけ）。kill = localStorage v292DfixSTARTICONOff=1 -->
 <script src="v292DfixSTARTICON-start-icons.js?cb=20261125-startpick1r3"></script>
 <script src="v292Dav2-migrate-ui.js?cb=20261122-nocost1"></script>
@@ -5088,7 +5088,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixSEVDRV-state-judge.js?cb=20261113-sev3"></script><!-- ★SEVERE1 r2 / DRIVE1 r2 / EX192 (GPT #127-SQ・#127-SU ⑤): 判定の純関数だけ（fix192 が呼ぶたびに探す）。すべて既定 OFF。同じファイルにあった天候・時刻の控えは撤去（laneCAST1）。最後に置く＝ほかの部品の読み込みの順番を動かさない -->
 <script src="v292DfixCAST1-opening-cast.js?cb=20261113-cast1"></script><!-- ★CAST1 (laneCAST1・GPT #127-SU ①): 開始場面にいると確定している NPC の説明を最初の回だけ user の cast.npcs に補う。判定の純関数だけ（fix58 が呼ぶたびに探す）。既定 OFF。ON v292DfixCAST1On=1（比較腕 2）/ kill v292DfixCAST1Off=1 -->
 <script src="v292DfixCALL1-confirmed-speech.js?cb=20261113-cast1"></script><!-- ★CALL1 / SPK3 (laneCAST1・GPT #127-SU ②③): 話者が確定した発話だけから「呼称の先例」1 行（earlierFacts）と recentSpeakers（直近 2 ターンの話者の参照）を作る純関数（fix58 が呼ぶたびに探す）。どちらも既定 OFF・鍵は別々。ON v292DfixCALL1On=1 / v292DfixSPK3On=1・kill v292DfixCALL1Off=1 / v292DfixSPK3Off=1 -->
-<script src="v292DfixLEAK1-nonstory-lines.js?cb=20261203-restore1"></script><script src="v292DfixLEAK3-internal-lines.js?cb=20261117-leak3r3"></script><!-- ★LEAK3 (GPT #127-VV ■4・既定 OFF): sys 見出しの復唱・内部 JSON の断片の行だけを取り除く（On=v292DfixLEAK3On='1'・kill=v292DfixLEAK3Off='1'）。既定は数えるだけ。--><script src="v292DfixHEROACT1-hero-act-shadow.js?cb=20261122-acct1r3-allona"></script><!-- ★HEROACT1（GPT #127-VB 2(1)・shadow・既定 OFF・On v292DfixHEROACT1On=1・kill v292DfixHEROACT1Off=1）: 入力に無い主人公の発話・行動を数えるだけ（書き換えない・sys 0 字・件数だけ記録） --><!-- ★LEAK1 (laneLEAK1・GPT #127-SW 2): 本文に混ざる物語でない行の検査。影は常時（件数だけ・本文は記録しない）。適用 v292DfixLEAK1Apply='1'（既定 OFF）／kill v292DfixLEAK1Off='1'。保存・sys・送信は変えない。 -->
+<script src="v292DfixLEAK1-nonstory-lines.js?cb=20261205-lp1"></script><script src="v292DfixLEAK3-internal-lines.js?cb=20261117-leak3r3"></script><!-- ★LEAK3 (GPT #127-VV ■4・既定 OFF): sys 見出しの復唱・内部 JSON の断片の行だけを取り除く（On=v292DfixLEAK3On='1'・kill=v292DfixLEAK3Off='1'）。既定は数えるだけ。--><script src="v292DfixHEROACT1-hero-act-shadow.js?cb=20261122-acct1r3-allona"></script><!-- ★HEROACT1（GPT #127-VB 2(1)・shadow・既定 OFF・On v292DfixHEROACT1On=1・kill v292DfixHEROACT1Off=1）: 入力に無い主人公の発話・行動を数えるだけ（書き換えない・sys 0 字・件数だけ記録） --><!-- ★LEAK1 (laneLEAK1・GPT #127-SW 2): 本文に混ざる物語でない行の検査。影は常時（件数だけ・本文は記録しない）。適用 v292DfixLEAK1Apply='1'（既定 OFF）／kill v292DfixLEAK1Off='1'。保存・sys・送信は変えない。 -->
 <script src="v292DfixOWNERON1-owner-defaults.js?cb=20261122-allonb-mem"></script><!-- ★OWNERON1 (laneOWNERON1): Owner（/auth/me の entitlement owner かつ active）でログイン中の端末だけ、PLACE1・SPKW1 を既定 ON。各機能の on() が呼ぶたびに聞く（読むだけ・書き込み 0）。各機能の Off 鍵が常に優先・全体 kill v292DfixOWNERON1Off=1。Owner 以外・未ログイン・不明 = 従来と同じ -->
 <script src="v292DfixACCT1-owner-account-trial.js?cb=20261122-allonb-mem"></script><!-- ★ACCT1（GPT #127-WN 優先3・#127-WP）: Owner のアカウントでログイン中なら、長期記憶の試し 4 つ（mem）と SCENE1 の b（scene1b・r3 から鍵なし）を端末の鍵なしで ON。kill v292DfixACCT1Off・v292DfixACCT1MemOff・v292DfixACCT1Scene1bOff。Owner の判定は OWNERON1 -->
 <script src="v292DfixPLACE2-hero-move.js?cb=20261123-unseen1"></script><!-- ★PLACE2（既定 OFF・鍵 v292DfixPLACE2On・kill v292DfixPLACE2Off）: 主人公の現在地（STORY の入力・本文）と同行 -->

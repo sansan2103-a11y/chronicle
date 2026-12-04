@@ -291,19 +291,22 @@
       return { text: flat([typeof t.narrative === 'string' ? t.narrative : '', pn.replace(/<[^>]{0,200}>/g, '')].join('\n')), says: says, conv: conv };
     });
   }
+  /* ★LP1f ⑥: 名前が出ただけ（来ていない・居ない・写真に写っている）は登場として数えない */
+  var LP1F_ABS = /^(?:は|が|も|の姿は|の姿が)?(?:まだ|もう|まだ誰も)?(?:来て(?:い)?ない|来ない|来なかった|来ていなかった|い(?:ない|なかった)|居(?:ない|なかった)|戻って(?:い)?ない|戻らな|見当たらな|姿がな)/;
+  function lp1fAbsent(s, p, f) { if (lsGet('v292DfixLP1fOff') === '1') return false; return LP1F_ABS.test(s.slice(p + f.length, p + f.length + 16)) || /写真|写って|映って|遺影|肖像/.test(s); }
   function evidence(T, forms, desc) {
-    var n = T.length, turns = 0, sayTurns = 0, last = -1, win = [], near = [], hitS = [];
+    var n = T.length, turns = 0, sayTurns = 0, last = -1, win = [], near = [], hitS = [], nextS = [];
     T.forEach(function (t, i) {
       var says = t.says.map(norm), say = forms.some(function (f) { return says.indexOf(f) >= 0; }), hit = say, ss = sents(t.text);
       ss.forEach(function (s, si) {
         if (desc && RECALL.test(s)) return; var here = false;
-        forms.forEach(function (f) { hitsIn(s, f, desc).forEach(function (p) { hit = here = true; win.push(s.slice(Math.max(0, p - 30), p + f.length + 30)); }); });
-        if (here) { near.push(s.slice(0, 80)); near.push((ss[si + 1] || '').slice(0, 40)); hitS.push(s.slice(0, 120)); }
+        forms.forEach(function (f) { hitsIn(s, f, desc).forEach(function (p) { if (lp1fAbsent(s, p, f)) return; hit = here = true; win.push(s.slice(Math.max(0, p - 30), p + f.length + 30)); }); });
+        if (here) { near.push(s.slice(0, 80)); near.push((ss[si + 1] || '').slice(0, 40)); hitS.push(s.slice(0, 120)); nextS.push([s.slice(0, 120), (ss[si + 1] || '').slice(0, 120)]); }
       });
       if (hit) { turns++; last = i; } if (say) sayTurns++;
     });
     var recent = last >= 0 && last >= n - 3, need = desc ? 3 : 2;
-    return { ok: recent && turns >= need, t: turns, s: sayTurns, recent: recent, need: need, win: win, near: near, hitS: hitS };
+    return { ok: recent && turns >= need, t: turns, s: sayTurns, recent: recent, need: need, win: win, near: near, hitS: hitS, nextS: nextS };
   }
   /* ---------- the story's registered characters (canonical-derived local state) ---------- */
   function castOf(S) {
@@ -370,16 +373,45 @@
   /* image-only appearance: look words found in the text near the handle (+ the roster's appearance words), above-the-chest wording (DESIGN §4). No free sentence. */
   var BELOW = /裸足|素足|スカート|ズボン|靴|ブーツ|草履|下駄|足袋|サンダル/;
   var CHEST = [[/緋袴/g, '白い小袖に赤い襟元の巫女装束']];
+  /* ★LP1f（水守町 長期プレイ 2026-12-04・Codex／Astra の再現・kill v292DfixLP1fOff='1' → 今までと同じ動き）:
+     自動アイコンの「絵に渡す外見」の作り方だけを直す（候補の判定に使う語彙 vis() と Worker の確認は変えない＝断られる要求を新しく作らない）。
+     ① 打ち消し: 「眼鏡を掛けていない」「翼を持たない」「角はない」「眼鏡のない」の語は外見にしない。
+     ② 持ち主: 「佐伯は丸眼鏡を掛けた森田に」は森田の眼鏡（佐伯に付けない）。「掛けて森田に渡した」（て形で前の主語の動作が続く）は佐伯のもの。登録していない人物にも同じ判定を使う。
+     ③ 語彙: 補聴器・丸眼鏡・白い髭・えくぼ・レインコート・カーディガン などを短い語に縮めずに外見へ残す（絵に渡す文だけ）。
+     ④ 着替え: 同じ種類の服（コート）が色違いで 2 つあるときは、後に書かれた方（名簿の外見を最後に読む）だけ残す。
+     ⑤ 次の文: 名前の文のすぐ後の文に、別の人の名前・人を指す語・台詞が無ければ、その文の外見も拾う（「青柳は入口に立った。黒いジャケットを着ている」）。
+     ⑥ 不在: 「志賀はまだ来ていない」「写真に写っている」の文は、その人の登場として数えない。 */
+  function lp1fOn() { return lsGet('v292DfixLP1fOff') !== '1'; }
+  var LP1F_NEG = /^(?:の|を|は|が|も)?(?:(?:掛け|かけ|着|つけ|付け|持た|生え|し|はめ|被っ|かぶっ|履い|巻い|生やし)(?:て(?:い|は)?)?)?(?:ない|無い|なかった|なく|ず|ません)/;
+  function lp1fNeg(tx, end) { return LP1F_NEG.test(String(tx).slice(end, end + 14)); }
+  var LP1F_GARX = 'レインコート|トレンチコート|ダウンジャケット|カーディガン|セーター|パーカー|ベスト|作業着|作業服|ジャンパー|ツナギ|つなぎ|法被|はっぴ|ネクタイ|スカーフ|ストール|ショール|割烹着|レインウェア|雨合羽|合羽';
+  var LP1F_X = [['clothes', new RegExp('(?:' + CC + ')?(?:' + LP1F_GARX + ')', 'g')],
+    ['accessory', new RegExp('(?:' + CC + ')?(?:補聴器|丸眼鏡|黒縁眼鏡|縁なし眼鏡|サングラス|鍵束|腕時計|懐中電灯|無線機|松葉杖|眼帯|ヘッドホン|イヤホン|イヤリング|ピアス|ヘアピン|カチューシャ|ヘルメット|キャップ|ニット帽|名札|腕章)', 'g')],
+    ['face', new RegExp('(?:' + CC + ')?(?:髭|ひげ)|えくぼ|眉に切れ目|切れ目の入った眉|太い眉|細い眉|皺だらけ|深い皺|頬の傷|額の傷', 'g')]];
+  function lp1fList(tx) {   /* vis(tx, true).list + the extra look words (for the image text only) */
+    var L = vis(tx, true).list.slice(); if (!lp1fOn()) return L;
+    LP1F_X.forEach(function (x) { var re = x[1], m; re.lastIndex = 0; while ((m = re.exec(tx))) { if (!m[0]) { re.lastIndex++; continue; } L.push({ s: x[0], w: m[0], at: m.index }); } });
+    return L;
+  }
+  var LP1F_GNOUN = new RegExp('(?:' + LP1F_GARX + '|' + GARMENTS + ')$');
+  function lp1fPost(out) {   /* ④ same garment noun → keep the last one */
+    if (!lp1fOn()) return out;
+    var last = {}; out.forEach(function (w, i) { var m = LP1F_GNOUN.exec(w); if (m) last[m[0]] = i; });
+    return out.filter(function (w, i) { var m = LP1F_GNOUN.exec(w); return !m || last[m[0]] === i; });
+  }
+  var LP1F_PERSON = /彼女|彼ら|彼は|彼が|少女|少年|女性|男性|女の子|男の子|老人|老婆|青年|男が|女が|男は|女は|男の|女の|人影|誰か/;
   function appearanceFrom(texts) {
-    var seen = {}, out = [];
+    var seen = {}, out = [], lp1f = lp1fOn();
     texts.forEach(function (tx) {
-      vis(tx, true).list.sort(function (a, b) { return a.at - b.at; }).forEach(function (x) {
+      (lp1f ? lp1fList(tx) : vis(tx, true).list).sort(function (a, b) { return a.at - b.at; }).forEach(function (x) {
         var w = x.w; if (BELOW.test(w)) return;
+        if (lp1f && lp1fNeg(tx, x.at + x.w.length)) return;
         for (var i = 0; i < CHEST.length; i++) w = w.replace(CHEST[i][0], CHEST[i][1]);
         if (seen[w]) return; seen[w] = 1; out.push(w);
       });
     });
     out = out.filter(function (w) { return !out.some(function (o) { return o !== w && o.indexOf(w) >= 0; }); });   /* 黒髪 inside 長い黒髪 */
+    out = lp1fPost(out);
     return out.join('、').slice(0, 400);
   }
 
@@ -516,6 +548,13 @@
       if (!why) {
         var cue = [c.nk].concat(c.vars, ev.near).join('。');
         var app = appearanceFrom(ev.hitS.concat([String(c.e.appr || '')]));   /* only the sentences that name the figure (not the next sentence) + the roster's appearance */
+        if (lp1fOn()) {   /* ★LP1f ②⑤: 持ち主の判定（ほかの人の名前・呼び名）＋すぐ後の文（ほかの人・人を指す語が無いときだけ） */
+          var oth1 = []; cast.forEach(function (o) { if (o.status !== 'DELETED' && o.name) oth1.push(flat(o.name)); }); Object.keys(bindings).forEach(function (b) { oth1.push(flat(b)); });
+          ros.forEach(function (e2) { if (e2 && typeof e2.handle === 'string') oth1.push(norm(e2.handle)); });
+          oth1 = oth1.filter(function (x, i2, a) { return x && x.length >= 2 && f.indexOf(x) < 0 && !f.some(function (y) { return y.indexOf(x) >= 0 || x.indexOf(y) >= 0; }) && a.indexOf(x) === i2; });
+          var seq = []; (ev.nextS || []).forEach(function (pr) { seq.push(pr[0]); var s2 = pr[1]; if (s2 && !LP1F_PERSON.test(s2) && !oth1.some(function (o) { return s2.indexOf(o) >= 0; }) && !f.some(function (y) { return s2.indexOf(y) >= 0; })) seq.push(s2); });
+          app = appearanceFromOwn(seq.concat([String(c.e.appr || '')]), f, desc, oth1, '');
+        }
         var nha = nhApp([String(c.e.appr || '')].concat(ev.hitS), c.e.kind); if (nha) app = nha.app;   /* ★iconx1 B: non-human / mixed → the labeled appearance */
         var ts = slotsU(cue), as = slotsU(app), both = Object.keys(as).filter(function (s) { return ts[s]; });
         if (!app) row.why = 'NO_LOOK';
@@ -549,7 +588,7 @@
       var a2 = null; try { a2 = (typeof root.__v292AliasFix === 'function') ? root.__v292AliasFix(w) : null; } catch (e) {}
       var an = (typeof a2 === 'string' && a2) ? norm(a2) : ''; return !!an && f.indexOf(an) >= 0; });
   }
-  function lastHitOf(T, f, desc) { for (var i = T.length - 1; i >= 0; i--) { var says = T[i].says.map(norm); if (f.some(function (x) { return says.indexOf(x) >= 0; })) return i; var ss = sents(T[i].text); for (var s = 0; s < ss.length; s++) { if (desc && RECALL.test(ss[s])) continue; if (f.some(function (x) { return hitsIn(ss[s], x, desc).length; })) return i; } } return -1; }
+  function lastHitOf(T, f, desc) { for (var i = T.length - 1; i >= 0; i--) { var says = T[i].says.map(norm); if (f.some(function (x) { return says.indexOf(x) >= 0; })) return i; var ss = sents(T[i].text); for (var s = 0; s < ss.length; s++) { if (desc && RECALL.test(ss[s])) continue; if (f.some(function (x) { return hitsIn(ss[s], x, desc).some(function (p) { return !lp1fAbsent(ss[s], p, x); }); })) return i; } } return -1; }
 
   /* ---------- ★W-MXREG (laneWMXREG 2026-11-08 · GPT #127-RI ② · Owner: every account, switched by the admin key mxreg1) ----------
      A REGISTERED NPC (opening speaker / 「NPCに昇格」/ fix641) that has no picture and no confirmed profile, seen in the turn just played under the MIDICON rules
@@ -580,7 +619,7 @@
   }
   /* the owner of a phrase at [at, end): a ref that follows it in the same clause within 8 chars (長い黒髪の女 / 白い上着を着た女) — otherwise the last ref before it — otherwise the hit name itself */
   function mxrOwn(s, refs, at, end) {
-    for (var i = 0; i < refs.length; i++) { var r = refs[i]; if (r.at >= end) { var gap = s.slice(end, r.at); if (gap.length <= 8 && !/[、，,]/.test(gap)) return r.own === 1; break; } }
+    for (var i = 0; i < refs.length; i++) { var r = refs[i]; if (r.at >= end) { var gap = s.slice(end, r.at); if (gap.length <= 8 && !/[、，,]/.test(gap) && !(lp1fOn() && /(?:て|で|って|んで)$/.test(gap))) return r.own === 1;   /* ★LP1f ②: 「掛けて森田に」は森田に掛からない */ break; } }
     var prev = null; refs.forEach(function (r) { if (r.at < at) prev = r; });
     return prev ? prev.own === 1 : true;
   }
@@ -589,14 +628,16 @@
     texts.forEach(function (tx) {
       var refs = mxrRefs(tx, forms, desc, others, rg), m; MXR_OLD.lastIndex = 0;
       while ((m = MXR_OLD.exec(tx))) if (mxrOwn(tx, refs.filter(function (r) { return !(r.at < m.index + m[0].length && r.end > m.index); }), m.index, m.index + m[0].length)) old = true;
-      vis(tx, true).list.sort(function (a, b) { return a.at - b.at; }).forEach(function (x) {
+      (lp1fOn() ? lp1fList(tx) : vis(tx, true).list).sort(function (a, b) { return a.at - b.at; }).forEach(function (x) {
         var w = x.w; if (BELOW.test(w)) return;
+        if (lp1fOn() && lp1fNeg(tx, x.at + x.w.length)) return;
         if (!mxrOwn(tx, refs, x.at, x.at + x.w.length)) return;
         for (var i = 0; i < CHEST.length; i++) w = w.replace(CHEST[i][0], CHEST[i][1]);
         if (seen[w]) return; seen[w] = 1; out.push(w);
       });
     });
     out = out.filter(function (w) { return !out.some(function (o) { return o !== w && o.indexOf(w) >= 0; }); });
+    out = lp1fPost(out);
     if (old && out.length && !out.some(function (w) { return /老/.test(w); })) out.unshift('老人');
     return out.join('、').slice(0, 400);
   }
@@ -878,7 +919,7 @@
     dryRunReg: function (by) { var S = state(), id = sid(); if (!S || !id) return null; return regSelect(S, rec(), id, by || {}); },   /* ★MXREGFIX1: test / diagnosis (reads only, no request) */
     regDryRun: function (by) { var S = state(), id = sid(); if (!S || !id) return null; return regSelect(S, rec(), id, (by && typeof by === 'object') ? by : {}); },   /* ★W-MXREG diagnosis: by = { character_id: 1 } of characters that have a picture */   /* diagnosis / test only (an explicit action): skips the played-turn check; the Worker still requires the figure in its newest turn */
     promoExtra: promoExtra,   /* ★PROMOICON1 r2 */
-    __t: { alias1On: alias1On, alias1Of: alias1Of, gaOk: gaOk, gaEvidence: gaEvidence, gaAnchors: gaAnchors, rosterCount: rosterCount, slotsU: slotsU, nhApp: nhApp, select: select, aliasInfo: aliasInfo, lastHitOf: lastHitOf, traceRun: traceRun, icfLocal: icfLocal, isRoleish: isRoleish, apposition: apposition, f641Live: f641Live, promotedSoon: promotedSoon, norm: norm, dispKey: dispKey, generic: generic, isDesc: isDesc, vis: vis, axes: axes, evidence: evidence, turnsOf: turnsOf, identityA: identityA, descIdentity: descIdentity, appearanceFrom: appearanceFrom, kindOf: kindOf, hitsIn: hitsIn, tailGender: tailGender }
+    __t: { alias1On: alias1On, alias1Of: alias1Of, gaOk: gaOk, gaEvidence: gaEvidence, gaAnchors: gaAnchors, rosterCount: rosterCount, slotsU: slotsU, nhApp: nhApp, select: select, aliasInfo: aliasInfo, lastHitOf: lastHitOf, traceRun: traceRun, icfLocal: icfLocal, isRoleish: isRoleish, apposition: apposition, f641Live: f641Live, promotedSoon: promotedSoon, norm: norm, dispKey: dispKey, generic: generic, isDesc: isDesc, vis: vis, axes: axes, evidence: evidence, turnsOf: turnsOf, identityA: identityA, descIdentity: descIdentity, appearanceFrom: appearanceFrom, appearanceFromOwn: appearanceFromOwn, lp1fAbsent: lp1fAbsent, kindOf: kindOf, hitsIn: hitsIn, tailGender: tailGender }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(typeof window !== 'undefined' ? window : this);
