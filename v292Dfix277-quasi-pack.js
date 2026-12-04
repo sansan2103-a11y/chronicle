@@ -1047,6 +1047,9 @@
   function nm1InNarr(W, plain){ return new RegExp('(?:^|[^ぁ-んァ-ヶー一-龥々])' + nm1Esc(W) + '(?:は|が|の|も|と名乗|と言った|ちゃん|さん)').test(plain) || new RegExp('^' + nm1Esc(W) + '(?:は|が|の|も)').test(plain); }
   /* 台詞の中身から名乗りの名前の候補を取り出す（地の文に出ることは呼び出し側で確かめる） */
   var nm1Opt = null;
+  var NM1_ASK = /(?:お?名前|お名|名)(?:は|を|って)?[^。！？!?「」]{0,10}[？?]|(?:なんて|何て|何と|なんと)(?:お)?呼|名乗(?:れ|って|りなさい|りたまえ)|どなた|(?:あなた|あんた|君|きみ|お前|おまえ|そちら|そなた)(?:は|って)?[、\s　]*(?:誰|だれ|何者)|(?:誰|だれ)(?:だ|です|なの|なんだ)[^。「」]{0,4}[？?]/;
+  var NM1_ASK_NOT = /知らな|忘れ|覚えて(?:い)?な|いらな|関係な|どうでも/;
+  function nm1Asks(x){ var t = String(x || ''); return !!t && NM1_ASK.test(t) && !NM1_ASK_NOT.test(t); }
   function nm1Names(body){
     var b = String(body || '').replace(/『[^』]*』/g, ''), out = [], m;
     if (/(この子|あの子|その子|あの人|その人|彼女|彼は|だって|って言って|らしい|を探し|を知って|を見なかった)/.test(b)) return out;   /* 他人の名前を伝える文 */
@@ -1068,12 +1071,11 @@
     /* ★LP1a（水守町 長期プレイ 2026-12-04・kill v292DfixLP1aOff）: 用務員の台詞「段差、あるよ」の先頭の語「段差」が名乗りと読まれ、
        地の文の「段差の手前」で通って 呼び名→段差 が結ばれ、過去のカードまで「段差」に書き換わった。
        名前だけで始まる答えのうち、です／だよ の付かない裸の語は、すぐ後に同じ語で終わる言い直し（「みお。三田みお」）があるか、
-       opt.asked（このターンか直前のターンで名前を尋ねている）のときだけ候補にする。
+       その台詞を言った本人が名前を尋ねられた直後（nm1Opt.asked・r2）のときだけ候補にする。どもり（「み、美咲」）だけでは候補にしない（r2）。
        「名字だけど、志賀です」「町内会の佐伯です」のように、名字・所属のあとに 名前＋です と続く自己紹介は新たに候補にする。 */
-    var lp1Stutter = (function(){ var x = b.replace(/^[\s　…‥・、。ー—―]+/, '').replace(/^(?:うん|ええ|はい|あの|えっと)[、。…\s　]+/, ''); var mm = /^([^、。…\s　])、/.exec(x); return mm ? mm[1] : ''; })();   /* どもり「み、美咲」は名乗り */
     var lp1a = false; try { lp1a = localStorage.getItem('v292DfixLP1aOff') !== '1'; } catch(eLa){ lp1a = false; }
     parts.forEach(function(p, pi){ var q = p.replace(/(?:だよ|です)$/, ''); if (/[？?]$/.test(p) || /(ちゃん|さん|くん|君|様)$/.test(p) || /(じゃな|ではな)/.test(p)) return;
-      if (lp1a && p === q && !(nm1Opt && nm1Opt.asked) && !(pi === 0 && lp1Stutter && !/[あぁえぇおぉうぅんはねほいぃへ]/.test(lp1Stutter))){ var nx = parts[pi + 1] || ''; if (!(nx.length > q.length && nx.slice(-q.length) === q)) { nm1Drop('lp1a-bare-leading-word'); return; } }
+      if (lp1a && p === q && !(nm1Opt && nm1Opt.asked)){ var nx = parts[pi + 1] || ''; if (!(nx.length > q.length && nx.slice(-q.length) === q)) { nm1Drop('lp1a-bare-leading-word'); return; } }
       if (q.length >= 2 && q.length <= 8 && !/[をにがはでへと]$/.test(q)) add(q, 'name-leading'); });
     if (lp1a){
       var re4 = new RegExp('(?:^|[、。…！？!?\\s　])(?:名字|苗字|姓)(?:だけど|だけどね|は|なら|で言うと)?[、\\s　]*' + NM + '(?:です|だよ|っす)(?![かね？?])', 'g');
@@ -1113,14 +1115,15 @@
       var prev = turnIdx > 0 ? S.turns[turnIdx - 1] : null;
       var plain = nm1Plain(turn.narrative) + '\n' + nm1Plain(prev && prev.narrative);
       var sets = [{ t: turn, i: turnIdx }]; if (prev) sets.push({ t: prev, i: turnIdx - 1 });
-      /* ★LP1a: このターンか直前のターンで名前を尋ねているか（入力・台詞） */
-      var ASK = /名前|お名前|なんて呼|何て呼|名乗|どなた|誰(?:だ|です|なの|なんだ)?[？?]/;
-      var askTx = [String(turn.playerText || ''), String((prev && prev.playerText) || '')];
-      [turn, prev].forEach(function(tt){ ((tt && tt._convSays) || []).forEach(function(c){ if (c && c.say) askTx.push(String(c.say)); }); });
-      nm1Opt = { asked: askTx.some(function(x){ return ASK.test(x); }) };
+      /* ★LP1a r2（GPT 裁定 2026-12-05）: 「名前を尋ねられた」は、その台詞を言った本人が尋ねられたときだけ。
+         同じターンのすぐ前の台詞（別の人）が名前を尋ねている、または、そのターンの最初の台詞で、プレイヤーの入力が名前を尋ねている。
+         「名前なんて知らない」「名前を忘れた」は尋ねていない。前のターンの問いや、ほかの人への問いは数えない（あいまいなら結ばない）。 */
       sets.forEach(function(st){
-        ((st.t && st.t._convSays) || []).forEach(function(c){
+        var says = (st.t && st.t._convSays) || [];
+        says.forEach(function(c, ci){
           if (!c || !c.who) return;
+          var pv = ci > 0 ? says[ci - 1] : null;
+          nm1Opt = { asked: pv ? (!!pv.who && String(pv.who) !== String(c.who) && nm1Asks(pv.say)) : nm1Asks(st.t && st.t.playerText) };
           var who = String(c.who), cands = nm1Names(c.say);
           if (cands.some(function(o){ return nm1Registered(o.w, cast); })){ nm1Drop('names-registered-person'); return; }   /* ★r2: 登録人物の名を名乗る台詞では何も結ばない（呼び名は呼び名のまま） */
           cands.forEach(function(o){
@@ -1157,7 +1160,7 @@
       return wrote;
     } catch(e){ nm1Opt = null; nm1Last.last = 'threw'; return 0; }
   }
-  try { window.__v292Dfix277Naming1 = { on: nm1On, turn: naming1Turn, names: nm1Names, isLabel: nm1IsLabel, diag: function(){ return JSON.parse(JSON.stringify(nm1Last)); } }; } catch(_nm1){}
+  try { window.__v292Dfix277Naming1 = { on: nm1On, turn: naming1Turn, names: nm1Names, asks: nm1Asks, isLabel: nm1IsLabel, diag: function(){ return JSON.parse(JSON.stringify(nm1Last)); } }; } catch(_nm1){}
   /* ============ /NAMING1 ============ */
 
   function ptDiag(){ return { version: 'PRENAME_WHO_TRANSITION/v1.4', on: ptOn(), killed: ptKilled(),

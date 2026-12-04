@@ -488,6 +488,14 @@ try {
 } catch (e) {
   check('LP1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- NH2 (2026-12-05): an unknown creature of the roster → 「姿：…」 draft for the auto icon ----------
+try {
+  const n2 = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'nh2.test.mjs'), site], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(n2.stdout || '');
+  check('NH2: without the Worker capability (root nh2) / not the Owner / hidden story / kill = the previous selection; with it an unknown creature of the roster becomes a candidate with a 姿 draft; the evidence check (name removed, same count / material) and the pre-send root re-read work', /^OK nh2/m.test(ok) && n2.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('NH2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);

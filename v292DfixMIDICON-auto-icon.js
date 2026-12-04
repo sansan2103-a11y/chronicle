@@ -191,8 +191,9 @@
     return { ok: recent && turns >= 3, t: turns, recent: recent, need: 3, win: win, near: near, hitS: hitS, latest: n > 0 && last === n - 1, multi: multi, conflict: conflict };
   }
   /* ★iconx1 B: look slots + the nh1 dictionary's part slots (only while nh1 is ON); the labeled non-human appearance */
-  function nh2N() { var N = NH(); return (N && typeof N.nh2On === 'function' && N.nh2On()) ? N : null; }   /* ★NH2: the Worker knows 姿 (root nh2) + nh1 ON + not killed */
-  function slotsU(text) { var s = vis(text).slots, o = {}; for (var k in s) o[k] = 1; var N = NH(); if (N) { var x = N.slotsJa(text); for (var k2 in x) o[k2] = 1; var N2 = nh2N(); if (N2) { var y = N2.nh2Slots(text); for (var k3 in y) o[k3] = 1; } } return o; }
+  /* ★NH2 (r2): the Worker knows 姿 (root nh2) + nh1 ON + the Owner's account + not killed + not a hidden (Vault) story */
+  function nh2N(id) { var N = NH(); if (!N || typeof N.nh2On !== 'function' || !N.nh2On()) return null; try { if (id && vaultHidden(id)) return null; } catch (e) { return null; } return N; }
+  function slotsU(text) { var s = vis(text).slots, o = {}; for (var k in s) o[k] = 1; var N = NH(); if (N) { var x = N.slotsJa(text); for (var k2 in x) o[k2] = 1; } return o; }
   function nhApp(texts, rosterKind) {
     var N = NH(); if (!N) return null;
     var d = N.draft(texts.join('。'), { rosterKind: rosterKind, isVisual: function (x) { return vis(x, true).nTokens > 0; } });
@@ -557,11 +558,18 @@
           app = appearanceFromOwn(seq.concat([String(c.e.appr || '')]), f, desc, oth1, '');
         }
         var nha = nhApp([String(c.e.appr || '')].concat(ev.hitS), c.e.kind);
-        { var N2a = nh2N(), n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind) : null; if (n2) nha = n2; }   /* ★NH2: an unknown creature of the roster → 「姿：…」 from the roster's own appearance text */
+        /* ★NH2: an unknown creature of the roster (a proper name, not a generic word) → 「姿：…」 from the roster's own appearance text.
+           The check is the Worker's: the sentences about the figure, its own name removed, share a creature clue with the 姿 text; a leg / arm count the text contradicts = no request. */
+        var n2 = null; { var N2a = (!desc && !ga) ? nh2N(id) : null; n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind) : null;
+          if (n2) { var sh2 = N2a.nh2ShapeOf(n2.app), cue2 = ev.near.join('。'); f.forEach(function (x) { if (x) cue2 = cue2.split(x).join('\u0001'); });
+            var e2 = N2a.nh2Evidence(cue2, sh2 ? sh2.ja : ''); if (!e2.ok) { row.why = e2.why === 'FEW' ? 'FEW_FEATURES_NAMED:NH2' : 'APPEARANCE_CONFLICT:NH2_' + e2.why; }
+            else if (so.nw && typeof so.nw[hk(c.nk)] === 'number' && so.nw[hk(c.nk)] > Date.now()) row.why = 'NH2_WAIT';   /* the Worker could not translate it a moment ago: other figures go first */
+            nha = n2; } }
         if (nha) app = nha.app;   /* ★iconx1 B: non-human / mixed → the labeled appearance */
         var ts = slotsU(cue), as = slotsU(app), both = Object.keys(as).filter(function (s) { return ts[s]; });
-        if (!app) row.why = 'NO_LOOK';
-        else if (!desc && !both.length) row.why = 'FEW_FEATURES_NAMED';   /* ★mx3-c: = the Worker (a look clue in the text AND in the image-only appearance) */
+        if (row.why) { /* ★NH2: decided above */ }
+        else if (!app) row.why = 'NO_LOOK';
+        else if (!n2 && !desc && !both.length) row.why = 'FEW_FEATURES_NAMED';   /* ★NH2: a 姿 draft was checked above (nh2Evidence) */   /* ★mx3-c: = the Worker (a look clue in the text AND in the image-only appearance) */
         else if (desc && (both.length < 2 || !both.some(function (s) { return s !== 'hair'; }))) row.why = 'FEW_FEATURES:' + both.sort().join('+');
         else {
           var kind = nha ? nha.kind : kindOf(cue), gender = tailGender(c.nk) || (/女性|少女|女の子|彼女|の女|老婆|娘/.test(String(c.e.appr || '')) ? '女性' : /男性|少年|男の子|の男|老人/.test(String(c.e.appr || '')) ? '男性' : '');
@@ -573,7 +581,7 @@
           }
           if (!row.why) {
             var traits = []; if (kind !== 'human') Object.keys(TRAIT_CUE).forEach(function (k) { if (traits.length < 4 && TRAIT_CUE[k].test(cue)) traits.push(k); });
-            C.push({ disp: disp, key: c.key, nk: c.nk, vars: ga ? [] : c.vars, desc: desc, last: ev ? T.length : 0, t: ev.t, lastHit: ga ? T.length - 1 : lastHitOf(T, f, desc), appearance: app, gender: gender, kind: kind, traits: traits }); if (ga) C[C.length - 1].ga = 1;
+            C.push({ disp: disp, key: c.key, nk: c.nk, vars: ga ? [] : c.vars, desc: desc, last: ev ? T.length : 0, t: ev.t, lastHit: ga ? T.length - 1 : lastHitOf(T, f, desc), appearance: app, gender: gender, kind: kind, traits: traits }); if (ga) C[C.length - 1].ga = 1; if (n2) C[C.length - 1].nh2 = 1;
           }
         }
       }
@@ -781,6 +789,11 @@
     Promise.resolve().then(function () { return G.authorize(id); }).then(function (a) { if (a === exp) go(); else stop(String(a || 'unknown').toUpperCase().slice(0, 16)); }, function () { stop('THREW'); }); }
   function ensureSend(id, n, p) {   /* ★W-MXREG: the request 2 of the turn, split out so the registered path uses the same answer handling */
       if (!p.__vgOk) return vgAuth(id, function () { ensureSend(id, n, Object.assign({}, p, { __vgOk: 1 })); }, function (w) { finish('VAULT_GATE', 'AUTH_' + w); });   /* ★VAULTSEND1 */
+      if (p.nh2 && !p.__nh2Ok) {   /* ★NH2 (r2): a 姿 draft is sent only when the Worker says nh2 NOW (a rollback / kill after this tab was opened) and never for a hidden story */
+        if (vaultHidden(id)) return finish('NH2_OFF', 'VAULT');
+        var N2s = NH(); if (!N2s || typeof N2s.nh2Fresh !== 'function') return finish('NH2_OFF', 'NO_MODULE');
+        return N2s.nh2Fresh(function (ok) { if (ok) ensureSend(id, n, Object.assign({}, p, { __nh2Ok: 1 })); else finish('NH2_OFF', 'WORKER'); });
+      }
       if (vaultHidden(id) && !vgSticky(id)) {   /* ★MXVAULT1: checked again right before the write; the appearance keeps only the VICON1-clean look phrases (the Worker keeps only those found in the story text) */
         var vw = mxvWhy(id) || (X.mxv === id ? '' : 'WORKER_OFF'); if (vw) return finish('VAULT_GATE', vw);
         if (mxvSecret(p.key)) return finish('VAULT_HANDLE');   /* r2: the handle is a name (often katakana), so only the secret marks are checked; it goes to the Worker only, never to a provider */
@@ -814,6 +827,7 @@
         if (st === 200 && rj) return finish('OTHER_' + String(rj.status || '').slice(0, 20));
         if (st === 409 && code === 'MX_TURN_MISMATCH') { stats.mismatch++; var S3 = state(); if (S3 && S3.turns.length === n && rj && typeof rj.turn_count === 'number' && rj.turn_count < n && mmRetry(n)) return finish('TURN_MISMATCH_RETRY', { local: n, server: rj.turn_count, w: 1 }); return finish('TURN_MISMATCH_W'); }
         var rk = reasonKind(st, code, rj);   /* ★mx3-c: never shown on the screen (the initial stays); never retried automatically */
+        if (rk === 'not_yet' && NOT_YET[code] && p.nh2 && rj && (rj.why === 'NH2_UNRESOLVED' || rj.why === 'NH2_OFF')) { so2.nw = so2.nw || {}; so2.nw[hk(p.nk)] = Date.now() + (rj.why === 'NH2_OFF' ? 3600000 : 660000); var nwk = Object.keys(so2.nw); if (nwk.length > 30) delete so2.nw[nwk[0]]; }   /* ★NH2 (r2): while the Worker's failure memory lasts (10 min) this figure is not the candidate (others go first) */
         if (rk === 'not_yet' && NOT_YET[code]) { so2.ny = so2.ny || {}; so2.ny[hk(p.nk)] = p.t || 0; var nyk = Object.keys(so2.ny); if (nyk.length > 30) delete so2.ny[nyk[0]]; recSave(r2); stats.notYet++; return finish('NOT_YET', code); }
         if (rk === 'identity') { so2.h[hk(p.nk)] = String(code || st).slice(0, 32);
           if (rj && typeof rj.extra_id === 'string' && MX_ID_RE.test(rj.extra_id)) { so2.ak = so2.ak || {}; [p.nk].concat(p.vars).forEach(function (f) { so2.ak[hk(f)] = rj.extra_id; }); var akk = Object.keys(so2.ak); if (akk.length > 40) delete so2.ak[akk[0]];

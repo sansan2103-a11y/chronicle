@@ -239,9 +239,9 @@
     } catch(e){ _stat.err++; return null; }
   }
 
-  /* ★LP1g（水守町 T39・kill v292DfixLP1gOff='1'）: 本文の独立した行に「篠原澪|姿勢:台車越しに前方を見ている|感情:早く離れたい」の形の状態メモが出た。
+  /* ★LP1g（水守町 T39・r2 = 既定は数えるだけ・試験の鍵 v292DfixLP1gOn='1' で取り除く・kill v292DfixLP1gOff='1'）: 本文の独立した行に「篠原澪|姿勢:台車越しに前方を見ている|感情:早く離れたい」の形の状態メモが出た。
      縦棒で区切り、決まった欄の名前（姿勢・感情・からだ・こころ・目的…）が 2 つ以上ある行だけを取り除く（台詞・地の文・引用の中は対象外）。 */
-  function lp1gOn(){ try { return localStorage.getItem('v292DfixLP1gOff') !== '1'; } catch(e){ return false; } }
+  function lp1gOn(){ try { return localStorage.getItem('v292DfixLP1gOn') === '1' && localStorage.getItem('v292DfixLP1gOff') !== '1'; } catch(e){ return false; } }   /* ★LP1g r2（GPT 裁定 2026-12-05）: 既定は数えるだけ（物語の中のカルテ・ステータス表示を消さない）。取り除くのは試験の鍵 v292DfixLP1gOn='1' のときだけ */
   var LP1G_F = '姿勢|感情|状態|からだ|こころ|目的|位置|場所|居場所|傷|負傷|体|心|行動|表情|呼吸|意図|関係|未解決|本能|反応|声|服装|所持品|持ち物';
   var LP1G_RX = new RegExp('^\\s*[^|｜「」『』:：]{1,20}\\s*[|｜]\\s*(?:' + LP1G_F + ')\\s*[:：]');
   function lp1gPipe(l){

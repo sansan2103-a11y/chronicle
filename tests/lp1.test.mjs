@@ -1,7 +1,7 @@
 // LP1 (水守町 長期プレイ 2026-12-04, Codex / Astra reproductions): synthetic data only, vm sandbox, no network.
 //   LP1a fix277 NAMING1: a bare leading word (「段差、あるよ」) is no self-naming; 名字だけど／所属の 〜です are; the 段差 chain no longer links.
 //   LP1f MIDICON: negation, owner of a look phrase (た-form vs て-form), longer look words, last garment wins, the next sentence, absence.
-//   LP1g LEAK1: 「名前|姿勢:…|感情:…」 lines are removed (not quotes, not a table, not when the text would be empty).
+//   LP1g LEAK1 (r2): 「名前|姿勢:…|感情:…」 lines are counted only by default; removed with the test key v292DfixLP1gOn (not quotes, not a table, not when the text would be empty).
 //   LP1e fix377: hiragana わし is counted (not こわしは).
 //   Every kill switch restores the old output.
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -24,7 +24,7 @@ function box(file, ls0, extra) {
   A(names('あの人は町内会の佐伯です').length === 0, 'LP1a other person');
   A(names('森田です。この公民館の管理をしてます').indexOf('森田') >= 0, 'LP1a 森田です');
   A(names('……みお。三田みお。').indexOf('みお') >= 0, 'LP1a restated');
-  A(names('み、美咲。').indexOf('美咲') >= 0, 'LP1a stutter');
+  A(names('み、美咲。').length === 0, 'LP1a r2: a stutter alone is no self-naming', names('み、美咲。'));
   A(names('あ、段差').length === 0 && names('志賀ですか？').length === 0, 'LP1a interjection / question');
   const S = () => ({ cast: { hero: { name: '篠原 澪' }, npcs: [{ name: '柊 真白' }] }, turns: [
     { narrative: '作業着の年配の女性が保健室の奥から顔を出した。', playerText: '', _convSays: [{ who: '作業着の年配の女性', say: '先生？ あたしは用務員。' }] },
@@ -32,6 +32,17 @@ function box(file, ls0, extra) {
   const on = box('v292Dfix277-quasi-pack.js', {}, { S: S() }), off = box('v292Dfix277-quasi-pack.js', { v292DfixLP1aOff: '1' }, { S: S() });
   A(on.__v292Dfix277Naming1.turn(on.S.turns[1], 1) === 0, 'LP1a chain: no link');
   A(off.__v292Dfix277Naming1.turn(off.S.turns[1], 1) === 1, 'LP1a chain: kill reproduces the old link');
+  // r2: "asked" = the question is put to the speaker of the line (player's input for the first line of the turn / the line just before by someone else)
+  const G = (t1) => ({ cast: { hero: { name: '篠原 澪' }, npcs: [{ name: '柊 真白' }] }, turns: [
+    { narrative: '夜間警備の若い男が懐中電灯を向けた。', playerText: '', _convSays: [{ who: '夜間警備の若い男', say: 'そこで止まって' }] }, t1], save() {} });
+  const run = (t1) => { const c = box('v292Dfix277-quasi-pack.js', {}, { S: G(t1) }); return c.__v292Dfix277Naming1.turn(c.S.turns[1], 1); };
+  const NAR = '夜間警備の若い男は名札を指で叩いた。志賀は懐中電灯を下げた。';
+  A(run({ narrative: NAR, playerText: 'あなたの名前は？', _convSays: [{ who: '夜間警備の若い男', say: '志賀。' }] }) === 1, 'LP1a r2: asked by the player → the bare answer links');
+  A(run({ narrative: NAR, playerText: '名前なんて知らない', _convSays: [{ who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r2: 名前なんて知らない is no question');
+  A(run({ narrative: NAR, playerText: '廊下を進む', _convSays: [{ who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r2: not asked → no link');
+  A(run({ narrative: NAR, playerText: '', _convSays: [{ who: '柊 真白', say: 'あの、お名前は？' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 1, 'LP1a r2: asked by the line just before (another speaker)');
+  A(run({ narrative: NAR, playerText: 'あなたの名前は？', _convSays: [{ who: '柊 真白', say: '寒いね' }, { who: '夜間警備の若い男', say: '志賀。' }] }) === 0, 'LP1a r2: the question is not right before this line → no link');
+  const A2 = box('v292Dfix277-quasi-pack.js', {}).__v292Dfix277Naming1; if (typeof A2.asks === 'function') A(A2.asks('君は誰だ？') && A2.asks('なんて呼べばいい') && !A2.asks('名前を忘れたんだ') && !A2.asks('いい天気だ'), 'LP1a r2: asks()');
 }
 // ---- LP1f
 {
@@ -58,10 +69,12 @@ function box(file, ls0, extra) {
 {
   const g = off => box('v292DfixLEAK1-nonstory-lines.js', off ? { v292DfixLP1gOff: '1' } : {}).__v292DfixLEAK1.gate;
   const nar = '澪は台車を押した。\n篠原澪|姿勢:台車越しに前方を見ている|感情:早く離れたい\n柊真白|姿勢:左足を浮かせている|感情:不安\n「……平気」と真白が言った。\n時刻表|発車:22時|到着:23時';
-  A(g(false)(nar, null, null) === '澪は台車を押した。\n「……平気」と真白が言った。\n時刻表|発車:22時|到着:23時', 'LP1g removed', g(false)(nar, null, null));
-  A(g(true)(nar, null, null) === nar, 'LP1g kill');
-  A(g(false)('篠原澪|姿勢:立っている|感情:怖い', null, null) === '篠原澪|姿勢:立っている|感情:怖い', 'LP1g never empty');
-  A(g(false)('「篠原澪|姿勢:立つ|感情:怖い」と書かれていた', null, null) === '「篠原澪|姿勢:立つ|感情:怖い」と書かれていた', 'LP1g quote kept');
+  const gOn = box('v292DfixLEAK1-nonstory-lines.js', { v292DfixLP1gOn: '1' }).__v292DfixLEAK1.gate;
+  A(g(false)(nar, null, null) === nar, 'LP1g r2: default = count only (the text is not changed)');
+  A(gOn(nar, null, null) === '澪は台車を押した。\n「……平気」と真白が言った。\n時刻表|発車:22時|到着:23時', 'LP1g r2: removed only with the test key', gOn(nar, null, null));
+  A(box('v292DfixLEAK1-nonstory-lines.js', { v292DfixLP1gOn: '1', v292DfixLP1gOff: '1' }).__v292DfixLEAK1.gate(nar, null, null) === nar, 'LP1g kill');
+  A(gOn('篠原澪|姿勢:立っている|感情:怖い', null, null) === '篠原澪|姿勢:立っている|感情:怖い', 'LP1g never empty');
+  A(gOn('「篠原澪|姿勢:立つ|感情:怖い」と書かれていた', null, null) === '「篠原澪|姿勢:立つ|感情:怖い」と書かれていた', 'LP1g quote kept');
 }
 // ---- LP1e
 {

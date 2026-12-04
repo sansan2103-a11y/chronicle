@@ -736,6 +736,8 @@
           var _seg = _segs[parseInt(_ti, 10) + 1] || '', _nthT = 0;
           for (var _q = 0; _q < i; _q++){ if (cards[_q].getAttribute('data-t66') !== _ti) continue; var _t2 = cards[_q].querySelector('.dlg-text'); if (_t2 && (_t2.textContent || '').trim() === tx) _nthT++; }
           beat = _seg ? findBeat(_seg, nm, tx, _nthT) : '';
+        } else if (lp1cOn() && _ti == null && allNarr.split(tx).length > 2) {
+          beat = '';   /* ★LP1c r2（GPT 裁定）: 元のターンが分からず、同じ台詞が本文に 2 回以上ある → 別のターンの動作を付けるより、添え書きなし */
         } else {
         var _nth = 0; if (!sp1Off()){ for (var _p = 0; _p < i; _p++){ var _t = cards[_p].querySelector('.dlg-text'); if (_t && (_t.textContent || '').trim() === tx) _nth++; } }   // SP1-A: 同文カードの序数
         beat = findBeat(allNarr, nm, tx, _nth);
@@ -1338,7 +1340,8 @@
       var existing = collectExistingKeys(stream);
       /* ★LP1b（水守町 長期プレイ 2026-12-04・kill v292DfixLP1bOff）: 同じ人が別のターンで同じ短い台詞（「……平気」「……ありがとう」）を言うと、
          最初のターンのカードだけが「既にある」とされ、後のターンのカードが出なかった。同じ台詞のカードは「その台詞が出たターンの数」まで出す
-         （同じターンの中の重複は 1 枚のまま。何度呼ばれても数は増えない）。 */
+         （同じターンの中の重複は 1 枚のまま。何度呼ばれても数は増えない）。r2（GPT 裁定 2026-12-05）: 直前のターンの長い台詞を再掲とみなす条件は外した
+         （本当に同じ台詞を続けて言った回を消さない。再掲は会話データを作る入口の判定に任せる）。 */
       var lp1bOn = false; try { lp1bOn = localStorage.getItem('v292DfixLP1bOff') !== '1'; } catch(eLb){ lp1bOn = false; }
       var lp1bHave = lp1bOn ? countExistingKeys(stream) : null, lp1bOcc = Object.create(null), lp1bTurn = Object.create(null);
       // v292Dfix89: fix66 runs last, so remove non-speech cards that EARLIER
@@ -1445,7 +1448,6 @@
           var k = dialogueKey(sp, d.text);
           if (lp1bOn){
             if (lp1bTurn[k + '#' + i]) continue;
-            if (lp1bTurn[k + '#' + (i - 1)] && String(d.text || '').length >= 12) continue;   /* 直前のターンの長い台詞のくり返し＝再掲とみなして足さない */
             lp1bTurn[k + '#' + i] = 1; lp1bOcc[k] = (lp1bOcc[k] || 0) + 1;
             if (lp1bOcc[k] <= (lp1bHave[k] || 0)) continue;
           } else if (existing[k]) continue;
