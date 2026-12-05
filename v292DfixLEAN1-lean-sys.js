@@ -102,7 +102,7 @@
      '6'＝GPT の短い案（共通の原則だけ）／'7'＝痛み以外（恐怖・絶望・驚き・怒り・恥ずかしさ）と、そのあとの動き・判断・話し方への残り方を 1 文に入れ、強さの段は残した案。どちらも system は変えない */
   var ADD_R6D = '（強い出来事を受けた人物は、その瞬間の反応を性格・身体状態・状況に応じて具体的に示す。激痛や切迫した恐怖では、発声可能なら悲鳴や唸りも実際の台詞として描く。衝撃の大きさは動作・判断・発話にも反映し、次の回に突然元どおりにしない。軽い出来事を誇張せず、反応の形を画一化しない。）';
   var ADD_R7D = '（今回の本文で誰かが強い出来事を受けたら、その人物の最初の反応を、その瞬間の声でまず書く。痛み・恐怖・絶望・驚き・怒り・恥ずかしさのどれでも、強いほど大きく、その人物の性格に合った形にする。骨が折れる・肉を裂かれるほどの痛みや、命の危険を感じる恐怖なら、ふつうの人物は抑えきれない叫びを、かぎかっこの台詞に音のまま書く。こらえる性格の人物は唸りや短い声にするが、それも必ずかぎかっこの中に書く。「声にならない」「声を出さなかった」で済ませない。受けた衝撃は、そのあとの動き・判断・話し方にも残す。前の回と同じ音や言い回しをくり返さず、軽い出来事を大げさにしない。）';
-  /* ★REACT2（2026-12-05・既定 OFF・試験の鍵 v292DfixREACT1On='8'）: 悲鳴の指示のぶつかりを 1 つにまとめる置き換え（Owner 12-05 10:38「1 で進めて」）。
+  /* ★REACT2（2026-12-05・既定 ON＝'8'・全端末。前の形へ戻す鍵 v292DfixREACT1On='4'／全部止める v292DfixREACT1Off='1'）: 悲鳴の指示のぶつかりを 1 つにまとめる置き換え（Owner 12-05 10:38「1 で進めて」）。
      今の '4' は「強いほど大きく長く」「声にならないで済ませない」を恐怖・痛みの全部に掛け、system の「（息、短い音、一語、途切れ、無言）」と正反対だった。
      '8'＝ふだんは息・短い声・沈黙／体を壊されるほどの痛み・逃げ場のない絶望の最初の一瞬だけ叫びを 1 回、そのあとは途切れ／こらえる人物は唸り。台詞の形は <say>（かぎかっこと言わない）。
      system の括弧も同じ決まりに合わせる（R8_NEW）。足すのではなく置き換え: user の 1 文は '4' より短い。 */
@@ -120,7 +120,7 @@
       return true;
     } catch(e){ return false; }
   }
-  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7' || v === '8') ? v : '4'; }   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
+  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7' || v === '8') ? v : '8'; }   /* ★REACT2（2026-12-05・Owner 10:38「1 で進めて」）: 既定＝'8'（全端末）。前の形は v292DfixREACT1On='4'。   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
   function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
@@ -629,6 +629,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-nh2', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-react2', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();

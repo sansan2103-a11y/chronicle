@@ -496,6 +496,14 @@ try {
 } catch (e) {
   check('NH2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- REACT2 (2026-12-05): the scream rule — one sentence + one bracket replaced, '4' = the previous bytes ----------
+try {
+  const r2 = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'react2.test.mjs'), site], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(r2.stdout || '');
+  check("REACT2: '8' replaces the one sentence and the one bracket (shorter in total, names <say>), '4' is the previous form, the kill removes the sentence", /^OK react2/m.test(ok) && r2.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('REACT2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
