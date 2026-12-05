@@ -1650,9 +1650,10 @@ async function record(env, codeKey, text, opts) {
        **無制限で有効な行として蘇る**（revoke が効いたように見えて効かない）。
        新: 既存行が無ければ記帳しない。会計は落ちるが認可が壊れるより安全。 */
     /* ★P4-B: the read -> add -> write of one key runs after the previous one of the same key in this isolate (r2: only with CHR_LEDGER_SERIAL_ON='1'; default = v46.47 timing) */
-    const body4 = async function () {   /* ★r2: same awaits as v46.47 (cg1GetStrict -> put), so with B off the KV writes go out in the same order */
+    const body4 = async function (need) {   /* ★r2: same awaits as v46.47 (cg1GetStrict -> put), so with B off the KV writes go out in the same order */
       const rec = await chrP4GetStrict(env, codeKey, function (x) { stage = x; });   /* ★CG1-G r3: KV の読み取り失敗を「行が無い」と取り違えず、失敗として数える */
       if (!rec || typeof rec !== 'object') return false;
+      if (need && !need(rec)) { stage = 'stale'; throw new Error('LDG_STALE_READ'); }   /* ★LDGRETRY1 r3: after a 429, the other writer's put must be visible before we add */
       const m = month();
       if (rec.month !== m) { rec.month = m; rec.usedUsd = 0; rec.reqs = 0; rec.tokens = 0; }
       rec.usedUsd = +(((+rec.usedUsd || 0) + cost).toFixed(6));
@@ -1663,7 +1664,7 @@ async function record(env, codeKey, text, opts) {
       stage = 'put'; await env.LEDGER.put(codeKey, JSON.stringify(rec));
       return true;
     };
-    const wrote = await chrLdgWrite(env, function () { return chrP4SerOn(env) ? chrP4Serial(env, codeKey, body4) : body4(); }, function () { return stage; });   /* ★LDGRETRY1 */
+    const wrote = await chrLdgWrite(env, function (need) { const f = function () { return body4(need); }; return chrP4SerOn(env) ? chrP4Serial(env, codeKey, f) : f(); }, function () { return stage; });   /* ★LDGRETRY1 */
     if (!wrote) return;
     await cg1LedgerOk(env);   /* ★CG1-G r2 */
   } catch (e) { await cg1LedgerFail(env, chrP4Src(env, 'record', stage, e), { codeKey: codeKey, usd: cost, reqs: 1, tokens: pt + ct, est: !!(opts && opts.estimated) }); }   /* ★CG1-G r3: 補正に必要な値も残す */   /* ★P4-E: src = where:stage:status:name:words (kill CHR_LEDGER_E_OFF='1' = 'record') */
@@ -1677,9 +1678,10 @@ async function recordImgUser(env, codeKey, unit, p4) {
     if (!env.LEDGER || !codeKey) return;
     if (!p4 && chrLdgBMode(env) !== 'off') await chrLdgBPostSoft(env, codeKey, +unit || 0, 'image');   /* ★LEDGER2-B (off: nothing) */
     /* ★★v40.3 H-4: 画像側も同じ。行が無ければ記帳しない（蘇生させない）。 */
-    const body4 = async function () {   /* ★P4-B (r2: only with CHR_LEDGER_SERIAL_ON) */
+    const body4 = async function (need) {   /* ★P4-B (r2: only with CHR_LEDGER_SERIAL_ON) */
       const rec = await chrP4GetStrict(env, codeKey, function (x) { stage = x; });   /* ★CG1-G r3 */
       if (!rec || typeof rec !== 'object') return false;
+      if (need && !need(rec)) { stage = 'stale'; throw new Error('LDG_STALE_READ'); }   /* ★LDGRETRY1 r3: after a 429, the other writer's put must be visible before we add */
       const m = month();
       if (rec.month !== m) { rec.month = m; rec.usedUsd = 0; rec.reqs = 0; rec.tokens = 0; }
       rec.usedUsd = +(((+rec.usedUsd || 0) + (+unit || 0)).toFixed(6));
@@ -1687,7 +1689,7 @@ async function recordImgUser(env, codeKey, unit, p4) {
       stage = 'put'; await env.LEDGER.put(codeKey, JSON.stringify(rec));
       return true;
     };
-    const wrote = await chrLdgWrite(env, function () { return chrP4SerOn(env) ? chrP4Serial(env, codeKey, body4) : body4(); }, function () { return stage; });   /* ★LDGRETRY1 */
+    const wrote = await chrLdgWrite(env, function (need) { const f = function () { return body4(need); }; return chrP4SerOn(env) ? chrP4Serial(env, codeKey, f) : f(); }, function () { return stage; });   /* ★LDGRETRY1 */
     if (!wrote) return;
     await cg1LedgerOk(env);   /* ★CG1-G r2 */
   } catch (e) { await cg1LedgerFail(env, chrP4Src(env, 'recordImgUser', stage, e), { codeKey: codeKey, usd: +unit || 0, reqs: 0, tokens: 0, est: false }); }   /* ★CG1-G r3 */   /* ★P4-E */
@@ -14808,23 +14810,34 @@ const CHR_P4_SER_ST = { runs: 0, queued: 0, waitTimeout: 0, maxDepth: 0 };
    (incident 2026-12-05). A clear 429 at the put means nothing was written, so: wait, read again, add once, put again — at most 2 more tries
    (1.2 s, 2.4 s). Anything else — a failed read, an error that is not a 429 (outcome unknown), the third 429 — is a failure exactly as before
    (pending row -> LEDGER_UNHEALTHY). Only the usage write is repeated, never the paid call. The stop itself is unchanged.
-   Not solved here (KV cannot): two writers that read the same old value more than a second apart lose one addition (needs the D1 ledger).
+   Not solved here (KV cannot): two writers more than a second apart that both read the same old value lose one addition (no 429 happens, as before
+   this change). The D1 shadow ledger (ledger_event / ledger_balance, posted once per paid call before this write, outside the retry) holds every call.
    Off: env CHR_LEDGER_RETRY_OFF='1' (= the v46.66 timing). Test hook: CHR_LEDGER_RETRY_WAIT_MS='a,b' (0..5000 each, at most 2). */
-const CHR_LDG_RETRY_V = 'r1';
-const CHR_LDG_RETRY_ST = { retries: 0, recovered: 0, gaveUp: 0 };
+const CHR_LDG_RETRY_V = 'r3';
+const CHR_LDG_RETRY_ST = { retries: 0, recovered: 0, gaveUp: 0, stale: 0 };
+const CHR_LDG_SEEN_MS = 1500;   /* the refused put means another put of this key was accepted within the last second (+ clock margin) */
 function chrLdgRetryOn(env) { return String((env && env.CHR_LEDGER_RETRY_OFF) || '') !== '1'; }
 function chrLdgRetryWaits(env) {
   const raw = String((env && env.CHR_LEDGER_RETRY_WAIT_MS) || '').trim();
   if (raw) { const a = raw.split(',').map(function (x) { return Math.floor(Number(x)); }).filter(function (n) { return isFinite(n) && n >= 0 && n <= 5000; }).slice(0, 2); if (a.length) return a; }
   return [1200, 2400];
 }
-function chrLdgIs429(e) { const m = String((e && e.message) || e || ''); return /(^|[^0-9])429([^0-9]|$)/.test(m); }
+/* r2 (GPT): only the KV binding's own refusal of a put ("KV PUT failed: 429 Too Many Requests" = the write was not accepted). A 429 anywhere else in a
+   message, another operation, or any other error is not a clear refusal and is never retried. */
+function chrLdgIs429(e) { const m = String((e && e.message) || ''); return /^KV PUT failed: 429(?:\s|$)/.test(m); }
 async function chrLdgWrite(env, run, stageOf) {
   const waits = chrLdgRetryOn(env) ? chrLdgRetryWaits(env) : [];
+  let need = null;
   for (let i = 0; ; i++) {
-    try { const r = await run(); if (i > 0) CHR_LDG_RETRY_ST.recovered++; return r; }
+    try { const r = await run(need); if (i > 0) CHR_LDG_RETRY_ST.recovered++; return r; }
     catch (e) {
-      if (i >= waits.length || stageOf() !== 'put' || !chrLdgIs429(e)) { if (i > 0) CHR_LDG_RETRY_ST.gaveUp++; throw e; }
+      const st = stageOf(), refused = (st === 'put' && chrLdgIs429(e)), stale = (st === 'stale');
+      if (i >= waits.length || !(refused || stale)) { if (i > 0) CHR_LDG_RETRY_ST.gaveUp++; throw e; }
+      /* r3 (GPT: a KV read can be late): the 429 proves that another writer's put of this key was accepted within the last second. The next read is
+         used only if it shows that write (lastUsed inside that second); an older record = a late read -> wait and read again, and if it never
+         shows, fail as before (pending row). So a late read cannot silently drop the other writer's addition. */
+      if (refused) { const t = Date.now(); need = function (rec) { const lu = Date.parse(String((rec && rec.lastUsed) || '')); return isFinite(lu) && lu >= t - CHR_LDG_SEEN_MS; }; }
+      else CHR_LDG_RETRY_ST.stale++;
       CHR_LDG_RETRY_ST.retries++;
       await new Promise(function (res) { setTimeout(res, waits[i]); });
     }

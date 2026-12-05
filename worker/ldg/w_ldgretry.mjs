@@ -26,18 +26,19 @@ const DEV = 'black-forest-labs/FLUX.2-dev';
 const ENV0 = { CHR_LEDGER_D1_MODE: 'shadow', ADMIN_TOKEN: TOK, ACCESS_CODE: 'qa-master-code', ALLOWED_MODELS: 'deepseek/deepseek-v4.1-flash', OPENROUTER_KEY: 'qa-dummy-key', CHR_VAULT2_SCHEMA: '1', CHR_VAULT2_ARMED: '1', CHR_VAULT2_OWNER_ONLY: '1', CHR_VAULT2_LEGACY_SEND_DENY: '1', VAULT2_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), CHR_ASSET_V2: '1', CHR_AV2_OPEN_ENT: 'owner,beta', CHR_ASSET_V2_IMAGE_MODEL: DEV, TOGETHER_KEY: 'qa-dummy-key', TOGETHER_IMAGE_MODEL: DEV, TOGETHER_DEV_USD: '0.0154', CHR_ER1X_ALLOW: '*', CHR_IMGSAFE_ENFORCE: 'owner' };
 /* the KV rule: per key, a put within WIN ms of the previous accepted put is refused (nothing written). mode: '429' | 'unknown' (an error that is not a 429) | 'always429' */
 function limitKV(env, WIN, st) {
-  const kv = env.LEDGER, put0 = kv.put.bind(kv), last = new Map();
+  const kv = env.LEDGER, put0 = kv.put.bind(kv), get0 = kv.get.bind(kv), last = new Map(), before = new Map(), staleNext = new Map();
+  kv.get = async function (k, t) { if (st.stale && staleNext.has(k) && Date.now() < staleNext.get(k)) { st.staleReads++; const v = before.has(k) ? before.get(k) : null; return v == null ? null : (t === 'json' ? JSON.parse(v) : v); } return get0(k, t); };
   kv.put = async function (k, v) {
     if (/^acct:/.test(String(k)) && st.on) {
       const now = Date.now(), prev = last.get(k) || 0;
       if (st.mode === 'always429') { st.refused++; throw new Error('KV PUT failed: 429 Too Many Requests'); }
-      if (now - prev < WIN) { st.refused++; if (st.mode === 'unknown') throw new Error('Network connection lost.'); throw new Error('KV PUT failed: 429 Too Many Requests'); }
-      last.set(k, now);
+      if (now - prev < WIN) { st.refused++; if (st.mode === 'unknown') throw new Error('Network connection lost.'); if (st.mode === 'other429') throw new Error('upstream proxy answered 429 while writing'); if (st.stale) staleNext.set(k, Date.now() + (st.staleMs || 160)); throw new Error('KV PUT failed: 429 Too Many Requests'); }
+      last.set(k, now); before.set(k, await get0(k));
     }
     st.puts++; return put0(k, v);
   };
 }
-async function boot(file, extra = {}, WIN = 80) { const W = await loadWorker(file); const ENV = baseEnv(Object.assign({}, ENV0, extra)); const st = { on: false, mode: '429', refused: 0, puts: 0 }; limitKV(ENV, WIN, st); return { W, ENV, st }; }
+async function boot(file, extra = {}, WIN = 80) { const W = await loadWorker(file); const ENV = baseEnv(Object.assign({}, ENV0, extra)); const st = { on: false, mode: '429', refused: 0, puts: 0, stale: false, staleReads: 0 }; limitKV(ENV, WIN, st); return { W, ENV, st }; }
 async function acct(X) { const a = await makeAccount(X.W, X.ENV, { entitlement: 'owner' }); a.k = 'acct:' + a.accountId; const j = JSON.parse(await X.ENV.LEDGER.get(a.k)); j.limitUsd = 5; await X.ENV.LEDGER.put(a.k, JSON.stringify(j)); const me = await call(X.W, X.ENV, { method: 'GET', path: '/auth/me', cookie: a.sid }); a.me = me.json; return a; }
 const text = (X, a) => call(X.W, X.ENV, { path: '/openrouter.ai', cookie: a.sid, body: { model: 'deepseek/deepseek-v4.1-flash', messages: [{ role: 'user', content: 'x' }], max_tokens: 50, chrStoryId: '__none__', chrExpectAcct: a.accountId } });
 const led = async (X, a) => JSON.parse(await X.ENV.LEDGER.get(a.k));
@@ -50,7 +51,7 @@ async function burst(X, a, n) { X.st.on = true; const rs = await Promise.all(Arr
 (async () => {
   /* L01 root */
   { const C = await boot(CAND, RET), B = await boot(BASE); const c = await call(C.W, C.ENV, { method: 'GET', path: '/' }), b = await call(B.W, B.ENV, { method: 'GET', path: '/' });
-    rec('L01', 'root: 候補は workerBuild v46.67-ldgretry1・ledgerRetry=r1・ledgerMode／ledgerSerial は今までどおり、今の本番には ledgerRetry が無い', c.json.workerBuild === 'v46.67-ldgretry1' && c.json.ledgerRetry === 'r1' && c.json.ledgerMode === b.json.ledgerMode && c.json.ledgerSerial === b.json.ledgerSerial && b.json.ledgerRetry === undefined, { c: [c.json.workerBuild, c.json.ledgerRetry, c.json.ledgerMode], b: [b.json.workerBuild, b.json.ledgerRetry] }); }
+    rec('L01', 'root: 候補は workerBuild v46.67-ldgretry1・ledgerRetry=r3・ledgerMode／ledgerSerial は今までどおり、今の本番には ledgerRetry が無い', c.json.workerBuild === 'v46.67-ldgretry1' && c.json.ledgerRetry === 'r3' && c.json.ledgerMode === b.json.ledgerMode && c.json.ledgerSerial === b.json.ledgerSerial && b.json.ledgerRetry === undefined, { c: [c.json.workerBuild, c.json.ledgerRetry, c.json.ledgerMode], b: [b.json.workerBuild, b.json.ledgerRetry] }); }
   /* L02 the incident, on the production Worker: two paid calls end within the window */
   { const B = await boot(BASE); const a = await acct(B); UP = 0; const st = await burst(B, a, 2); await sleep(150); const nx = await text(B, a); const l = await led(B, a);
     rec('L02', '今の本番で再現: 同時 2 本 → 控え 1 行・次の生成は 503 LEDGER_UNHEALTHY・台帳は 1 本ぶんだけ', pend(B) === 1 && nx.status === 503 && nx.json.errorCode === 'LEDGER_UNHEALTHY' && near(l.usedUsd, 0.001) && l.reqs === 1, { st, pend: pend(B), nx: nx.status, used: l.usedUsd, reqs: l.reqs }); }
@@ -70,7 +71,7 @@ async function burst(X, a, n) { X.st.on = true; const rs = await Promise.all(Arr
     rec('L06', '成否不明の失敗（429 でない）はやり直さない・足し直さない: 候補と今の本番で同じ（控え 1 行・台帳 1 本ぶん・put の試行回数も同じ）', JSON.stringify(o.c) === JSON.stringify(o.b) && o.c.pend === 1 && o.c.refused === 1, o); }
   /* L07 429 every time: two retries, then the failure as before */
   { const C = await boot(CAND, RET); const a = await acct(C); C.st.on = true; C.st.mode = 'always429'; UP = 0; const t0 = Date.now(); const r = await text(C, a); const ms = Date.now() - t0; const l = await led(C, a); const nx = await text(C, a);
-    rec('L07', '429 が続く: 2 回やり直して（待ち 110+220ms）あきらめる → 控え 1 行・台帳は増えない・次は 503・AI への送信は 1 回だけ', r.status === 200 && C.st.refused === 3 && ms >= 320 && pend(C) === 1 && near(l.usedUsd, 0) && nx.status === 503 && UP === 1, { st: r.status, refused: C.st.refused, ms, pend: pend(C), used: l.usedUsd, nx: nx.status, UP }); }
+    rec('L07', '429 なのに、ほかの書き手の書き込みが見えないまま（put はいつも拒否）: 2 回待って（110+220ms）あきらめる → 控え 1 行・台帳は増えない・次は 503・AI への送信は 1 回だけ', r.status === 200 && C.st.refused === 1 && ms >= 320 && pend(C) === 1 && near(l.usedUsd, 0) && nx.status === 503 && UP === 1, { st: r.status, refused: C.st.refused, ms, pend: pend(C), used: l.usedUsd, nx: nx.status, UP }); }
   /* L08 kill */
   { const K = await boot(CAND, Object.assign({ CHR_LEDGER_RETRY_OFF: '1' }, RET)); const a = await acct(K); const st = await burst(K, a, 2); const l = await led(K, a); const c = await call(K.W, K.ENV, { method: 'GET', path: '/' });
     rec('L08', 'kill（CHR_LEDGER_RETRY_OFF=1）: 今の本番と同じ（控え 1 行・台帳 1 本ぶん・put の拒否 1 回）・root の ledgerRetry=0', pend(K) === 1 && near(l.usedUsd, 0.001) && K.st.refused === 1 && c.json.ledgerRetry === 0, { st, pend: pend(K), used: l.usedUsd, refused: K.st.refused, root: c.json.ledgerRetry }); }
@@ -94,5 +95,21 @@ async function burst(X, a, n) { X.st.on = true; const rs = await Promise.all(Arr
       const r = await call(X.W, X.ENV, { path: '/save', cookie: a.sid, body: { op: 'portrait.mx_ensure', story_id: sid, handle: '銅繭', expected_turn_count: 3, kind: 'spirit', appearance: '【人外（怪異）】姿：人の背丈ほどの銅色の繭型の存在で・楕円の殻に縦の筋があり・底から黒い六本の脚が出ている' } });
       await sleep(400); const l1 = await led(X, a); o[nm] = { st: r.status, IMG, UP, refused: X.st.refused, pend: pend(X), add: +(l1.usedUsd - l0.usedUsd).toFixed(6) }; }
     rec('L11', '画像の記帳の経路（異形の自動アイコン＝英訳の記帳の直後に画像の記帳）: 記帳が重なる場合、候補は控え 0・合計が 英訳＋画像 に一致／今の本番は控えが残る（重ならない場合は両方とも控え 0・同じ合計）', o.c.st === 200 && o.c.IMG === 1 && o.c.pend === 0 && (o.b.refused === 0 ? (o.b.pend === 0 && o.c.add === o.b.add) : (o.b.pend >= 1 && o.c.add > o.b.add)), o); }
+  /* D1 shadow ledger (as production: CHR_LEDGER_D1_MODE=shadow): what it holds for one account */
+  const d1 = (X) => { try { const b = X.ENV.DB.__db.prepare('SELECT COALESCE(SUM(settled_nano),0) AS s FROM ledger_balance').get(); const e = X.ENV.DB.__db.prepare('SELECT COUNT(*) AS n FROM ledger_event').get(); return { nano: Number(b.s), events: Number(e.n) }; } catch (e) { return { err: String(e.message).slice(0, 80) }; } };
+  /* L12 a message that merely contains 429 is not the KV refusal: never retried */
+  { const C = await boot(CAND, RET), B = await boot(BASE); const o = {};
+    for (const [nm, X] of [['c', C], ['b', B]]) { const a = await acct(X); X.st.mode = 'other429'; const st = await burst(X, a, 2); const l = await led(X, a); o[nm] = { st: st.join(), pend: pend(X), used: l.usedUsd, refused: X.st.refused, puts: X.st.puts }; }
+    rec('L12', '文のどこかに 429 があるだけの例外（KV の put の拒否ではない）はやり直さない: 候補と今の本番で同じ（控え 1 行・put の試行回数も同じ）', JSON.stringify(o.c) === JSON.stringify(o.b) && o.c.pend === 1 && o.c.refused === 1, o); }
+  /* L13 KV read delay: the reads after the 429 return the value from before the other writer's put for a while (GPT's case) */
+  { const C = await boot(CAND, RET), B = await boot(BASE); const o = {};
+    for (const [nm, X] of [['c', C], ['b', B]]) { const a = await acct(X); X.st.stale = true; UP = 0; const st = await burst(X, a, 2); X.st.stale = false; const l = await led(X, a); o[nm] = { st: st.join(), pend: pend(X), kvUsd: l.usedUsd, kvReqs: l.reqs, staleReads: X.st.staleReads, d1: d1(X), UP }; }
+    rec('L13', 'KV の読み取りが遅れた場合（GPT の指摘）: 候補は 1 回目のやり直しで古い値を読んだと分かる（ほかの書き手の書き込みが見えない）→ 足さずに待つ → 2 回目で見えてから足す。2 本とも 200・控え 0・KV の合計が 2 本ぶんに一致（0.002・reqs 2）・D1 の影の台帳も 2 件。今の本番は控え 1 行', o.c.st === '200,200' && o.c.pend === 0 && near(o.c.kvUsd, 0.002) && o.c.kvReqs === 2 && o.c.staleReads >= 1 && o.c.d1.nano === 2000000 && o.c.d1.events === 2 && o.b.pend === 1, o); }
+  /* L15 the delay never ends: no blind addition — the failure is kept as before and the recovery adds it once */
+  { const C = await boot(CAND, RET); const a = await acct(C); C.st.stale = true; C.st.staleMs = 5000; UP = 0; const st = await burst(C, a, 2); const p1 = pend(C); C.st.stale = false; C.st.on = false; const l1 = await led(C, a); const nx = await text(C, a); const rv = await admin(C, 'cg1-recover'); const l2 = await led(C, a);
+    rec('L15', '読み取りの遅れが続く場合: 見えないまま足すことはしない → 2 回待ってあきらめ、控え 1 行・503（今までどおり検出）→ 復旧で 1 回だけ足されて合計一致（0.002）', st.join() === '200,200' && p1 === 1 && near(l1.usedUsd, 0.001) && nx.status === 503 && rv.status === 200 && pend(C) === 0 && near(l2.usedUsd, 0.002) && UP === 2, { st, p1, used1: l1.usedUsd, nx: nx.status, rv: rv.status, p2: pend(C), used2: l2.usedUsd, UP }); }
+  /* L14 the retry repeats only the KV write: the D1 shadow rows and the failure counter are not duplicated */
+  { const C = await boot(CAND, RET); const a = await acct(C); UP = 0; await burst(C, a, 3); const l = await led(C, a); const d = d1(C); let failN = null; try { const r = C.ENV.DB.__db.prepare('SELECT fail_n FROM cg1_ledger_state ORDER BY month DESC LIMIT 1').get(); failN = r ? r.fail_n : 0; } catch (e) { failN = 0; }
+    rec('L14', 'やり直しで繰り返すのは KV の書き込みだけ: 同時 3 本（やり直し 3 回）で D1 の影の台帳は 3 件・3,000,000 nano（重複なし）・失敗の回数 0・AI への送信 3 回・KV の合計 0.003', d.events === 3 && d.nano === 3000000 && failN === 0 && UP === 3 && near(l.usedUsd, 0.003) && C.st.refused === 3, { d, failN, UP, used: l.usedUsd, refused: C.st.refused }); }
   const pass = R.filter(r => r.ok).length; _log(pass + ' PASS / ' + (R.length - pass) + ' FAIL'); process.exit(pass === R.length ? 0 : 1);
 })();
