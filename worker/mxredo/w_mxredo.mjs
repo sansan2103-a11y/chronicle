@@ -11,11 +11,12 @@ function png() { const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(8, 0); ihdr.writeUInt32BE(8, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.alloc(8 * 25, 90))), chunk('IEND', Buffer.alloc(0))]); }
 const PNG64 = png().toString('base64');
-const NET = []; let NH2_ANSWER = null;
+const NET = []; let NH2_ANSWER = null; let IMG_FAIL = false;
 const MAP = [['紺色の制服', 'navy uniform'], ['長い黒髪', 'long black hair'], ['眼鏡', 'glasses'], ['黒髪の長髪', 'long black hair'], ['色褪せたボロ制服', 'faded tattered school uniform'], ['二股の長い舌', 'long forked tongue']];
 globalThis.fetch = async function (input, init) {
   const u = new URL(input instanceof Request ? input.url : String(input)); const body = init && typeof init.body === 'string' ? init.body : '';
-  if (u.hostname === 'api.together.xyz' && /images\/generations/.test(u.pathname)) { let j = {}; try { j = JSON.parse(body); } catch (e) {} NET.push({ k: 'IMG', model: j.model, prompt: j.prompt });
+  if (u.hostname === 'api.together.xyz' && /images\/generations/.test(u.pathname)) { let j = {}; try { j = JSON.parse(body); } catch (e) {} NET.push({ k: 'IMG', model: j.model, prompt: j.prompt, seed: j.seed });
+    if (IMG_FAIL) return new Response(JSON.stringify({ error: { message: 'qa failure' } }), { status: 500, headers: { 'Content-Type': 'application/json' } });
     return new Response(JSON.stringify({ data: [{ b64_json: PNG64 }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   if (u.hostname === 'openrouter.ai') { let j = {}; try { j = JSON.parse(body); } catch (e) {} const sys = ((j.messages || [])[0] || {}).content || '', all = (j.messages || []).map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
     const inp = ((/Input \(data\):\n([^\n]*)/.exec(all) || [])[1] || '');
@@ -112,10 +113,18 @@ const r1 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xi
   /* the same extra can be redone 3 times a day */
   const r2 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid }), r3 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid }), r4 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid });
   rec('R30', '上限: 同じ人物は 1 日 3 枚まで。4 枚目は 429 MX_CAP（redoPerExtraDay）・絵 0・訳 0', r2.r.status === 200 && r3.r.status === 200 && r4.r.status === 429 && ec(r4.r) === 'MX_CAP' && r4.r.json.cap === 'redoPerExtraDay' && r4.img.length === 0, [S(r2), S(r3), S(r4)]);
-  rec('R31', '作り直しは自動の絵の数え方に入らない（物語の人物数は 1 のまま・自動の絵の上限は減らない）', ptr(C, sid, xid).asset_id === p0.asset_id && C.ENV.DB.__db.prepare("SELECT COUNT(*) AS n FROM portrait_pointer WHERE story_id=?").get(sid).n === 1, {}); }
+  rec('R31', '作り直しは自動の絵の数え方に入らない（物語の人物数は 1 のまま・自動の絵の上限は減らない）', ptr(C, sid, xid).asset_id === p0.asset_id && C.ENV.DB.__db.prepare("SELECT COUNT(*) AS n FROM portrait_pointer WHERE story_id=?").get(sid).n === 1, {});
+  /* r2: the cap stops NEW pictures only — choosing an existing candidate and going back still work */
+  const a4 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid, adopt: r2.r.json.candidate, expected_rev: 3 }), a5 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid, adopt: p0.asset_id, expected_rev: 4 });
+  rec('R32', '上限に達した後も、作ってある候補の採用（rev 4）と元の絵へ戻す（rev 5）はできる・絵の生成 0', a4.r.status === 200 && a5.r.status === 200 && ptr(C, sid, xid).rev === 5 && ptr(C, sid, xid).asset_id === p0.asset_id && !a4.img.length && !a5.img.length, [S(a4), S(a5)]);
+  /* r2: a different seed every time; the first picture's record is untouched */
+  const sd = [gen(C, p0.asset_id).seed, gen(C, cand).seed, gen(C, r2.r.json.candidate).seed, gen(C, r3.r.json.candidate).seed];
+  rec('R33', '乱数（seed）は作り直すたびに違う・注文文は同じ・最初の絵の記録は変わらない', new Set(sd).size === 4 && sd.every(x => typeof x === 'number' && x > 0) && P(r2) === P(first) && P(r3) === P(first) && JSON.stringify(gen(C, p0.asset_id)) === JSON.stringify(g0), sd);
+  const pk = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid, peek: true });
+  rec('R34', '残り回数の問い合わせ（peek）: 絵 0・数えない・この人物の残り 0／アカウントの残り 7', pk.r.status === 200 && pk.r.json.status === 'PEEK' && pk.r.json.left && pk.r.json.left.extra === 0 && pk.r.json.left.acct === 7 && !pk.img.length, pk.r.json); }
 /* a second figure of another story: its pictures cannot be adopted for this one */
-{ const o2 = await mx(C, cO, COCOON_T, '銅繭', COCOON_A); const bad = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid, adopt: ptr(C, o2.sid, o2.r.json.extra_id).asset_id, expected_rev: 3 });
-  rec('R40', '別の物語・別の人物の絵は採用できない（404）', bad.r.status === 404 && ptr(C, sid, xid).rev === 3, S(bad));
+{ const o2 = await mx(C, cO, COCOON_T, '銅繭', COCOON_A); const bad = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xid, adopt: ptr(C, o2.sid, o2.r.json.extra_id).asset_id, expected_rev: 5 });
+  rec('R40', '別の物語・別の人物の絵は採用できない（404）', bad.r.status === 404 && ptr(C, sid, xid).rev === 5, S(bad));
   const nf1 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: 'ch_mxAAAAAAAAAAAAAAAAAAAAAAAA' }), nf2 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: 'ch_notanextra' });
   rec('R41', '絵の無い人物・登録キャラの id: 404・絵 0', nf1.r.status === 404 && nf2.r.status === 404 && !nf1.img.length && !nf2.img.length, [S(nf1), S(nf2)]); }
 /* a person (no 姿): the human path, the same order as the first picture */
@@ -130,6 +139,38 @@ const r1 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xi
   const cn = await acct(C, { midicon1: 1, mxgen1: 1 }); const APP = '眼鏡、白髪'; const fn = await mx(C, cn, [TT('受付に神田が立っていた。神田は眼鏡を押し上げた。'), TT('神田の白髪が揺れた。神崎悠真は息を止めた。', '<say who="神田">「どうぞ」</say>'), TT('神田は眼鏡の奥で目を細めた。', '<say who="神田">「こちらへ」</say>')], '神田', APP, { kind: 'human', gender: '男性' });
   const rn = fn.r.status === 200 ? await op(C, cn, { op: 'portrait.mx_redo', story_id: fn.sid, extra_id: fn.r.json.extra_id }) : null;
   rec('R62', 'Owner 以外（鍵 nh1 なし）: 501 MX_REDO_OFF・絵 0', fn.r.status === 200 && rn && rn.r.status === 501 && !rn.img.length, [S(fn), rn && S(rn)]); }
+/* ---- r2 (GPT #MXREDO1) ---- */
+{ const X = await boot(CAND), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); const xid2 = f.r.json.extra_id, q0 = ptr(X, f.sid, xid2);
+  /* two presses at once: one picture */
+  const n0 = NET.length; const [x1, x2] = await Promise.all([save(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2 }), save(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2 })]);
+  const imgs = NET.slice(n0).filter(x => x.k === 'IMG').length, sts = [x1.json && x1.json.status, x2.json && x2.json.status].sort().join();
+  rec('R80', '同時に 2 回押した: 絵は 1 枚だけ（もう片方は IN_FLIGHT か、順に 2 枚目として数えられる）・ポインタは不変', imgs >= 1 && imgs <= 2 && (sts === 'CANDIDATE_CREATED,IN_FLIGHT' ? imgs === 1 : sts === 'CANDIDATE_CREATED,CANDIDATE_CREATED') && ptr(X, f.sid, xid2).asset_id === q0.asset_id, { imgs, sts });
+  /* the provider fails: nothing changes; the try stays counted (the cost is unknown) */
+  const pk0 = (await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2, peek: true })).r.json.left;
+  const nA = X.ENV.DB.__db.prepare("SELECT COUNT(*) AS n FROM asset_v2 WHERE story_id=? AND character_id=? AND state='READY'").get(f.sid, xid2).n;
+  IMG_FAIL = true; const fl = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2 }); IMG_FAIL = false;
+  const pk1 = (await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2, peek: true })).r.json.left;
+  rec('R81', '生成の失敗: 5xx・元の絵とポインタは不変・READY の絵は増えない・回数は戻さない（費用が出たか分からないため）', fl.r.status >= 500 && ptr(X, f.sid, xid2).asset_id === q0.asset_id && ptr(X, f.sid, xid2).rev === q0.rev && X.ENV.DB.__db.prepare("SELECT COUNT(*) AS n FROM asset_v2 WHERE story_id=? AND character_id=? AND state='READY'").get(f.sid, xid2).n === nA && pk1.extra === pk0.extra - 1, { st: fl.r.status, pk0, pk1 });
+  const again = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2 });
+  rec('R82', '失敗の後、次の作り直しは普通に動く（札が残らない）', again.r.status === 200 ? again.r.json.status === 'CANDIDATE_CREATED' : again.r.status === 429, S(again));
+  /* another account cannot fetch the candidate; the owner can (reload = the pointer and the pictures are on the server) */
+  const cand2 = x1.json && x1.json.candidate || x2.json && x2.json.candidate; const other = await acct(X, FLAGS);
+  const gOwn = await save(X, a, { op: 'asset.get', asset_id: cand2 }), gOth = await save(X, other, { op: 'asset.get', asset_id: cand2 });
+  rec('R83', '候補の絵: 本人は取得できる（200）・別のアカウントは 404', gOwn.status === 200 && gOth.status === 404, [gOwn.status, gOth.status]);
+  /* the month's budget is used up: no new picture (402), but choosing and asking are not blocked */
+  { const k = 'acct:' + a.accountId; const j = JSON.parse(await X.ENV.LEDGER.get(k)); j.limitUsd = 0.01; j.usedUsd = 9; j.month = j.month || new Date().toISOString().slice(0, 7); await X.ENV.LEDGER.put(k, JSON.stringify(j)); }
+  const b1 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2 }), b2 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2, adopt: cand2, expected_rev: q0.rev }), b3 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid2, peek: true });
+  rec('R84', '今月の上限に達している: 新しい絵は 402・絵 0。作ってある候補の採用と残り回数の問い合わせは 200', b1.r.status === 402 && !b1.img.length && b2.r.status === 200 && ptr(X, f.sid, xid2).asset_id === cand2 && b3.r.status === 200, [S(b1), S(b2), S(b3)]); }
+{ /* a registered character inherits the picture (mx_claim): the unregistered side stops */
+  const X = await boot(CAND), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); const xid3 = f.r.json.extra_id;
+  const pre = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid3 }); const candPre = pre.r.json.candidate;
+  const NPC = cidOf(); { const row = X.ENV.DB.__db.prepare('SELECT blob FROM story_shadow WHERE u=? AND story_id=?').get(a.u, f.sid); const r0 = JSON.parse(row.blob);
+    r0.body.cast.npcs.push({ character_id: NPC, name: '銅繭', status: 'ACTIVE', profile: { v: 1, appearance: '銅色の殻' } }); r0.body.bindings['銅繭'] = NPC;
+    X.ENV.DB.__db.prepare('UPDATE story_shadow SET blob=? WHERE u=? AND story_id=?').run(JSON.stringify(r0), a.u, f.sid); }
+  const cl = await op(X, a, { op: 'portrait.mx_claim', story_id: f.sid, extra_id: xid3, character_id: NPC }); const np = ptr(X, f.sid, NPC), xp0 = ptr(X, f.sid, xid3);
+  const g1 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid3 }), g2 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid3, adopt: candPre, expected_rev: xp0.rev });
+  const np2 = ptr(X, f.sid, NPC), xp1 = ptr(X, f.sid, xid3);
+  rec('R85', '登録キャラへ引き継いだ後（候補として渡した段階を含む）: 作り直しも（古い画面からの）採用も 409 MX_REDO_CLAIMED・絵 0・登録キャラの絵と未登録側のポインタは不変', cl.r.status === 200 && /CLAIMED|CANDIDATE_PLACED/.test(String(cl.r.json.status)) && g1.r.status === 409 && ec(g1.r) === 'MX_REDO_CLAIMED' && g2.r.status === 409 && ec(g2.r) === 'MX_REDO_CLAIMED' && !g1.img.length && JSON.stringify(np2 || null) === JSON.stringify(np || null) && xp1.asset_id === xp0.asset_id && xp1.rev === xp0.rev, [S(cl), S(g1), S(g2)]); }
 /* a hidden story */
 { const X = await boot(CAND, { CHR_MX_VAULT_ON: '1' }), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); await vaultHide(X, a, f.sid);
   const ck = (tok) => ({ Cookie: '__Host-chr_sess=' + a.sid + (tok ? '; __Host-chr_v2u=' + tok : '') });
