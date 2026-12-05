@@ -11174,11 +11174,17 @@ function makeAssetV2({ env, deps }) {
       const tr = Object.entries((p.traits && typeof p.traits === 'object' && !Array.isArray(p.traits)) ? p.traits : {}).sort().map(([k, v]) => [sanitizeText(k, PROFILE_FIELD_MAX), sanitizeText(v, PROFILE_FIELD_MAX)]).filter(([k, v]) => k && v).slice(0, 12).map(([k, v]) => `${v} ${k}`).join(', ');
       const o = { presetId: presetId || STYLE_PRESET, tone: p.__nh.tone, form: p.__nh.form, base: p.__nh.base, gender: p.__nh.gender, parts: p.__nh.parts, details: p.__nh.details, traits: tr, comp: p.__nh.comp, fx: p.__nh.fx || null };
       if (p.__nh.shape) { o.shape = p.__nh.shape; o.view = p.__nh.view; o.traits = '';
-        /* ★v46.69-nh2d D2: a thing in place of the face / head. (a) the framing sentence does not promise a head; (b) one affirmative sentence: "its face is the <thing>". */
+        /* ★v46.69-nh2d D2 (GPT #NH2d): a thing in place of the face / head, or a headless figure.
+           (a) the waist-up framing sentence does not promise a head; (b) ONE affirmative sentence after the 姿 — face: "<thing> forms its entire face", head: "its head is <thing>".
+           (b) is added only when exactly one replacement is written and <thing> is a short phrase of its own (no other feature caught); otherwise the translation stays as it is. */
         if (String((env && env.CHR_NH2D_OFF) || '') !== '1') {
-          const sh0 = String(o.shape), mR = /(?:^|, )((?:(?!, ).)+?) in place of (?:a |an |its |the )?(face|head)\b/i.exec(sh0), hl = /\bheadless\b/i.test(sh0);
-          if (mR || hl) {
-            if (mR) { const th = mR[1].replace(/^(?:a|an|the) /i, '').trim(); if (th && th.length <= 120) o.shape = sh0 + '. its ' + mR[2].toLowerCase() + ' is the ' + th; }
+          const sh0 = String(o.shape), reR = /(?:^|, )((?:(?!, ).)+?) in place of (?:a |an |its |the )?(face|head)\b/ig, all = []; let mR;
+          while ((mR = reR.exec(sh0))) all.push(mR);
+          const nIn = (sh0.match(/\bin place of\b/ig) || []).length, hl = /\bheadless\b/i.test(sh0);
+          if (nIn || hl) {
+            if (nIn === 1 && all.length === 1) { const th = all[0][1].trim(), part = all[0][2].toLowerCase();
+              if (th && th.split(/\s+/).length <= 9 && th.length <= 80 && !/\b(?:wearing|dressed|uniform|figure|being|creature|body|and)\b/i.test(th))
+                o.shape = sh0 + (part === 'face' ? '. ' + th + ' forms its entire face' : '. its head is ' + th); }
             let pr2 = nh2Prompt(o);
             if (o.view === 'upper') pr2 = pr2.split('the head, the torso and the arms inside the frame').join('the top of the figure, the torso and the arms inside the frame');
             return { prompt: pr2, style: null, ih1: '' };
@@ -11335,8 +11341,7 @@ function makeAssetV2({ env, deps }) {
     if (!parts.length && !details.length && !shape && !P.tag && !fx3w) { nhLog('EMPTY'); return null; }   /* ★ICONFIX3 w: 種類だけ（人形・骸骨）・種類が訳せない（影のような何か）でも人外の注文文で描く */   /* ★ICONFIX2 w: a named ICONFIX2 kind alone (種類：ドラゴン) is enough */
     const p2 = { ...prof, appearance: sanitizeAppearance(parts.map(p => p.en).concat(details).concat(shape ? [shape] : []).join(', ') || (P.tag || fx3w ? String(P.base || 'supernatural being') : '')) };
     Object.defineProperty(p2, '__nh', { value: { v: NH1_VER, form: P.form, base: P.base, kind: P.kind, parts, details, gender: gender === '女性' ? 'woman' : gender === '男性' ? 'man' : '',
-      tone: ((story && story.nhTone === 'horror') || (shape && String((env && env.CHR_NH2D_OFF) || '') !== '1' && /怪異|化け物|怪物|魔物/.test(String(P.kindJa || '')))) ? 'horror' : 'normal',   /* ★v46.69-nh2d D3: a 姿 picture of a 怪異 is uncanny whatever the story's setting */
-      er1x: (todo.length || nh2S) ? 1 : 0,
+      tone: story && story.nhTone === 'horror' ? 'horror' : 'normal', er1x: (todo.length || nh2S) ? 1 : 0,
       comp: (String((env && env.CHR_NH1B_OFF) || '') === '1' || P.comp === 'old') ? 'old' : 'b', fx: (fxB || fxC) ? { b: fxB ? 1 : 0, c: fxC ? 1 : 0 } : null, ...(P.tag ? { tag: P.tag, short: P.short } : {}), ...(dropped ? { dropped } : {}), ...(shape ? { shape, view: shapeView } : {}) }, enumerable: false });   /* ★ICONFIX2 w: tag only for an ICONFIX2 kind */   /* ★NH1b: kill = env CHR_NH1B_OFF=1 (all) or the label 「構図：従来」 (device kill v292DfixNH1bOff, this figure only) */
     return p2;
   }
