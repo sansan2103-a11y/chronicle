@@ -239,6 +239,23 @@
   var ROLE2 = ['郵便配達員', '配達員', '担任', '隊長', '社長', '警備員', '司書', '船長', '村長', '町長', '市長', '少佐', '中佐', '大佐', '少尉', '中尉', '大尉', '軍曹', '用務員', 'クラスメイト', '同級生', '上級生', '下級生', '転校生', '黒服', '女子高生', '男子高生', '選手', '部長', '課長', '係長', '店員さん', 'ウェイトレス', 'ウェイター', 'バーテンダー', 'コック', 'シェフ', 'ガイド', 'パイロット', '運転士', '消防士', '弁護士', '博士', '助手', '秘書', '記者さん'];
   var RE_ROLE_SUF2 = new RegExp('[' + HAN + KATA + '][員係官師士者]$'), RE_ROLE_SUF3 = new RegExp('[' + HAN + KATA + '][長生手]$');
   function isRoleish(nk) { for (var i = 0; i < ROLE2.length; i++) if (nk.length >= ROLE2[i].length && endsWith(nk, ROLE2[i])) return true; return (nk.length >= 2 && RE_ROLE_SUF2.test(nk)) || (nk.length >= 3 && RE_ROLE_SUF3.test(nk)); }
+  /* ★NH2c（2026-12-05・止める v292DfixNH2cOff）: 名簿の種別が怪異で 姿 の下書きが作れる存在のうち、名前に見た目の語（鈴＝持ち物の語）が入っているだけの理由で
+     説明の呼び名と読まれていたもの（白鈴）は、固有の名前として扱う。条件は Worker（mxNh2Name）と同じ: 漢字だけ 2〜4 字・役割名でない・
+     「〜の女」「〜の影」などの終わり方でない・見た目の語を除いても字が残る（「白衣」「黒髪」のように全部が見た目の語の呼び名は説明のまま）。 */
+  function nh2cShape(nk) {
+    if (!/^[\u4e00-\u9fff\u3005]{2,4}$/.test(nk) || isRoleish(nk)) return false;
+    for (var i = 0; i < DESC_TAIL.length; i++) if (nk.length > DESC_TAIL[i].length && endsWith(nk, DESC_TAIL[i])) return false;
+    for (var j = 0; j < DESC_TAIL1.length; j++) if (nk.length > 1 && endsWith(nk, DESC_TAIL1[j])) return false;
+    var rest = nk; for (var k = 0; k < VIS.length; k++) { VIS[k][1].lastIndex = 0; rest = rest.replace(VIS[k][1], ''); VIS[k][1].lastIndex = 0; }
+    return rest.length > 0;
+  }
+  function nh2cName(c, desc, id, names) {
+    try {
+      if (!desc || !c || !c.e || !nh2cShape(c.nk)) return desc;
+      var N = nh2N(id); if (!N || typeof N.nh2cOn !== 'function' || !N.nh2cOn()) return desc;
+      return N.nh2Draft(String(c.e.appr || ''), c.e.kind, names) ? false : desc;
+    } catch (e) { return desc; }
+  }
   function isDesc(nk) {
     if (isRoleish(nk)) return true;
     for (var i = 0; i < DESC_TAIL.length; i++) if (nk.length > DESC_TAIL[i].length && endsWith(nk, DESC_TAIL[i])) return true;
@@ -523,7 +540,7 @@
       if (al && al.usable && !isDesc(c.nk)) { disp = c.key; c = { e: c.e, key: al.target, nk: al.tnk, vars: [] }; stats.aliasSpeaker++; }
       var al1 = (!disp && alias1On() && generic(c.nk)) ? alias1Of(c.nk, T, cast, bindings, ros, c.e) : null;   /* ★MXALIAS1 */
       if (al1) { disp = c.key; c = { e: c.e, key: al1.key, nk: al1.nk, vars: [] }; stats.alias1 = (stats.alias1 || 0) + 1; }
-      var why = null, desc = isDesc(c.nk), f = [c.nk].concat(c.vars), ev = null, mid = String(c.e.importance || '') === '中';   /* ★mx3-g (GPT #127-QW): 中 needs speaks-in-latest-turn + look word + ≥2 turns */
+      var why = null, f = [c.nk].concat(c.vars), desc = nh2cName(c, isDesc(c.nk), id, f.concat(cast.map(function (o) { return o && o.name ? String(o.name) : ''; }), Object.keys(bindings))), ev = null, mid = String(c.e.importance || '') === '中';   /* ★mx3-g (GPT #127-QW): 中 needs speaks-in-latest-turn + look word + ≥2 turns */
       var TT = mid ? T.map(function (t) { return { text: t.text, says: t.says.concat(t.conv || []), conv: t.conv }; }) : T;
       var ga = generic(c.nk) ? gaOk(c) : false; if (ga) desc = true;   /* ★iconx1 A */
       if (generic(c.nk) && !ga) why = gaWhyLast || 'GENERIC';
@@ -562,7 +579,7 @@
            The check is the Worker's: the sentences about the figure, its own name removed, share a creature clue with the 姿 text; a leg / arm count the text contradicts = no request. */
         var n2 = null; { var N2a = (!desc && !ga) ? nh2N(id) : null; n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind, f.concat(cast.map(function (o) { return o && o.name ? String(o.name) : ''; }), Object.keys(bindings))) : null;
           if (n2) { var sh2 = N2a.nh2ShapeOf(n2.app), cue2 = ev.near.join('。'); f.forEach(function (x) { if (x) cue2 = cue2.split(x).join('\u0001'); });
-            var e2 = N2a.nh2Evidence(cue2, sh2 ? sh2.ja : ''); if (!e2.ok) { row.why = e2.why === 'FEW' ? 'FEW_FEATURES_NAMED:NH2' : 'APPEARANCE_CONFLICT:NH2_' + e2.why; }
+            var e2 = N2a.nh2Evidence(cue2, sh2 ? sh2.ja : '', !(typeof N2a.nh2cOn === 'function' && N2a.nh2cOn())); if (!e2.ok) { row.why = e2.why === 'FEW' ? 'FEW_FEATURES_NAMED:NH2' : 'APPEARANCE_CONFLICT:NH2_' + e2.why; }
             else if (so.nw && typeof so.nw[hk(c.nk)] === 'number' && so.nw[hk(c.nk)] > Date.now()) row.why = 'NH2_WAIT';   /* the Worker could not translate it a moment ago: other figures go first */
             nha = n2; } }
         if (nha) app = nha.app;   /* ★iconx1 B: non-human / mixed → the labeled appearance */
@@ -936,7 +953,7 @@
     dryRunReg: function (by) { var S = state(), id = sid(); if (!S || !id) return null; return regSelect(S, rec(), id, by || {}); },   /* ★MXREGFIX1: test / diagnosis (reads only, no request) */
     regDryRun: function (by) { var S = state(), id = sid(); if (!S || !id) return null; return regSelect(S, rec(), id, (by && typeof by === 'object') ? by : {}); },   /* ★W-MXREG diagnosis: by = { character_id: 1 } of characters that have a picture */   /* diagnosis / test only (an explicit action): skips the played-turn check; the Worker still requires the figure in its newest turn */
     promoExtra: promoExtra,   /* ★PROMOICON1 r2 */
-    __t: { alias1On: alias1On, alias1Of: alias1Of, gaOk: gaOk, gaEvidence: gaEvidence, gaAnchors: gaAnchors, rosterCount: rosterCount, slotsU: slotsU, nhApp: nhApp, select: select, aliasInfo: aliasInfo, lastHitOf: lastHitOf, traceRun: traceRun, icfLocal: icfLocal, isRoleish: isRoleish, apposition: apposition, f641Live: f641Live, promotedSoon: promotedSoon, norm: norm, dispKey: dispKey, generic: generic, isDesc: isDesc, vis: vis, axes: axes, evidence: evidence, turnsOf: turnsOf, identityA: identityA, descIdentity: descIdentity, appearanceFrom: appearanceFrom, appearanceFromOwn: appearanceFromOwn, lp1fAbsent: lp1fAbsent, kindOf: kindOf, hitsIn: hitsIn, tailGender: tailGender }
+    __t: { alias1On: alias1On, alias1Of: alias1Of, gaOk: gaOk, gaEvidence: gaEvidence, gaAnchors: gaAnchors, rosterCount: rosterCount, slotsU: slotsU, nhApp: nhApp, select: select, aliasInfo: aliasInfo, lastHitOf: lastHitOf, traceRun: traceRun, icfLocal: icfLocal, isRoleish: isRoleish, nh2cShape: nh2cShape, apposition: apposition, f641Live: f641Live, promotedSoon: promotedSoon, norm: norm, dispKey: dispKey, generic: generic, isDesc: isDesc, vis: vis, axes: axes, evidence: evidence, turnsOf: turnsOf, identityA: identityA, descIdentity: descIdentity, appearanceFrom: appearanceFrom, appearanceFromOwn: appearanceFromOwn, lp1fAbsent: lp1fAbsent, kindOf: kindOf, hitsIn: hitsIn, tailGender: tailGender }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(typeof window !== 'undefined' ? window : this);

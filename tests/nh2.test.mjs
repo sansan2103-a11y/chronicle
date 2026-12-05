@@ -3,7 +3,8 @@
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fail = 0, n = 0; const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d).slice(0, 500)); } };
-function box(ls0, o) {
+function box(ls0, o) { return boxDir(root, ls0, o); }
+function boxDir(dir, ls0, o) {
   o = o || {}; const ls = Object.assign({}, ls0 || {}); const fetched = [];
   const ctx = { console: { log() {}, warn() {}, error() {} }, localStorage: { getItem: k => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: k => { delete ls[k]; } },
     document: { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, getElementById() { return null; }, readyState: 'loading', createElement() { return { style: {}, setAttribute() {}, appendChild() {} }; }, body: { appendChild() {} } },
@@ -14,10 +15,11 @@ function box(ls0, o) {
   if (o.rootJson !== undefined) { ctx.__v292Dfix697 = { endpointBase: () => 'https://worker.test/' };
     ctx.fetch = (u) => { fetched.push(u); return o.rootJson === 'fail' ? Promise.reject(new Error('net')) : Promise.resolve({ status: 200, json: () => Promise.resolve(o.rootJson) }); }; }
   vm.createContext(ctx);
-  for (const f of ['v292DfixNH1-nonhuman.js', 'v292DfixMIDICON-auto-icon.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx);
+  for (const f of ['v292DfixNH1-nonhuman.js', 'v292DfixMIDICON-auto-icon.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx);
   if (o.cap !== undefined) ctx.__v292DfixNH1.nh2Cap(o.cap);
   ctx.__fetched = fetched; return ctx;
 }
+function boxAt(dir, ls0, o) { const keep = root; try { return boxDir(dir, ls0, o); } finally { void keep; } }
 const COCOON = '人の背丈ほどの銅色の繭型の存在で、楕円の殻に縦の筋があり、底から黒い六本の脚が出ている。';
 const TAILOR = '紺色の上着を着た痩せた人型の存在で、背中から細い腕が四本伸び、白い陶器のような面には目も鼻も口もない。';
 const WORM = '青く透けた節が長く連なった人型ならぬ虫型の存在で、両側に針金のような脚が何十本も生えている。';
@@ -84,5 +86,36 @@ for (const cap of [undefined, false]) { const c = box({}, cap === undefined ? {}
   const d = box({}, { rootJson: { nh2: 'nh2' } }); let g2 = null; d.__v292DfixNH1.nh2Fresh(v => { g2 = v; }); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r)); A(g2 === true, 'nh2Fresh: true');
   const e = box({}, { rootJson: 'fail', cap: true }); let g3 = null; e.__v292DfixNH1.nh2Fresh(v => { g3 = v; }); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r)); A(g3 === false, 'nh2Fresh: no answer → false (not sent)'); }
 if (!globalThis.__waitRan) { fail++; console.log('FAIL NH2_WAIT did not run'); }
+// 7) NH2c (2026-12-05): a creature described by what it wears and carries, whose name holds a look word (synthetic: 銀鈴 — 鈴 is an accessory word)
+{ const LOCK = '色あせた緑の作業着と革の前掛けを着けた小柄な人型の存在で、顔の代わりに赤い布を巻いた錠前が下がり、腰に鍵束を提げている。';
+  const SL = { cast: S.cast, turns: [{ narrative: '戸口に銀鈴が立った。銀鈴の作業着の裾が揺れた。' }, { narrative: '銀鈴の顔のあるはずの場所で、錠前が小さく鳴った。' }, { narrative: '銀鈴は鍵束を鳴らして近づいた。' }] };
+  const rl = [{ handle: '銀鈴', importance: '高', kind: '怪異', appr: LOCK }];
+  const c = box({}, { cap: true }), T = c.__v292DfixMIDICON.__t, N = c.__v292DfixNH1, o = T.select(SL, rec(), 's1', rl);
+  A(T.isDesc('銀鈴') === true && T.nh2cShape('銀鈴') === true, 'the name was read as a description because it holds a look word');
+  A(o.picked && o.picked.nk === '銀鈴' && o.picked.nh2 === 1 && o.picked.desc === false && o.picked.appearance.indexOf('【混合（怪異）】姿：') === 0, 'NH2c: picked with a 姿 draft', o.considered);
+  /* kill = the result as before (a description: three turns, two look slots …) */
+  const k = box({ v292DfixNH2cOff: '1' }, { cap: true }), ok = k.__v292DfixMIDICON.__t.select(SL, rec(), 's1', rl);
+  A(!ok.picked && ok.considered[0].desc === true && k.__v292DfixNH1.nh2cOn() === false, 'kill v292DfixNH2cOff: a description as before', ok.considered);
+  if (process.argv[3]) { const b0 = boxAt(path.resolve(process.argv[3]), {}, { cap: true }), ob = b0.__v292DfixMIDICON.__t.select(SL, rec(), 's1', rl);
+    A(JSON.stringify(ob.considered) === JSON.stringify(ok.considered) && !ob.picked, 'kill = the previous module\'s rows', [ob.considered, ok.considered]);
+    const ob2 = b0.__v292DfixMIDICON.__t.select(S, rec(), 's1', ros), on2 = c.__v292DfixMIDICON.__t.select(S, rec(), 's1', ros);
+    A(JSON.stringify(ob2) === JSON.stringify(on2), 'a creature with clue words: the same result as the previous module'); }
+  /* one word of the 姿 text in the sentences about the figure is not enough */
+  const S1 = { cast: S.cast, turns: [{ narrative: '戸口に銀鈴が立った。' }, { narrative: '銀鈴は動かない。' }, { narrative: '銀鈴は鍵束を鳴らして近づいた。' }] };
+  const o1 = T.select(S1, rec(), 's1', rl); A(!o1.picked && o1.considered[0].why === 'FEW_FEATURES_NAMED:NH2', 'one word only → no request', o1.considered);
+  /* a human look (no creature clue in the roster text) keeps the old path, whatever the name */
+  const rh = [{ handle: '銀鈴', importance: '高', kind: '怪異', appr: '白い髭に濃紺のコートを着た老人。' }];
+  const oh = T.select(SL, rec(), 's1', rh), okh = k.__v292DfixMIDICON.__t.select(SL, rec(), 's1', rh);
+  A(JSON.stringify(oh) === JSON.stringify(okh) && oh.considered[0].desc === true, 'human look: unchanged (still a description)', oh.considered);
+  const rp = [{ handle: '銀鈴', importance: '高', kind: '人物', appr: LOCK }];
+  A(JSON.stringify(T.select(SL, rec(), 's1', rp)) === JSON.stringify(k.__v292DfixMIDICON.__t.select(SL, rec(), 's1', rp)), 'roster kind 人物: unchanged');
+  /* which names: kanji only, 2–4 letters, not a role, not 「〜女／影／鬼…」, something left after the look words */
+  A(['白鈴', '銀鈴', '黒鈴'].every(x => T.nh2cShape(x) === true), 'names that hold a look word and something else', ['白鈴', '銀鈴', '黒鈴'].map(x => T.nh2cShape(x)));
+  A(['白衣', '黒髪', '白い影', '赤いコート', '黒服', '白影', '赤鬼', '白い女', 'アカジョウ', '銀鈴堂の番人', '隊長'].every(x => T.nh2cShape(x) === false), 'descriptions stay descriptions', ['白衣', '黒髪', '白い影', '赤いコート', '黒服', '白影', '赤鬼', '白い女', 'アカジョウ', '銀鈴堂の番人', '隊長'].map(x => T.nh2cShape(x)));
+  const E = N.nh2Evidence, SH = '色あせた緑の作業着と革の前掛けを着けた小柄な人型の存在で、顔の代わりに赤い布を巻いた錠前が下がり、腰に鍵束を提げている';
+  A(E('\u0001の作業着の裾が揺れた。\u0001は鍵束を鳴らした', SH).ok === true && E('\u0001の作業着の裾が揺れた。\u0001は鍵束を鳴らした', SH).words.join() === '作業着,鍵束', 'r5: two words of the 姿 text');
+  A(E('\u0001の作業着の裾が揺れた。\u0001は鍵束を鳴らした', SH, true).why === 'FEW', 'r5 switched off = r4');
+  A(E('\u0001は鍵束を鳴らした', SH).why === 'FEW' && E('\u0001の代わりに存在が動く。全身が揺れた', '顔の代わりに存在する全身').why === 'FEW', 'r5: one word / general words do not count');
+  A(N.nh2Words('看護服と琺瑯のナース帽、顔の代わりにベル').join() === 'ナース,ベル,琺瑯,看護服', 'nh2Words', N.nh2Words('看護服と琺瑯のナース帽、顔の代わりにベル')); }
 console.log(fail ? 'FAIL nh2 ' + fail + '/' + n : 'OK nh2 ' + n + ' checks');
 process.exit(fail ? 1 : 0);
