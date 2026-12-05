@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.__v292DfixMXREDO1) return;
-  var VER = 'mxredo1-20261206', DEFAULT_ON = false;
+  var VER = 'mxredo1-20261206-r2', DEFAULT_ON = false;
   function ls(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function on() { return ls('v292DfixMXREDO1Off') !== '1' && (DEFAULT_ON || ls('v292DfixMXREDO1On') === '1'); }
   function F697() { return window.__v292Dfix697 || null; }
@@ -83,6 +83,7 @@
       w.appendChild(cap); w.appendChild(fr); return { w: w, cap: cap, fr: fr }; }
     var cur = slot('現在の絵（使用中）'), cand = slot('新しい候補'); cand.fr.textContent = 'まだありません';
     row.appendChild(cur.w); row.appendChild(cand.w);
+    var strip = el('div', 'margin-top:10px;display:none;'); strip.setAttribute('data-mxredo-strip', '1');   /* r2: the other pictures of this figure that are on the server (made before / used before) — a closed panel or a reload loses nothing */
     var info = el('div', 'margin-top:10px;font-size:12px;color:#b8b8c8;', '本日の作り直し：確認中…');
     var note = el('div', 'font-size:12px;color:#b8b8c8;', '新しい絵を作るたびに、画像 1 枚分の利用料がかかります。選ぶ・元に戻すのは無料です。');
     var msg = el('div', 'min-height:20px;margin-top:8px;font-size:13px;color:#ffd27a;'); msg.setAttribute('data-mxredo-msg', '1');
@@ -90,13 +91,27 @@
     function btn(text, key, bg) { var b = el('button', 'flex:1;min-width:120px;padding:10px 8px;font-size:14px;color:#fff;background:' + bg + ';border:none;border-radius:8px;cursor:pointer;', text); b.type = 'button'; b.setAttribute('data-mxredo', key); return b; }
     var bMake = btn('🎨 新しい絵を作る', 'make', '#4a4a8a'), bUse = btn('この絵にする', 'use', '#5a4a2a'), bKeep = btn('元のまま', 'keep', '#3a3a48'), bBack = btn('元に戻す', 'back', '#3a3a48');
     bar.appendChild(bMake); bar.appendChild(bUse); bar.appendChild(bKeep); bar.appendChild(bBack);
-    box.appendChild(head); box.appendChild(row); box.appendChild(info); box.appendChild(note); box.appendChild(msg); box.appendChild(bar); ov.appendChild(box);
+    box.appendChild(head); box.appendChild(row); box.appendChild(strip); box.appendChild(info); box.appendChild(note); box.appendChild(msg); box.appendChild(bar); ov.appendChild(box);
     ov.addEventListener('click', function (ev) { if (ev.target === ov) closePanel(); });
     (document.body || document.documentElement).appendChild(ov);
-    var st = P = { ov: ov, story: id, extra: extraId, cur: null, prev: null, cand: null, left: null, busy: false };
+    var st = P = { ov: ov, story: id, extra: extraId, cur: null, prev: null, cand: null, left: null, busy: false, others: [], urls: {} };
     function mine() { return P === st; }
-    function show(frame, assetId) { frame.textContent = '読み込み中…'; picture(assetId, function (url) { if (!mine()) return; frame.textContent = '';
-      if (!url) { frame.textContent = '表示できませんでした'; return; } var im = document.createElement('img'); im.alt = ''; im.src = url; im.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;'; frame.appendChild(im); }); }
+    function show(frame, assetId) { frame.textContent = '読み込み中…'; var use = function (url) { if (!mine()) return; if (url) st.urls[assetId] = url; frame.textContent = '';
+      if (!url) { frame.textContent = '表示できませんでした'; return; } var im = document.createElement('img'); im.alt = ''; im.src = url; im.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;'; frame.appendChild(im); };
+      if (st.urls[assetId]) use(st.urls[assetId]); else picture(assetId, use); }
+    function pick(assetId) { if (st.busy) return; st.cand = assetId; cand.cap.textContent = '選んだ絵'; show(cand.fr, assetId); msg.textContent = 'この絵にするか、元のままにするかを選んでください。'; paint(); }
+    function drawStrip() { strip.textContent = ''; var list = (st.others || []).filter(function (o) { return o && o.asset_id && (!st.cur || o.asset_id !== st.cur.asset_id); });
+      if (!list.length) { strip.style.display = 'none'; return; } strip.style.display = '';
+      strip.appendChild(el('div', 'font-size:12px;color:#b8b8c8;margin-bottom:4px;', 'ほかの絵（押すと右に出ます）')); var wrap = el('div', 'display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;');
+      list.forEach(function (o) { var t = el('button', 'flex:0 0 auto;width:64px;padding:0;background:#2a2a38;border:1px solid #555;border-radius:6px;overflow:hidden;cursor:pointer;color:#b8b8c8;font-size:10px;line-height:1.3;'); t.type = 'button'; t.setAttribute('data-mxredo-other', o.asset_id);
+        var fr = el('div', 'width:64px;height:64px;display:flex;align-items:center;justify-content:center;'); t.appendChild(fr); t.appendChild(el('div', 'padding:1px 0;', o.was === 'USED' ? '前の絵' : '候補'));
+        t.addEventListener('click', function () { pick(o.asset_id); }); wrap.appendChild(t); show(fr, o.asset_id); });
+      strip.appendChild(wrap); }
+    function peek(first) { call({ story_id: st.story, extra_id: st.extra, peek: true }, function (r, err) {   /* read only: the picture in use, the other pictures of this figure, how many are left */
+      if (!mine()) return; var j = r && r.j;
+      if (!r || r.status !== 200 || !j || !j.current || typeof j.current.asset_id !== 'string') { if (first) { stats.refused++; cur.fr.textContent = '—'; info.textContent = ''; msg.textContent = say(r, err); paint(); } return; }
+      var changed = !st.cur || st.cur.asset_id !== j.current.asset_id; st.cur = { asset_id: j.current.asset_id, rev: +j.current.rev || 0 }; st.left = j.left || st.left; st.others = Array.isArray(j.others) ? j.others : [];
+      if (changed) show(cur.fr, st.cur.asset_id); drawStrip(); paint(); }); }
     function paint() {
       var noLeft = !!st.left && (st.left.extra <= 0 || st.left.acct <= 0);
       info.textContent = st.left ? ('本日の作り直し：残り ' + Math.max(0, Math.min(st.left.extra, st.left.acct)) + ' 回') : '本日の作り直し：1 日 3 回まで';
@@ -114,7 +129,7 @@
         if (!p || p.asset_id !== assetId) { stats.refused++; msg.textContent = say(r, err); paint(); return; }
         st.prev = isBack ? null : st.cur.asset_id; st.cur = { asset_id: p.asset_id, rev: +p.rev || 0 }; st.cand = null;
         if (isBack) stats.restored++; else stats.adopted++;
-        show(cur.fr, st.cur.asset_id); cand.fr.textContent = 'まだありません'; msg.textContent = okText; paint(); relist();
+        show(cur.fr, st.cur.asset_id); cand.cap.textContent = '新しい候補'; cand.fr.textContent = 'まだありません'; msg.textContent = okText; paint(); relist(); peek(false);
       });
     }
     bMake.addEventListener('click', function () {
@@ -123,22 +138,17 @@
         if (!mine()) return; st.busy = false; var j = r && r.j;
         if (r && r.status === 200 && j && j.status === 'IN_FLIGHT') { msg.textContent = 'いま別の絵を作っています。少し待ってから、もう一度押してください。'; paint(); return; }
         if (!r || r.status !== 200 || !j || j.status !== 'CANDIDATE_CREATED' || typeof j.candidate !== 'string') { stats.refused++; msg.textContent = say(r, err); if (j && j.errorCode === 'MX_CAP') st.left = { extra: 0, acct: 0 }; paint(); return; }
-        stats.made++; st.cand = j.candidate; if (j.left) st.left = j.left; show(cand.fr, st.cand); msg.textContent = '新しい絵ができました。使う絵を選んでください。'; paint();
+        stats.made++; st.cand = j.candidate; if (j.left) st.left = j.left; st.others = [{ asset_id: j.candidate, was: 'CANDIDATE' }].concat(st.others || []); cand.cap.textContent = '新しい候補'; show(cand.fr, st.cand); drawStrip(); msg.textContent = '新しい絵ができました。使う絵を選んでください。'; paint();
       });
     });
     bUse.addEventListener('click', function () { if (st.cand) adopt(st.cand, 'この絵にしました。', false); });
-    bKeep.addEventListener('click', function () { if (st.busy) return; st.cand = null; cand.fr.textContent = 'まだありません'; msg.textContent = '今の絵のままにしました。'; paint(); });
+    bKeep.addEventListener('click', function () { if (st.busy) return; st.cand = null; cand.cap.textContent = '新しい候補'; cand.fr.textContent = 'まだありません'; msg.textContent = '今の絵のままにしました。作った絵は「ほかの絵」に残ります。'; paint(); });
     bBack.addEventListener('click', function () { if (st.prev) adopt(st.prev, '元の絵に戻しました。', true); });
-    paint();
-    call({ story_id: st.story, extra_id: st.extra, peek: true }, function (r, err) {   /* read only: the current picture and how many are left */
-      if (!mine()) return; var j = r && r.j;
-      if (!r || r.status !== 200 || !j || !j.current || typeof j.current.asset_id !== 'string') { stats.refused++; cur.fr.textContent = '—'; info.textContent = ''; msg.textContent = say(r, err); paint(); return; }
-      st.cur = { asset_id: j.current.asset_id, rev: +j.current.rev || 0 }; st.left = j.left || null; show(cur.fr, st.cur.asset_id); paint();
-    });
+    paint(); peek(true);
   }
 
   function boot() { try { sweep(); } catch (e) {} setInterval(function () { try { sweep(); } catch (e) {} }, 1200); }
-  window.__v292DfixMXREDO1 = { ver: VER, on: on, status: function () { return { ver: VER, on: on(), story: sid(), open: !!P, panel: P ? { extra: P.extra, cur: P.cur, cand: P.cand, prev: P.prev, left: P.left, busy: P.busy } : null, stats: JSON.parse(JSON.stringify(stats)) }; },
+  window.__v292DfixMXREDO1 = { ver: VER, on: on, status: function () { return { ver: VER, on: on(), story: sid(), open: !!P, panel: P ? { extra: P.extra, cur: P.cur, cand: P.cand, prev: P.prev, left: P.left, busy: P.busy, others: (P.others || []).length } : null, stats: JSON.parse(JSON.stringify(stats)) }; },
     open: openPanel, close: closePanel, __t: { sweep: sweep, say: say } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
