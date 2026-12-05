@@ -399,6 +399,48 @@
     for (var i = 0; i < a.length; i++){ var hit = -1; for (var j = 0; j < SLIM2_LINES.length; j++){ if (a[i].indexOf(SLIM2_LINES[j]) === 0) { hit = j; break; } } if (hit >= 0) ops.push(hit); else o.push(a[i]); }
     return { text: o.join('\n'), ops: ops };
   }
+  /* ★RECUR1（2026-12-05・試験専用・既定 OFF: localStorage v292DfixRECUR1On='1'。鍵なしは送信バイト同一）
+   * 長い物語で、前の回とほぼ同じ文（「〜のまま」など変わっていない姿勢の言い直し）が増える（水守町: 7% → 14% → 22%）。
+   * 控え・状態の欄・前面の欄を 1 つずつ止めても変わらなかった（evals/runs/2026-12-05_restate_sources.md）＝直近の本文を手本に同じ書き方が続いている見込み。
+   * その回の送信に入っている直近の本文（recentScenes の最後の 3 回・地の文だけ）から、2 回以上出た言い回し（8 字以上）を最大 3 つ拾い、
+   * 今回の指示の文のすぐ後ろに「続いているので今回は使わない。変化が無いなら書かなくてよい」と 1 文だけ足す。該当が無い回は何も足さない。
+   * 入力の文に入っている言い回しは拾わない（プレイヤーの言葉は止めない）。保存・状態・本文には触れない。 */
+  var rc1 = { seen: 0, add: 0, phrases: 0, last: null };
+  var RECUR_HEAD = '（直近の回で同じ言い回しが続いている: ';
+  function recurOn(){ return ls('v292DfixRECUR1On') === '1'; }
+  function recurClauses(t){ return String(t || '').replace(/<say\b[^>]*>[\s\S]*?<\/say>/g, '\n').replace(/<[^>]+>/g, '').replace(/「[^」]*」/g, '\n').split(/[。、\n！？!?]/).map(function(x){ return x.replace(/[\s\u3000]/g, ''); }).filter(function(x){ return x.length >= 8; }); }
+  function recurLcs(a, b){   /* いちばん長い共通の並び（句は短いので総当たり） */
+    var best = 0, at = 0, prev = [], cur, i, j;
+    for (i = 0; i < a.length; i++){ cur = []; for (j = 0; j < b.length; j++){ if (a.charCodeAt(i) === b.charCodeAt(j)){ var v = (j > 0 && i > 0 ? (prev[j - 1] || 0) : 0) + 1; cur[j] = v; if (v > best){ best = v; at = i - v + 1; } } } prev = cur; }
+    return best ? a.substr(at, best) : '';
+  }
+  function recurFind(scenes, inputText){   /* scenes: 古い順の本文（最後が直前の回）。返り値: 言い回しの配列（最大 3） */
+    try {
+      var cl = scenes.slice(-3).map(recurClauses), n = cl.length, found = {}, inp = String(inputText || '').replace(/[\s\u3000]/g, ''); if (n < 2) return [];
+      for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) cl[i].forEach(function(a){ cl[j].forEach(function(b){ var p = recurLcs(a, b).replace(/^[はがをにでともへや]+/, ''); if (p.length < 8) return; var f = found[p] || (found[p] = { p: p, m: 0 }); f.m |= (1 << i) | (1 << j); }); });
+      var list = Object.keys(found).map(function(k){ var f = found[k], c = 0; for (var b2 = 0; b2 < n; b2++) if (f.m & (1 << b2)) c++; f.c = c; f.latest = !!(f.m & (1 << (n - 1))); return f; })
+        .filter(function(f){ return f.latest && !(inp && inp.indexOf(f.p) >= 0); })
+        .sort(function(x, y){ return (y.c - x.c) || (y.p.length - x.p.length) || (x.p < y.p ? -1 : 1); });
+      var out = [];
+      list.forEach(function(f){ if (out.length >= 3) return; if (out.some(function(q){ return q.indexOf(f.p) >= 0 || f.p.indexOf(q) >= 0 || recurLcs(q, f.p).length >= 6; })) return; out.push(f.p.slice(0, 18)); });
+      return out;
+    } catch(e){ return []; }
+  }
+  function recurUser(b){
+    try {
+      var ui = -1; for (var i = b.messages.length - 1; i >= 0; i--){ var m = b.messages[i]; if (m && m.role === 'user' && typeof m.content === 'string' && m.content.indexOf('"protagonist"') >= 0){ ui = i; break; } }
+      if (ui < 0) return false;
+      var u = b.messages[ui].content, ct = u.indexOf('\n\n━'), head = ct < 0 ? u : u.slice(0, ct), tail = ct < 0 ? '' : u.slice(ct);
+      var o = JSON.parse(head); if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.deltaInstruction !== 'string' || o.deltaInstruction.indexOf(RECUR_HEAD) >= 0 || !Array.isArray(o.recentScenes) || JSON.stringify(o, null, 2) !== head) return false;
+      rc1.seen++;
+      var sc = o.recentScenes.map(function(x){ return x && typeof x.narrative === 'string' ? x.narrative : ''; }).filter(Boolean);
+      var ph = recurFind(sc, o.currentInput && typeof o.currentInput.text === 'string' ? o.currentInput.text : '');
+      rc1.last = { n: ph.length, scenes: sc.length }; if (!ph.length) return false;
+      o.deltaInstruction += RECUR_HEAD + ph.map(function(p){ return '「' + p + '」'; }).join('') + '。今回の本文ではこの言い回しを使わない。その人物や物に変化が無いなら、今回は書かなくてよい。）';
+      b.messages[ui].content = JSON.stringify(o, null, 2) + tail; rc1.add++; rc1.phrases += ph.length; rc1.last.ph = ph;
+      return true;
+    } catch(e){ return false; }
+  }
   function fromBody(body){
     if (typeof body !== 'string' || body.indexOf('"messages"') < 0) return body;
     var b = JSON.parse(body); if (!b || !Array.isArray(b.messages)) return body;
@@ -423,7 +465,8 @@
       ct2.inject++; ct2.lines += c2i.length; ct2.last = { n: c2i.length, turn: cont2Turns(), where: c2Where };
     }
     var rU = (reactMode() === '4' || reactMode() === '5' || reactMode() === '6' || reactMode() === '7' || reactMode() === '8') ? reactUser(b) : false; if (rU) { st.last.react = 'user'; st.reactUser = (st.reactUser || 0) + 1; }   /* ★REACT1 r4 */
-    if (!cut.length && !add && !(sl && sl.ops.length) && !(s2r && s2r.ops.length) && !cb2 && c2Where !== 'user' && !rU) return body;
+    var rcU = recurOn() ? recurUser(b) : false; if (rcU) st.last.recur = rc1.last.n;   /* ★RECUR1（試験専用） */
+    if (!cut.length && !add && !(sl && sl.ops.length) && !(s2r && s2r.ops.length) && !cb2 && c2Where !== 'user' && !rU && !rcU) return body;
     /* r3: 足す 5 行は末尾ではなく、最初の見出しの前（役割の直後）に置く。実機 lean2: 末尾に置いた C だけ <state> の出力が 3 回欠けた
        （出力の形の決まりより後ろに書き方の約束が来て、最後に読む内容が変わったためと見ている）。v292DfixLEAN1AddPos='end' で元の位置に戻せる。 */
     if (add && ls('v292DfixLEAN1AddPos') !== 'end') { var m1 = /\n+(?=【[^】\n]{1,90}】)/.exec(out); if (m1) out = out.slice(0, m1.index) + add + out.slice(m1.index); else out += add; }
@@ -650,6 +693,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-slim2b', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-recur1', recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();

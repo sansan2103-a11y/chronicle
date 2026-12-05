@@ -512,6 +512,14 @@ try {
 } catch (e) {
   check('SLIM2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- RECUR1 (2026-12-05, test-only key): one sentence next to the input naming up to 3 phrasings that recur in the recent narration ----------
+try {
+  const r1 = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'recur1.test.mjs'), site], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(r1.stdout || '');
+  check('RECUR1: without the key nothing is added; with it, up to 3 recurring narration phrasings (not dialogue, not the player\'s own words) are named once next to the input', /^OK recur1/m.test(ok) && r1.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('RECUR1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
