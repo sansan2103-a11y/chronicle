@@ -1,4 +1,4 @@
-/* ---- NH2 core (laneNH2・2026-12-05・r4) — the same text is inlined into the Pages module v292DfixNH1-nonhuman.js and the Worker. Pure functions, ES5.
+/* ---- NH2 core (laneNH2・2026-12-05・r5) — the same text is inlined into the Pages module v292DfixNH1-nonhuman.js and the Worker. Pure functions, ES5.
    An unknown creature (no species word of the dictionaries) is described by free Japanese text in the label 「姿：…」 of the labeled appearance.
    nh2Tokens: look clues of a creature, used ONLY for a request that carries 「姿：…」, to check that the story sentences about the figure (its own name removed)
    and the 姿 text share a clue. Counted parts (legs, arms) and materials / insect words only match with the same value (六 ≠ 四, 真鍮 ≠ 陶器). ---- */
@@ -52,19 +52,31 @@ function nh2Totals(cueNoName, slot) {
   });
   return out;
 }
+/* r5 (2026-12-05): a figure described by what it wears and carries (a nurse uniform, an enamel cap, a bell wrapped in cloth where the face should be) has none of
+   the clues above. nh2Words: the words of a text — runs of 2+ kanji or 2+ katakana, a few general words left out. No list of creature words is added: the check
+   below asks whether the words of the 姿 text themselves are written in the story sentences about the figure. */
+var NH2_STOP = { '存在': 1, '様子': 1, '代わり': 1, '部分': 1, '全身': 1, '身体': 1, '人間': 1, '大きさ': 1, '高さ': 1, '長さ': 1, '場所': 1, '周囲': 1, '一部': 1, '全体': 1, '自分': 1, '相手': 1, '本人': 1 };
+function nh2Words(text) {
+  var t = String(text == null ? '' : text), o = {}, m, re = /[\u4e00-\u9fff\u3005]{2,}|[\u30a1-\u30fa\u30fc]{2,}/g;
+  while ((m = re.exec(t))) { if (!NH2_STOP[m[0]]) o[m[0]] = 1; }
+  return Object.keys(o).sort();
+}
 /* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name replaced by \u0001; shapeJa: the 姿 text.
-   → { ok, why: '' | 'FEW' | 'CONFLICT_LEGS' | 'CONFLICT_ARMS', text: [tokens], look: [tokens], both: [tokens] } */
-function nh2Evidence(cueNoName, shapeJa) {
+   OK = a creature clue in both (as before) OR two different words of the 姿 text written in those sentences (r5; noWords = true switches this second way off = r4).
+   A count of legs / arms the text contradicts = refused.
+   → { ok, why: '' | 'FEW' | 'CONFLICT_LEGS' | 'CONFLICT_ARMS', text: [tokens], look: [tokens], both: [tokens], words: [words of the 姿 text found in the sentences] } */
+function nh2Evidence(cueNoName, shapeJa, noWords) {
   var tt = nh2Tokens(cueNoName), at = nh2Tokens(shapeJa), tk = Object.keys(tt).sort(), ak = Object.keys(at).sort();
   var both = ak.filter(function (k) { return tt[k] === 1; });
+  var cueS = String(cueNoName == null ? '' : cueNoName), words = noWords ? [] : nh2Words(shapeJa).filter(function (w) { return cueS.indexOf(w) >= 0; });
   var of = function (ks, s) { return ks.filter(function (k) { return k.indexOf(s + ':') === 0; }); };
   var why = '';
   ['legs', 'arms'].forEach(function (s) {   /* r4: a total of this figure that is none of the counts of the 姿 text */
     var a = of(ak, s), b = nh2Totals(cueNoName, s);
     if (!why && a.length && b.length && !b.some(function (v) { return at[s + ':' + (NH2_SAME[v] || v)] === 1; })) why = 'CONFLICT_' + s.toUpperCase();
   });
-  if (!why && !both.length) why = 'FEW';
-  return { ok: !why, why: why, text: tk, look: ak, both: both };
+  if (!why && !both.length && words.length < 2) why = 'FEW';
+  return { ok: !why, why: why, text: tk, look: ak, both: both, words: words };
 }
 /* the free description of a labeled appearance: 「【人外（怪異）】姿：真鍮色の蛹型の存在・楕円の殻…」 → { ja: '真鍮色の蛹型の存在、楕円の殻…', vals: [...] } (null when there is none) */
 function nh2ShapeOf(text) {

@@ -69,8 +69,8 @@ const FLAGS = { midicon1: 1, nh1: 1, mxgen1: 1 };
 const B = await boot(BASE), C = await boot(CAND), K = await boot(CAND, { CHR_NH2_OFF: '1' });
 /* ---- N0 root ---- */
 { const b = await call(B.W, B.ENV, { method: 'GET', path: '/' }), c = await call(C.W, C.ENV, { method: 'GET', path: '/' }), k = await call(K.W, K.ENV, { method: 'GET', path: '/' });
-  rec('N00', 'root: workerBuild v46.65-nh2・nh2 = nh2（env CHR_NH2_OFF=1 なら 0）', /^v46\.6[567]-(nh2b?|ldgretry1)$/.test(String(c.json.workerBuild)) && c.json.nh2 === 'nh2' && k.json.nh2 === 0, { c: c.json.workerBuild, nh2: c.json.nh2, k: k.json.nh2 });
-  const kb = Object.keys(b.json), kc = Object.keys(c.json).filter(x => x !== 'nh2');
+  rec('N00', 'root: workerBuild v46.65-nh2・nh2 = nh2（env CHR_NH2_OFF=1 なら 0）', /^v46\.6[5678]-(nh2[bc]?|ldgretry1)$/.test(String(c.json.workerBuild)) && c.json.nh2 === 'nh2' && k.json.nh2 === 0, { c: c.json.workerBuild, nh2: c.json.nh2, k: k.json.nh2 });
+  const kb = Object.keys(b.json), kc = Object.keys(c.json).filter(x => x !== 'nh2' && x !== 'nh2c');
   rec('N01', 'root: ほかの鍵と値は土台（v46.62-hist4）と同じ', JSON.stringify(kb) === JSON.stringify(kc) && kb.every(x => x === 'workerBuild' || x === 'requestId' || x === 'time' || x === 'now' || JSON.stringify(b.json[x]) === JSON.stringify(c.json[x])), { diff: kb.filter(x => JSON.stringify(b.json[x]) !== JSON.stringify(c.json[x])) }); }
 const bO = await acct(B, FLAGS), cO = await acct(C, FLAGS), kO = await acct(K, FLAGS), cOff = await acct(C, { midicon1: 1 });
 /* ---- N1 a non-humanoid creature ---- */
@@ -134,7 +134,7 @@ for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日�
   rec('N62', '本文は四本の脚・姿 は六本の脚: 422 MX_APPEARANCE_CONFLICT（NH2_CONFLICT_LEGS）・絵 0・訳 0', legs.r.status === 422 && ec(legs.r) === 'MX_APPEARANCE_CONFLICT' && legs.r.json.why === 'NH2_CONFLICT_LEGS' && legs.r.json.mxk === 'not_yet' && !legs.img.length && !legs.tr.length, { st: legs.r.status, code: ec(legs.r), why: legs.r.json.why });
   /* r4 (v46.66-nh2b): a count is a contradiction only as a total of this figure, in a clause that names it */
   const X4 = await boot(CAND), a4 = await acct(X4, FLAGS), X5 = await boot(CAND), a5 = await acct(X5, FLAGS);
-  const R4 = /nh2b|ldgretry/.test(String((await call(X4.W, X4.ENV, { method: 'GET', path: '/' })).json.workerBuild));
+  const R4 = /nh2[bc]|ldgretry/.test(String((await call(X4.W, X4.ENV, { method: 'GET', path: '/' })).json.workerBuild));
   const GLASS_A = '【人外（怪異）】姿：青みがかった透明な節が長く連なった虫型の存在で・両側に針金のような硬い脚が何十本も生え・節の内側に緑の光を閉じ込めている';
   NH2_ANSWER = { appearance_en: 'a long insect-like creature of bluish transparent segments, dozens of stiff wire-like legs on both sides, a green light inside the segments', view: 'whole' };
   const oth = await mx(X4, a4, [TT('白い面は硝子蟲の方へも向かない。銅繭は六本の脚を折って床に沈んだ。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
