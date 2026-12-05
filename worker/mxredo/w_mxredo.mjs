@@ -11,11 +11,12 @@ function png() { const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(8, 0); ihdr.writeUInt32BE(8, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.alloc(8 * 25, 90))), chunk('IEND', Buffer.alloc(0))]); }
 const PNG64 = png().toString('base64');
-const NET = []; let NH2_ANSWER = null; let IMG_FAIL = false;
+const NET = []; let NH2_ANSWER = null; let IMG_FAIL = false, IMG_DELAY = 0;
 const MAP = [['紺色の制服', 'navy uniform'], ['長い黒髪', 'long black hair'], ['眼鏡', 'glasses'], ['黒髪の長髪', 'long black hair'], ['色褪せたボロ制服', 'faded tattered school uniform'], ['二股の長い舌', 'long forked tongue']];
 globalThis.fetch = async function (input, init) {
   const u = new URL(input instanceof Request ? input.url : String(input)); const body = init && typeof init.body === 'string' ? init.body : '';
   if (u.hostname === 'api.together.xyz' && /images\/generations/.test(u.pathname)) { let j = {}; try { j = JSON.parse(body); } catch (e) {} NET.push({ k: 'IMG', model: j.model, prompt: j.prompt, seed: j.seed });
+    if (IMG_DELAY) await new Promise(r => setTimeout(r, IMG_DELAY));
     if (IMG_FAIL) return new Response(JSON.stringify({ error: { message: 'qa failure' } }), { status: 500, headers: { 'Content-Type': 'application/json' } });
     return new Response(JSON.stringify({ data: [{ b64_json: PNG64 }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   if (u.hostname === 'openrouter.ai') { let j = {}; try { j = JSON.parse(body); } catch (e) {} const sys = ((j.messages || [])[0] || {}).content || '', all = (j.messages || []).map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
@@ -136,9 +137,11 @@ const r1 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xi
   rec('R60', 'kill（CHR_MXREDO_OFF=1）: 501 MX_REDO_OFF・絵 0・訳 0', f.r.status === 200 && r.r.status === 501 && ec(r.r) === 'MX_REDO_OFF' && !r.img.length && !r.tr.length, S(r));
   const bO = await acct(B, FLAGS); const fb = await mx(B, bO, COCOON_T, '銅繭', COCOON_A); const rb = await op(B, bO, { op: 'portrait.mx_redo', story_id: fb.sid, extra_id: fb.r.json.extra_id });
   rec('R61', '本番（v46.68）: この op は無い（200 にならない）・絵 0', rb.r.status >= 400 && !rb.img.length, S(rb));
-  const cn = await acct(C, { midicon1: 1, mxgen1: 1 }); const APP = '眼鏡、白髪'; const fn = await mx(C, cn, [TT('受付に神田が立っていた。神田は眼鏡を押し上げた。'), TT('神田の白髪が揺れた。神崎悠真は息を止めた。', '<say who="神田">「どうぞ」</say>'), TT('神田は眼鏡の奥で目を細めた。', '<say who="神田">「こちらへ」</say>')], '神田', APP, { kind: 'human', gender: '男性' });
-  const rn = fn.r.status === 200 ? await op(C, cn, { op: 'portrait.mx_redo', story_id: fn.sid, extra_id: fn.r.json.extra_id }) : null;
-  rec('R62', 'Owner 以外（鍵 nh1 なし）: 501 MX_REDO_OFF・絵 0', fn.r.status === 200 && rn && rn.r.status === 501 && !rn.img.length, [S(fn), rn && S(rn)]); }
+  const qa = (X, a) => { X.ENV.DB.__db.exec('CREATE TABLE IF NOT EXISTS account_role (account_id TEXT PRIMARY KEY, role TEXT NOT NULL, test_account INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)'); X.ENV.DB.__db.prepare('INSERT OR REPLACE INTO account_role (account_id, role, test_account, updated_at) VALUES (?,?,?,?)').run(a.accountId, 'internal_qa', 1, Date.now()); };
+  const HT = [TT('受付に神田が立っていた。神田は眼鏡を押し上げた。'), TT('神田の白髪が揺れた。神崎悠真は息を止めた。', '<say who="神田">「どうぞ」</say>'), TT('神田は眼鏡の奥で目を細めた。', '<say who="神田">「こちらへ」</say>')];
+  const XA = await boot(CAND, { CHR_NH2_ALL: '1' }); const cb = await acct(XA, FLAGS, 'beta'); qa(XA, cb); const fn = await mx(XA, cb, HT, '神田', '眼鏡、白髪', { kind: 'human', gender: '男性' });
+  const rn = fn.r.status === 200 ? await op(XA, cb, { op: 'portrait.mx_redo', story_id: fn.sid, extra_id: fn.r.json.extra_id }) : null, rp = fn.r.status === 200 ? await op(XA, cb, { op: 'portrait.mx_redo', story_id: fn.sid, extra_id: fn.r.json.extra_id, peek: true }) : null;
+  rec('R62', 'Owner 以外（自動の絵は作れるアカウント・CHR_NH2_ALL=1 でも）: 作り直しも問い合わせも 501 MX_REDO_OFF・絵 0', fn.r.status === 200 && rn && rn.r.status === 501 && rp.r.status === 501 && !rn.img.length, [S(fn), rn && S(rn), rp && S(rp)]); }
 /* ---- r2 (GPT #MXREDO1) ---- */
 { const X = await boot(CAND), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); const xid2 = f.r.json.extra_id, q0 = ptr(X, f.sid, xid2);
   /* two presses at once: one picture */
@@ -171,6 +174,43 @@ const r1 = await op(C, cO, { op: 'portrait.mx_redo', story_id: sid, extra_id: xi
   const g1 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid3 }), g2 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid3, adopt: candPre, expected_rev: xp0.rev });
   const np2 = ptr(X, f.sid, NPC), xp1 = ptr(X, f.sid, xid3);
   rec('R85', '登録キャラへ引き継いだ後（候補として渡した段階を含む）: 作り直しも（古い画面からの）採用も 409 MX_REDO_CLAIMED・絵 0・登録キャラの絵と未登録側のポインタは不変', cl.r.status === 200 && /CLAIMED|CANDIDATE_PLACED/.test(String(cl.r.json.status)) && g1.r.status === 409 && ec(g1.r) === 'MX_REDO_CLAIMED' && g2.r.status === 409 && ec(g2.r) === 'MX_REDO_CLAIMED' && !g1.img.length && JSON.stringify(np2 || null) === JSON.stringify(np || null) && xp1.asset_id === xp0.asset_id && xp1.rev === xp0.rev, [S(cl), S(g1), S(g2)]); }
+/* ---- r3 (GPT #MXREDO1-2) ---- */
+{ const X = await boot(CAND), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); const xid = f.r.json.extra_id, q0 = ptr(X, f.sid, xid);
+  const m1 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid }), m2 = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid }); const c1 = m1.r.json.candidate, c2 = m2.r.json.candidate;
+  await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid, adopt: c1, expected_rev: 1 });
+  /* "closed the panel / reloaded": everything comes back from the server */
+  const pk = (await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid, peek: true })).r.json; const ot = pk.others || [];
+  rec('R90', '画面を閉じた／読み込み直した後の問い合わせ: 使用中＝採用した絵・ほかの絵＝前に使っていた絵（USED）と未採用の候補（CANDIDATE）・使用中の絵は含まない', pk.current.asset_id === c1 && ot.length === 2 && ot.some(x => x.asset_id === q0.asset_id && x.was === 'USED') && ot.some(x => x.asset_id === c2 && x.was === 'CANDIDATE') && !ot.some(x => x.asset_id === c1), pk);
+  const back = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid, adopt: q0.asset_id, expected_rev: pk.current.rev });
+  const pk2 = (await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid, peek: true })).r.json;
+  rec('R91', '問い合わせで得た id だけで元の絵に戻せる・戻した後は前の絵（c1）が USED として残る', back.r.status === 200 && pk2.current.asset_id === q0.asset_id && (pk2.others || []).some(x => x.asset_id === c1 && x.was === 'USED'), pk2); }
+{ /* a new picture is being made while a registered character tries to inherit: the inheriting waits (IN_FLIGHT), nothing of the registered side changes */
+  const X = await boot(CAND), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); const xid = f.r.json.extra_id;
+  const NPC = cidOf(); { const row = X.ENV.DB.__db.prepare('SELECT blob FROM story_shadow WHERE u=? AND story_id=?').get(a.u, f.sid); const r0 = JSON.parse(row.blob);
+    r0.body.cast.npcs.push({ character_id: NPC, name: '銅繭', status: 'ACTIVE', profile: { v: 1, appearance: '銅色の殻' } }); r0.body.bindings['銅繭'] = NPC;
+    X.ENV.DB.__db.prepare('UPDATE story_shadow SET blob=? WHERE u=? AND story_id=?').run(JSON.stringify(r0), a.u, f.sid); }
+  IMG_DELAY = 250; const pRedo = op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid }); await new Promise(r => setTimeout(r, 120));
+  const clMid = await op(X, a, { op: 'portrait.mx_claim', story_id: f.sid, extra_id: xid, character_id: NPC }); const redo = await pRedo; IMG_DELAY = 0;
+  const npMid = ptr(X, f.sid, NPC);
+  rec('R92', '作り直しの最中の引き継ぎ（mx_claim）は IN_FLIGHT で待たされる・登録キャラの絵は付かない・作り直しは候補 1 枚で終わる', clMid.r.status === 200 && clMid.r.json.status === 'IN_FLIGHT' && !npMid && redo.r.status === 200 && redo.r.json.status === 'CANDIDATE_CREATED' && redo.img.length === 1, [S(clMid), clMid.r.json.status, S(redo)]);
+  const clAfter = await op(X, a, { op: 'portrait.mx_claim', story_id: f.sid, extra_id: xid, character_id: NPC }); const ad = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: xid, adopt: redo.r.json.candidate, expected_rev: 1 });
+  const gN = (() => { const r = X.ENV.DB.__db.prepare("SELECT gen_json AS g FROM asset_v2 WHERE story_id=? AND character_id=? AND state='READY'").get(f.sid, NPC); try { return JSON.parse(r.g); } catch (e) { return null; } })();
+  rec('R93', 'その後の引き継ぎは成功（元の絵の写し）・引き継ぎ後の候補の採用は 409 MX_REDO_CLAIMED・未登録側のポインタは不変', clAfter.r.status === 200 && /CLAIMED|CANDIDATE_PLACED/.test(String(clAfter.r.json.status)) && gN && gN.mx_claim_from === xid && gN.copied_from === ptr(X, f.sid, xid).asset_id && ad.r.status === 409 && ec(ad.r) === 'MX_REDO_CLAIMED' && ptr(X, f.sid, xid).rev === 1, [clAfter.r.json.status, S(ad)]);
+  const XK = await boot(CAND, { CHR_MXREDO_OFF: '1' }), XB = await boot(BASE); const run = async (Y) => { const b = await acct(Y, FLAGS); const g = await mx(Y, b, COCOON_T, '銅繭', COCOON_A); const N2 = cidOf();
+    const row = Y.ENV.DB.__db.prepare('SELECT blob FROM story_shadow WHERE u=? AND story_id=?').get(b.u, g.sid); const r0 = JSON.parse(row.blob); r0.body.cast.npcs.push({ character_id: N2, name: '銅繭', status: 'ACTIVE', profile: { v: 1, appearance: '銅色の殻' } }); r0.body.bindings['銅繭'] = N2;
+    Y.ENV.DB.__db.prepare('UPDATE story_shadow SET blob=? WHERE u=? AND story_id=?').run(JSON.stringify(r0), b.u, g.sid); const c = await op(Y, b, { op: 'portrait.mx_claim', story_id: g.sid, extra_id: g.r.json.extra_id, character_id: N2 }); return [c.r.status, c.r.json.status, c.img.length].join(); };
+  const vK = await run(XK), vB = await run(XB), vC = await run(X);
+  rec('R94', '引き継ぎ（mx_claim）そのものの答えは本番と同じ（kill 時・通常時とも）', vK === vB && vC === vB, [vB, vK, vC]); }
+{ /* refused BEFORE the provider: the try is given back (the translation / classification that already ran stays billed by the ledger as before) */
+  const X = await boot(CAND), a = await acct(X, FLAGS); const HT = [TT('受付に神田が立っていた。神田は眼鏡を押し上げた。'), TT('神田の白髪が揺れた。神崎悠真は息を止めた。', '<say who="神田">「どうぞ」</say>'), TT('神田は眼鏡の奥で目を細めた。', '<say who="神田">「こちらへ」</say>')];
+  const f = await mx(X, a, HT, '神田', '眼鏡、白髪', { kind: 'human', gender: '男性' }); const pkA = (await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: f.r.json.extra_id, peek: true })).r.json.left;
+  X.ENV.CHR_ER1X_OFF = '1'; const rj = await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: f.r.json.extra_id }); delete X.ENV.CHR_ER1X_OFF;
+  const pkB = (await op(X, a, { op: 'portrait.mx_redo', story_id: f.sid, extra_id: f.r.json.extra_id, peek: true })).r.json.left;
+  rec('R95', '絵を作る前に断られた（外見を英語にできない＝P8E）: 4xx・絵 0・回数は減らない', f.r.status === 200 && rj.r.status >= 400 && rj.r.status < 500 && !rj.img.length && pkB.extra === pkA.extra && pkB.acct === pkA.acct, [S(rj), pkA, pkB]);
+  const XN = await boot(CAND), an = await acct(XN, FLAGS); const fc = await mx(XN, an, COCOON_T, '銅繭', COCOON_A); const pk0 = (await op(XN, an, { op: 'portrait.mx_redo', story_id: fc.sid, extra_id: fc.r.json.extra_id, peek: true })).r.json.left;
+  XN.ENV.CHR_NH2_OFF = '1'; const rn2 = await op(XN, an, { op: 'portrait.mx_redo', story_id: fc.sid, extra_id: fc.r.json.extra_id }); delete XN.ENV.CHR_NH2_OFF;
+  const pk1 = (await op(XN, an, { op: 'portrait.mx_redo', story_id: fc.sid, extra_id: fc.r.json.extra_id, peek: true })).r.json.left;
+  rec('R96', '姿 の描き方が止められているとき（CHR_NH2_OFF）: 異形は別の描き方では描かない（422 MX_THIN）・絵 0・回数は減らない', rn2.r.status === 422 && ec(rn2.r) === 'MX_THIN' && !rn2.img.length && pk1.extra === pk0.extra && pk1.acct === pk0.acct, [S(rn2), pk0, pk1]); }
 /* a hidden story */
 { const X = await boot(CAND, { CHR_MX_VAULT_ON: '1' }), a = await acct(X, FLAGS); const f = await mx(X, a, COCOON_T, '銅繭', COCOON_A); await vaultHide(X, a, f.sid);
   const ck = (tok) => ({ Cookie: '__Host-chr_sess=' + a.sid + (tok ? '; __Host-chr_v2u=' + tok : '') });

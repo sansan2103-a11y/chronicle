@@ -12171,7 +12171,7 @@ function makeAssetV2({ env, deps }) {
   async function mxRedo({ account_id, story_id, extra_id, adopt, expected_rev, peek }) {
     if (String((env && env.CHR_MXREDO_OFF) || '') === '1') return err(501, 'MX_REDO_OFF');
     const gate = await mxGate(account_id); if (gate) return gate;
-    if (!(await nh2OnFor(account_id))) return err(501, 'MX_REDO_OFF');   /* v1: the Owner's account */
+    if (typeof deps.mxRedoOwner !== 'function' || deps.mxRedoOwner(account_id) !== true) return err(501, 'MX_REDO_OFF');   /* v1: the Owner's account — its own check (CHR_NH2_ALL does not widen it) */
     const st = await mxGuard(account_id, story_id); if (!st) return NOT_FOUND;
     if (st.__mxVault) return err(422, 'MX_REDO_VAULT', { retry: false });   /* v1: never for a hidden story (nothing is read, nothing leaves) */
     if (!mxIsId(extra_id)) return NOT_FOUND;
@@ -12181,18 +12181,29 @@ function makeAssetV2({ env, deps }) {
     let g0 = null; try { g0 = JSON.parse(src.gen_json); } catch (e) { g0 = null; }
     const mx0 = g0 && g0.mx; if (!mx0 || typeof mx0.key !== 'string' || !MX_KINDS[mx0.kind]) return NOT_FOUND;
     /* a registered character has inherited this picture (mx_claim): the registered side's own 「絵を変える」 is the way from then on — no new picture, no switch here */
-    { const live = new Set((st.cast || []).filter(c => c && c.status !== 'DELETED').map(c => c.character_id));
-      for (const r of await qa("SELECT character_id, CASE WHEN json_valid(gen_json) THEN json_extract(gen_json,'$.mx_claim_from') END AS f FROM asset_v2 WHERE account_id=? AND story_id=? AND provenance='CLONE_COPY' AND state='READY'", account_id, story_id))
-        if (r.f === extra_id && live.has(r.character_id)) return err(409, 'MX_REDO_CLAIMED', { retry: false }); }
+    const dead = new Set((st.cast || []).filter(c => c && c.status === 'DELETED').map(c => c.character_id));   /* a character that this snapshot does not know yet (registered a moment ago) counts as live */
+    const claimed = async () => { for (const r of await qa("SELECT character_id, CASE WHEN json_valid(gen_json) THEN json_extract(gen_json,'$.mx_claim_from') END AS f FROM asset_v2 WHERE account_id=? AND story_id=? AND provenance='CLONE_COPY' AND state='READY'", account_id, story_id))
+      if (r.f === extra_id && !dead.has(r.character_id)) return true; return false; };
+    if (await claimed()) return err(409, 'MX_REDO_CLAIMED', { retry: false });
     const day = deps.day(), BX = 'mx:rx:' + story_id + ':' + extra_id + ':' + day, BA = 'mx:ra:' + day;
     const left = async () => { try { if (typeof deps.quota.used !== 'function') return null; return { extra: Math.max(0, MXREDO_CAP.perExtraDay - (await deps.quota.used(account_id, BX))), acct: Math.max(0, MXREDO_CAP.acctDay - (await deps.quota.used(account_id, BA))) }; } catch (e) { return null; } };
-    if (peek === true) return ok({ status: 'PEEK', extra_id, current: xp, left: await left(), caps: MXREDO_CAP });   /* read only: nothing is counted, nothing is made */
+    if (peek === true) {   /* read only: nothing is counted, nothing is made. others = the READY pictures of THIS figure that are not in use (made before / used before) — from asset_v2 and portrait_pointer_log, so a closed panel or a reload loses nothing */
+      const was = new Set((await qa('SELECT from_asset_id AS a FROM portrait_pointer_log WHERE account_id=? AND story_id=? AND character_id=? AND from_asset_id IS NOT NULL', account_id, story_id, extra_id)).map(r => r.a));
+      const others = [];
+      for (const r of await qa("SELECT asset_id, created_at, gen_json AS g FROM asset_v2 WHERE account_id=? AND story_id=? AND character_id=? AND state='READY' ORDER BY created_at DESC LIMIT 16", account_id, story_id, extra_id)) {
+        if (r.asset_id === xp.asset_id || others.length >= 8) continue; let k = null; try { k = JSON.parse(r.g).mx.key; } catch (e) { k = null; }
+        if (k === mx0.key) others.push({ asset_id: r.asset_id, created_at: r.created_at, was: was.has(r.asset_id) ? 'USED' : 'CANDIDATE' }); }
+      return ok({ status: 'PEEK', extra_id, current: xp, others, left: await left(), caps: MXREDO_CAP });
+    }
     if (typeof adopt === 'string' && adopt) {   /* the Owner chose a picture of THIS figure: same account / story / figure, READY, and the same recorded name */
       const a = await q1('SELECT gen_json FROM asset_v2 WHERE asset_id=? AND account_id=? AND story_id=? AND character_id=?', adopt, account_id, story_id, extra_id);
       if (!a) return NOT_FOUND;
       let g1 = null; try { g1 = JSON.parse(a.gen_json); } catch (e) { g1 = null; }
       if (!g1 || !g1.mx || g1.mx.key !== mx0.key) return err(409, 'MX_REDO_MISMATCH', { retry: false });
-      return adoptCore({ account_id, story_id, character_id: extra_id, asset_id: adopt, expected_rev }, 'USER_ADOPT');
+      /* the same lease as mx_ensure / mx_redo / (from v46.70) mx_claim of this figure: choosing a picture and a registered character inheriting it never interleave */
+      const rid = opaque('run'); if (!(await mxLease(account_id, story_id, extra_id, rid, LIMITS.LEASE_MS))) return ok({ status: 'IN_FLIGHT', extra_id });
+      try { if (await claimed()) return err(409, 'MX_REDO_CLAIMED', { retry: false });
+        return await adoptCore({ account_id, story_id, character_id: extra_id, asset_id: adopt, expected_rev }, 'USER_ADOPT'); } finally { await mxUnlease(account_id, story_id, extra_id, rid); }
     }
     const prof = { v: 1, appearance: sanitizeAppearance(mx0.appearance) }; const K = MX_KINDS[mx0.kind];
     if (mx0.gender === '女性' || mx0.gender === '男性') prof.gender = mx0.gender;
@@ -12208,6 +12219,7 @@ function makeAssetV2({ env, deps }) {
     try {
       acctHeld = await mxLease(account_id, MX_ACCT_SID, MX_ACCT_CID, run_id, MX_LEASE_MS);
       if (!acctHeld) return ok({ status: 'IN_FLIGHT', extra_id, scope: 'account' });
+      if (await claimed()) return err(409, 'MX_REDO_CLAIMED', { retry: false });   /* checked again inside the lease */
       const c = await mxTake(account_id, [[BX, MXREDO_CAP.perExtraDay, 'redoPerExtraDay'], [BA, MXREDO_CAP.acctDay, 'redoAcctDay']]);
       if (c) return err(429, 'MX_CAP', { retry: false, cap: c });
       const back = () => mxGive(account_id, [BX, BA]);   /* refused BEFORE the provider = not counted; after the provider was called (even on a failure) the count stays */
@@ -12273,6 +12285,10 @@ function makeAssetV2({ env, deps }) {
     if (!bound) return err(409, 'MX_NOT_BOUND', { retry: false });
     const run_id = opaque('run');
     if (!(await mxLease(account_id, story_id, character_id, run_id, LIMITS.LEASE_MS))) return ok({ status: 'IN_FLIGHT' });   // same lease key as ensure_first of that character
+    /* ★MXREDO1 (GPT #MXREDO1-2 ②): also the lease of the unregistered figure itself — a new picture being made / chosen for it (mx_redo) and this inheriting never interleave.
+       Not taken under env CHR_MXREDO_OFF=1 (= exactly the code before). */
+    const xl = String((env && env.CHR_MXREDO_OFF) || '') !== '1';
+    if (xl && !(await mxLease(account_id, story_id, extra_id, run_id, LIMITS.LEASE_MS))) { await mxUnlease(account_id, story_id, character_id, run_id); return ok({ status: 'IN_FLIGHT' }); }
     try {
       const cur = await pointerOf(account_id, story_id, character_id);
       if (cur) {
@@ -12291,7 +12307,7 @@ function makeAssetV2({ env, deps }) {
       if (confirmed) return ok({ status: 'CANDIDATE_PLACED', candidate: naid });
       const r = await adoptCore({ account_id, story_id, character_id, asset_id: naid, expected_rev: 0 }, 'CLONE_COPY');
       return r.status === 200 ? ok({ status: 'CLAIMED', pointer: r.body.pointer }) : ok({ status: 'LOST_RACE', candidate: naid });
-    } finally { await mxUnlease(account_id, story_id, character_id, run_id); }
+    } finally { if (xl) await mxUnlease(account_id, story_id, extra_id, run_id); await mxUnlease(account_id, story_id, character_id, run_id); }
   }
   /* =====================================================================================
    * ★W-MXREG r1 (laneWMXREG 2026-11-08, Local only, NOT DEPLOYED. GPT #127-RI ② = Local 実装 GO; Owner 2026-11-08 = 全アカウント・管理者画面の鍵だけで入れ切り)
@@ -14014,6 +14030,7 @@ function chrAv2Deps(env, codeKey, av2Ent, request) {   /* ★FG-2: av2Ent = the 
     mxEnabled: (a) => chrMxEnabled(env, a),                           // ★MIDICON2
     mxRegEnabled: (a) => chrMxRegEnabled(env, a),                     // ★W-MXREG (admin flag mxreg1 only)
     mxGenEnabled: (a) => chrFeatOnFor(env, a, 'mxgen1'),              // ★v46.41-iconx1 (GPT #127-RY A)
+    mxRedoOwner: (a) => !!av2Ent && typeof av2Ent === 'object' && String(av2Ent.status || '') === 'active' && String(av2Ent.entitlement || '') === 'owner' && !!chrAv2Hex(a) && chrAv2Hex(a) === String(av2Ent.id),   // ★MXREDO1: the Owner's account only — independent of CHR_NH2_ALL / CHR_NH2_OFF
     nh2Enabled: (a) => String(env.CHR_NH2_OFF || '') !== '1' && (String(env.CHR_NH2_ALL || '') === '1' || (!!av2Ent && typeof av2Ent === 'object' && String(av2Ent.status || '') === 'active' && String(av2Ent.entitlement || '') === 'owner' && !!chrAv2Hex(a) && chrAv2Hex(a) === String(av2Ent.id))),   // ★v46.65-nh2: the Owner's account only (CHR_NH2_ALL='1' = everyone with nh1)
     nh1Enabled: (a) => chrFeatOnFor(env, a, 'nh1'),                   // ★v46.41-iconx1 (GPT #127-RY B)
     quota: chrMxQuota(env),                                           // ★MIDICON2
