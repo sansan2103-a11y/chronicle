@@ -133,17 +133,23 @@ for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日�
   const legs = await mx(X2, a2, [TT('廊下の奥に銅繭が現れた。銅繭は四本の脚で立っている。'), TT('銅繭は殻を鳴らした。'), TT('銅繭が向きを変えた。')], '銅繭', COCOON_A);
   rec('N62', '本文は四本の脚・姿 は六本の脚: 422 MX_APPEARANCE_CONFLICT（NH2_CONFLICT_LEGS）・絵 0・訳 0', legs.r.status === 422 && ec(legs.r) === 'MX_APPEARANCE_CONFLICT' && legs.r.json.why === 'NH2_CONFLICT_LEGS' && legs.r.json.mxk === 'not_yet' && !legs.img.length && !legs.tr.length, { st: legs.r.status, code: ec(legs.r), why: legs.r.json.why });
   /* r4 (v46.66-nh2b): a count is a contradiction only as a total of this figure, in a clause that names it */
-  const R4 = /nh2b/.test(String((await call(X2.W, X2.ENV, { method: 'GET', path: '/' })).json.workerBuild));
+  const X4 = await boot(CAND), a4 = await acct(X4, FLAGS), X5 = await boot(CAND), a5 = await acct(X5, FLAGS);
+  const R4 = /nh2b/.test(String((await call(X4.W, X4.ENV, { method: 'GET', path: '/' })).json.workerBuild));
   const GLASS_A = '【人外（怪異）】姿：青みがかった透明な節が長く連なった虫型の存在で・両側に針金のような硬い脚が何十本も生え・節の内側に緑の光を閉じ込めている';
   NH2_ANSWER = { appearance_en: 'a long insect-like creature of bluish transparent segments, dozens of stiff wire-like legs on both sides, a green light inside the segments', view: 'whole' };
-  const oth = await mx(X2, a2, [TT('白い面は硝子蟲の方へも向かない。銅繭は六本の脚を折って床に沈んだ。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
+  const oth = await mx(X4, a4, [TT('白い面は硝子蟲の方へも向かない。銅繭は六本の脚を折って床に沈んだ。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
   rec('N68', 'r4: 次の文の別の異形の脚の本数（六本）は、この人物の本数にしない → 絵を作る（r3 の Worker では 422 のまま）', R4 ? (oth.r.status === 200 && oth.img.length === 1) : (oth.r.status === 422), { st: oth.r.status, code: ec(oth.r), why: oth.r.json.why });
-  const part = await mx(X2, a2, [TT('硝子蟲の脚が三本、四本と上へ曲がり始める。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
+  const part = await mx(X4, a4, [TT('硝子蟲の脚が三本、四本と上へ曲がり始める。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
   rec('N69', 'r4: 「脚が三本、四本と曲がる」（一部の脚）は全体の本数にしない → 絵を作る', R4 ? (part.r.status === 200 && part.img.length === 1) : (part.r.status === 422), { st: part.r.status, code: ec(part.r), why: part.r.json.why });
-  const tot = await mx(X2, a2, [TT('硝子蟲の透明な節が光った。'), TT('硝子蟲は六本の脚で壁を登った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
+  const tot = await mx(X4, a4, [TT('硝子蟲の透明な節が光った。'), TT('硝子蟲は六本の脚で壁を登った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
   rec('N6A', 'r4: その人物の文節で全体の本数（六本の脚）が 姿（何十本）と違う: 422 のまま（NH2_CONFLICT_LEGS）・絵 0', tot.r.status === 422 && tot.r.json.why === 'NH2_CONFLICT_LEGS' && !tot.img.length, { st: tot.r.status, code: ec(tot.r), why: tot.r.json.why });
-  const tr4 = await mx(X2, a2, [TT('廊下の奥に銅繭が現れた。銅色の殻に縦の筋が走っている。'), TT('銅繭は黒い六本の脚で床を掻いた。殻から水が滴っている。'), TT('銅繭がこちらへ向きを変えた。雫が床に落ちる。')], '銅繭', COCOON_A, { traits: ['wet_hair'] });
+  const tr4 = await mx(X5, a5, [TT('廊下の奥に銅繭が現れた。銅色の殻に縦の筋が走っている。'), TT('銅繭は黒い六本の脚で床を掻いた。殻から水が滴っている。'), TT('銅繭がこちらへ向きを変えた。雫が床に落ちる。')], '銅繭', COCOON_A, { traits: ['wet_hair'] });
   rec('N6B', 'r4: 場面の特徴（濡れた髪）は 姿 の注文文に入れない', tr4.r.status === 200 && tr4.img.length === 1 && (R4 ? !/wet|hair/i.test(String(tr4.img[0].prompt)) : /wet dripping hair/.test(String(tr4.img[0].prompt))), { st: tr4.r.status, p: tr4.img[0] && String(tr4.img[0].prompt).slice(-260) });
+  /* r4 condition (GPT): the look written in the roster — hair included — stays; only the scene traits are not added */
+  NH2_ANSWER = { appearance_en: 'a faceless human-shaped being with long black hair hanging to its waist, four thin arms growing from its back', view: 'upper' };
+  const hairA = '【混合（怪異）】姿：腰まで届く長い黒髪を垂らした顔のない人型の存在で・背中から細い腕が四本伸びている';
+  const hair = await mx(X5, a5, [TT('廊下に髪守が立っていた。髪守の背中から四本の腕が伸びている。'), TT('髪守は顔がない。雫が床に落ちる。'), TT('髪守がこちらを向いた。')], '髪守', hairA, { traits: ['wet_hair'] });
+  rec('N6C', 'r4: 名簿（姿）に書かれた髪は訳へ送られ、注文文に残る（場面の wet だけが足されない）', hair.r.status === 200 && hair.img.length === 1 && hair.tr.length === 1 && /長い黒髪/.test(hair.tr[0].inp) && /long black hair hanging to its waist/.test(String(hair.img[0].prompt)) && (R4 ? !/wet/i.test(String(hair.img[0].prompt)) : true), { st: hair.r.status, code: ec(hair.r), why: hair.r.json.why, tr: hair.tr[0] && hair.tr[0].inp, p: hair.img[0] && String(hair.img[0].prompt).slice(-300) });
   NH2_ANSWER = null;
   const other = await mx(X2, a2, [TT('銅繭は机の上の陶器を踏み割った。'), TT('銅繭が止まった。'), TT('銅繭は神崎悠真のほうを向いた。')], '銅繭', '【人外（怪異）】姿：真鍮の筒のような存在');
   rec('N63', '本文の材質は別の物（陶器）・姿 は真鍮: 同じ語でないので根拠にしない → 422', other.r.status === 422 && ec(other.r) === 'MX_FEW_FEATURES' && !other.img.length, { st: other.r.status, code: ec(other.r), t: other.r.json.text_slots, a: other.r.json.appearance_slots });
