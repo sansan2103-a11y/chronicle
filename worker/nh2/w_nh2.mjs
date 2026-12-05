@@ -69,7 +69,7 @@ const FLAGS = { midicon1: 1, nh1: 1, mxgen1: 1 };
 const B = await boot(BASE), C = await boot(CAND), K = await boot(CAND, { CHR_NH2_OFF: '1' });
 /* ---- N0 root ---- */
 { const b = await call(B.W, B.ENV, { method: 'GET', path: '/' }), c = await call(C.W, C.ENV, { method: 'GET', path: '/' }), k = await call(K.W, K.ENV, { method: 'GET', path: '/' });
-  rec('N00', 'root: workerBuild v46.65-nh2・nh2 = nh2（env CHR_NH2_OFF=1 なら 0）', c.json.workerBuild === 'v46.65-nh2' && c.json.nh2 === 'nh2' && k.json.nh2 === 0, { c: c.json.workerBuild, nh2: c.json.nh2, k: k.json.nh2 });
+  rec('N00', 'root: workerBuild v46.65-nh2・nh2 = nh2（env CHR_NH2_OFF=1 なら 0）', /^v46\.6[56]-nh2b?$/.test(String(c.json.workerBuild)) && c.json.nh2 === 'nh2' && k.json.nh2 === 0, { c: c.json.workerBuild, nh2: c.json.nh2, k: k.json.nh2 });
   const kb = Object.keys(b.json), kc = Object.keys(c.json).filter(x => x !== 'nh2');
   rec('N01', 'root: ほかの鍵と値は土台（v46.62-hist4）と同じ', JSON.stringify(kb) === JSON.stringify(kc) && kb.every(x => x === 'workerBuild' || x === 'requestId' || x === 'time' || x === 'now' || JSON.stringify(b.json[x]) === JSON.stringify(c.json[x])), { diff: kb.filter(x => JSON.stringify(b.json[x]) !== JSON.stringify(c.json[x])) }); }
 const bO = await acct(B, FLAGS), cO = await acct(C, FLAGS), kO = await acct(K, FLAGS), cOff = await acct(C, { midicon1: 1 });
@@ -132,6 +132,19 @@ for (const [id, ans, name] of [['N30', { appearance_en: '銅色の繭' }, '日�
   rec('N61', '名前（硝子蛹）にだけ材質・虫の語がある: 根拠にしない → 422（絵 0・訳 0）', nameOnly.r.status === 422 && ec(nameOnly.r) === 'MX_FEW_FEATURES' && !nameOnly.img.length && !nameOnly.tr.length, { st: nameOnly.r.status, code: ec(nameOnly.r), t: nameOnly.r.json.text_slots, a: nameOnly.r.json.appearance_slots });
   const legs = await mx(X2, a2, [TT('廊下の奥に銅繭が現れた。銅繭は四本の脚で立っている。'), TT('銅繭は殻を鳴らした。'), TT('銅繭が向きを変えた。')], '銅繭', COCOON_A);
   rec('N62', '本文は四本の脚・姿 は六本の脚: 422 MX_APPEARANCE_CONFLICT（NH2_CONFLICT_LEGS）・絵 0・訳 0', legs.r.status === 422 && ec(legs.r) === 'MX_APPEARANCE_CONFLICT' && legs.r.json.why === 'NH2_CONFLICT_LEGS' && legs.r.json.mxk === 'not_yet' && !legs.img.length && !legs.tr.length, { st: legs.r.status, code: ec(legs.r), why: legs.r.json.why });
+  /* r4 (v46.66-nh2b): a count is a contradiction only as a total of this figure, in a clause that names it */
+  const R4 = /nh2b/.test(String((await call(X2.W, X2.ENV, { method: 'GET', path: '/' })).json.workerBuild));
+  const GLASS_A = '【人外（怪異）】姿：青みがかった透明な節が長く連なった虫型の存在で・両側に針金のような硬い脚が何十本も生え・節の内側に緑の光を閉じ込めている';
+  NH2_ANSWER = { appearance_en: 'a long insect-like creature of bluish transparent segments, dozens of stiff wire-like legs on both sides, a green light inside the segments', view: 'whole' };
+  const oth = await mx(X2, a2, [TT('白い面は硝子蟲の方へも向かない。銅繭は六本の脚を折って床に沈んだ。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
+  rec('N68', 'r4: 次の文の別の異形の脚の本数（六本）は、この人物の本数にしない → 絵を作る（r3 の Worker では 422 のまま）', R4 ? (oth.r.status === 200 && oth.img.length === 1) : (oth.r.status === 422), { st: oth.r.status, code: ec(oth.r), why: oth.r.json.why });
+  const part = await mx(X2, a2, [TT('硝子蟲の脚が三本、四本と上へ曲がり始める。'), TT('硝子蟲の透明な節が光った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
+  rec('N69', 'r4: 「脚が三本、四本と曲がる」（一部の脚）は全体の本数にしない → 絵を作る', R4 ? (part.r.status === 200 && part.img.length === 1) : (part.r.status === 422), { st: part.r.status, code: ec(part.r), why: part.r.json.why });
+  const tot = await mx(X2, a2, [TT('硝子蟲の透明な節が光った。'), TT('硝子蟲は六本の脚で壁を登った。'), TT('硝子蟲が天井を這う。')], '硝子蟲', GLASS_A);
+  rec('N6A', 'r4: その人物の文節で全体の本数（六本の脚）が 姿（何十本）と違う: 422 のまま（NH2_CONFLICT_LEGS）・絵 0', tot.r.status === 422 && tot.r.json.why === 'NH2_CONFLICT_LEGS' && !tot.img.length, { st: tot.r.status, code: ec(tot.r), why: tot.r.json.why });
+  const tr4 = await mx(X2, a2, [TT('廊下の奥に銅繭が現れた。銅色の殻に縦の筋が走っている。'), TT('銅繭は黒い六本の脚で床を掻いた。殻から水が滴っている。'), TT('銅繭がこちらへ向きを変えた。雫が床に落ちる。')], '銅繭', COCOON_A, { traits: ['wet_hair'] });
+  rec('N6B', 'r4: 場面の特徴（濡れた髪）は 姿 の注文文に入れない', tr4.r.status === 200 && tr4.img.length === 1 && (R4 ? !/wet|hair/i.test(String(tr4.img[0].prompt)) : /wet dripping hair/.test(String(tr4.img[0].prompt))), { st: tr4.r.status, p: tr4.img[0] && String(tr4.img[0].prompt).slice(-260) });
+  NH2_ANSWER = null;
   const other = await mx(X2, a2, [TT('銅繭は机の上の陶器を踏み割った。'), TT('銅繭が止まった。'), TT('銅繭は神崎悠真のほうを向いた。')], '銅繭', '【人外（怪異）】姿：真鍮の筒のような存在');
   rec('N63', '本文の材質は別の物（陶器）・姿 は真鍮: 同じ語でないので根拠にしない → 422', other.r.status === 422 && ec(other.r) === 'MX_FEW_FEATURES' && !other.img.length, { st: other.r.status, code: ec(other.r), t: other.r.json.text_slots, a: other.r.json.appearance_slots });
   /* a person holding glass + a normal (non-姿) appearance: judged exactly as the base (no creature clue is counted) */
