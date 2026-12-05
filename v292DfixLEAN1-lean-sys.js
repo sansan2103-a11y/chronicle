@@ -380,15 +380,17 @@
         + '\n・服は、着る・脱ぐ動作を書かずに変えない（その暇が無い場面では変えられない）。手に無い物を、理由なく持たせない。使い終えた物は 置く・しまう・返す の 1 句で手放す。';
     } catch(e){ return ''; }
   }
-  /* ★SLIM2（2026-12-05・既定 OFF: localStorage v292DfixSLIM2On='1'／止める v292DfixSLIM2Off='1'）
+  /* ★SLIM2（2026-12-05・既定 ON・全端末。止める: localStorage v292DfixSLIM2Off='1' ＝前の版と同じ送信）
    * 指示の総点検（evals/runs/2026-12-05_ablation_reduced.md）で、まとめて外しても出力が変わらなかった重複の行のうち、
-   * 1 ターンの試験で確かめられる役目しか持たない 9 行と 1 節だけを送信から外す（足さない・言い換えない）。
+   * 1 ターンの試験で確かめられる役目しか持たない 7 行と 1 節だけを送信から外す（足さない・言い換えない）。
    * 残すもの: 【話者タグの徹底】（憑依・不明な声・群衆などの特例を持つ）／【プレイヤーの種】（後の展開で拾う＝長いプレイの役目）／
-   *           「直前のターンと同じモチーフ」（ターンをまたぐくり返しを止める行は system でこれだけ）。
+   *           「直前のターンと同じモチーフ」（ターンをまたぐくり返しを止める行は system でこれだけ）／
+   *           「各存在のセリフは…固有の言い回し」（人でない存在の口調）／「激痛の最中は流暢に喋れず…」（負傷後に話せる量・当事者を濃く）＝ GPT 裁定 2026-12-05 の確認 3 点。
+   * 外す節【最終判断の優先順位】の中身は、ほかに残る: 写さない・矛盾させない・ルールを本文に出さない＝【守ること】／引き継ぐ＝【書き方】と状態の欄／進める＝【展開】／入力を受け入れる＝役割の欄と user の指示。
    * 行は先頭の文字列が完全に合うときだけ外す。合わない行（文面が変わった・別の版）はそのまま送る。 */
-  var SLIM2_DEFAULT = false;
+  var SLIM2_DEFAULT = true;
   var SLIM2_HEADS = ['★最終判断の優先順位'];
-  var SLIM2_LINES = ['・キャラの発話は必ず <say who="名前"> で囲む。裸の「」だけのセリフを地の文に置かない。', '・ダッシュ「——」は原則つかわない', '・同じ語や同じフレーズを機械的に連続で繰り返さない', '・各存在のセリフは性格・口調・核心欲求/恐怖から生まれる固有の言い回しにし', '・平易で自然な日本語の小説の文体。', '・主語と述語が実際に噛み合う組合せに', '・地の文は1段落1〜3文。', '・激痛の最中は流暢に喋れず、声は途切れ単語になる。', '・セリフは短く生で、その人物固有の機微を出す。'];
+  var SLIM2_LINES = ['・キャラの発話は必ず <say who="名前"> で囲む。裸の「」だけのセリフを地の文に置かない。', '・ダッシュ「——」は原則つかわない', '・同じ語や同じフレーズを機械的に連続で繰り返さない', '・平易で自然な日本語の小説の文体。', '・主語と述語が実際に噛み合う組合せに', '・地の文は1段落1〜3文。', '・セリフは短く生で、その人物固有の機微を出す。'];
   function slim2On(){ if (ls('v292DfixSLIM2Off') === '1') return false; return SLIM2_DEFAULT || ls('v292DfixSLIM2On') === '1'; }
   function slim2Lines(t){
     var a = String(t).split('\n'), o = [], ops = [];
@@ -646,6 +648,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-react2', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-slim2', on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();

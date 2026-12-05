@@ -1346,11 +1346,30 @@
       var lp1bHave = lp1bOn ? countExistingKeys(stream) : null, lp1bOcc = Object.create(null), lp1bTurn = Object.create(null);
       /* ★SAYPART1（水守町 105〜124・2026-12-05・kill v292DfixSAYPART1Off）: SAY の回は、入力した台詞の全文が主人公の 1 枚目のカードになる（fix193）。
          AI が本文でその台詞を 2 つ以上に分けて書くと、分けた分も主人公のカードになり、同じ台詞が 3 枚並んだ（全文＋前半＋後半）。
-         主人公の印が付いたカードで、中身が 1 枚目（全文）の一部分そのもの（記号・空白を除いて 4 字以上・全文より短い）のものは、カードにしない。
-         表示だけ（保存された会話データ・本文・AI に渡す文は変えない）。ほかの人物が言葉の一部をくり返した台詞は対象外。 */
+         その回の主人公のカード（2 枚目以降）のうち、順に並べると 1 枚目（全文）とちょうど同じになる組だけを、カードにしない。
+         r2（GPT 裁定 2026-12-05）: 入力から来た重なりだけが対象。全文の一部を 1 回だけ言い直した台詞（組にならない）・人が直したカード（manual／SFL の訂正）・
+         由来の記録が無いカードは、そのまま出す（区別できないときは出す側）。表示だけ（保存された会話データ・本文・AI に渡す文は変えない）。ほかの人物の台詞は対象外。 */
       var sayPartOn = false; try { sayPartOn = localStorage.getItem('v292DfixSAYPART1Off') !== '1'; } catch(eSp){ sayPartOn = false; }
       var spNorm = function(x){ return String(x == null ? '' : x).replace(/[\s\u3000。、，．！？!?…‥・「」『』]/g, ''); };
       var spName = function(x){ return String(x == null ? '' : x).replace(/[\s\u3000]/g, ''); };
+      var spPlan = function(t, hero){   /* その回で出さないカードの添字の表（無ければ null）。何度呼んでも同じ結果 */
+        try {
+          if (!t || t.inputType !== 'SAY' || !Array.isArray(t._convSays) || t._convSays.length < 3 || !hero) return null;
+          var cs = t._convSays, meta = Array.isArray(t._convSayMeta) && t._convSayMeta.length === cs.length ? t._convSayMeta : null; if (!meta) return null;
+          var f = cs[0], full = f ? spNorm(f.say) : ''; if (!f || spName(cleanSpeakerName(String(f.who || ''))) !== spName(hero) || full.length < 2) return null;
+          var pos = 0, take = [], sfl = null; try { sfl = window.__v292DfixSFL1; } catch(eS){ sfl = null; }
+          for (var q = 1; q < cs.length && pos < full.length; q++){
+            var c = cs[q]; if (!c || spName(cleanSpeakerName(String(c.who || ''))) !== spName(hero)) continue;
+            var cn = spNorm(c.say); if (!cn || cn.length >= full.length || full.indexOf(cn, pos) !== pos) continue;
+            var m = meta[q]; if (!m || m.sourceKind !== 'say-tag') return null;
+            if (sfl && typeof sfl.protects === 'function' && sfl.protects(t, q, 'fix66')) return null;
+            take.push(q); pos += cn.length;
+          }
+          if (pos !== full.length || take.length < 2) return null;
+          var o = Object.create(null); for (var z = 0; z < take.length; z++) o[take[z]] = 1; return o;
+        } catch(eP){ return null; }
+      };
+      var spSkip = Object.create(null);
       // v292Dfix89: fix66 runs last, so remove non-speech cards that EARLIER
       // render hooks may have injected (additive repair never removed them).
       // Citations like 「X」という事実 are not dialogue and must not stay in the log.
@@ -1452,9 +1471,9 @@
       if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''))) continue;
           // v292Dfix110: clean the doubled-name glitch for display + dedup key.
           var sp = cleanSpeakerName(d.speaker);
-          if (sayPartOn && t && t.inputType === 'SAY' && Array.isArray(t._convSays) && typeof d._ci === 'number' && d._ci > 0 && hero){
-            var spF = t._convSays[0], spFull = spF ? spNorm(spF.say) : '', spThis = spNorm(d.text);
-            if (spF && spName(spF.who) === spName(hero) && spName(sp) === spName(hero) && spThis.length >= 4 && spThis.length < spFull.length && spFull.indexOf(spThis) >= 0) { try { F_SAYPART.skipped++; F_SAYPART.last = { turn: i, card: d._ci }; } catch(eSp2){} continue; }
+          if (sayPartOn && typeof d._ci === 'number' && d._ci > 0){
+            if (!(i in spSkip)) spSkip[i] = spPlan(t, hero);
+            if (spSkip[i] && spSkip[i][d._ci]) { try { F_SAYPART.skipped++; F_SAYPART.last = { turn: i, card: d._ci }; } catch(eSp2){} continue; }
           }
           var k = dialogueKey(sp, d.text);
           if (lp1bOn){
