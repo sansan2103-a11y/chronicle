@@ -1344,6 +1344,13 @@
          （本当に同じ台詞を続けて言った回を消さない。再掲は会話データを作る入口の判定に任せる）。 */
       var lp1bOn = false; try { lp1bOn = localStorage.getItem('v292DfixLP1bOff') !== '1'; } catch(eLb){ lp1bOn = false; }
       var lp1bHave = lp1bOn ? countExistingKeys(stream) : null, lp1bOcc = Object.create(null), lp1bTurn = Object.create(null);
+      /* ★SAYPART1（水守町 105〜124・2026-12-05・kill v292DfixSAYPART1Off）: SAY の回は、入力した台詞の全文が主人公の 1 枚目のカードになる（fix193）。
+         AI が本文でその台詞を 2 つ以上に分けて書くと、分けた分も主人公のカードになり、同じ台詞が 3 枚並んだ（全文＋前半＋後半）。
+         主人公の印が付いたカードで、中身が 1 枚目（全文）の一部分そのもの（記号・空白を除いて 4 字以上・全文より短い）のものは、カードにしない。
+         表示だけ（保存された会話データ・本文・AI に渡す文は変えない）。ほかの人物が言葉の一部をくり返した台詞は対象外。 */
+      var sayPartOn = false; try { sayPartOn = localStorage.getItem('v292DfixSAYPART1Off') !== '1'; } catch(eSp){ sayPartOn = false; }
+      var spNorm = function(x){ return String(x == null ? '' : x).replace(/[\s\u3000。、，．！？!?…‥・「」『』]/g, ''); };
+      var spName = function(x){ return String(x == null ? '' : x).replace(/[\s\u3000]/g, ''); };
       // v292Dfix89: fix66 runs last, so remove non-speech cards that EARLIER
       // render hooks may have injected (additive repair never removed them).
       // Citations like 「X」という事実 are not dialogue and must not stay in the log.
@@ -1445,6 +1452,10 @@
       if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''))) continue;
           // v292Dfix110: clean the doubled-name glitch for display + dedup key.
           var sp = cleanSpeakerName(d.speaker);
+          if (sayPartOn && t && t.inputType === 'SAY' && Array.isArray(t._convSays) && typeof d._ci === 'number' && d._ci > 0 && hero){
+            var spF = t._convSays[0], spFull = spF ? spNorm(spF.say) : '', spThis = spNorm(d.text);
+            if (spF && spName(spF.who) === spName(hero) && spName(sp) === spName(hero) && spThis.length >= 4 && spThis.length < spFull.length && spFull.indexOf(spThis) >= 0) { try { F_SAYPART.skipped++; F_SAYPART.last = { turn: i, card: d._ci }; } catch(eSp2){} continue; }
+          }
           var k = dialogueKey(sp, d.text);
           if (lp1bOn){
             if (lp1bTurn[k + '#' + i]) continue;
@@ -1491,6 +1502,8 @@
      meta が無い・弱い card は従来どおり（fix66 の heuristic を殺さない）。書き換えを止めるだけで、新しい書込口は無い。
      kill: localStorage v292Dfix922Off='1' → 従来。telemetry: window.__v292Dfix922.status()。 */
   var F922 = { protectedCards: 0, rewritten: 0, last: null };
+  var F_SAYPART = { skipped: 0, last: null };   /* ★SAYPART1: 数えるだけ */
+  try { window.__v292DfixSAYPART1 = { status: function(){ var off = false; try { off = localStorage.getItem('v292DfixSAYPART1Off') === '1'; } catch(e){} return { off: off, skipped: F_SAYPART.skipped, last: F_SAYPART.last }; } }; } catch(e){}
   function f922Off(){ try { return localStorage.getItem('v292Dfix922Off') === '1'; } catch(e){ return false; } }
   function nfc922(x){ try { return String(x == null ? '' : x).normalize('NFC').trim(); } catch(e){ return String(x == null ? '' : x).trim(); } }
   function sayNorm922(x){ return String(x || '').replace(/[\s\u3000。、！？!?…・「」『』]/g, ''); }
