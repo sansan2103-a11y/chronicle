@@ -102,7 +102,13 @@
      '6'＝GPT の短い案（共通の原則だけ）／'7'＝痛み以外（恐怖・絶望・驚き・怒り・恥ずかしさ）と、そのあとの動き・判断・話し方への残り方を 1 文に入れ、強さの段は残した案。どちらも system は変えない */
   var ADD_R6D = '（強い出来事を受けた人物は、その瞬間の反応を性格・身体状態・状況に応じて具体的に示す。激痛や切迫した恐怖では、発声可能なら悲鳴や唸りも実際の台詞として描く。衝撃の大きさは動作・判断・発話にも反映し、次の回に突然元どおりにしない。軽い出来事を誇張せず、反応の形を画一化しない。）';
   var ADD_R7D = '（今回の本文で誰かが強い出来事を受けたら、その人物の最初の反応を、その瞬間の声でまず書く。痛み・恐怖・絶望・驚き・怒り・恥ずかしさのどれでも、強いほど大きく、その人物の性格に合った形にする。骨が折れる・肉を裂かれるほどの痛みや、命の危険を感じる恐怖なら、ふつうの人物は抑えきれない叫びを、かぎかっこの台詞に音のまま書く。こらえる性格の人物は唸りや短い声にするが、それも必ずかぎかっこの中に書く。「声にならない」「声を出さなかった」で済ませない。受けた衝撃は、そのあとの動き・判断・話し方にも残す。前の回と同じ音や言い回しをくり返さず、軽い出来事を大げさにしない。）';
-  function reactText(){ var m = reactMode(); return m === '6' ? ADD_R6D : (m === '7' ? ADD_R7D : ADD_R4D); }
+  /* ★REACT2（2026-12-05・既定 OFF・試験の鍵 v292DfixREACT1On='8'）: 悲鳴の指示のぶつかりを 1 つにまとめる置き換え（Owner 12-05 10:38「1 で進めて」）。
+     今の '4' は「強いほど大きく長く」「声にならないで済ませない」を恐怖・痛みの全部に掛け、system の「（息、短い音、一語、途切れ、無言）」と正反対だった。
+     '8'＝ふだんは息・短い声・沈黙／体を壊されるほどの痛み・逃げ場のない絶望の最初の一瞬だけ叫びを 1 回、そのあとは途切れ／こらえる人物は唸り。台詞の形は <say>（かぎかっこと言わない）。
+     system の括弧も同じ決まりに合わせる（R8_NEW）。足すのではなく置き換え: user の 1 文は '4' より短い。 */
+  var ADD_R8D = '（今回の本文で誰かが痛み・恐怖・絶望を受けるときの声について。ふだんの痛み・驚き・怖さは、息、短い声、一語、沈黙でよい。骨が折れる・肉を裂かれる・体を潰されるほどの痛みや、逃げ場のない絶望に落ちた最初の一瞬だけ、ふつうの人物は抑えきれない叫びを、台詞（<say>）に音のまま一度だけ書き、すぐ後ろに声の様子を一文で添える。この一瞬を「声にならない」で済ませない。叫びのあとは声が続かず、途切れた単語と息になる。こらえる性格の人物は叫ばないが、唸りや短い声を必ず台詞に書く。音と言い回しは人物と痛みの種類で変え、前の回と同じ形をくり返さない。周りの人物は、それを見てそれぞれ違う動きをする。強い出来事が無い回には、この注意を当てない。）';
+  var R8_NEW = '（息、短い音、一語、途切れ、沈黙。体を壊されるほどの痛みや絶望の最初の一瞬だけは叫びになる）';
+  function reactText(){ var m = reactMode(); return m === '8' ? ADD_R8D : (m === '6' ? ADD_R6D : (m === '7' ? ADD_R7D : ADD_R4D)); }
   function reactUser(b){
     try { var RT = reactText();
       var ui = -1; for (var i = b.messages.length - 1; i >= 0; i--){ var m = b.messages[i]; if (m && m.role === 'user' && typeof m.content === 'string' && m.content.indexOf('"protagonist"') >= 0){ ui = i; break; } }
@@ -114,7 +120,7 @@
       return true;
     } catch(e){ return false; }
   }
-  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7') ? v : '4'; }   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
+  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7' || v === '8') ? v : '4'; }   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
   function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
@@ -122,7 +128,8 @@
     if (v === '3a' || v === '3b' || v === '3') { var ex = (v !== '3b' ? ADD_V3A : '') + (v !== '3a' ? ADD_V3B : '') + ADD_V3R, k = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = k >= 0 ? a.slice(0, k) + ex + a.slice(k) : a + ex; }
     if (dlgOn()) { var kd = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); var dM = dlgMode(), dT = dM === '2' ? ADD_D2 : (dM === '1' ? ADD_D1 : ADD_D3); a = kd >= 0 ? a.slice(0, kd) + dT + a.slice(kd) : a + dT; }   /* ★DLG1 */
     if (contOn()) { var kc = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kc >= 0 ? a.slice(0, kc) + ADD_K1 + a.slice(kc) : a + ADD_K1; }   /* ★CONT1 */
-    if (reactOn() && reactMode() !== '4' && reactMode() !== '6' && reactMode() !== '7') { var rM = reactMode() === '5' ? '3' : reactMode(), rT = rM === '3' ? ADD_R3 : (rM === '2' ? ADD_R2 : ADD_R1); if (rM === '3' && a.indexOf(R3_OLD) >= 0) a = a.replace(R3_OLD, R3_NEW); var kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + rT + a.slice(kr) : a + rT; }   /* ★REACT1 */
+    if (reactMode() === '8' && a.indexOf(R3_OLD) >= 0) a = a.replace(R3_OLD, R8_NEW);   /* ★REACT2 */
+    if (reactOn() && reactMode() !== '4' && reactMode() !== '6' && reactMode() !== '7' && reactMode() !== '8') { var rM = reactMode() === '5' ? '3' : reactMode(), rT = rM === '3' ? ADD_R3 : (rM === '2' ? ADD_R2 : ADD_R1); if (rM === '3' && a.indexOf(R3_OLD) >= 0) a = a.replace(R3_OLD, R3_NEW); var kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + rT + a.slice(kr) : a + rT; }   /* ★REACT1 */
     return a;
   }
   function addOn(){ return ls('v292DfixLEAN1AddOff') !== '1'; }   /* 既定 ON（kill: v292DfixLEAN1AddOff='1'） */
@@ -394,7 +401,7 @@
       if (ls('v292DfixCONT2Pos') !== 'sys' && cont2User(b, c2i)) c2Where = 'user'; else { cb2 = cont2Block('', c2i); c2Where = 'sys'; }
       ct2.inject++; ct2.lines += c2i.length; ct2.last = { n: c2i.length, turn: cont2Turns(), where: c2Where };
     }
-    var rU = (reactMode() === '4' || reactMode() === '5' || reactMode() === '6' || reactMode() === '7') ? reactUser(b) : false; if (rU) { st.last.react = 'user'; st.reactUser = (st.reactUser || 0) + 1; }   /* ★REACT1 r4 */
+    var rU = (reactMode() === '4' || reactMode() === '5' || reactMode() === '6' || reactMode() === '7' || reactMode() === '8') ? reactUser(b) : false; if (rU) { st.last.react = 'user'; st.reactUser = (st.reactUser || 0) + 1; }   /* ★REACT1 r4 */
     if (!cut.length && !add && !(sl && sl.ops.length) && !cb2 && c2Where !== 'user' && !rU) return body;
     /* r3: 足す 5 行は末尾ではなく、最初の見出しの前（役割の直後）に置く。実機 lean2: 末尾に置いた C だけ <state> の出力が 3 回欠けた
        （出力の形の決まりより後ろに書き方の約束が来て、最後に読む内容が変わったためと見ている）。v292DfixLEAN1AddPos='end' で元の位置に戻せる。 */
