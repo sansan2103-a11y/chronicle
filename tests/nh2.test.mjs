@@ -43,6 +43,14 @@ for (const cap of [undefined, false]) { const c = box({}, cap === undefined ? {}
   const E = N.nh2Evidence;
   A(E('\u0001は黒い六本の脚で床を掻いた', '楕円の殻、底から黒い六本の脚').ok === true, 'evidence: same count');
   A(E('\u0001は四本の脚で立つ。殻が鳴る', '楕円の殻、黒い六本の脚').why === 'CONFLICT_LEGS', 'evidence: a count the text contradicts');
+  /* r4: a count contradicts only as a total of this figure, in a clause that names it */
+  { const W = '透明な節が長く連なった虫型の存在、硬い脚が何十本も生え、節の内側に緑の光を閉じ込めている';
+    A(E('白い面は\u0001の方へも向かない。銅繭は六本の脚を折って床に沈んだ。\u0001の透明な節が光った', W).ok === true, 'r4: another figure\'s legs in the next sentence are not this figure\'s');
+    A(E('\u0001の脚が三本、四本と上へ曲がり始める。\u0001の透明な節が光った', W).ok === true, 'r4: some of the legs (三本、四本と) are not a total');
+    A(E('銅繭の六本の脚の横で、\u0001の透明な節が光った', W).ok === true, 'r4: a count in a clause without the name');
+    A(E('\u0001は六本の脚で壁を登った。\u0001の透明な節が光った', W).why === 'CONFLICT_LEGS', 'r4: a total of this figure that the 姿 text contradicts');
+    A(E('\u0001の腕が六本伸びている。白い面', '背中から細い腕が四本伸び、白い陶器のような継ぎ目のある面').why === 'CONFLICT_ARMS', 'r4: arms total');
+    A(E('\u0001の四本の腕のうち、一本が上がったままだ', '背中から細い腕が四本伸び、白い陶器のような継ぎ目のある面').ok === true, 'r4: the same total'); }
   A(E('机の上に陶器がある', '真鍮の殻').why === 'FEW' && E('\u0001が現れた', '硝子の殻の蛹型').why === 'FEW', 'evidence: another thing\'s material / the name alone = no clue');
   A(o.picked.appearance.length <= 400, 'draft ≤ 400'); }
 // 2b) the evidence is the Worker's: name-only clue / contradicted count = no request; a figure the Worker could not translate waits

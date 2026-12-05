@@ -236,7 +236,7 @@
     return out.slice(0, 1800);
   }
   /* ---- NH1 core end ---- */
-  /* ---- NH2 core (laneNH2・2026-12-05・r2 after the GPT ruling) — the same text is inlined into the Pages module v292DfixNH1-nonhuman.js and the Worker. Pure functions, ES5.
+  /* ---- NH2 core (laneNH2・2026-12-05・r4) — the same text is inlined into the Pages module v292DfixNH1-nonhuman.js and the Worker. Pure functions, ES5.
      An unknown creature (no species word of the dictionaries) is described by free Japanese text in the label 「姿：…」 of the labeled appearance.
      nh2Tokens: look clues of a creature, used ONLY for a request that carries 「姿：…」, to check that the story sentences about the figure (its own name removed)
      and the 姿 text share a clue. Counted parts (legs, arms) and materials / insect words only match with the same value (六 ≠ 四, 真鍮 ≠ 陶器). ---- */
@@ -269,14 +269,38 @@
     }
     return o;
   }
-  /* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name removed; shapeJa: the 姿 text.
+  /* r4 (2026-12-05, after the first real pictures): the counts the TEXT states as a total of THIS figure — only in a clause that names the figure (\u0001 = its name),
+     only total forms (「六本の脚」「六本脚」「脚が六本ある／生え／伸び／出て／並」). 「脚が三本、四本と曲がる」(some of them) and another figure's legs in the next
+     sentence / another clause are not totals of this figure. */
+  var NH2_TOTAL = {
+    legs: /((?:[三四五六七八九十百千]|何|数|無数)(?:十|百)?)(?:本|対)(?:も)?の(?:脚|足|肢)|([四六八])本脚|(?:脚|足|肢)が((?:[三四五六七八九十百千]|何|数|無数)(?:十|百)?)(?:本|対)(?:も)?(?:あ[るりっ]|生え|伸び|出て|並)/g,
+    arms: /((?:[三四五六七八]|何|無数)(?:十)?)(?:本|対)(?:も)?の(?:腕|手)|(?:腕|手)が((?:[三四五六七八]|何|無数)(?:十)?)(?:本|対)(?:も)?(?:あ[るりっ]|生え|伸び|出て|並)/g
+  };
+  function nh2Totals(cueNoName, slot) {
+    var out = [], re = NH2_TOTAL[slot];
+    if (!re) return out;
+    String(cueNoName == null ? '' : cueNoName).split(/[。！？!?\n、]/).forEach(function (c) {
+      if (c.indexOf('\u0001') < 0) return;
+      var m; re.lastIndex = 0;
+      while ((m = re.exec(c))) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        var v = ''; for (var g = 1; g < m.length; g++) if (m[g]) { v = m[g]; break; }
+        if (v && out.indexOf(v) < 0) out.push(v);
+      }
+    });
+    return out;
+  }
+  /* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name replaced by \u0001; shapeJa: the 姿 text.
      → { ok, why: '' | 'FEW' | 'CONFLICT_LEGS' | 'CONFLICT_ARMS', text: [tokens], look: [tokens], both: [tokens] } */
   function nh2Evidence(cueNoName, shapeJa) {
     var tt = nh2Tokens(cueNoName), at = nh2Tokens(shapeJa), tk = Object.keys(tt).sort(), ak = Object.keys(at).sort();
     var both = ak.filter(function (k) { return tt[k] === 1; });
     var of = function (ks, s) { return ks.filter(function (k) { return k.indexOf(s + ':') === 0; }); };
     var why = '';
-    ['legs', 'arms'].forEach(function (s) { var a = of(ak, s), b = of(tk, s); if (!why && a.length && b.length && !a.some(function (k) { return tt[k] === 1; })) why = 'CONFLICT_' + s.toUpperCase(); });   /* a count that the text contradicts */
+    ['legs', 'arms'].forEach(function (s) {   /* r4: a total of this figure that is none of the counts of the 姿 text */
+      var a = of(ak, s), b = nh2Totals(cueNoName, s);
+      if (!why && a.length && b.length && !b.some(function (v) { return at[s + ':' + (NH2_SAME[v] || v)] === 1; })) why = 'CONFLICT_' + s.toUpperCase();
+    });
     if (!why && !both.length) why = 'FEW';
     return { ok: !why, why: why, text: tk, look: ak, both: both };
   }
