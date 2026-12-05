@@ -35,7 +35,7 @@ const ENV0 = { CHR_VAULT2_SCHEMA: '1', CHR_VAULT2_ARMED: '1', CHR_VAULT2_OWNER_O
   ACCESS_CODE: 'qa-master-code', ALLOWED_MODELS: 'deepseek/deepseek-v4.1-flash', CHR_ER1X_ALLOW: '*', OPENROUTER_KEY: 'qa-dummy-key', CHR_IMGSAFE_ENFORCE: 'owner' };
 const ec = (r) => r && r.json && (r.json.errorCode || r.json.status || r.json.error);
 const cidOf = () => 'ch_' + crypto.randomBytes(12).toString('base64url');
-async function boot(file, extra = {}) { const W = await loadWorker(file); const ENV = baseEnv(Object.assign({}, ENV0, extra)); return { W, ENV, file }; }
+async function boot(file, extra = {}) { if (process.env.W_ENV) { try { extra = Object.assign({}, JSON.parse(process.env.W_ENV), extra || {}); } catch (e) {} } const W = await loadWorker(file); const ENV = baseEnv(Object.assign({}, ENV0, extra)); return { W, ENV, file }; }
 async function acct(X, flags = {}, ent = 'owner') {
   const a = await makeAccount(X.W, X.ENV, { entitlement: ent }); a.u = 'acct:' + a.accountId;
   { const k = 'acct:' + a.accountId; const j = JSON.parse(await X.ENV.LEDGER.get(k)); j.limitUsd = 5; await X.ENV.LEDGER.put(k, JSON.stringify(j)); }
