@@ -504,6 +504,14 @@ try {
 } catch (e) {
   check('REACT2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
+// ---------- SLIM2 (2026-12-05): 9 duplicate lines + 1 section dropped from the outgoing system prompt; without the key = the previous bytes ----------
+try {
+  const s2 = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'slim2.test.mjs'), site], { encoding: 'utf8', timeout: 120000 });
+  const ok = String(s2.stdout || '');
+  check('SLIM2: with the key exactly 9 lines and the priority section are dropped (near-miss lines, the speaker-tag section, the seed section and the cross-turn motif line stay); the kill key wins', /^OK slim2/m.test(ok) && s2.status === 0, (ok.match(/^FAIL.*$/gm) || []).join(' | ').slice(0, 300));
+} catch (e) {
+  check('SLIM2: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);

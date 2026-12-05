@@ -380,21 +380,38 @@
         + '\n・服は、着る・脱ぐ動作を書かずに変えない（その暇が無い場面では変えられない）。手に無い物を、理由なく持たせない。使い終えた物は 置く・しまう・返す の 1 句で手放す。';
     } catch(e){ return ''; }
   }
+  /* ★SLIM2（2026-12-05・既定 OFF: localStorage v292DfixSLIM2On='1'／止める v292DfixSLIM2Off='1'）
+   * 指示の総点検（evals/runs/2026-12-05_ablation_reduced.md）で、まとめて外しても出力が変わらなかった重複の行のうち、
+   * 1 ターンの試験で確かめられる役目しか持たない 9 行と 1 節だけを送信から外す（足さない・言い換えない）。
+   * 残すもの: 【話者タグの徹底】（憑依・不明な声・群衆などの特例を持つ）／【プレイヤーの種】（後の展開で拾う＝長いプレイの役目）／
+   *           「直前のターンと同じモチーフ」（ターンをまたぐくり返しを止める行は system でこれだけ）。
+   * 行は先頭の文字列が完全に合うときだけ外す。合わない行（文面が変わった・別の版）はそのまま送る。 */
+  var SLIM2_DEFAULT = false;
+  var SLIM2_HEADS = ['★最終判断の優先順位'];
+  var SLIM2_LINES = ['・キャラの発話は必ず <say who="名前"> で囲む。裸の「」だけのセリフを地の文に置かない。', '・ダッシュ「——」は原則つかわない', '・同じ語や同じフレーズを機械的に連続で繰り返さない', '・各存在のセリフは性格・口調・核心欲求/恐怖から生まれる固有の言い回しにし', '・平易で自然な日本語の小説の文体。', '・主語と述語が実際に噛み合う組合せに', '・地の文は1段落1〜3文。', '・激痛の最中は流暢に喋れず、声は途切れ単語になる。', '・セリフは短く生で、その人物固有の機微を出す。'];
+  function slim2On(){ if (ls('v292DfixSLIM2Off') === '1') return false; return SLIM2_DEFAULT || ls('v292DfixSLIM2On') === '1'; }
+  function slim2Lines(t){
+    var a = String(t).split('\n'), o = [], ops = [];
+    for (var i = 0; i < a.length; i++){ var hit = -1; for (var j = 0; j < SLIM2_LINES.length; j++){ if (a[i].indexOf(SLIM2_LINES[j]) === 0) { hit = j; break; } } if (hit >= 0) ops.push(hit); else o.push(a[i]); }
+    return { text: o.join('\n'), ops: ops };
+  }
   function fromBody(body){
     if (typeof body !== 'string' || body.indexOf('"messages"') < 0) return body;
     var b = JSON.parse(body); if (!b || !Array.isArray(b.messages)) return body;
     var si = -1; for (var i = 0; i < b.messages.length; i++){ var m = b.messages[i]; if (m && m.role === 'system' && typeof m.content === 'string' && m.content.indexOf('＜あなたの役割＞') >= 0 && m.content.indexOf('\n【') >= 0){ si = i; break; } }
     if (si < 0) return body;   /* 物語の本送信だけ（外見の提案・要約などの別の送信には触れない） */
     st.seen++;
-    var drop = list(), src = b.messages[si].content, parts = src.split(/(\n+)(?=【[^】\n]{1,90}】)/), out = parts[0], cut = [], kept = [];
+    var s2 = slim2On(), drop = list(), src = b.messages[si].content, parts = src.split(/(\n+)(?=【[^】\n]{1,90}】)/), out = parts[0], cut = [], kept = [];
     for (var k = 1; k + 1 < parts.length; k += 2){
       var sep = parts[k], p = parts[k + 1], h = /^【([^】\n]{1,90})】/.exec(p), name = h ? h[1] : '';
-      if (name && (drop.some(function(d){ return name.indexOf(d) === 0; }) || (slimOn() && name.indexOf('状態の出力') === 0 && name.indexOf('状態の出力・拡張') !== 0))) cut.push(name.slice(0, 20)); else { out += sep + p; kept.push(name.slice(0, 12)); }
+      if (name && (drop.some(function(d){ return name.indexOf(d) === 0; }) || (slimOn() && name.indexOf('状態の出力') === 0 && name.indexOf('状態の出力・拡張') !== 0) || (s2 && SLIM2_HEADS.some(function(d){ return name.indexOf(d) === 0; })))) cut.push(name.slice(0, 20)); else { out += sep + p; kept.push(name.slice(0, 12)); }
     }
+    var s2r = s2 ? slim2Lines(out) : null; if (s2r && s2r.ops.length) out = s2r.text;
     var add = addOn() ? addText() : '';
     var sl = slimOn() ? slim(out) : null; if (sl) { out = sl.text; if (add) add = add.replace('（下の【出力の形式】と【状態の出力】）', '（下の【出力の形式】）'); }
     st.last = { cut: cut, kept: kept, before: src.length, after: out.length + add.length, add: !!add };
     if (sl) st.last.slim = sl.ops;
+    if (s2) { st.last.slim2 = s2r ? s2r.ops.length : 0; st.slim2 = (st.slim2 || 0) + 1; }
     var c2i = (function(){ var k0 = out.indexOf('【各キャラの現在の状態'), n0 = k0 >= 0 ? out.slice(k0 + 5).search(/\n+【[^】\n]{1,90}】/) : -1; return cont2Items(k0 >= 0 ? (n0 >= 0 ? out.slice(k0, k0 + 5 + n0) : out.slice(k0)) : ''); })();   /* ★CONT2（r5: その場にいる人にしぼる） */
     var c2Where = '', cb2 = '';
     if (c2i.length) {   /* r6: まず user の JSON（"ongoing"）へ。置けないとき・v292DfixCONT2Pos='sys' のときは system の節 */
@@ -402,7 +419,7 @@
       ct2.inject++; ct2.lines += c2i.length; ct2.last = { n: c2i.length, turn: cont2Turns(), where: c2Where };
     }
     var rU = (reactMode() === '4' || reactMode() === '5' || reactMode() === '6' || reactMode() === '7' || reactMode() === '8') ? reactUser(b) : false; if (rU) { st.last.react = 'user'; st.reactUser = (st.reactUser || 0) + 1; }   /* ★REACT1 r4 */
-    if (!cut.length && !add && !(sl && sl.ops.length) && !cb2 && c2Where !== 'user' && !rU) return body;
+    if (!cut.length && !add && !(sl && sl.ops.length) && !(s2r && s2r.ops.length) && !cb2 && c2Where !== 'user' && !rU) return body;
     /* r3: 足す 5 行は末尾ではなく、最初の見出しの前（役割の直後）に置く。実機 lean2: 末尾に置いた C だけ <state> の出力が 3 回欠けた
        （出力の形の決まりより後ろに書き方の約束が来て、最後に読む内容が変わったためと見ている）。v292DfixLEAN1AddPos='end' で元の位置に戻せる。 */
     if (add && ls('v292DfixLEAN1AddPos') !== 'end') { var m1 = /\n+(?=【[^】\n]{1,90}】)/.exec(out); if (m1) out = out.slice(0, m1.index) + add + out.slice(m1.index); else out += add; }
