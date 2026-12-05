@@ -959,6 +959,7 @@
     /* test / diagnosis: evaluate the candidates now (reads only, no request) */
     dryRun: function (o) { var S = state(), id = sid(); if (!S || !id) return null; return select(S, rec(), id, o && Array.isArray(o.roster) ? o.roster : null); },   /* o.roster: diagnosis only (evaluate a given roster instead of fix307's) */
     kick: function () { return runTurn(true); },
+    relist: function (cb) { var id = sid(); if (!id || killed() || X.story !== id) { if (typeof cb === 'function') cb(null, 'NO_STORY'); return; } listOnce(id, function (j, e) { if (typeof cb === 'function') cb(j, e); }); },   /* ★MXREDO1: read mx_list once more (after the Owner chose another picture of a figure) — a read only */
     dryRunReg: function (by) { var S = state(), id = sid(); if (!S || !id) return null; return regSelect(S, rec(), id, by || {}); },   /* ★MXREGFIX1: test / diagnosis (reads only, no request) */
     regDryRun: function (by) { var S = state(), id = sid(); if (!S || !id) return null; return regSelect(S, rec(), id, (by && typeof by === 'object') ? by : {}); },   /* ★W-MXREG diagnosis: by = { character_id: 1 } of characters that have a picture */   /* diagnosis / test only (an explicit action): skips the played-turn check; the Worker still requires the figure in its newest turn */
     promoExtra: promoExtra,   /* ★PROMOICON1 r2 */

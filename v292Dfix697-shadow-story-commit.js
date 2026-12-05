@@ -3785,9 +3785,20 @@
       if (typeof a.character_id !== 'string' || !AV2_CID_RE.test(a.character_id) || AV2_MX_ID_RE.test(a.character_id)){ cb(null, 'BAD_CHARACTER_ID'); return; }
       body.extra_id = a.extra_id; body.character_id = a.character_id;
     }
+    else if (op === 'portrait.mx_redo'){   /* ★MXREDO1 (2026-12-06): a new picture of a figure that already has an automatic one. ids only — the Worker reads the figure from its own record.
+         { extra_id } = make one candidate (billable, the long wait) / { extra_id, adopt, expected_rev } = choose a picture / { extra_id, peek: true } = how many are left today (read only) */
+      if (typeof a.extra_id !== 'string' || !AV2_MX_ID_RE.test(a.extra_id)){ cb(null, 'BAD_EXTRA_ID'); return; }
+      body.extra_id = a.extra_id;
+      if (a.peek === true) body.peek = true;
+      else if (a.adopt != null){
+        if (typeof a.adopt !== 'string' || !AV2_AID_RE.test(a.adopt)){ cb(null, 'BAD_ASSET_ID'); return; }
+        var er = a.expected_rev; if (typeof er !== 'number' || !(er >= 0) || Math.floor(er) !== er){ cb(null, 'BAD_REV'); return; }
+        body.adopt = a.adopt; body.expected_rev = er;
+      }
+    }
     else { cb(null, 'OP_NOT_ALLOWED'); return; }
     var ac = null, timer = null, timedOut = false;
-    try { ac = new AbortController(); timer = setTimeout(function(){ timedOut = true; try { ac.abort(); } catch(e){} }, op === 'portrait.mx_ensure' ? AV2_MX_TIMEOUT_MS : TIMEOUT_MS); } catch(e){}
+    try { ac = new AbortController(); timer = setTimeout(function(){ timedOut = true; try { ac.abort(); } catch(e){} }, (op === 'portrait.mx_ensure' || (op === 'portrait.mx_redo' && !body.adopt && !body.peek)) ? AV2_MX_TIMEOUT_MS : TIMEOUT_MS); } catch(e){}
     var opts = { method: 'POST', headers: authHeaders(body), body: JSON.stringify(body) };
     if (ac) opts.signal = ac.signal;
     fetch(proxyUrl() + '/save', opts).then(function(res){
