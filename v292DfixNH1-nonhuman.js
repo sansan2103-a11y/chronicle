@@ -299,14 +299,40 @@
     while ((m = re.exec(t))) { if (!NH2_STOP[m[0]]) o[m[0]] = 1; }
     return Object.keys(o).sort();
   }
-  /* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name replaced by \u0001; shapeJa: the 姿 text.
-     OK = a creature clue in both (as before) OR two different words of the 姿 text written in those sentences (r5; noWords = true switches this second way off = r4).
+  /* r5: the words of the 姿 text that are written in the story sentences about the figure. cue: its own name = \u0001, every other known name = \u0002.
+     Not counted: a word inside a longer word already counted / the same letters twice (看護 inside 看護服); a word in a sentence that names only someone else;
+     a word whose nearest name before it in its clause is someone else's (「\u0002の看護服」). A sentence without any name (it goes on about the figure) counts. */
+  function nh2WordHits(cue, shapeJa) {
+    var ws = nh2Words(shapeJa).sort(function (a, b) { return (b.length - a.length) || (a < b ? -1 : a > b ? 1 : 0); });
+    var S = String(cue == null ? '' : cue).split(/[。！？!?\n]/), used = [], out = [];
+    ws.forEach(function (w) {
+      for (var i = 0; i < S.length; i++) {
+        var s = S[i]; if (s.indexOf('\u0002') >= 0 && s.indexOf('\u0001') < 0) continue;
+        var at = -1, hit = false;
+        while (!hit && (at = s.indexOf(w, at + 1)) >= 0) {
+          var end = at + w.length, clash = false;
+          for (var u = 0; u < used.length; u++) if (used[u][0] === i && at < used[u][2] && end > used[u][1]) { clash = true; break; }
+          if (clash) continue;
+          var pre = s.slice(s.lastIndexOf('、', at) + 1, at);
+          if (pre.lastIndexOf('\u0002') > pre.lastIndexOf('\u0001')) continue;
+          out.push(w); hit = true;
+        }
+        if (hit) {   /* every place this word is written is taken (a shorter word inside it is not a second word anywhere) */
+          for (var k = 0; k < S.length; k++) { var q = -1; while ((q = S[k].indexOf(w, q + 1)) >= 0) used.push([k, q, q + w.length]); }
+          return;
+        }
+      }
+    });
+    return out.sort();
+  }
+  /* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name replaced by \u0001 (other known names by \u0002); shapeJa: the 姿 text.
+     OK = a creature clue in both (as before) OR two different words of the 姿 text written in those sentences (r5, nh2WordHits; noWords = true switches this second way off = r4).
      A count of legs / arms the text contradicts = refused.
      → { ok, why: '' | 'FEW' | 'CONFLICT_LEGS' | 'CONFLICT_ARMS', text: [tokens], look: [tokens], both: [tokens], words: [words of the 姿 text found in the sentences] } */
   function nh2Evidence(cueNoName, shapeJa, noWords) {
     var tt = nh2Tokens(cueNoName), at = nh2Tokens(shapeJa), tk = Object.keys(tt).sort(), ak = Object.keys(at).sort();
     var both = ak.filter(function (k) { return tt[k] === 1; });
-    var cueS = String(cueNoName == null ? '' : cueNoName), words = noWords ? [] : nh2Words(shapeJa).filter(function (w) { return cueS.indexOf(w) >= 0; });
+    var words = noWords ? [] : nh2WordHits(cueNoName, shapeJa);
     var of = function (ks, s) { return ks.filter(function (k) { return k.indexOf(s + ':') === 0; }); };
     var why = '';
     ['legs', 'arms'].forEach(function (s) {   /* r4: a total of this figure that is none of the counts of the 姿 text */
@@ -639,7 +665,7 @@
     nh2Cap.p = 1; nh2Cap.t = now;
     try {
       root.fetch(ep + '/', { method: 'GET', cache: 'no-store' }).then(function (r) { return (r && r.status === 200) ? r.json() : null; })
-        .then(function (j) { nh2Cap.p = 0; if (j && typeof j === 'object') nh2Cap.v = (j.nh2 === NH2_VER); }, function () { nh2Cap.p = 0; });
+        .then(function (j) { nh2Cap.p = 0; if (j && typeof j === 'object') { nh2Cap.v = (j.nh2 === NH2_VER); nh2Cap.c = (j.nh2c === 1); } }, function () { nh2Cap.p = 0; });
     } catch (e) { nh2Cap.p = 0; }
   }
   /* r2（GPT 裁定 2026-12-05）: まず Owner のアカウントだけ（サーバーが返した entitlement 'owner'・Worker も同じ判定）。 */
@@ -654,15 +680,16 @@
     try { root.setTimeout(function () { fin(false); }, 8000); } catch (e) {}
     try {
       root.fetch(ep + '/', { method: 'GET', cache: 'no-store' }).then(function (r) { return (r && r.status === 200) ? r.json() : null; })
-        .then(function (j) { var v = !!(j && typeof j === 'object' && j.nh2 === NH2_VER); if (j && typeof j === 'object') nh2Cap.v = v; fin(v); }, function () { fin(false); });
+        .then(function (j) { var v = !!(j && typeof j === 'object' && j.nh2 === NH2_VER); if (j && typeof j === 'object') { nh2Cap.v = v; nh2Cap.c = (j.nh2c === 1); } fin(v); }, function () { fin(false); });
     } catch (e) { fin(false); }
   }
   var NH2_NOT_HUMANOID = /人型(?:ならぬ|ならざる|ではな|でな|じゃな)[^、。]*|人の形(?:ではな|でな|をして(?:い)?な)[^、。]*/g;
   var NH2_HUMANOID = /人型|人の形|人の姿|人のよう|人影|女|男|少女|少年|老人|老婆|子供|子ども/;
   /* the roster's appearance text of an unknown creature → { app: labeled draft, kind } (null = the path as before) */
   /* ★NH2c（2026-12-05・止める v292DfixNH2cOff）: 服や持ち物で特徴づく異形（看護服・琺瑯のナース帽・顔の代わりのベル）。
-     nh2Evidence の「姿 の語が 2 つ以上、本文のその人物の文に出ている」と、MIDICON の「見た目の語（鈴）を含む名前（白鈴）を固有の名前として扱う」の 2 つをまとめて止める。 */
-  function nh2cOn() { return lsGet('v292DfixNH2cOff') !== '1'; }
+     ① nh2Evidence の「姿 の語が 2 つ以上、本文のその人物の文に出ている」 ② MIDICON の「見た目の語（鈴）を含む名前（白鈴）でも 姿 の道に入れる」。
+     Worker のルートが nh2c: 1 と答えたときだけ使う（Worker が前の版・kill のときは ①② とも使わない＝前の動き）。 */
+  function nh2cOn() { return lsGet('v292DfixNH2cOff') !== '1' && nh2Cap.c === true; }
   function nh2Draft(appr, rosterKind, names) {
     var rk = String(rosterKind || ''); if (!NH1_ROSTER_NH.test(rk)) return null;
     var t = String(appr == null ? '' : appr).normalize('NFC').replace(/[／・【】：|\u0000]/g, '、').trim();
@@ -691,7 +718,7 @@
     labeled: function (d, k) { calls.labeled++; return nh1Labeled(d, k, lsGet('v292DfixNH1bOff') === '1'); },   /* ★NH1b */
     isLabeled: nh1IsLabeled, parse: nh1Parse, parseX: nh1ParseX, draftX: nh1DraftX, draftX2: nh1DraftX2, draftOld: nh1Draft, slotsJa: nh1SlotsJa, anchors: nh1Anchors, anchorsS: nh1AnchorsS,
     fx2On: fx2On, keepRest: fx2KeepRest,
-    nh2On: nh2On, nh2Fresh: nh2Fresh, nh2Draft: nh2Draft, nh2cOn: nh2cOn, nh2Words: nh2Words, nh2Tokens: nh2Tokens, nh2Evidence: nh2Evidence, nh2ShapeOf: nh2ShapeOf, nh2Prompt: nh2Prompt, nh2Cap: function (v) { if (v === true || v === false || v === null) nh2Cap.v = v; return nh2Cap.v; },   /* ★NH2 (nh2Cap(v): tests / diagnosis only) */   /* ★ICONFIX2 a: draftX2 / keepRest are pure (LC1prop's fact check reads draftX2 even when this key is off) */
+    nh2On: nh2On, nh2Fresh: nh2Fresh, nh2Draft: nh2Draft, nh2cOn: nh2cOn, nh2Words: nh2Words, nh2WordHits: nh2WordHits, nh2Tokens: nh2Tokens, nh2Evidence: nh2Evidence, nh2ShapeOf: nh2ShapeOf, nh2Prompt: nh2Prompt, nh2Cap: function (v, c) { if (v === true || v === false || v === null) nh2Cap.v = v; if (c === true || c === false || c === null) nh2Cap.c = c; return nh2Cap.v; },   /* ★NH2 (nh2Cap(v): tests / diagnosis only) */   /* ★ICONFIX2 a: draftX2 / keepRest are pure (LC1prop's fact check reads draftX2 even when this key is off) */
     status: function () { return { ver: NH1_VER, on: on(), killed: lsGet('v292DfixNH1Off') === '1', nh1bKilled: lsGet('v292DfixNH1bOff') === '1', fx1b: lsGet('v292DfixICONFIX1bOff') === '1' ? 0 : FX1_VER, fx1c: lsGet('v292DfixICONFIX1cOff') === '1' ? 0 : 'worker-only', fx2a: fx2On() ? FX2_VER : 0, nh2: lsGet('v292DfixNH2Off') === '1' ? 'killed' : nh2Cap.v === true ? NH2_VER : nh2Cap.v === false ? 'worker-old' : 'unknown', calls: JSON.parse(JSON.stringify(calls)) }; }
   };
 })(typeof window !== 'undefined' ? window : this);

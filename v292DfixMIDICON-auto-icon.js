@@ -239,9 +239,10 @@
   var ROLE2 = ['郵便配達員', '配達員', '担任', '隊長', '社長', '警備員', '司書', '船長', '村長', '町長', '市長', '少佐', '中佐', '大佐', '少尉', '中尉', '大尉', '軍曹', '用務員', 'クラスメイト', '同級生', '上級生', '下級生', '転校生', '黒服', '女子高生', '男子高生', '選手', '部長', '課長', '係長', '店員さん', 'ウェイトレス', 'ウェイター', 'バーテンダー', 'コック', 'シェフ', 'ガイド', 'パイロット', '運転士', '消防士', '弁護士', '博士', '助手', '秘書', '記者さん'];
   var RE_ROLE_SUF2 = new RegExp('[' + HAN + KATA + '][員係官師士者]$'), RE_ROLE_SUF3 = new RegExp('[' + HAN + KATA + '][長生手]$');
   function isRoleish(nk) { for (var i = 0; i < ROLE2.length; i++) if (nk.length >= ROLE2[i].length && endsWith(nk, ROLE2[i])) return true; return (nk.length >= 2 && RE_ROLE_SUF2.test(nk)) || (nk.length >= 3 && RE_ROLE_SUF3.test(nk)); }
-  /* ★NH2c（2026-12-05・止める v292DfixNH2cOff）: 名簿の種別が怪異で 姿 の下書きが作れる存在のうち、名前に見た目の語（鈴＝持ち物の語）が入っているだけの理由で
-     説明の呼び名と読まれていたもの（白鈴）は、固有の名前として扱う。条件は Worker（mxNh2Name）と同じ: 漢字だけ 2〜4 字・役割名でない・
-     「〜の女」「〜の影」などの終わり方でない・見た目の語を除いても字が残る（「白衣」「黒髪」のように全部が見た目の語の呼び名は説明のまま）。 */
+  /* ★NH2c（2026-12-05・止める v292DfixNH2cOff）: 名前に見た目の語（鈴＝持ち物の語）が入っているため「説明の呼び名」と読まれる異形（白鈴）。
+     説明の呼び名の扱い（3 ターン・説明の呼び名の上限・同じ人物の確認）はそのままにして、姿 の道にだけ入れる。条件は Worker（mxNh2Name）と同じ:
+     漢字だけ 2〜4 字・役割名でない・「〜女／影／鬼」などで終わらない・見た目の語を除いても字が残る（白衣・黒髪 のように全部が見た目の語なら対象外）。
+     さらに端末では、名簿の種別が怪異で 姿 の下書きが作れる（名簿の外見に異形の手がかりがある）ときだけ。 */
   function nh2cShape(nk) {
     if (!/^[\u4e00-\u9fff\u3005]{2,4}$/.test(nk) || isRoleish(nk)) return false;
     for (var i = 0; i < DESC_TAIL.length; i++) if (nk.length > DESC_TAIL[i].length && endsWith(nk, DESC_TAIL[i])) return false;
@@ -249,12 +250,19 @@
     var rest = nk; for (var k = 0; k < VIS.length; k++) { VIS[k][1].lastIndex = 0; rest = rest.replace(VIS[k][1], ''); VIS[k][1].lastIndex = 0; }
     return rest.length > 0;
   }
-  function nh2cName(c, desc, id, names) {
+  function nh2cName(c, desc, id) {
     try {
-      if (!desc || !c || !c.e || !nh2cShape(c.nk)) return desc;
-      var N = nh2N(id); if (!N || typeof N.nh2cOn !== 'function' || !N.nh2cOn()) return desc;
-      return N.nh2Draft(String(c.e.appr || ''), c.e.kind, names) ? false : desc;
-    } catch (e) { return desc; }
+      if (!desc || !c || !c.e || !nh2cShape(c.nk)) return false;
+      var N = nh2N(id); return !!(N && typeof N.nh2cOn === 'function' && N.nh2cOn());
+    } catch (e) { return false; }
+  }
+  /* ★NH2c: ほかの人物の名前（登録キャラ・呼び名・名簿・絵のある脇役）。本文の中でその人の持ち物として書かれた語を、この異形の根拠に数えないために使う */
+  function nh2cOthers(cast, bindings, ros, f) {
+    var o = []; cast.forEach(function (x) { if (x && x.status !== 'DELETED' && x.name) o.push(flat(x.name)); }); Object.keys(bindings).forEach(function (b) { o.push(flat(b)); });
+    ros.forEach(function (e) { if (e && typeof e.handle === 'string') o.push(norm(e.handle)); });
+    X.extras.forEach(function (x) { (x.forms || []).forEach(function (n) { o.push(n); }); });
+    return o.filter(function (x, i, a) { return x && x.length >= 2 && f.indexOf(x) < 0 && !f.some(function (y) { return y.indexOf(x) >= 0 || x.indexOf(y) >= 0; }) && a.indexOf(x) === i; })
+      .sort(function (a, b) { return b.length - a.length; });
   }
   function isDesc(nk) {
     if (isRoleish(nk)) return true;
@@ -540,7 +548,7 @@
       if (al && al.usable && !isDesc(c.nk)) { disp = c.key; c = { e: c.e, key: al.target, nk: al.tnk, vars: [] }; stats.aliasSpeaker++; }
       var al1 = (!disp && alias1On() && generic(c.nk)) ? alias1Of(c.nk, T, cast, bindings, ros, c.e) : null;   /* ★MXALIAS1 */
       if (al1) { disp = c.key; c = { e: c.e, key: al1.key, nk: al1.nk, vars: [] }; stats.alias1 = (stats.alias1 || 0) + 1; }
-      var why = null, f = [c.nk].concat(c.vars), desc = nh2cName(c, isDesc(c.nk), id, f.concat(cast.map(function (o) { return o && o.name ? String(o.name) : ''; }), Object.keys(bindings))), ev = null, mid = String(c.e.importance || '') === '中';   /* ★mx3-g (GPT #127-QW): 中 needs speaks-in-latest-turn + look word + ≥2 turns */
+      var why = null, desc = isDesc(c.nk), f = [c.nk].concat(c.vars), ev = null, mid = String(c.e.importance || '') === '中';   /* ★mx3-g (GPT #127-QW): 中 needs speaks-in-latest-turn + look word + ≥2 turns */
       var TT = mid ? T.map(function (t) { return { text: t.text, says: t.says.concat(t.conv || []), conv: t.conv }; }) : T;
       var ga = generic(c.nk) ? gaOk(c) : false; if (ga) desc = true;   /* ★iconx1 A */
       if (generic(c.nk) && !ga) why = gaWhyLast || 'GENERIC';
@@ -577,9 +585,10 @@
         var nha = nhApp([String(c.e.appr || '')].concat(ev.hitS), c.e.kind);
         /* ★NH2: an unknown creature of the roster (a proper name, not a generic word) → 「姿：…」 from the roster's own appearance text.
            The check is the Worker's: the sentences about the figure, its own name removed, share a creature clue with the 姿 text; a leg / arm count the text contradicts = no request. */
-        var n2 = null; { var N2a = (!desc && !ga) ? nh2N(id) : null; n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind, f.concat(cast.map(function (o) { return o && o.name ? String(o.name) : ''; }), Object.keys(bindings))) : null;
-          if (n2) { var sh2 = N2a.nh2ShapeOf(n2.app), cue2 = ev.near.join('。'); f.forEach(function (x) { if (x) cue2 = cue2.split(x).join('\u0001'); });
-            var e2 = N2a.nh2Evidence(cue2, sh2 ? sh2.ja : '', !(typeof N2a.nh2cOn === 'function' && N2a.nh2cOn())); if (!e2.ok) { row.why = e2.why === 'FEW' ? 'FEW_FEATURES_NAMED:NH2' : 'APPEARANCE_CONFLICT:NH2_' + e2.why; }
+        var n2 = null; { var c2 = !ga && nh2cName(c, desc, id); var N2a = ((!desc || c2) && !ga) ? nh2N(id) : null; n2 = N2a ? N2a.nh2Draft(String(c.e.appr || ''), c.e.kind, f.concat(cast.map(function (o) { return o && o.name ? String(o.name) : ''; }), Object.keys(bindings))) : null;
+          if (n2) { var sh2 = N2a.nh2ShapeOf(n2.app), cue2 = ev.near.join('。'), c1on = typeof N2a.nh2cOn === 'function' && N2a.nh2cOn(); f.forEach(function (x) { if (x) cue2 = cue2.split(x).join('\u0001'); });
+            if (c1on) nh2cOthers(cast, bindings, ros, f).forEach(function (x) { cue2 = cue2.split(x).join('\u0002'); });   /* ★NH2c */
+            var e2 = N2a.nh2Evidence(cue2, sh2 ? sh2.ja : '', !c1on); if (!e2.ok) { row.why = e2.why === 'FEW' ? 'FEW_FEATURES_NAMED:NH2' : 'APPEARANCE_CONFLICT:NH2_' + e2.why; }
             else if (so.nw && typeof so.nw[hk(c.nk)] === 'number' && so.nw[hk(c.nk)] > Date.now()) row.why = 'NH2_WAIT';   /* the Worker could not translate it a moment ago: other figures go first */
             nha = n2; } }
         if (nha) app = nha.app;   /* ★iconx1 B: non-human / mixed → the labeled appearance */
@@ -587,10 +596,10 @@
         if (row.why) { /* ★NH2: decided above */ }
         else if (!app) row.why = 'NO_LOOK';
         else if (!n2 && !desc && !both.length) row.why = 'FEW_FEATURES_NAMED';   /* ★NH2: a 姿 draft was checked above (nh2Evidence) */   /* ★mx3-c: = the Worker (a look clue in the text AND in the image-only appearance) */
-        else if (desc && (both.length < 2 || !both.some(function (s) { return s !== 'hair'; }))) row.why = 'FEW_FEATURES:' + both.sort().join('+');
+        else if (desc && !n2 && (both.length < 2 || !both.some(function (s) { return s !== 'hair'; }))) row.why = 'FEW_FEATURES:' + both.sort().join('+');   /* ★NH2c: a 姿 draft was checked above */
         else {
           var kind = nha ? nha.kind : kindOf(cue), gender = tailGender(c.nk) || (/女性|少女|女の子|彼女|の女|老婆|娘/.test(String(c.e.appr || '')) ? '女性' : /男性|少年|男の子|の男|老人/.test(String(c.e.appr || '')) ? '男性' : '');
-          if (desc) {
+          if (desc && !n2) {   /* ★NH2c: 性別・髪の照合は人の外見の説明名だけ（姿 の異形は Worker が「同じ姿の絵が既にあるか」を見る） */
             var hx = axes(f.join('。')), wx = axes(ev.win.join('。')), da = { g: tailGender(c.nk) || hx.g, hc: hx.hc || wx.hc, hl: hx.hl || wx.hl };
             var ax = axes(app), ag = gender || ax.g;
             if ((da.g && ag && da.g !== ag) || (da.hc && ax.hc && da.hc !== ax.hc) || (da.hl && ax.hl && da.hl !== ax.hl)) row.why = 'APPEARANCE_CONFLICT';
