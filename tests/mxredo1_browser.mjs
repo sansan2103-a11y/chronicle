@@ -6,14 +6,16 @@ const src = fs.readFileSync(path.join(root, 'v292DfixMXREDO1-redo.js'), 'utf8');
 const b = await chromium.launch(); let fail = 0, n = 0;
 const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL ' + m + (d !== undefined ? ' | ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const XID = 'ch_mx' + 'A'.repeat(22), XID2 = 'ch_mx' + 'B'.repeat(22);
-async function page(keys, srv) {
+async function page(keys, srv, opt) { opt = opt || {};
   const p = await b.newPage({ viewport: { width: 390, height: 780 } });
-  await p.route('http://mx.test/**', r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><div id="list" class="v292Dfix145-modal" style="position:fixed;inset:0;z-index:2147483647;background:#223;overflow:auto"><div class="v292Dfix145-card" data-name="白鈴" style="display:flex"><img data-av2="extra"><div>白鈴</div></div><div class="v292Dfix145-card" data-name="佐伯" style="display:flex"><div>佐伯</div></div><div class="v292Dfix145-card" data-name="縫灯" style="display:flex"><div>縫灯</div></div></div>' }));
+  p.__roots = 0; await p.route('http://mx.test/w/**', r => { p.__roots++; if (opt.rootStatus) return r.fulfill({ status: opt.rootStatus, body: 'x' }); r.fulfill({ contentType: 'application/json', body: JSON.stringify(opt.root !== undefined ? opt.root : { workerBuild: 'v46.70-mxredo1', mxredo: 1 }) }); });   /* r4: the Worker's root */
+  await p.route(u => u.href.startsWith('http://mx.test/') && !u.href.startsWith('http://mx.test/w/'), r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><div id="list" class="v292Dfix145-modal" style="position:fixed;inset:0;z-index:2147483647;background:#223;overflow:auto"><div class="v292Dfix145-card" data-name="白鈴" style="display:flex"><img data-av2="extra"><div>白鈴</div></div><div class="v292Dfix145-card" data-name="佐伯" style="display:flex"><div>佐伯</div></div><div class="v292Dfix145-card" data-name="縫灯" style="display:flex"><div>縫灯</div></div></div>' }));
   await p.goto('http://mx.test/');
-  await p.evaluate(([keys, srv, XID, XID2]) => { for (const k in keys) localStorage.setItem(k, keys[k]);
+  await p.evaluate(([keys, srv, XID, XID2, me]) => { for (const k in keys) localStorage.setItem(k, keys[k]);
+    window.__v292Dfix893 = { serverMe: () => me };   /* r4: what the server answered on /auth/me */
     const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)).buffer;
     const S = window.__srv = Object.assign({ cur: { asset_id: 'as_first0001', rev: 1 }, used: 0, n: 0, calls: [], relist: 0, reads: [], mode: '', all: ['as_first0001'], was: {} }, srv || {});
-    window.__v292Dfix697 = { status: () => ({ storyId: 's1' }),
+    window.__v292Dfix697 = { status: () => ({ storyId: 's1' }), endpointBase: () => 'http://mx.test/w',
       assetV2Read: (op, a, cb) => { S.reads.push(a.asset_id); setTimeout(() => cb({ status: 200, bytes: PNG, type: 'image/png' }), 5); },
       assetV2Mx: (op, a, cb) => { S.calls.push(JSON.parse(JSON.stringify(Object.assign({ op }, a)))); const left = () => ({ extra: Math.max(0, 3 - S.used), acct: Math.max(0, 10 - S.used) });
         setTimeout(() => {
@@ -28,17 +30,35 @@ async function page(keys, srv) {
           S.used++; S.n++; S.all.push('as_cand000' + S.n); cb({ status: 200, j: { status: 'CANDIDATE_CREATED', candidate: 'as_cand000' + S.n, current: S.cur, left: left() } });
         }, 10); } };
     window.__v292DfixMIDICON = { extraFor: (id, name) => id !== 's1' ? null : name === '白鈴' ? { extra_id: XID, asset_id: S.cur.asset_id } : name === '縫灯' ? { extra_id: XID2, asset_id: 'as_x', claimed_by: 'ch_reg' } : null, relist: (cb) => { S.relist++; cb && cb({}, null); } };
-  }, [keys, srv || null, XID, XID2]);
+  }, [keys, srv || null, XID, XID2, opt.me !== undefined ? opt.me : { accountId: 'acct_owner', status: 'active', entitlement: 'owner' }]);
   await p.addScriptTag({ content: src });
+  await p.evaluate(() => window.__v292DfixMXREDO1.__t.sweep()); await p.waitForTimeout(80);   /* r4: the first sweep asks the Worker's root; the answer is in before the test goes on */
   return p;
 }
 const T = (p, sel) => p.evaluate((s) => { const e = document.querySelector(s); return e ? e.textContent : null; }, sel);
 const vis = (p, key) => p.evaluate((k) => { const e = document.querySelector('[data-mxredo="' + k + '"]'); return !!e && e.style.display !== 'none'; }, key);
 const sweep = (p) => p.evaluate(() => window.__v292DfixMXREDO1.__t.sweep());
 const wait = (p, ms) => p.waitForTimeout(ms);
-// 1) default: no button, nothing called
-{ const p = await page({}); await sweep(p);
-  A(await p.evaluate(() => document.querySelectorAll('[data-mxredo-btn]').length) === 0 && await p.evaluate(() => window.__srv.calls.length) === 0 && await p.evaluate(() => window.__v292DfixMXREDO1.on()) === false, 'default OFF: no button, no request'); await p.close(); }
+// 1) r4: who gets the button. Owner + Worker with the op → yes (no key needed). Everyone else, an unknown answer, an old / stopped Worker, the kill key → no button, no request to the op.
+const count = (p) => p.evaluate(() => [document.querySelectorAll('[data-mxredo-btn]').length, window.__srv.calls.length, window.__v292DfixMXREDO1.on()]);
+{ const p = await page({}); await sweep(p); const c = await count(p);
+  A(c[0] === 1 && c[1] === 0 && c[2] === true && p.__roots === 1, 'default ON for the Owner: the button is there without any key; the root was asked once; opening nothing calls nothing', [c, p.__roots]); await p.close(); }
+for (const [label, me, keys, roots] of [
+  ['an invited friend (beta, active)', { accountId: 'a2', status: 'active', entitlement: 'beta' }, {}, 0],
+  ['an invited friend with the old test key', { accountId: 'a2', status: 'active', entitlement: 'beta' }, { v292DfixMXREDO1On: '1' }, 0],
+  ['the server has not answered yet', null, { v292DfixMXREDO1On: '1' }, 0],
+  ['a suspended owner', { accountId: 'a1', status: 'suspended', entitlement: 'owner' }, {}, 0],
+  ['an owner without an account id', { status: 'active', entitlement: 'owner' }, {}, 0],
+  ['the Owner with the kill key', undefined, { v292DfixMXREDO1Off: '1' }, 0]]) {
+  const p = await page(keys, null, me === undefined ? {} : { me }); await sweep(p); const c = await count(p);
+  A(c[0] === 0 && c[1] === 0 && c[2] === false && p.__roots === roots, 'no button: ' + label, [c, p.__roots]); await p.close(); }
+for (const [label, opt] of [['a Worker without the op (rolled back)', { root: { workerBuild: 'v46.68-nh2c' } }], ['a Worker that stopped the op', { root: { workerBuild: 'v46.70-mxredo1', mxredo: 0 } }], ['the root does not answer', { rootStatus: 500 }]]) {
+  const p = await page({ v292DfixMXREDO1On: '1' }, null, opt); await sweep(p); await sweep(p); const c = await count(p);
+  A(c[0] === 0 && c[1] === 0 && c[2] === false && p.__roots === 1, 'no button: ' + label + ' (and the root is not asked again at once)', [c, p.__roots]); await p.close(); }
+{ const p = await page({}); await p.evaluate(() => { window.__v292Dfix886 = { api: { active: () => true } }; }); await sweep(p); const c = await count(p);
+  A(c[0] === 0 && c[2] === false, 'no button on the anonymous path (the button that was there is taken away)', c); await p.close(); }
+{ const p = await page({}, { mode: 'off' }); await sweep(p); await p.click('[data-mxredo-btn]'); await wait(p, 120); await sweep(p); const c = await count(p);
+  A(c[0] === 0 && c[2] === false, 'the Worker answers 501 at the first use → the buttons go away at the next sweep', c); await p.close(); }
 // 2) the key ON: one button, on the unregistered figure that has an automatic picture and is not inherited
 { const p = await page({ v292DfixMXREDO1On: '1' }); await sweep(p); await sweep(p);
   const info = await p.evaluate(() => [...document.querySelectorAll('.v292Dfix145-card')].map(c => [c.getAttribute('data-name'), c.querySelectorAll('[data-mxredo-btn]').length]));
@@ -84,6 +104,6 @@ for (const [mode, re] of [['budget', /今月の利用上限/], ['flight', /い�
   A(await p.evaluate(() => window.__srv.cur.asset_id) === 'as_first0001' && await p.evaluate(() => window.__srv.cur.rev) === 3 && JSON.stringify(th2) === JSON.stringify([['as_cand0002', '候補'], ['as_cand0001', '前の絵']]), 'going back to the first picture after a reload; the strip is refreshed from the server', th2); await p.close(); }
 // 4) nothing is written to localStorage by the module
 { const p = await page({ v292DfixMXREDO1On: '1' }); await sweep(p); await p.click('[data-mxredo-btn]'); await wait(p, 120); await p.click('[data-mxredo="make"]'); await wait(p, 120);
-  A(JSON.stringify(await p.evaluate(() => Object.keys(localStorage).sort())) === JSON.stringify(['v292DfixMXREDO1On']), 'localStorage: only the test key'); await p.close(); }
+  A(JSON.stringify(await p.evaluate(() => Object.keys(localStorage).sort())) === JSON.stringify(['v292DfixMXREDO1On']), 'localStorage: nothing written (only the key the test put there)'); await p.close(); }
 await b.close();
 console.log(fail ? ('FAIL mxredo1_browser ' + fail + '/' + n) : ('OK mxredo1_browser ' + n + ' checks')); process.exit(fail ? 1 : 0);

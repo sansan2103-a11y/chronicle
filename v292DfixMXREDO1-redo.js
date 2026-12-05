@@ -11,23 +11,40 @@
  *   絵の表示は v292Dav2-portrait.js のまま（この部品は採用の後に MIDICON の一覧を 1 回読み直すだけ・img の src は書かない）。
  *   物語の保存・本文・sys には何も書かない。localStorage にも何も書かない。
  *
- * 範囲: 既定 OFF（試験の鍵 v292DfixMXREDO1On='1'）。止める v292DfixMXREDO1Off='1'。Worker が古い・止めている・Owner 以外のときは、押しても
- *   「今は使えません」と出るだけ（絵は作られない）。Vault で隠した物語では Worker が断る。
+ * 範囲（r4・GPT #MXREDO1-3 ④ GO・2026-12-06）: Owner のアカウントでは既定 ON（PC・iPhone 共通）。止める v292DfixMXREDO1Off='1'。
+ *   ボタンを出すのは 3 つとも満たすときだけ: ① 止めていない ② サーバーが答えた /auth/me が entitlement 'owner'・status 'active'（匿名の道でない）
+ *   ③ Worker のルートが mxredo: 1 と答えた。Owner 以外・答えがまだ無い・Worker が古い／止めている → ボタンは出ない（fail-closed）。
+ *   試験の鍵 v292DfixMXREDO1On は、もう何も変えない（①〜③ を飛ばす道は無い）。Worker 側も Owner のアカウントだけ。Vault で隠した物語では Worker が断る。
  * 観測口: window.__v292DfixMXREDO1.status()
  */
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.__v292DfixMXREDO1) return;
-  var VER = 'mxredo1-20261206-r3', DEFAULT_ON = false;
+  var VER = 'mxredo1-20261206-r4', DEFAULT_ON = true;
   function ls(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
-  function on() { return ls('v292DfixMXREDO1Off') !== '1' && (DEFAULT_ON || ls('v292DfixMXREDO1On') === '1'); }
   function F697() { return window.__v292Dfix697 || null; }
+  /* r4: the same Owner reading as NH2 (the server's /auth/me, never a local key), and not on the anonymous path */
+  function owner() { try { var A = window.__v292Dfix893, m = (A && typeof A.serverMe === 'function') ? A.serverMe() : null;
+    if (!(m && m.accountId != null && String(m.accountId) !== '' && m.status === 'active' && m.entitlement === 'owner')) return false;
+    var Q = window.__v292Dfix886; if (Q && Q.api && typeof Q.api.active === 'function' && Q.api.active()) return false; return true; } catch (e) { return false; } }
+  /* r4: does the Worker have the op (root mxredo: 1)? unknown = no button. Asked again at most once a minute while unknown, once in 5 minutes after a "no". */
+  var cap = { v: null, p: 0, t: 0 };
+  function probe() {
+    if (cap.p || cap.v === true) return; var now = Date.now(); if (now - cap.t < (cap.v === false ? 300000 : 60000)) return;
+    var f = F697(), ep = ''; try { ep = (f && typeof f.endpointBase === 'function') ? String(f.endpointBase() || '').replace(/\/+$/, '') : ''; } catch (e) { ep = ''; }
+    if (!ep || typeof window.fetch !== 'function') return;
+    cap.p = 1; cap.t = now;
+    try { window.fetch(ep + '/', { method: 'GET', cache: 'no-store' }).then(function (r) { return (r && r.status === 200) ? r.json() : null; })
+      .then(function (j) { cap.p = 0; if (j && typeof j === 'object') cap.v = (j.mxredo === 1); }, function () { cap.p = 0; }); } catch (e) { cap.p = 0; }
+  }
+  function on() { if (ls('v292DfixMXREDO1Off') === '1' || !(DEFAULT_ON || ls('v292DfixMXREDO1On') === '1') || !owner()) return false; probe(); return cap.v === true; }
   function MX() { return window.__v292DfixMIDICON || null; }
   function sid() { try { var f = F697(); var s = f && f.status ? f.status().storyId : null; return s ? String(s) : null; } catch (e) { return null; } }
   var stats = { sweeps: 0, buttons: 0, opened: 0, made: 0, adopted: 0, restored: 0, refused: 0 }, P = null;   /* P = the open panel's state */
 
   /* ---------- transport ---------- */
-  function call(args, cb) { var f = F697(); if (!f || typeof f.assetV2Mx !== 'function') { cb(null, 'NO_PORT'); return; } try { f.assetV2Mx('portrait.mx_redo', args, cb); } catch (e) { cb(null, 'PORT_THREW'); } }
+  function call(args, cb) { var f = F697(); if (!f || typeof f.assetV2Mx !== 'function') { cb(null, 'NO_PORT'); return; }
+    try { f.assetV2Mx('portrait.mx_redo', args, function (r, err) { try { if (r && r.status === 501) { cap.v = false; cap.t = Date.now(); } } catch (e) {} cb(r, err); }); } catch (e) { cb(null, 'PORT_THREW'); } }   /* r4: the Worker says the op is off → the buttons go away at the next sweep */
   function picture(assetId, cb) {   /* the bytes of one picture → a data URL (the same read port as the picture display) */
     var f = F697(); if (!f || typeof f.assetV2Read !== 'function') { cb(null); return; }
     try { f.assetV2Read('asset.get', { asset_id: assetId }, function (r) {
@@ -149,7 +166,7 @@
   }
 
   function boot() { try { sweep(); } catch (e) {} setInterval(function () { try { sweep(); } catch (e) {} }, 1200); }
-  window.__v292DfixMXREDO1 = { ver: VER, on: on, status: function () { return { ver: VER, on: on(), story: sid(), open: !!P, panel: P ? { extra: P.extra, cur: P.cur, cand: P.cand, prev: P.prev, left: P.left, busy: P.busy, others: (P.others || []).length } : null, stats: JSON.parse(JSON.stringify(stats)) }; },
+  window.__v292DfixMXREDO1 = { ver: VER, on: on, status: function () { return { ver: VER, on: on(), owner: owner(), worker: cap.v, story: sid(), open: !!P, panel: P ? { extra: P.extra, cur: P.cur, cand: P.cand, prev: P.prev, left: P.left, busy: P.busy, others: (P.others || []).length } : null, stats: JSON.parse(JSON.stringify(stats)) }; },
     open: openPanel, close: closePanel, __t: { sweep: sweep, say: say } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
