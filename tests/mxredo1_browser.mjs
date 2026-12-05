@@ -8,7 +8,7 @@ const A = (c, m, d) => { n++; if (!c) { fail++; console.log('FAIL ' + m + (d !==
 const XID = 'ch_mx' + 'A'.repeat(22), XID2 = 'ch_mx' + 'B'.repeat(22);
 async function page(keys, srv) {
   const p = await b.newPage({ viewport: { width: 390, height: 780 } });
-  await p.route('http://mx.test/**', r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><div id="list"><div class="v292Dfix145-card" data-name="白鈴" style="display:flex"><img data-av2="extra"><div>白鈴</div></div><div class="v292Dfix145-card" data-name="佐伯" style="display:flex"><div>佐伯</div></div><div class="v292Dfix145-card" data-name="縫灯" style="display:flex"><div>縫灯</div></div></div>' }));
+  await p.route('http://mx.test/**', r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><div id="list" class="v292Dfix145-modal" style="position:fixed;inset:0;z-index:2147483647;background:#223;overflow:auto"><div class="v292Dfix145-card" data-name="白鈴" style="display:flex"><img data-av2="extra"><div>白鈴</div></div><div class="v292Dfix145-card" data-name="佐伯" style="display:flex"><div>佐伯</div></div><div class="v292Dfix145-card" data-name="縫灯" style="display:flex"><div>縫灯</div></div></div>' }));
   await p.goto('http://mx.test/');
   await p.evaluate(([keys, srv, XID, XID2]) => { for (const k in keys) localStorage.setItem(k, keys[k]);
     const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)).buffer;
@@ -48,6 +48,7 @@ const wait = (p, ms) => p.waitForTimeout(ms);
   A(await p.evaluate(() => !!document.querySelector('[data-mxredo-panel]')) && /残り 3 回/.test(await T(p, '[data-mxredo-panel]')) && /白鈴（自動アイコン）/.test(await T(p, '[data-mxredo-panel]')), 'the panel: the name and 「残り 3 回」 (peek)', await T(p, '[data-mxredo-panel]'));
   A(JSON.stringify(await p.evaluate(() => window.__srv.calls)) === JSON.stringify([{ op: 'portrait.mx_redo', story_id: 's1', extra_id: XID, peek: true }]) && await p.evaluate(() => window.__srv.reads.join()) === 'as_first0001' && await p.evaluate(() => getComputedStyle(document.querySelector('[data-mxredo-strip]')).display) === 'none', 'opening = one read-only request (ids only) + the current picture; no strip while there is no other picture');
   A(await vis(p, 'make') && !(await vis(p, 'use')) && !(await vis(p, 'keep')) && !(await vis(p, 'back')), 'before making: only 「新しい絵を作る」');
+  A(await p.evaluate(() => { const pn = document.querySelector('[data-mxredo-panel]'), e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !!e && pn.contains(e); }), 'the panel is drawn ON TOP of the character list (which sits at the highest z-index)');
   A(/利用料/.test(await T(p, '[data-mxredo-panel]')), 'the cost note is shown before making');
   await p.click('[data-mxredo="make"]'); await wait(p, 120);
   A(await vis(p, 'use') && await vis(p, 'keep') && /残り 2 回/.test(await T(p, '[data-mxredo-panel]')) && await p.evaluate(() => window.__v292DfixMXREDO1.status().panel.cand) === 'as_cand0001' && await p.evaluate(() => window.__srv.cur.asset_id) === 'as_first0001', 'made: the candidate beside the current picture, 「残り 2 回」, the picture in use is unchanged');

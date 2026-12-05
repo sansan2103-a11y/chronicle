@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.__v292DfixMXREDO1) return;
-  var VER = 'mxredo1-20261206-r2', DEFAULT_ON = false;
+  var VER = 'mxredo1-20261206-r3', DEFAULT_ON = false;
   function ls(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function on() { return ls('v292DfixMXREDO1Off') !== '1' && (DEFAULT_ON || ls('v292DfixMXREDO1On') === '1'); }
   function F697() { return window.__v292Dfix697 || null; }
@@ -71,7 +71,8 @@
   function openPanel(name, extraId) {
     var id = sid(); if (!on() || !id || !extraId) return;
     closePanel(); stats.opened++;
-    var ov = el('div', 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.66);display:flex;align-items:center;justify-content:center;padding:12px;');
+    /* r3 (real-device gate 2026-12-06): the character list is a fixed layer at the highest z-index (2147483647) — the panel uses the same value and is added to <body> after it, so it is drawn on top */
+    var ov = el('div', 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.66);display:flex;align-items:center;justify-content:center;padding:12px;');
     ov.setAttribute('data-mxredo-panel', '1'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '自動で付いた絵の作り直し');
     var box = el('div', 'width:100%;max-width:420px;max-height:92vh;overflow:auto;background:#1c1c28;color:#e8e8f0;border:1px solid #555;border-radius:10px;padding:14px;font-size:14px;line-height:1.5;box-sizing:border-box;');
     var head = el('div', 'display:flex;align-items:center;gap:8px;margin-bottom:10px;');
