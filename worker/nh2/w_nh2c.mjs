@@ -111,6 +111,55 @@ for (const [id, h, t] of [['C30', '白衣', '全部が見た目の語'], ['C31',
   /* r5 does not override a contradicted count: two 姿 words in the text AND a contradicted leg count = refused */
   const LT2 = [TT('銅繭は四本の脚で立っている。楕円の殻に縦の筋がある。'), TT('銅繭は殻を鳴らした。'), TT('銅繭が向きを変えた。楕円の殻が光る。')]; const c4 = await mx(C, cO, LT2, '銅繭', COCOON_A);
   rec('C53', '姿 の語が 2 つ以上あっても、脚の本数が違えば断る', c4.r.status === 422 && c4.r.json.why === 'NH2_CONFLICT_LEGS' && !c4.img.length, S(c4)); }
+/* ---- r2 (GPT's conditions) ---- */
+function storyN(X, a, turns) { return story(X, a, turns); }
+/* one picture per turn is an existing limit: the story grows by one turn (the same figures again) before the next request */
+function grow(X, a, sid, turn) { const row = X.ENV.DB.__db.prepare('SELECT blob FROM story_shadow WHERE u=? AND story_id=?').get(a.u, sid); const rec0 = JSON.parse(row.blob); rec0.body.turns.push(turn);
+  X.ENV.DB.__db.prepare('UPDATE story_shadow SET blob=?, turn_count=? WHERE u=? AND story_id=?').run(JSON.stringify(rec0), rec0.body.turns.length, a.u, sid); return rec0.body.turns.length; }
+async function mxIn(X, a, sid, n, handle, appearance, extra = {}) { const n0 = NET.length;
+  const r = await save(X, a, Object.assign({ op: 'portrait.mx_ensure', story_id: sid, handle, expected_turn_count: n, appearance, kind: 'spirit' }, extra));
+  const net = NET.slice(n0); return { r, sid, img: net.filter(x => x.k === 'IMG'), tr: net.filter(x => x.k === 'NH2TR'), er: net.filter(x => x.k === 'ER1X'), denied: net.filter(x => x.k === 'DENIED') }; }
+const A2 = '【混合（怪異）】姿：煤けた黒い外套と鉄の仮面を着けた背の高い人型の存在で・首の代わりに太い鎖が垂れ・片手に角灯を提げている';
+const A3 = '【混合（怪異）】姿：濡れた白い割烹着と木の桶を抱えた猫背の人型の存在で・頭の代わりに柄杓が立ち・足元に水溜まりを引いている';
+NH2_ANSWER = { appearance_en: 'a small human-shaped being in a faded green work uniform and a leather apron, a padlock wrapped in red cloth hanging where the face should be, a ring of keys at the waist', view: 'upper' };
+{ /* C2: the name stays a description name — three turns, cls desc, the description cap */
+  const two = await mx(C, cO, BELL_T.slice(1), '銀鈴', BELL_A);
+  rec('C70', '見た目の語を含む名前は説明の呼び名のまま: 2 ターンだけでは 422 MX_NO_EVIDENCE（3 ターン要る）・絵 0・訳 0', two.r.status === 422 && ec(two.r) === 'MX_NO_EVIDENCE' && !two.img.length && !two.tr.length, S(two));
+  const X2 = await boot(CAND), a2 = await acct(X2, FLAGS);
+  const T3 = [TT('戸口に銀鈴が立った。銀鈴の作業着の裾が揺れた。廊下に黒鈴がいた。黒鈴の外套が床を擦った。奥に金鈴が座っていた。金鈴の割烹着から水が落ちた。'),
+    TT('銀鈴の顔のあるはずの場所で錠前が鳴った。黒鈴の仮面は動かない。黒鈴の鎖が揺れた。金鈴は桶を抱え直した。'),
+    TT('銀鈴は鍵束を鳴らして近づいた。黒鈴は角灯を掲げた。金鈴の柄杓が傾いた。')];
+  const sid = storyN(X2, a2, T3);
+  const r1 = await mxIn(X2, a2, sid, 3, '銀鈴', BELL_A); const n4 = grow(X2, a2, sid, TT('銀鈴は鍵束を鳴らした。黒鈴は角灯を掲げた。黒鈴の鎖が鳴る。金鈴の柄杓が傾いた。')); const r2 = await mxIn(X2, a2, sid, n4, '黒鈴', A2);
+  const n5 = grow(X2, a2, sid, TT('銀鈴は動かない。黒鈴の外套が揺れた。金鈴は桶を抱え直した。金鈴の柄杓が鳴った。')); const r3 = await mxIn(X2, a2, sid, n5, '金鈴', A3);
+  const g1 = (() => { try { const row = X2.ENV.DB.__db.prepare("SELECT a.gen_json AS g FROM portrait_pointer p JOIN asset_v2 a ON a.asset_id=p.asset_id WHERE p.story_id=? AND p.character_id=?").get(sid, r1.r.json.extra_id); return JSON.parse(row.g).mx; } catch (e) { return { err: String(e) }; } })();
+  rec('C71', '1 体目（銀鈴）: 200・記録の区分は desc（説明の呼び名として数える）', r1.r.status === 200 && r1.img.length === 1 && g1 && g1.cls === 'desc', { s: S(r1), cls: g1 && g1.cls, err: g1 && g1.err });
+  rec('C72', '2 体目（黒鈴・別の姿）: 200', r2.r.status === 200 && r2.img.length === 1, S(r2));
+  rec('C73', '3 体目（金鈴・別の姿）: 説明の呼び名の上限（物語ごと 2）で 429 MX_CAP storyDesc・絵 0・訳 0', r3.r.status === 429 && ec(r3.r) === 'MX_CAP' && r3.r.json.cap === 'storyDesc' && !r3.img.length && !r3.tr.length, { s: S(r3), cap: r3.r.json.cap }); }
+{ /* C3: the same creature under another name → no second picture */
+  const X2 = await boot(CAND), a2 = await acct(X2, FLAGS);
+  const T4 = [TT('戸口に銀鈴が立った。銀鈴の作業着の裾が揺れた。廊下の奥に銅繭が現れた。銅色の殻に縦の筋が走っている。'), TT('銀鈴の顔のあるはずの場所で錠前が鳴った。銅繭は黒い六本の脚で床を掻いた。錠守と呼ばれるそれは作業着の袖を上げた。錠守の錠前が鳴る。'),
+    TT('銀鈴は鍵束を鳴らして近づいた。錠守は鍵束を鳴らした。錠守の前掛けが揺れた。銅繭がこちらへ向きを変えた。')];
+  const sid = storyN(X2, a2, T4);
+  const r1 = await mxIn(X2, a2, sid, 3, '銀鈴', BELL_A);
+  const m4 = grow(X2, a2, sid, TT('銀鈴は動かない。錠守は鍵束を鳴らした。錠守の作業着が揺れた。銅繭の殻が鳴った。銅繭は黒い六本の脚で進む。'));
+  const r2 = await mxIn(X2, a2, sid, m4, '錠守', '【混合（怪異）】姿：色あせた緑の作業着と革の前掛けの小柄な人型の存在で・顔の代わりに錠前が下がり・腰に鍵束がある');
+  NH2_ANSWER = null; const r3 = await mxIn(X2, a2, sid, m4, '銅繭', COCOON_A);
+  rec('C80', '同じ姿の異形が別の名前（錠守）で来た: 409 MX_IDENTITY_UNRESOLVED（EXTRA_SHAPE_MATCH・先の絵の id 付き）・絵 0・訳 0', r1.r.status === 200 && r2.r.status === 409 && ec(r2.r) === 'MX_IDENTITY_UNRESOLVED' && r2.r.json.why === 'EXTRA_SHAPE_MATCH' && r2.r.json.extra_id === r1.r.json.extra_id && !r2.img.length && !r2.tr.length, [S(r1), S(r2)]);
+  rec('C81', '同じ物語の別の姿の異形（銅繭）は止めない: 200・絵 1', r3.r.status === 200 && r3.img.length === 1, S(r3));
+  const XK = await boot(CAND, { CHR_NH2C_OFF: '1' }), ak = await acct(XK, FLAGS), XB = await boot(BASE), ab = await acct(XB, FLAGS);
+  const TK = [TT('廊下の奥に銅繭が現れた。銅色の殻に縦の筋が走っている。殻守もいた。殻守の殻に縦の筋がある。'), TT('銅繭は黒い六本の脚で床を掻いた。殻守は黒い六本の脚で立つ。'), TT('銅繭がこちらへ向きを変えた。殻守の殻が鳴った。')];
+  const run = async (X, a) => { const sid2 = storyN(X, a, TK); const x1 = await mxIn(X, a, sid2, 3, '銅繭', COCOON_A); const q4 = grow(X, a, sid2, TT('銅繭の殻が鳴った。銅繭は黒い六本の脚で進む。殻守の殻に縦の筋がある。殻守は黒い六本の脚で立つ。')); const x2 = await mxIn(X, a, sid2, q4, '殻守', COCOON_A); return [x1, x2]; };
+  const kb = await run(XB, ab), kk = await run(XK, ak), kc = await run(X2, a2);
+  rec('C82', 'kill: 同じ姿の 2 体目は本番と同じ答え（C3 は働かない）／候補では 409', same(kk[1], kb[1]) && kc[1].r.status === 409 && kc[1].r.json.why === 'EXTRA_SHAPE_MATCH', [S(kb[1]), S(kk[1]), S(kc[1])]); }
+{ /* C1: the words are someone else's clothes and things */
+  NH2_ANSWER = { appearance_en: 'a small human-shaped being in a faded green work uniform', view: 'upper' };
+  const TO = [TT('戸口に銀鈴が立った。神崎悠真の作業着の裾が揺れた。'), TT('銀鈴の前で、神崎悠真は鍵束を握りしめた。'), TT('銀鈴は動かない。神崎悠真の錠前が鳴った。')];
+  const c = await mx(C, cO, TO, '銀鈴', BELL_A);
+  rec('C90', '姿 の語が別の人物（登録キャラ）の服・持ち物として書かれているだけ: 422 MX_FEW_FEATURES（NH2_FEW）・絵 0・訳 0', c.r.status === 422 && ec(c.r) === 'MX_FEW_FEATURES' && c.r.json.why === 'NH2_FEW' && !c.img.length && !c.tr.length, S(c));
+  const TD = [TT('戸口に銀鈴が立った。銀鈴の作業着が揺れた。'), TT('銀鈴の作業着は色あせている。'), TT('銀鈴は作業着の袖を上げた。')];
+  const d = await mx(C, cO, TD, '銀鈴', '【混合（怪異）】姿：色あせた緑の作業着の小柄な人型の存在で・作業の前掛けを着け・顔の代わりに錠前が下がる');
+  rec('C91', '同じ語（作業着）が何度出ても 1 語・「作業」は「作業着」の中の字なので別の語に数えない: 422 NH2_FEW', d.r.status === 422 && d.r.json.why === 'NH2_FEW' && !d.img.length, S(d)); }
 /* not the Owner / nh1 OFF */
 { NH2_ANSWER = { appearance_en: 'a small human-shaped being in a faded green work uniform', view: 'upper' };
   const qa = (X, a) => { X.ENV.DB.__db.exec('CREATE TABLE IF NOT EXISTS account_role (account_id TEXT PRIMARY KEY, role TEXT NOT NULL, test_account INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)'); X.ENV.DB.__db.prepare('INSERT OR REPLACE INTO account_role (account_id, role, test_account, updated_at) VALUES (?,?,?,?)').run(a.accountId, 'internal_qa', 1, Date.now()); };

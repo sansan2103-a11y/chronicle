@@ -10339,14 +10339,40 @@ function nh2Words(text) {
   while ((m = re.exec(t))) { if (!NH2_STOP[m[0]]) o[m[0]] = 1; }
   return Object.keys(o).sort();
 }
-/* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name replaced by \u0001; shapeJa: the 姿 text.
-   OK = a creature clue in both (as before) OR two different words of the 姿 text written in those sentences (r5; noWords = true switches this second way off = r4).
+/* r5: the words of the 姿 text that are written in the story sentences about the figure. cue: its own name = \u0001, every other known name = \u0002.
+   Not counted: a word inside a longer word already counted / the same letters twice (看護 inside 看護服); a word in a sentence that names only someone else;
+   a word whose nearest name before it in its clause is someone else's (「\u0002の看護服」). A sentence without any name (it goes on about the figure) counts. */
+function nh2WordHits(cue, shapeJa) {
+  var ws = nh2Words(shapeJa).sort(function (a, b) { return (b.length - a.length) || (a < b ? -1 : a > b ? 1 : 0); });
+  var S = String(cue == null ? '' : cue).split(/[。！？!?\n]/), used = [], out = [];
+  ws.forEach(function (w) {
+    for (var i = 0; i < S.length; i++) {
+      var s = S[i]; if (s.indexOf('\u0002') >= 0 && s.indexOf('\u0001') < 0) continue;
+      var at = -1, hit = false;
+      while (!hit && (at = s.indexOf(w, at + 1)) >= 0) {
+        var end = at + w.length, clash = false;
+        for (var u = 0; u < used.length; u++) if (used[u][0] === i && at < used[u][2] && end > used[u][1]) { clash = true; break; }
+        if (clash) continue;
+        var pre = s.slice(s.lastIndexOf('、', at) + 1, at);
+        if (pre.lastIndexOf('\u0002') > pre.lastIndexOf('\u0001')) continue;
+        out.push(w); hit = true;
+      }
+      if (hit) {   /* every place this word is written is taken (a shorter word inside it is not a second word anywhere) */
+        for (var k = 0; k < S.length; k++) { var q = -1; while ((q = S[k].indexOf(w, q + 1)) >= 0) used.push([k, q, q + w.length]); }
+        return;
+      }
+    }
+  });
+  return out.sort();
+}
+/* the evidence check of a 姿 request. cueNoName: the story sentences about the figure with its own name replaced by \u0001 (other known names by \u0002); shapeJa: the 姿 text.
+   OK = a creature clue in both (as before) OR two different words of the 姿 text written in those sentences (r5, nh2WordHits; noWords = true switches this second way off = r4).
    A count of legs / arms the text contradicts = refused.
    → { ok, why: '' | 'FEW' | 'CONFLICT_LEGS' | 'CONFLICT_ARMS', text: [tokens], look: [tokens], both: [tokens], words: [words of the 姿 text found in the sentences] } */
 function nh2Evidence(cueNoName, shapeJa, noWords) {
   var tt = nh2Tokens(cueNoName), at = nh2Tokens(shapeJa), tk = Object.keys(tt).sort(), ak = Object.keys(at).sort();
   var both = ak.filter(function (k) { return tt[k] === 1; });
-  var cueS = String(cueNoName == null ? '' : cueNoName), words = noWords ? [] : nh2Words(shapeJa).filter(function (w) { return cueS.indexOf(w) >= 0; });
+  var words = noWords ? [] : nh2WordHits(cueNoName, shapeJa);
   var of = function (ks, s) { return ks.filter(function (k) { return k.indexOf(s + ':') === 0; }); };
   var why = '';
   ['legs', 'arms'].forEach(function (s) {   /* r4: a total of this figure that is none of the counts of the 姿 text */
@@ -12000,7 +12026,7 @@ function makeAssetV2({ env, deps }) {
     for (const r of await qa('SELECT p.character_id AS id, a.gen_json AS g FROM portrait_pointer p JOIN asset_v2 a ON a.asset_id=p.asset_id AND a.account_id=p.account_id WHERE p.account_id=? AND p.story_id=?', account_id, story_id)) {
       if (!mxIsId(r.id)) continue; let mx = null; try { mx = JSON.parse(r.g).mx; } catch (e) { mx = null; }
       if (!mx || typeof mx.key !== 'string') continue;
-      out.push({ id: r.id, n: mxNorm(mx.key), vars: Array.isArray(mx.vars) ? mx.vars.map(mxNorm) : [], cls: mx.cls === 'desc' ? 'desc' : 'named', ax: mxAxes(typeof mx.appearance === 'string' ? mx.appearance : ''), g: (mx.gender === '女性' || mx.gender === '男性') ? mx.gender : null });   /* ★mx3-c: look axes for EXTRA_APPEARANCE_MATCH */
+      out.push({ id: r.id, n: mxNorm(mx.key), vars: Array.isArray(mx.vars) ? mx.vars.map(mxNorm) : [], cls: mx.cls === 'desc' ? 'desc' : 'named', app: typeof mx.appearance === 'string' ? mx.appearance : '', ax: mxAxes(typeof mx.appearance === 'string' ? mx.appearance : ''), g: (mx.gender === '女性' || mx.gender === '男性') ? mx.gender : null });   /* ★mx3-c: look axes for EXTRA_APPEARANCE_MATCH */
     }
     return out;
   }
@@ -12032,7 +12058,7 @@ function makeAssetV2({ env, deps }) {
     if (nh2Asked && !nh2Req) return err(422, 'MX_THIN', { retry: false, why: 'NH2_OFF' });
     if (!Object.prototype.hasOwnProperty.call(MX_KINDS, kind)) return err(422, 'MX_NOT_PERSON', { retry: false });
     if (expected_turn_count !== st.turnCount) return err(409, 'MX_TURN_MISMATCH', { retry: false, turn_count: st.turnCount });   // the turn this device saw is not the server's newest → stop (no retry)
-    const desc = ga || (mxIsDesc(nk) && !(nh2Req && mxNh2Name(nk)));   /* ★v46.68-nh2c C2: a 姿 request of such a name is a named figure */
+    const desc = ga || mxIsDesc(nk);
     const vr = ga ? ((variants === undefined || variants === null || (Array.isArray(variants) && !variants.length)) ? { list: [] } : { bad: true }) : mxVariants(nk, variants, desc); if (vr.bad) return err(400, 'MX_BAD_VARIANT');
     const forms = [nk, ...vr.list];
     const idn = mxIdentity(st, forms); if (!idn.ok) return err(409, 'MX_IDENTITY_CONFLICT', { retry: false, why: idn.why, cls: 'A', character_id: idn.character_id });
@@ -12048,6 +12074,12 @@ function makeAssetV2({ env, deps }) {
     for (const x of extras) for (const a of [x.n, ...x.vars]) for (const b of forms) if (a && b && a.length >= 2 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)) return err(409, 'MX_IDENTITY_CONFLICT', { retry: false, why: 'EXTRA_OVERLAP', extra_id: x.id });
     { const xa = mxApposition(st, forms, extras.flatMap(x => [x.n, ...x.vars].map(n => [n, x.id]))); if (xa) return err(409, 'MX_IDENTITY_CONFLICT', { retry: false, why: 'EXTRA_APPOSITION', extra_id: xa }); }   /* ★MIDICON3-b: 「郵便配達員の佐伯透」 when 佐伯透 already has an extra */
     { const xr = mxRevealLink(st, forms, extras.flatMap(x => [x.n, ...x.vars].map(n => [n, x.id]))); if (xr) return err(409, 'MX_IDENTITY_CONFLICT', { retry: false, why: 'EXTRA_REVEAL', extra_id: xr }); }   /* ★mx3-c: a renamed figure (「長い黒髪の女は雨宮澄香と名乗った」) keeps the extra it already has */
+    if (nh2Req && String((env && env.CHR_NH2C_OFF) || '') !== '1') {   /* ★v46.68-nh2c C3: a 姿 that shares most of its words with the 姿 of a figure of this story that already has a picture
+         = maybe the same figure under another name → C, never a second picture (as EXTRA_APPEARANCE_MATCH does for human looks) */
+      const w1 = nh2Words(nh2Req.ja);
+      for (const x of extras) { const sx = nh2ShapeOf(sanitizeAppearance(x.app)); if (!sx) continue; const w2 = nh2Words(sx.ja), sh = w1.filter(w => w2.includes(w));
+        if (sh.length >= 3 && sh.length * 2 >= Math.min(w1.length, w2.length)) return err(409, 'MX_IDENTITY_UNRESOLVED', { retry: false, cls: 'C', why: 'EXTRA_SHAPE_MATCH', extra_id: x.id }); }
+    }
     let gaA = null;
     if (ga) { gaA = mxGaAnchors(sanitizeAppearance(appearance)); if (gaA.all.length < 2 || !gaA.nonHair) return err(422, 'MX_FEW_FEATURES', { retry: false, why: 'GA_ANCHORS' }); }
     const ev = ga ? mxGaEvidence(st, nk, gaA.all, sanitizeAppearance(appearance)) : mxEvidence(st, forms, desc); if (!ev.ok) return err(422, 'MX_NO_EVIDENCE', { retry: false, ev: { t: ev.t, s: ev.s, recent: ev.recent, need: ev.need } });
@@ -12066,14 +12098,20 @@ function makeAssetV2({ env, deps }) {
     if (MX_KINDS[kind].species && !MX_NONHUMAN_CUE.test(cue) && !mxNhCue(cue, nhOn)) return err(422, 'MX_KIND_NO_EVIDENCE', { retry: false });   // no blanket "non-human" without a cue in the text   ★nh1: + the nh1 dictionary
     if (nh2Req) {   /* ★v46.65-nh2 W1: the story sentences about this figure (its own name removed — a name alone is no look clue) and the 姿 text share a creature clue */
       let cue2 = ev.near.join('。'); for (const f of forms) if (f) cue2 = cue2.split(f).join('\u0001');
-      const e2 = nh2Evidence(cue2, nh2Req.ja, String((env && env.CHR_NH2C_OFF) || '') === '1');   /* ★v46.68-nh2c C1 */
+      const c1off = String((env && env.CHR_NH2C_OFF) || '') === '1';
+      if (!c1off) {   /* ★v46.68-nh2c C1: the other known names (registered characters, bound names, figures that have a picture) → \u0002 */
+        const oth = [...(st.cast || []).filter(c => c && c.status !== 'DELETED' && typeof c.name === 'string').map(c => mxNorm(c.name)), ...Object.keys(st.bindings || {}).map(mxNorm), ...extras.flatMap(x => [x.n, ...x.vars])]
+          .filter((x, i, a) => x && x.length >= 2 && !forms.some(f => f && (f.indexOf(x) >= 0 || x.indexOf(f) >= 0)) && a.indexOf(x) === i).sort((a, b) => b.length - a.length);
+        for (const o of oth) cue2 = cue2.split(o).join('\u0002');
+      }
+      const e2 = nh2Evidence(cue2, nh2Req.ja, c1off);
       if (!e2.ok) return err(422, e2.why === 'FEW' ? 'MX_FEW_FEATURES' : 'MX_APPEARANCE_CONFLICT', { retry: false, why: 'NH2_' + e2.why, text_slots: e2.text, appearance_slots: e2.look });
     } else
     if (!desc) { const ts1 = mxSlotsU(cue, nhOn), as1 = mxSlotsU(prof.appearance, nhOn); if (![...as1].some(x => ts1.has(x))) return err(422, 'MX_FEW_FEATURES', { retry: false, need: 1, text_slots: [...ts1].sort(), appearance_slots: [...as1].sort() }); }   /* ★mx3-c */
     { const ax1 = mxAxes(prof.appearance), g1 = prof.gender || ax1.g || null;   /* ★mx3-c: same look as an existing extra = maybe the same person (renamed without a reveal sentence) → C, never a second picture */
       for (const x of extras) { const gx = x.g || (x.ax && x.ax.g) || null; if (g1 && gx && g1 === gx && ax1.hc && x.ax && x.ax.hc === ax1.hc && ax1.hl && x.ax.hl === ax1.hl) return err(409, 'MX_IDENTITY_UNRESOLVED', { retry: false, cls: 'C', why: 'EXTRA_APPEARANCE_MATCH', extra_id: x.id }); } }
     let dmeta = null;
-    if (desc) {
+    if (desc && !nh2Req) {   /* ★v46.68-nh2c C2: a 姿 request of a description-like name was judged by nh2Evidence above (gender / hair axes are for human looks) */
       const ts = mxSlotsU(cue, nhOn), as = mxSlotsU(prof.appearance, nhOn); const both = [...as].filter(s => ts.has(s)).sort();
       if (both.length < 2 || !both.some(s => s !== 'hair')) return err(422, 'MX_FEW_FEATURES', { retry: false, text_slots: [...ts].sort(), appearance_slots: [...as].sort() });
       const hx = mxAxes([nk, ...vr.list].join('。')), wx = mxAxes(ev.win.join('。'));
