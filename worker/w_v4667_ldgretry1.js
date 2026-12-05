@@ -14813,9 +14813,11 @@ const CHR_P4_SER_ST = { runs: 0, queued: 0, waitTimeout: 0, maxDepth: 0 };
    Not solved here (KV cannot): two writers more than a second apart that both read the same old value lose one addition (no 429 happens, as before
    this change). The D1 shadow ledger (ledger_event / ledger_balance, posted once per paid call before this write, outside the retry) holds every call.
    Off: env CHR_LEDGER_RETRY_OFF='1' (= the v46.66 timing). Test hook: CHR_LEDGER_RETRY_WAIT_MS='a,b' (0..5000 each, at most 2). */
-const CHR_LDG_RETRY_V = 'r3';
+const CHR_LDG_RETRY_V = 'r4';
 const CHR_LDG_RETRY_ST = { retries: 0, recovered: 0, gaveUp: 0, stale: 0 };
-const CHR_LDG_SEEN_MS = 1500;   /* the refused put means another put of this key was accepted within the last second (+ clock margin) */
+/* r4 (GPT's counterexample): KV accepts at most one put of a key per second, so the put that caused our 429 is the only accepted one in the last second.
+   A record whose lastUsed is inside that second (+0.1 s for the clock) is that write; an older one (for example 1.3 s old) is a late read and is not used. */
+function chrLdgSeenMs(env) { const n = Math.floor(Number(env && env.CHR_LEDGER_RETRY_SEEN_MS)); return (isFinite(n) && n >= 1 && n <= 5000 && String((env && env.CHR_LEDGER_RETRY_SEEN_MS) || '').trim() !== '') ? n : 1100; }
 function chrLdgRetryOn(env) { return String((env && env.CHR_LEDGER_RETRY_OFF) || '') !== '1'; }
 function chrLdgRetryWaits(env) {
   const raw = String((env && env.CHR_LEDGER_RETRY_WAIT_MS) || '').trim();
@@ -14826,7 +14828,7 @@ function chrLdgRetryWaits(env) {
    message, another operation, or any other error is not a clear refusal and is never retried. */
 function chrLdgIs429(e) { const m = String((e && e.message) || ''); return /^KV PUT failed: 429(?:\s|$)/.test(m); }
 async function chrLdgWrite(env, run, stageOf) {
-  const waits = chrLdgRetryOn(env) ? chrLdgRetryWaits(env) : [];
+  const waits = chrLdgRetryOn(env) ? chrLdgRetryWaits(env) : [], seenMs = chrLdgSeenMs(env);
   let need = null;
   for (let i = 0; ; i++) {
     try { const r = await run(need); if (i > 0) CHR_LDG_RETRY_ST.recovered++; return r; }
@@ -14836,7 +14838,7 @@ async function chrLdgWrite(env, run, stageOf) {
       /* r3 (GPT: a KV read can be late): the 429 proves that another writer's put of this key was accepted within the last second. The next read is
          used only if it shows that write (lastUsed inside that second); an older record = a late read -> wait and read again, and if it never
          shows, fail as before (pending row). So a late read cannot silently drop the other writer's addition. */
-      if (refused) { const t = Date.now(); need = function (rec) { const lu = Date.parse(String((rec && rec.lastUsed) || '')); return isFinite(lu) && lu >= t - CHR_LDG_SEEN_MS; }; }
+      if (refused) { const t = Date.now(); need = function (rec) { const lu = Date.parse(String((rec && rec.lastUsed) || '')); return isFinite(lu) && lu >= t - seenMs; }; }
       else CHR_LDG_RETRY_ST.stale++;
       CHR_LDG_RETRY_ST.retries++;
       await new Promise(function (res) { setTimeout(res, waits[i]); });

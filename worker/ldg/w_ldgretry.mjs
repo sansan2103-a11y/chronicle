@@ -45,13 +45,13 @@ const led = async (X, a) => JSON.parse(await X.ENV.LEDGER.get(a.k));
 const pend = (X) => { try { return X.ENV.DB.__db.prepare('SELECT COUNT(*) AS n FROM cg1_ledger_pending').get().n; } catch (e) { return 0; } };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const admin = (X, action, extra = {}) => call(X.W, X.ENV, { path: '/admin', headers: { 'x-admin-token': TOK }, body: Object.assign({ action, masked: true }, extra) });
-const RET = { CHR_LEDGER_RETRY_WAIT_MS: '110,220' };
+const RET = { CHR_LEDGER_RETRY_WAIT_MS: '110,220', CHR_LEDGER_RETRY_SEEN_MS: '88' };   /* the test KV window is 80 ms: waits and the 'seen' window are scaled the same way (1.1 x the window) */
 const near = (x, y) => Math.abs(x - y) < 1e-9;
 async function burst(X, a, n) { X.st.on = true; const rs = await Promise.all(Array.from({ length: n }, () => text(X, a))); return rs.map(r => r.status); }
 (async () => {
   /* L01 root */
   { const C = await boot(CAND, RET), B = await boot(BASE); const c = await call(C.W, C.ENV, { method: 'GET', path: '/' }), b = await call(B.W, B.ENV, { method: 'GET', path: '/' });
-    rec('L01', 'root: 候補は workerBuild v46.67-ldgretry1・ledgerRetry=r3・ledgerMode／ledgerSerial は今までどおり、今の本番には ledgerRetry が無い', c.json.workerBuild === 'v46.67-ldgretry1' && c.json.ledgerRetry === 'r3' && c.json.ledgerMode === b.json.ledgerMode && c.json.ledgerSerial === b.json.ledgerSerial && b.json.ledgerRetry === undefined, { c: [c.json.workerBuild, c.json.ledgerRetry, c.json.ledgerMode], b: [b.json.workerBuild, b.json.ledgerRetry] }); }
+    rec('L01', 'root: 候補は workerBuild v46.67-ldgretry1・ledgerRetry=r4・ledgerMode／ledgerSerial は今までどおり、今の本番には ledgerRetry が無い', c.json.workerBuild === 'v46.67-ldgretry1' && c.json.ledgerRetry === 'r4' && c.json.ledgerMode === b.json.ledgerMode && c.json.ledgerSerial === b.json.ledgerSerial && b.json.ledgerRetry === undefined, { c: [c.json.workerBuild, c.json.ledgerRetry, c.json.ledgerMode], b: [b.json.workerBuild, b.json.ledgerRetry] }); }
   /* L02 the incident, on the production Worker: two paid calls end within the window */
   { const B = await boot(BASE); const a = await acct(B); UP = 0; const st = await burst(B, a, 2); await sleep(150); const nx = await text(B, a); const l = await led(B, a);
     rec('L02', '今の本番で再現: 同時 2 本 → 控え 1 行・次の生成は 503 LEDGER_UNHEALTHY・台帳は 1 本ぶんだけ', pend(B) === 1 && nx.status === 503 && nx.json.errorCode === 'LEDGER_UNHEALTHY' && near(l.usedUsd, 0.001) && l.reqs === 1, { st, pend: pend(B), nx: nx.status, used: l.usedUsd, reqs: l.reqs }); }
@@ -111,5 +111,10 @@ async function burst(X, a, n) { X.st.on = true; const rs = await Promise.all(Arr
   /* L14 the retry repeats only the KV write: the D1 shadow rows and the failure counter are not duplicated */
   { const C = await boot(CAND, RET); const a = await acct(C); UP = 0; await burst(C, a, 3); const l = await led(C, a); const d = d1(C); let failN = null; try { const r = C.ENV.DB.__db.prepare('SELECT fail_n FROM cg1_ledger_state ORDER BY month DESC LIMIT 1').get(); failN = r ? r.fail_n : 0; } catch (e) { failN = 0; }
     rec('L14', 'やり直しで繰り返すのは KV の書き込みだけ: 同時 3 本（やり直し 3 回）で D1 の影の台帳は 3 件・3,000,000 nano（重複なし）・失敗の回数 0・AI への送信 3 回・KV の合計 0.003', d.events === 3 && d.nano === 3000000 && failN === 0 && UP === 3 && near(l.usedUsd, 0.003) && C.st.refused === 3, { d, failN, UP, used: l.usedUsd, refused: C.st.refused }); }
+  /* L16 GPT's counterexample: an older accepted write (1.3 windows ago), then the other writer's put (just now), our put refused, and the re-read is late (returns the 1.3-windows-old record) */
+  { const o = {};
+    for (const [nm, seen] of [['wide', '300'], ['r4', '220']]) { const X = await boot(CAND, { CHR_LEDGER_RETRY_WAIT_MS: '300,600', CHR_LEDGER_RETRY_SEEN_MS: seen }, 200); const a = await acct(X); X.st.on = true; UP = 0;
+      await text(X, a); await sleep(260); X.st.stale = true; X.st.staleMs = 450; const st = (await Promise.all([text(X, a), text(X, a)])).map(r => r.status); X.st.stale = false; const l = await led(X, a); o[nm] = { st: st.join(), pend: pend(X), kvUsd: l.usedUsd, kvReqs: l.reqs, d1: d1(X).nano, UP }; }
+    rec('L16', 'GPT の反例（1.3 秒前の記録を遅れて読む）: 「見えた」とみなす幅が広い（1.5 秒相当）と、古い記録に足してしまい KV が 1 本ぶん少ない（0.002）。r4（1.1 秒相当）は古い記録を使わず、次の読み直しで別の書き込みが見えてから足す → 3 本ぶんに一致（0.003・回数 3）・控え 0・D1 の影も 3 件ぶん', o.wide.pend === 0 && near(o.wide.kvUsd, 0.002) && o.r4.st === '200,200' && o.r4.pend === 0 && near(o.r4.kvUsd, 0.003) && o.r4.kvReqs === 3 && o.r4.d1 === 3000000 && o.r4.UP === 3, o); }
   const pass = R.filter(r => r.ok).length; _log(pass + ' PASS / ' + (R.length - pass) + ' FAIL'); process.exit(pass === R.length ? 0 : 1);
 })();
