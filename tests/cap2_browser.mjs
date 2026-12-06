@@ -85,6 +85,8 @@ for (const calls of [1, 2, 3]) {
 { const narr = '「こっち来て」\n\n岸 一葉は振り返らずに手招きした。\n\n「早く」\n\n森 灯里は一歩だけ進んだ。', says = [['岸 一葉', 'こっち来て'], ['岸 一葉', '早く']];
   let r = await cards([], 2, { narr, says });
   A(cap(r, 'こっち来て') === '振り返らずに手招きした。' && cap(r, '早く') === '', 'CAPDUP1: the same caption is not repeated on the next card', r);
+  r = await cards([], 2, { narr, says, more: [{ inputType: 'STORY', playerText: '', narrative: '岸 一葉は振り返らずに手招きした。\n\n「まだか」', _convSays: [{ who: '岸 一葉', say: 'まだか' }] }] });
+  A(cap(r, 'まだか') === '振り返らずに手招きした。', 'CAPDUP1: the same sentence in another turn is not touched (only two cards of the same turn)', r);
   r = await cards(['v292DfixCAPDUP1Off'], 2, { narr, says });
   A(cap(r, 'こっち来て') === '振り返らずに手招きした。' && cap(r, '早く') === '振り返らずに手招きした。', 'CAPDUP1 kill: as before (both cards)', r); }
 // LE3b: phone width — ☰ closed hides the contents of 調整 even while 調整 is open; ☰ open shows them; PC width is not touched; kill = before
@@ -118,6 +120,22 @@ async function le3c(width, keys) {
   A(r.open[2] > r.closed[2] + 100 && r.open[0] === r.closed[0] && r.open[1] === r.closed[1] && r.open[3] === '60', 'LE3c phone: the open menu is taller but the screen below keeps its place and height', r);
   A(r.folded[0] === r.closed[0] && r.folded[1] === r.closed[1] && r.folded[2] < r.open[2] && r.unfolded[0] === r.closed[0] && r.unfolded[2] === r.open[2], 'LE3c phone: 調整 closed and opened again while the menu is open — still no push', r);
   A(r.again.join() === r.closed.join() && r.mb === '', 'LE3c phone: closed again = exactly as at the start (no margin left behind)', r); }
+// LE3c (GPT #CAP3-1): opening and closing many times leaves no margin behind; a width change while open gives the margin back; after closing, the buttons below take the click
+{ const p = await b.newPage({ viewport: { width: 390, height: 700 } });
+  await p.route('http://l3d.test/**', r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><style>html,body{margin:0;height:100%}body{display:flex;flex-direction:column}#topbar{position:sticky;top:0;z-index:10;background:#111}#content{flex:1 1 0;min-height:0;overflow:hidden}#composer{flex:0 0 120px}.v243-foldable{display:block;height:60px;flex:0 0 100%}</style><div id="topbar"><h1>◈ CHRONICLE</h1><button id="v527-home">🏠 ホーム</button><button id="v243-toggle">🎛 調整</button><button class="v292Dfix145-charlist-btn">👥 キャラ</button><button>⚙ 設定</button><span class="v243-foldable">画風</span><span class="v243-foldable">文体：良好</span></div><div id="content"><button id="inner" style="margin-top:20px" onclick="window.__hit=(window.__hit||0)+1">続き</button></div><div id="composer"><button id="send" onclick="window.__sent=(window.__sent||0)+1">送信</button></div>' }));
+  await p.goto('http://l3d.test/'); await p.addScriptTag({ content: srcLE3 }); await p.waitForTimeout(80);
+  const m = () => p.evaluate(() => { const t = document.getElementById('topbar'), c = document.getElementById('content'); return [Math.round(c.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().height), document.getElementById('topbar').style.marginBottom]; });
+  const base = await m(); const seen = [];
+  for (let i = 0; i < 6; i++) { await p.evaluate(() => window.__v292DfixLE3api.open()); await p.waitForTimeout(40); seen.push((await m()).join()); await p.evaluate(() => window.__v292DfixLE3api.close()); await p.waitForTimeout(40); seen.push((await m()).join()); }
+  const opens = seen.filter((_, i) => i % 2 === 0), closes = seen.filter((_, i) => i % 2 === 1);
+  A(new Set(opens).size === 1 && new Set(closes).size === 1 && closes[0] === base.join() && base[2] === '', 'LE3c: 6 times open / close — the same numbers every time, nothing piles up', [base, opens[0], closes[0], new Set(opens).size]);
+  await p.evaluate(() => window.__v292DfixLE3api.open()); await p.waitForTimeout(40); await p.setViewportSize({ width: 900, height: 700 }); await p.waitForTimeout(150); const wide = await m();
+  A(wide[2] === '', 'LE3c: the screen gets wide while the menu is open → the margin is given back', wide);
+  await p.setViewportSize({ width: 390, height: 700 }); await p.waitForTimeout(2300); const narrow = await m();
+  A(narrow[0] === base[0] && narrow[1] === base[1], 'LE3c: narrow again while still open → over the screen again, no push', [base, narrow]);
+  await p.evaluate(() => window.__v292DfixLE3api.close()); await p.waitForTimeout(60);
+  await p.click('#send'); await p.click('#inner'); const hits = await p.evaluate(() => [window.__sent || 0, window.__hit || 0, document.getElementById('topbar').style.marginBottom]);
+  A(hits[0] === 1 && hits[1] === 1 && hits[2] === '', 'LE3c: after closing, the buttons below (story panel, composer) take the click', hits); await p.close(); }
 { const r = await le3c(390, ['v292DfixLE3cOff']); A(r.open[0] > r.closed[0] + 100 && r.open[1] < r.closed[1] && r.mb === '', 'LE3c kill: pushed down as before', r); }
 { const r = await le3c(1100, []); A(r.open.join() === r.closed.join() && r.mb === '', 'LE3c PC width: nothing changes', r); }
 await b.close();

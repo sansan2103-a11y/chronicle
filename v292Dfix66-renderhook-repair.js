@@ -830,7 +830,8 @@
            2 つの台詞の間にある 1 文を、前の台詞は「後ろの文」として、次の台詞は「前の文」として、両方が拾っていた。 */
         if (beat && i > 0 && !capdup1Off()){
           var _pc = cards[i - 1], _pb = _pc.querySelector('.dlg-beat');
-          if (_pb && (_pb.textContent || '') === beat && _pc.getAttribute('data-t66') === c.getAttribute('data-t66')) beat = '';
+          var _ct66 = c.getAttribute('data-t66');
+          if (_pb && (_pb.textContent || '') === beat && _ct66 != null && _ct66 !== '' && _pc.getAttribute('data-t66') === _ct66) beat = '';   /* 同じターンと分かる 2 枚だけ（GPT #CAP3-1）。元のターンが分からないカードには掛けない */
         }
         if (beat){
           var bd = document.createElement('div');
