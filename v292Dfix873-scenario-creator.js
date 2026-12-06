@@ -80,7 +80,7 @@
     s2Gone: 'つづきは使いません。あなたの書いた文だけで始まります。「🎲 別の案を作る」でもう一度広げられます。',
     s2Why: { TOO_LONG: 'つづきが長すぎたため', DUP: '内容があなたの文とほぼ同じだったため', EMPTY: 'つづきが空だったため', MISSING: 'AI からつづきが返らなかったため', TOO_SHORT: 'つづきが短すぎたため', LORE_FULL: 'あなたの世界観がすでに長いため', PREFIX_BROKEN: '安全のため', BUDGET: 'ほかの欄（登場人物など）を優先したため', NO_LORE: '世界観が空だったため', MODE: '' },
     s2NotAdded: '世界観のつづきは今回は足されませんでした（%s）。他の欄は広がっています。「🎲 別の案を作る」でもう一度ためせます。',
-    s2Long: '合計が400文字を超えています。超えた分は、物語の途中の指示には入りません（保存はされます）。',
+    s2Long: '合計が{cap}文字を超えています。超えた分は、物語の途中の指示には入りません（保存はされます）。',   /* ★LORECAP1: {cap} = LORE1 が届ける上限（2000・kill で 400） */
     /* ★SEEDHERO1（種の主人公）／★SEEDNPC1e（呼び名だけの人に名前を付ける） */
     h1Head: 'Chronicle が足した主人公の説明',
     h1Tag: 'AI が補った設定',
@@ -129,6 +129,7 @@
 
   /* ---------- deps（呼ぶだけ・無ければ黙って従来動作） ---------- */
   function lsg(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+  function loreCap(){ return lsg('v292DfixLORE1CapOff') === '1' ? 400 : 2000; }   /* ★LORECAP1（2026-12-06）: 表示だけ。LORE1 の送る上限と同じ数 */
   function off(){ return lsg('v292Dfix873Off') === '1'; }
   /* ★UI4c (2026-11-12 Owner): 「▶ このシナリオで始める」の保存に失敗したとき、見出しを「保存できませんでした」にして ▶ を出さない。
      理由はやさしい日本語だけ（code は console だけ）。書いた内容（fix825 の下書き）はそのまま。やり直しは既存の save() をもう一度呼ぶか、既存の編集画面へ。
@@ -453,9 +454,9 @@
   function refreshAiMeta(add){
     if (!host) return;
     var sp = S.loreSplit || { user: '' };
-    var total = cpCount(sp.user + loreSep() + add), over = total > 400;
+    var capL = loreCap(), total = cpCount(sp.user + loreSep() + add), over = total > capL;
     var c = host.querySelector('[data-c873-lorecnt]');
-    if (c){ c.textContent = '全体 ' + total + ' / 400 文字' + (over ? '　' + COPY.s2Long : ''); c.className = 'sc873-cnt' + (over ? ' over' : ''); }
+    if (c){ c.textContent = '全体 ' + total + ' / ' + capL + ' 文字' + (over ? '　' + COPY.s2Long.replace('{cap}', String(capL)) : ''); c.className = 'sc873-cnt' + (over ? ' over' : ''); }
     var pl = prohibList(add), w = host.querySelector('[data-c873-warn]'), b = host.querySelector('[data-c873-strip]');
     if (w) w.hidden = !pl.length; if (b) b.hidden = !pl.length;
   }
