@@ -615,9 +615,51 @@
     if (/^[一-鿿]{3,4}$/.test(f)){ o.push(f.slice(-2)); o.push(f.slice(0,2)); }
     return o.filter(function(t){ return t.length >= 2 && !all.some(function(m){ var g = String(m).replace(/[\s\u3000]/g,''); return g !== f && g.indexOf(t) >= 0; }); });
   }
+  /* ★SP1x（2026-12-06・Owner の実プレイ・kill v292DfixSP1xOff='1' → 前の動き）: 「別人」を登録キャラだけでなく、未登録の人物にも広げる。
+     前は登録キャラの名前しか見ておらず、途中から出てきた人物・異形（ロスターにいる・会話ログで喋っている）が主語の文は、別人の動作でも添え書きに付いていた。
+     足す名前 = ロスター（fix307）の呼び名 ＋ 会話ログの話者名。使うのは「名前そのもの」と、「姓 名」の形のときの姓・名だけ（説明的な長い呼び名を単語に割って場所の名前などに当てない）。
+     掛けるのは、カードの話者が「誰だか分かっている」（登録キャラか、ロスターにいる呼び名）ときだけ。話者が仮の呼び名のまま保存されたカード
+     （あとで名前が分かった人物の、名乗る前の台詞など）は、主語の名前が話者本人のことがあるので、今までどおりにする（試験物語 157 ターンの実測: 該当 43 件）。
+     表示（.dlg-beat）だけ。話者の判定・保存には使わない。 */
+  function sp1xOff(){ try { return localStorage.getItem('v292DfixSP1xOff') === '1'; } catch(e){ return false; } }
+  var SP1X = { key: '', at: 0, list: [] };
+  function sp1xOthers(){
+    if (sp1xOff()) return [];
+    try {
+      var st = getState(), turns = (st && st.turns) || [], ros = [];
+      try { var A = window.__v292Dfix307api; if (A && typeof A.loadRoster === 'function') ros = A.loadRoster() || []; } catch(e){ ros = []; }
+      var key = turns.length + ':' + ros.length, now = Date.now();
+      if (SP1X.key === key && now - SP1X.at < 3000) return SP1X.list;
+      var cast = castNameList().map(function(n){ return String(n).replace(/[\s\u3000]/g,''); }), seen = {}, out = [];
+      var add = function(raw, isRos){
+        var n = String(raw == null ? '' : raw).trim(), f = n.replace(/[\s\u3000]/g,'');
+        if (f.length < 2 || f.length > 12 || /[?？]/.test(f) || seen[f]) return;
+        seen[f] = 1;
+        if (cast.indexOf(f) >= 0) return;
+        var toks = [f], m = n.match(/^([一-鿿ぁ-んァ-ヶー]{2,4})[\s\u3000]+([一-鿿ぁ-んァ-ヶー]{2,4})$/);
+        if (m){ toks.push(m[1]); toks.push(m[2]); }
+        out.push({ name: n, toks: toks, flat: f, ros: !!isRos });
+      };
+      for (var r = 0; r < ros.length; r++){ if (ros[r] && typeof ros[r].handle === 'string') add(ros[r].handle, true); }
+      for (var i = 0; i < turns.length; i++){ var cs = turns[i] && turns[i]._convSays; if (!Array.isArray(cs)) continue; for (var j = 0; j < cs.length; j++){ if (cs[j] && cs[j].who) add(cs[j].who); } }
+      SP1X.key = key; SP1X.at = now; SP1X.list = out;
+      return out;
+    } catch(e){ return []; }
+  }
   function sp1Actor(beat, speaker){     // beat の主語(Xが/Xは)が話者以外の登録人物なら その名前
     var all = castNameList(), sp = String(speaker||'').replace(/[\s\u3000]/g,'');
     var spT = sp ? sp1Toks(speaker, all).concat([sp]) : [];
+    var xs = sp1xOthers();
+    var spKnown = !!sp && (all.some(function(m){ return String(m).replace(/[\s\u3000]/g,'') === sp; }) || xs.some(function(o){ return o.ros && o.flat === sp; }));
+    for (var x = 0; spKnown && x < xs.length; x++){
+      for (var y = 0; y < xs[x].toks.length; y++){
+        var tk = xs[x].toks[y];
+        if (spT.indexOf(tk) >= 0 || (sp && (sp.indexOf(tk) >= 0 || tk.indexOf(sp) >= 0))) continue;   // 話者自身（呼び名の一部が同じ人も）は別人にしない
+        if (all.some(function(m){ return String(m).replace(/[\s\u3000]/g,'').indexOf(tk) >= 0; })) continue;   // 登録キャラの名前の一部と同じ語は、下の従来の判定に任せる
+        var q = beat.indexOf(tk);
+        if (q >= 0 && /^[がはも]/.test(beat.slice(q + tk.length))) return xs[x].name;
+      }
+    }
     for (var i = 0; i < all.length; i++){
       var ts = sp1Toks(all[i], all);
       for (var j = 0; j < ts.length; j++){
@@ -636,6 +678,7 @@
      SP1-A/A2（別人の動作は付けない）はそのまま上に掛かる。表示（.dlg-beat）だけで、保存・次ターンには流れない。 */
   function beat1Off(){ try { return localStorage.getItem('v292DfixBEAT1Off') === '1'; } catch(e){ return false; } }
   function cap2Off(){ try { return localStorage.getItem('v292DfixCAP2Off') === '1'; } catch(e){ return false; } }
+  function capdup1Off(){ try { return localStorage.getItem('v292DfixCAPDUP1Off') === '1'; } catch(e){ return false; } }
   function nsq1Off(){ try { return localStorage.getItem('v292DfixNSQ1Off') === '1'; } catch(e){ return false; } }
   function beat1Mine(line, speaker){   // その行に人物の気配があるか（無ければ情景の文とみなす）
     var ln = String(line||'').replace(/<\/?[^>]*>/g,'').replace(/[「『〝][^「」『』〝〟]*[」』〟]/g,'').replace(/[\s\u3000]/g,'');
@@ -782,6 +825,12 @@
         } else {
         var _nth = 0; if (!sp1Off()){ for (var _p = 0; _p < i; _p++){ var _t = cards[_p].querySelector('.dlg-text'); if (_t && (_t.textContent || '').trim() === tx) _nth++; } }   // SP1-A: 同文カードの序数
         beat = findBeat(allNarr, nm, tx, _nth);
+        }
+        /* ★CAPDUP1（2026-12-06・kill v292DfixCAPDUP1Off='1'）: すぐ前のカード（同じターン）と同じ添え書きは、2 枚目には付けない。
+           2 つの台詞の間にある 1 文を、前の台詞は「後ろの文」として、次の台詞は「前の文」として、両方が拾っていた。 */
+        if (beat && i > 0 && !capdup1Off()){
+          var _pc = cards[i - 1], _pb = _pc.querySelector('.dlg-beat');
+          if (_pb && (_pb.textContent || '') === beat && _pc.getAttribute('data-t66') === c.getAttribute('data-t66')) beat = '';
         }
         if (beat){
           var bd = document.createElement('div');

@@ -16,8 +16,9 @@ async function cards(keys, calls, fx) { fx = fx || {};
   const p = await b.newPage();
   await p.route('http://c2.test/**', r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><div id="dialogue-stream"></div>' }));
   await p.goto('http://c2.test/');
-  await p.evaluate(([keys, NARR, SAYS, META]) => { for (const k of keys) localStorage.setItem(k, '1');
-    window.S = { cast: { hero: { name: '東 澄' }, npcs: [{ name: '森 灯里' }, { name: '岸 一葉' }] }, turns: [Object.assign({ inputType: 'STORY', playerText: '', narrative: NARR, _convSays: SAYS.map(x => ({ who: x[0], say: x[1] })) }, META ? { _convSayMeta: META } : {})] }; }, [keys, fx.narr || NARR, fx.says || SAYS, fx.meta || null]);
+  await p.evaluate(([keys, NARR, SAYS, META, ROS, MORE]) => { for (const k of keys) localStorage.setItem(k, '1');
+    if (ROS) window.__v292Dfix307api = { loadRoster: () => ROS };
+    window.S = { cast: { hero: { name: '東 澄' }, npcs: [{ name: '森 灯里' }, { name: '岸 一葉' }] }, turns: [Object.assign({ inputType: 'STORY', playerText: '', narrative: NARR, _convSays: SAYS.map(x => ({ who: x[0], say: x[1] })) }, META ? { _convSayMeta: META } : {})].concat(MORE || []) }; }, [keys, fx.narr || NARR, fx.says || SAYS, fx.meta || null, fx.roster || null, fx.more || null]);
   await p.addScriptTag({ content: src66 });
   const r = await p.evaluate((calls) => { const ns = window.__v292Dfix66; for (let i = 0; i < calls; i++) ns.repair();
     return [...document.querySelectorAll('#dialogue-stream .v292-dlg-card')].map(c => [(c.querySelector('.dlg-name') || {}).textContent, c.querySelector('.dlg-text').textContent, ((c.querySelector('.dlg-beat') || {}).textContent || '')]); }, calls);
@@ -58,6 +59,34 @@ for (const calls of [1, 2, 3]) {
   A(texts(r) === '岸 一葉|約束', 'NSQ1 r2 (' + calls + '): a card with a strong speaker tag (the model\'s say tag as is) stays on both sides', texts(r));
   r = await cards([], calls, { narr: '「約束」という言葉を、岸 一葉は静かに口にした。', says: [['???', '約束']] });
   A(texts(r) === '', 'NSQ1 r2 (' + calls + '): the same sentence without any speaker evidence is not a card', texts(r)); }
+// SP1x: a figure who is not a registered character (in the roster, or a speaker in the log) is also "someone else" — their action is not put under another speaker's line
+{ const narr = '「番って何」\n\n灯守は四本の腕を胸の前で組んだまま、黒い指先を宙に伸ばしている。', says = [['岸 一葉', '番って何']], want = '灯守は四本の腕を胸の前で組んだまま、黒い指先を宙に伸ばしている。';
+  const later = [{ inputType: 'STORY', playerText: '', narrative: '「順に」\n\n低い声だった。', _convSays: [{ who: '灯守', say: '順に' }] }];
+  let r = await cards([], 2, { narr, says });
+  A(cap(r, '番って何') === want, 'SP1x: a name nobody knows — as before (the caption stays)', r);
+  r = await cards([], 2, { narr, says, more: later });
+  A(cap(r, '番って何') === '', 'SP1x: the subject is a figure who speaks elsewhere in the log → no caption under another speaker', r);
+  r = await cards([], 2, { narr, says, roster: [{ handle: '灯守' }] });
+  A(cap(r, '番って何') === '', 'SP1x: the subject is in the roster → no caption under another speaker', r);
+  r = await cards(['v292DfixSP1xOff'], 2, { narr, says, more: later, roster: [{ handle: '灯守' }] });
+  A(cap(r, '番って何') === want, 'SP1x kill: as before', r);
+  r = await cards([], 2, { narr, says: [['灯守', '番って何']], roster: [{ handle: '灯守' }], more: later });
+  A(cap(r, '番って何') === '四本の腕を胸の前で組んだまま、黒い指先を宙に伸ばしている。', 'SP1x: the figure\'s own action stays under its own line', r);
+  r = await cards([], 2, { narr: '「静かだね」\n\n港は静まり返り、岸 一葉の息だけが白い。', says: [['岸 一葉', '静かだね']], roster: [{ handle: '港 夜番の若い男' }, { handle: '夜番の若い男' }] });
+  A(cap(r, '静かだね') === '港は静まり返り、岸 一葉の息だけが白い。', 'SP1x: a long describing handle is not cut into words (「港は」 is not a person)', r);
+  r = await cards([], 2, { narr: '「静かだね」\n\n夜番の若い男は帽子を取り、額の汗を手で拭った。', says: [['岸 一葉', '静かだね']], roster: [{ handle: '夜番の若い男' }] });
+  A(cap(r, '静かだね') === '', 'SP1x: a describing handle as a whole is someone else', r);
+  r = await cards([], 2, { narr: '「静かだね」\n\n岸は肩をすくめ、手を上着に入れた。', says: [['岸 一葉', '静かだね']], roster: [{ handle: '岸' }, { handle: '岸 一葉' }] });
+  A(cap(r, '静かだね') === '岸は肩をすくめ、手を上着に入れた。', 'SP1x: a roster handle that is part of the speaker\'s own name is not someone else', r); }
+{ const narr = '「順に並べ」\n\n灯守は四本の腕を胸の前で組んだまま、黒い指先を宙に伸ばしている。';
+  const r = await cards([], 2, { narr, says: [['段の上の声', '順に並べ']], roster: [{ handle: '灯守' }] });
+  A(cap(r, '順に並べ') === '灯守は四本の腕を胸の前で組んだまま、黒い指先を宙に伸ばしている。', 'SP1x: a card whose speaker is only a provisional label (not a character, not in the roster) is left as before', r); }
+// CAPDUP1: the sentence between two lines is not put under both
+{ const narr = '「こっち来て」\n\n岸 一葉は振り返らずに手招きした。\n\n「早く」\n\n森 灯里は一歩だけ進んだ。', says = [['岸 一葉', 'こっち来て'], ['岸 一葉', '早く']];
+  let r = await cards([], 2, { narr, says });
+  A(cap(r, 'こっち来て') === '振り返らずに手招きした。' && cap(r, '早く') === '', 'CAPDUP1: the same caption is not repeated on the next card', r);
+  r = await cards(['v292DfixCAPDUP1Off'], 2, { narr, says });
+  A(cap(r, 'こっち来て') === '振り返らずに手招きした。' && cap(r, '早く') === '振り返らずに手招きした。', 'CAPDUP1 kill: as before (both cards)', r); }
 // LE3b: phone width — ☰ closed hides the contents of 調整 even while 調整 is open; ☰ open shows them; PC width is not touched; kill = before
 async function le3(width, keys) {
   const p = await b.newPage({ viewport: { width, height: 780 } });
@@ -71,5 +100,25 @@ async function le3(width, keys) {
 { const r = await le3(390, []); A(r.closed.join() === 'false,false,false' && r.open.join() === 'true,true,true' && r.again.join() === 'false,false,false', 'LE3b phone: ☰ closed → the contents of 調整 are hidden too; ☰ open → shown; closed again → hidden', r); }
 { const r = await le3(390, ['v292DfixLE3bOff']); A(r.closed.join() === 'true,true,false' && r.again.join() === 'true,true,false', 'LE3b kill: as before (the contents stay in the bar)', r); }
 { const r = await le3(1100, []); A(r.closed.join() === 'true,true,true' && r.again.join() === 'true,true,true', 'LE3b PC width: nothing changes', r); }
+// LE3c: on a phone the open menu lies over the screen instead of pushing it down (the story panel keeps its height); 調整 opened / closed while the menu is open is followed; kill = pushed down as before
+async function le3c(width, keys) {
+  const p = await b.newPage({ viewport: { width, height: 700 } });
+  await p.route('http://l3c.test/**', r => r.fulfill({ contentType: 'text/html', body: '<meta charset="utf-8"><style>html,body{margin:0;height:100%}body{display:flex;flex-direction:column}#topbar{position:sticky;top:0;z-index:10;background:#111}#content{flex:1 1 0;min-height:0;overflow:hidden}#composer{flex:0 0 120px}.v243-foldable{display:block;height:60px;flex:0 0 100%}body.fold .v243-foldable{display:none}</style><div id="topbar"><h1>◈ CHRONICLE</h1><button id="v527-home">🏠 ホーム</button><button id="v243-toggle">🎛 調整</button><button class="v292Dfix145-charlist-btn">👥 キャラ</button><button>⚙ 設定</button><span class="v243-foldable">画風</span><span class="v243-foldable">文体：良好</span></div><div id="content">本文</div><div id="composer"></div>' }));
+  await p.goto('http://l3c.test/'); await p.evaluate((keys) => { for (const k of keys) localStorage.setItem(k, '1'); }, keys);
+  await p.addScriptTag({ content: srcLE3 }); await p.waitForTimeout(80);
+  const m = () => p.evaluate(() => { const t = document.getElementById('topbar'), c = document.getElementById('content'); return [Math.round(c.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().height), Math.round(t.getBoundingClientRect().height), getComputedStyle(t).zIndex]; });
+  const closed = await m(); await p.evaluate(() => window.__v292DfixLE3api.open()); await p.waitForTimeout(60); const open = await m();
+  await p.evaluate(() => document.body.classList.add('fold')); await p.waitForTimeout(120); const folded = await m();
+  await p.evaluate(() => document.body.classList.remove('fold')); await p.waitForTimeout(120); const unfolded = await m();
+  await p.evaluate(() => window.__v292DfixLE3api.close()); await p.waitForTimeout(60); const again = await m();
+  const mb = await p.evaluate(() => document.getElementById('topbar').style.marginBottom);
+  await p.close(); return { closed, open, folded, unfolded, again, mb };
+}
+{ const r = await le3c(390, []);
+  A(r.open[2] > r.closed[2] + 100 && r.open[0] === r.closed[0] && r.open[1] === r.closed[1] && r.open[3] === '60', 'LE3c phone: the open menu is taller but the screen below keeps its place and height', r);
+  A(r.folded[0] === r.closed[0] && r.folded[1] === r.closed[1] && r.folded[2] < r.open[2] && r.unfolded[0] === r.closed[0] && r.unfolded[2] === r.open[2], 'LE3c phone: 調整 closed and opened again while the menu is open — still no push', r);
+  A(r.again.join() === r.closed.join() && r.mb === '', 'LE3c phone: closed again = exactly as at the start (no margin left behind)', r); }
+{ const r = await le3c(390, ['v292DfixLE3cOff']); A(r.open[0] > r.closed[0] + 100 && r.open[1] < r.closed[1] && r.mb === '', 'LE3c kill: pushed down as before', r); }
+{ const r = await le3c(1100, []); A(r.open.join() === r.closed.join() && r.mb === '', 'LE3c PC width: nothing changes', r); }
 await b.close();
 console.log(fail ? 'FAIL cap2_browser ' + fail + '/' + n : 'OK cap2_browser ' + n + ' checks'); process.exit(fail ? 1 : 0);

@@ -14,6 +14,7 @@
   try { if (localStorage.getItem('v292DfixLE3Off') === '1') return; } catch(e){}
   var MQ = '(max-width:520px)';
   var le3bOff = false; try { le3bOff = localStorage.getItem('v292DfixLE3bOff') === '1'; } catch(e){}
+  var le3cOff = false; try { le3cOff = localStorage.getItem('v292DfixLE3cOff') === '1'; } catch(e){}
   var IDS = ['v243-toggle', 'v313-btn', 'v314-btn', 'v315-btn'], CLS = ['v292Dfix145-charlist-btn', 'le3-set'];
   var pre = 'html body #topbar';
   function sel(prefix, tail){ var a = []; IDS.forEach(function(i){ a.push(prefix + ' #' + i + (tail || '')); }); CLS.forEach(function(c){ a.push(prefix + ' .' + c + (tail || '')); }); return a.join(','); }
@@ -30,6 +31,7 @@
        今までは ☰ を閉じても 調整 が開いたままだと中身だけが上のバーに残り、画面の 3 分の 1 を取っていた。調整の開閉の記憶（fix243）は変えない＝次に ☰ を開くと前のまま出る。 */
     + (le3bOff ? '' : pre + ':not(.le3-open) .v243-foldable{display:none !important;}\n')
     + pre + '.le3-open::before{content:"";order:4;flex:0 0 100%;height:0;}\n'
+    + (le3cOff ? '' : pre + '.le3-open{z-index:60;box-shadow:0 10px 24px rgba(0,0,0,.55);}\n')
     + sel(pre + '.le3-open') + '{order:5;display:inline-flex !important;align-items:center;justify-content:center;flex:0 0 calc((100% - 12px) / 3);min-width:0;box-sizing:border-box;padding-left:4px;padding-right:4px;white-space:nowrap;}\n'
     + pre + ' #topStatus{position:absolute;left:8px;right:8px;top:100%;z-index:40;margin:0;padding:3px 10px;font-size:11px;line-height:1.4;border-radius:0 0 8px 8px;background:rgba(20,20,34,.94);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;order:0;}\n'
     + pre + ' #topStatus:empty{display:none;}\n'
@@ -47,9 +49,24 @@
   }
   function bar(){ return document.getElementById('topbar'); }
   function isOpen(){ var b = bar(); return !!(b && b.classList.contains('le3-open')); }
+  /* ★LE3c（2026-12-06・Owner の iPhone のスクショ・kill v292DfixLE3cOff='1' → 前の動き）: ☰ を開いたメニューは、下の画面を押し下げずに上へ重ねて出す。
+     前は開いた分だけ下が押され、調整 まで開くと「展開の描写」が細い帯まで縮み、会話ログが DO／SAY／STORY の行に重なっていた。
+     やり方: 開く直前のバーの高さを覚え、開いて増えた分だけバーの下の余白を負にする（下の配置は閉じているときと同じ）。調整 の開閉で高さが変わったら測り直す。閉じたら余白を戻す。520px 以下だけ。 */
+  var closedH = 0, ro = null;
+  function phone(){ try { return !!(window.matchMedia && window.matchMedia(MQ).matches); } catch(e){ return false; } }
+  function fit(){
+    var b = bar(); if (!b || le3cOff) return;
+    if (!isOpen() || !phone() || !(closedH > 0)){ if (b.style.marginBottom) b.style.marginBottom = ''; return; }
+    var h = b.offsetHeight, mb = h > closedH ? (closedH - h) + 'px' : '';
+    if (b.style.marginBottom !== mb) b.style.marginBottom = mb;
+  }
   function setOpen(v){
-    var b = bar(); if (!b) return; b.classList.toggle('le3-open', !!v);
+    var b = bar(); if (!b) return;
+    if (v && !isOpen() && !le3cOff) closedH = phone() ? b.offsetHeight : 0;
+    b.classList.toggle('le3-open', !!v);
     var t = document.getElementById('le3-menu-btn'); if (t){ t.setAttribute('aria-expanded', v ? 'true' : 'false'); t.textContent = v ? '✕' : '☰'; }
+    fit();
+    if (!le3cOff && !ro && typeof ResizeObserver === 'function'){ try { ro = new ResizeObserver(function(){ fit(); }); ro.observe(b); } catch(e){ ro = null; } }
   }
   function tag(){
     var b = bar(); if (!b) return false;
@@ -73,7 +90,8 @@
     document.addEventListener('click', function(ev){ try { if (isOpen() && !(bar() && bar().contains(ev.target))) setOpen(false); } catch(e){} });
     document.addEventListener('keydown', function(ev){ try { if (ev && ev.key === 'Escape' && isOpen()) setOpen(false); } catch(e){} });
     try { new MutationObserver(function(){ tag(); }).observe(b, { childList: true }); } catch(e){}
-    try { setInterval(function(){ inject(); tag(); }, 2000); } catch(e){}
+    try { setInterval(function(){ inject(); tag(); fit(); }, 2000); } catch(e){}
+    try { window.addEventListener('resize', function(){ if (isOpen() && !phone()){ var bb = bar(); if (bb && bb.style.marginBottom) bb.style.marginBottom = ''; } else fit(); }); } catch(e){}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arm); else arm();
   window.__v292DfixLE3api = { open: function(){ setOpen(true); }, close: function(){ setOpen(false); }, isOpen: isOpen };
