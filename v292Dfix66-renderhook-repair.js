@@ -607,6 +607,8 @@
      前：後ろで採れなかったときの従来の「前の文」も、同じ気配の検査を通ったときだけ（前のターンへは戻らない）。
      SP1-A/A2（別人の動作は付けない）はそのまま上に掛かる。表示（.dlg-beat）だけで、保存・次ターンには流れない。 */
   function beat1Off(){ try { return localStorage.getItem('v292DfixBEAT1Off') === '1'; } catch(e){ return false; } }
+  function cap2Off(){ try { return localStorage.getItem('v292DfixCAP2Off') === '1'; } catch(e){ return false; } }
+  function nsq1Off(){ try { return localStorage.getItem('v292DfixNSQ1Off') === '1'; } catch(e){ return false; } }
   function beat1Mine(line, speaker){   // その行に人物の気配があるか（無ければ情景の文とみなす）
     var ln = String(line||'').replace(/<\/?[^>]*>/g,'').replace(/[「『〝][^「」『』〝〟]*[」』〟]/g,'').replace(/[\s\u3000]/g,'');
     if (!ln) return false;
@@ -646,9 +648,18 @@
       var b = str.split('\u0001').join('').replace(/<\/?[^>]*>/g, '').replace(/[「『〝][^「」『』〝〟]*[」』〟]/g, '');
       if (speaker){
         var sp = String(speaker).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        b = b.replace(new RegExp(sp + '(?:は|が|の|も|に|へ|と|を|、)?', 'g'), '');
+        if (cap2Off()) b = b.replace(new RegExp(sp + '(?:は|が|の|も|に|へ|と|を|、)?', 'g'), '');
+        else {
+          /* ★CAP2（2026-12-06・Owner の実プレイ・kill v292DfixCAP2Off='1' → 前の動き）: 話者の名前を消すのは、消しても文が壊れない場所だけにする。
+             ① 主語（名前＋は／が／も。本文が「森 灯里 は」と名前の後に空白を入れても同じ）→ 今までどおり消す。
+             ② 文の頭の「名前＋の／に／へ／と／を／、」・名前だけ → 今までどおり消す。
+             ③ 文の途中の名前（「背の高い男、岸 一葉の声だった。」）→ 消さない（前は「背の高い男、声だった。」になっていた）。残した名前の中の空白はそのまま。 */
+          b = b.replace(new RegExp(sp + '[ \\t\\u3000]*(?:は|が|も)', 'g'), '');
+          b = b.replace(new RegExp('(^|[。！？!?\\n])([ \\t\\u3000]*)' + sp + '[ \\t\\u3000]*(?:の|に|へ|と|を|、)?', 'g'), '$1$2');
+          b = b.replace(new RegExp(sp, 'g'), function(m){ return m.replace(/[ \t\u3000]/g, '\u0002'); });
+        }
       }
-      return b.replace(/\s+/g, '')
+      return b.replace(/\s+/g, '').split('\u0002').join(' ')
               .replace(/^[、。，,・…ー—\-]+/, '')
               .replace(/[、，]+$/, '')
               .trim();
@@ -1469,6 +1480,9 @@
           if (looksStateDescriptionCard(String(d.text || ''))) continue;
       // v292Dfix257c: 足す側ゲート再適用(fix257コミット不発の修理)。消す側line1204と同関数・同引数で判定統一
       if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''))) continue;
+      /* ★NSQ1（2026-12-06・Owner の実プレイで、本文中の引用語（「X」という言葉）が ??? のカードになった・kill v292DfixNSQ1Off='1' → 前の動き）: 台詞でない引用（「X」という言葉／という噂／のような …）は、
+         消す側（fix89）と同じ関数・同じ引数で、足す側でも作らない。前は足す側に検査が無く、見回りのたびに「作る → 次の回で消す → また作る」を繰り返していた（1 回おきに出る）。 */
+      if (!nsq1Off() && typeof __allNarr === 'string' && isNonSpeechQuote(__allNarr, String(d.text || ''))) continue;
           // v292Dfix110: clean the doubled-name glitch for display + dedup key.
           var sp = cleanSpeakerName(d.speaker);
           if (sayPartOn && typeof d._ci === 'number' && d._ci > 0){

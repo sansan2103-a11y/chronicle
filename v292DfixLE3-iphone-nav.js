@@ -13,6 +13,7 @@
   if (window.__v292DfixLE3) return; window.__v292DfixLE3 = true;
   try { if (localStorage.getItem('v292DfixLE3Off') === '1') return; } catch(e){}
   var MQ = '(max-width:520px)';
+  var le3bOff = false; try { le3bOff = localStorage.getItem('v292DfixLE3bOff') === '1'; } catch(e){}
   var IDS = ['v243-toggle', 'v313-btn', 'v314-btn', 'v315-btn'], CLS = ['v292Dfix145-charlist-btn', 'le3-set'];
   var pre = 'html body #topbar';
   function sel(prefix, tail){ var a = []; IDS.forEach(function(i){ a.push(prefix + ' #' + i + (tail || '')); }); CLS.forEach(function(c){ a.push(prefix + ' .' + c + (tail || '')); }); return a.join(','); }
@@ -25,6 +26,9 @@
     + pre + '.le3-open #le3-menu-btn{background:var(--s3,#2a2a46);border-color:#7a7ac0;}\n'
     + pre + ' > :where(*:not(h1):not(#v527-home):not(#le3-menu-btn):not(#topStatus)){order:9;flex:1 1 calc(50% - 3px);min-width:0;}\n'
     + sel(pre + ':not(.le3-open)') + '{display:none !important;}\n'
+    /* ★LE3b（2026-12-06・Owner「調整を開いていじってそのまま閉じると見にくいまま」・kill v292DfixLE3bOff='1'）: ☰ を閉じたら、調整の中身（fix243 が畳む画風・アイコン・主人公の喋り方・文体など）も隠す。
+       今までは ☰ を閉じても 調整 が開いたままだと中身だけが上のバーに残り、画面の 3 分の 1 を取っていた。調整の開閉の記憶（fix243）は変えない＝次に ☰ を開くと前のまま出る。 */
+    + (le3bOff ? '' : pre + ':not(.le3-open) .v243-foldable{display:none !important;}\n')
     + pre + '.le3-open::before{content:"";order:4;flex:0 0 100%;height:0;}\n'
     + sel(pre + '.le3-open') + '{order:5;display:inline-flex !important;align-items:center;justify-content:center;flex:0 0 calc((100% - 12px) / 3);min-width:0;box-sizing:border-box;padding-left:4px;padding-right:4px;white-space:nowrap;}\n'
     + pre + ' #topStatus{position:absolute;left:8px;right:8px;top:100%;z-index:40;margin:0;padding:3px 10px;font-size:11px;line-height:1.4;border-radius:0 0 8px 8px;background:rgba(20,20,34,.94);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;order:0;}\n'
