@@ -22,7 +22,7 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixSPKQ1) return;
-  var VER = 'spkq1-20261126-r4d';
+  var VER = 'spkq1-20261206-r5-opn1';
   var ST = { turns: 0, unknown: 0, sfx: 0, flip: 0, guard: 0, kept: {}, why: {}, errors: 0 };
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function on() { return lsg('v292DfixSPKQ1Off') !== '1'; }   /* 20261124-spkq1on: 全員 既定 ON（保存済みの実 AI 出力 684 枚で 9 枚を直し誤り 0・実機 10 ターンで 1 枚を直し誤り 0・後段と再読み込みで戻らない）。止めるのは kill v292DfixSPKQ1Off='1' */
@@ -46,6 +46,12 @@
   /* ★r4 IN1（2026-11-25・評価用の実 AI 1 本 試験_R14 T10 の実測）: プレイヤーが入力で言わせた台詞（『…』「…」の中、SAY なら入力の全体）と同じ文のカードは、
      主人公の台詞。AI の札が別の人（呼びかけた相手）になっていても主人公へ替える（例: 入力「蓮に『ロープの結び方を…誰だった？』と聞く」→ カード「蓮、ロープの結び方を…」が蓮の札）。
      入力が「紬が『…』と言う」のように他の人に言わせる形（引用の直前が が／は／も）は対象外。6 字未満の引用は対象外。止める鍵: v292DfixSPKQ1InOff='1'。 */
+  function opn1On() { try { return root.localStorage.getItem('v292DfixOPN1Off') !== '1'; } catch (e) { return true; } }
+  /* 幕開けの自動の入力か（index.html G.startScene の文面・その物語の 1 ターン目。first は applyTurn が渡す） */
+  function isOpeningInput(inp) {
+    try { return !!(inp && inp.first === true && String(inp.type || '').toUpperCase() === 'STORY' &&
+      /^物語の幕開け。.{1,60}の景色と空気を遠景から描き、ゆっくり.{1,40}のいる場面へズームインする[（(]冒頭から/.test(String(inp.text || '').replace(/\s+/g, ''))); } catch (e) { return false; }
+  }
   function in1On() { try { return root.localStorage.getItem('v292DfixSPKQ1InOff') !== '1'; } catch (e) { return true; } }
   function heroQuotes(inp) {
     var out = []; if (!inp || !inp.text) return out; var t = String(inp.text);
@@ -193,6 +199,17 @@
         var preX = preSents.some(function (sn) { var fs = h.firstSubject(sn, toks); return !!(fs && h.isFormOf(fs, xf)); });
         if (lis && !preX && !new RegExp(SAYING).test(post1)) hit = 'C4-x-only-listens-after';
       }
+      /* ★OPN1（2026-12-06・GPT #OPEN1-2 B′・kill v292DfixOPN1Off='1'）: 幕開け（▶ 物語を始める の自動の入力・その物語の 1 ターン目）だけ。
+         AI が札を付けなかった台詞（裸由来）が主人公の札になっていて、その台詞より前の本文（地の文も台詞も）に主人公の名前が 1 度も出ていない → '???'。
+         幕開けは入力に主人公の行動も台詞も無く、主人公がまだ出ていない所の台詞は、推測が主人公に落ちただけのことが多い
+         （実 AI の幕開け 19 回: 該当 5 枚はすべて別の人の台詞）。主人公の発話の根拠（上の P1・P2・P5）があるカード・AI の札・人手の訂正には来ない。
+         別の人へは付け替えない。手で入れた STORY・通常のターン・過去のターンには掛けない。 */
+      if (!hit && isHero && opn1On() && isOpeningInput(inp)) {
+        var before = narr.slice(0, q.s), beforeFlat = before.replace(/[\s　]/g, ''), hfO = [String(hero).replace(/[\s　]/g, '')];
+        String(hero).split(/[\s　]+/).forEach(function (z) { if (z && hfO.indexOf(z) < 0) hfO.push(z); });   /* 姓・名（1 字の名も。広く当たる側＝主人公のまま残す側に倒す） */
+        var post1Flat = String(post1 || '').replace(/[\s　]/g, '');   /* 台詞の直後の 1 文に主人公の名前がある（「…」と〈主人公〉は言った 等）ときも触らない */
+        if (!hfO.some(function (f) { return f && (beforeFlat.indexOf(f) >= 0 || post1Flat.indexOf(f) >= 0); })) hit = 'OPN1-opening-hero-unnamed';
+      }
       if (hit && to && h.nrm(to) !== h.nrm(X)) res.push({ ci: ci, act: 'flip', why: hit, from: X, to: to });
       else if (hit) out('unknown', hit); else out('keep', 'no-contradiction');
     }
@@ -229,7 +246,7 @@
       ST.turns++;
       var cards = turn._convSays, meta = turn._convSayMeta;
       if (!Array.isArray(meta) || meta.length !== cards.length) { bump(ST.kept, 'no-meta'); return r0; }
-      var d = analyze(turn.narrative, cards, meta, cast, hero, { text: turn.playerText, type: turn.inputType });
+      var d = analyze(turn.narrative, cards, meta, cast, hero, { text: turn.playerText, type: turn.inputType, first: !!(s && Array.isArray(s.turns) && s.turns[0] === turn) });
       var drop = [];
       d.forEach(function (r) {
         if (r.act === 'keep') { bump(ST.kept, r.why); return; }
