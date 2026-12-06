@@ -126,6 +126,37 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
     ok('note1: outside admission nothing is written',m.code==='HOLD'&&store['霧島 冴'].c2w===undefined&&L.v292Dfix77States===before);
     L.v292DfixCONT2Off='1'; ok('note1: off → refused',C.manual('霧島 冴',{w:'x'}).code==='OFF'&&C.forName('霧島 冴')===null); delete L.v292DfixCONT2Off;
     store['霧島 冴'].c2w='濡れた制服'; store['霧島 冴'].c2wt=2; store['日野 蓮'].c2h='鍵束'; store['日野 蓮'].c2ht=9; }
+  // ---- r9: 動作をしている本人が動けなくなったら、「続けさせる」指示を送らない（控えは消さない） ----
+  { const ub=(inp,type)=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{role:'user',content:JSON.stringify({protagonist:{name:'日野 蓮'},nowScene:'階段',currentInput:{type:type||'STORY',text:inp},deltaInstruction:'上記入力の直後だけを描写してください。'},null,2)}]});
+    const send=async(inp,type)=>{ sent.length=0; fillReply=''; await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub(inp,type)}); return JSON.parse(JSON.parse(sent[0]).messages[1].content); };
+    const reset=()=>{ Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp','c2h','c2ht','c2w','c2wt','kizu'].forEach(k=>delete store[n][k]); }); store['霧島 冴'].karada='立つ'; store['瀬名 律'].karada='座る'; turns=30;
+      store['霧島 冴'].c2c='律の肩を支えている'; store['霧島 冴'].c2ct=30; store['霧島 冴'].c2co=1; store['瀬名 律'].c2c='戸口を見張っている'; store['瀬名 律'].c2ct=30; store['瀬名 律'].c2h='鍵束'; store['瀬名 律'].c2ht=30; };
+    L.v292DfixCONT2r9On='1';   /* r9 は試験専用の鍵 */
+    reset(); let u=await send('律が帳面をめくる。');
+    const base=JSON.stringify(u);
+    ok('r9: nobody is hurt → the request line and the "does not cancel" sentence as before',u.ongoing.items.some(x=>x.indexOf('霧島 冴｜続けている: 律の肩を支えている（日野 蓮の頼み。')===0)&&u.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「律の肩を支えている」')>0&&u.ongoing.items.some(x=>x.indexOf('瀬名 律｜続けている: 戸口を見張っている／手に: 鍵束')===0));
+    L.v292DfixCONT2r9Off='1'; reset(); u=await send('律が帳面をめくる。'); ok('r9: with nobody hurt, the send is byte-identical with and without the kill',JSON.stringify(u)===base); delete L.v292DfixCONT2r9Off;
+    delete L.v292DfixCONT2r9On; reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。'); ok('r9: without the test key nothing changes (default OFF)',u.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「律の肩を支えている」')>0&&u.ongoing.items.some(x=>x.indexOf('霧島 冴｜続けている: 律の肩を支えている（日野 蓮の頼み。日野 蓮がやめさせるまで続く）')===0)); const dflt=JSON.stringify(u); L.v292DfixCONT2r9On='1';
+    reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。');
+    ok('r9: the input says the doer is trapped → her request is not forced on ("cannot go on now"), no "does not cancel" sentence',u.ongoing.items.some(x=>x==='霧島 冴｜頼まれた「律の肩を支えている」は、いまの体では続けられない（無理に続けさせない。動けるようになってから、続けるかは場面に合わせる）')&&u.deltaInstruction.indexOf('続いている頼み')<0);
+    ok('r9: the other person\'s lines are untouched, and nothing is deleted from the store',u.ongoing.items.some(x=>x.indexOf('瀬名 律｜続けている: 戸口を見張っている／手に: 鍵束')===0)&&store['霧島 冴'].c2c==='律の肩を支えている'&&store['霧島 冴'].c2co===1);
+    reset(); store['霧島 冴'].karada='右足首を板に挟まれたまま膝をついている'; u=await send('蓮は板を持ち上げる。','DO');
+    ok('r9: the doer\'s state says she is trapped → the same, on a later turn',u.ongoing.items.some(x=>x.indexOf('霧島 冴｜頼まれた「律の肩を支えている」は、いまの体では続けられない')===0)&&u.deltaInstruction.indexOf('続いている頼み')<0);
+    reset(); store['瀬名 律'].kizu='左脚の骨折'; u=await send('蓮は板を持ち上げる。','DO');
+    ok('r9: an action that was not a request, by a person who cannot move → not sent that turn (what is in the hand stays)',u.ongoing.items.some(x=>x==='瀬名 律｜手に: 鍵束')&&!u.ongoing.items.some(x=>x.indexOf('戸口を見張って')>=0)&&u.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「律の肩を支えている」')>0);
+    reset(); u=await send('律が気絶した男を引きずってくる。冴は肩を支え続ける。');
+    ok('r9: 「気絶」 in a sentence without the doer\'s name does not stop her request',u.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「律の肩を支えている」')>0);
+    reset(); store['霧島 冴'].karada='右足首を庇いながら立っている'; u=await send('蓮は板を持ち上げる。','DO');
+    ok('r9: a wound that does not stop her from moving (庇いながら立つ) → as before',u.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「律の肩を支えている」')>0);
+    L.v292DfixCONT2r9Off='1'; reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。');
+    ok('r9 kill: as before (the request is forced on)',u.deltaInstruction.indexOf('（続いている頼み: 霧島 冴「律の肩を支えている」')>0&&u.ongoing.items.some(x=>x.indexOf('霧島 冴｜続けている: 律の肩を支えている')===0)); delete L.v292DfixCONT2r9Off;
+    delete L.v292DfixCONT2r9On;
+    // W2（試験専用の鍵）: 3 か所の言い換え。鍵なしは r8 と同じ
+    L.v292DfixCONT2W2On='1'; reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。');
+    ok('W2: the rule, the request line and the sentence after the instruction are reworded (until done / stopped / impossible; judge whether the body can go on)',u.ongoing.rule.indexOf('頼まれた動作は、完了・中止・実行不能になるまで続ける。')>0&&u.ongoing.rule.indexOf('書き手の判断で終わらせない')<0&&u.ongoing.items.some(x=>x==='霧島 冴｜続けている: 律の肩を支えている（日野 蓮の頼み。完了・中止・実行不能になるまで続く）')&&u.deltaInstruction.indexOf('ただし、本人の体や状況がその動作を物理的に続けられなくしたなら中断する。')>0&&u.deltaInstruction.indexOf('驚いて手が止まるのは一瞬だけ')<0);
+    L.v292DfixCONT2W2Off='1'; reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。'); ok('W2 kill / no key: byte-identical to the default',JSON.stringify(u)===dflt); delete L.v292DfixCONT2W2Off; delete L.v292DfixCONT2W2On;
+    reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。'); ok('no test key at all: the default send again',JSON.stringify(u)===dflt);
+    Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp','c2h','c2ht','c2w','c2wt','kizu'].forEach(k=>delete store[n][k]); }); store['霧島 冴'].karada='立つ'; store['瀬名 律'].karada='座る'; }
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
   L.v292DfixCONT2Off='1';

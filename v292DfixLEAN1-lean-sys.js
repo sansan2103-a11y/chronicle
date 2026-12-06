@@ -332,7 +332,37 @@
     } catch(e){}
     return '';
   }
-  function cont2Items(sec){   /* 本文を書く AI に渡す行（その場にいる人・主人公・直近 3 ターンの控えだけ） */
+  /* ★CONT2 r9（2026-12-06・**試験専用・既定 OFF**: 鍵 v292DfixCONT2r9On='1'／kill v292DfixCONT2r9Off='1'。鍵なしの送信は r8 と 1 バイトも変わらない。GPT #CONT2R9-1: まず W2 の言い換えを比べ、足りなければこれを補助に）: 動作をしている本人が動けなくなったら、その動作を「続けさせる」指示を送らない。
+     実測（水守町 132〜135）: 頼んだ動作（美優が志賀の肩を支える）が、美優の足首が挟まれて骨がずれた後も「支えていた右手は離れず」と続き、
+       135 で「右手はいまだに…宙にある」という不自然な文になった。r7 の「頼みはプレイヤーがやめさせるまで続く・驚いて手が止まるのは一瞬だけ」が、
+       体が続けられなくなった場面にも掛かっていたため（GPT #2769/#2772: 実行不能になった頼みは中断し、可能になれば再開を判断）。
+     動けない、の見分け（どちらか）: (a) 今回の入力の同じ文に、その人の名前と「挟まれ・骨が折れ・気絶・倒れ・動けない…」がある
+                                     (b) その人の状態（からだ・傷）に同じ語がある
+     そのとき: 頼みの行は「いまの体では続けられない」と書き、「続いている頼み…やめさせる指示ではない」の一文には入れない。頼みでない動作の控えは、その回は送らない。
+     控えそのもの（保存）は消さない＝動けるようになった回からは前と同じ行に戻る。動けない語が無い回の送信は 1 バイトも変わらない。 */
+  var CONT2_INCAP = /挟まれ|挟まっ|下敷き|動けな|身動き|立てな|立ち上がれな|歩けな|気絶|失神|昏倒|意識(?:を失|が(?:な|遠の|朦朧)|不明)|倒れ(?:た|て|込|伏)|骨(?:が|を)?(?:折|ずれ|砕)|骨折|脱臼|拘束され|縛られ|押さえつけられ|組み伏せられ|麻痺|痙攣|瀕死|重傷|虫の息|うずくま|崩れ落ち|のたう/;
+  function cont2r9On(){ return ls('v292DfixCONT2r9Off') !== '1' && ls('v292DfixCONT2r9On') === '1'; }
+  /* ★CONT2 W2（2026-12-06・**試験専用・既定 OFF**: 鍵 v292DfixCONT2W2On='1'／kill v292DfixCONT2W2Off='1'。鍵なしの送信は r8 と 1 バイトも変わらない。GPT #CONT2R9-1 の代替案）:
+     r7 の「頼みは主人公がやめさせるまで続く・驚いて手が止まるのは一瞬だけ」を、「完了・中止・実行不能になるまで続く。体や状況が変わったら物理的に続けられるかを判断する」に言い換える。
+     足すのではなく、ongoing の決まり・頼みの行・今回の指示の後ろの一文の 3 か所を置き換える。実 AI で r8 と比べてから既定を決める。 */
+  function cont2W2(){ return ls('v292DfixCONT2W2Off') !== '1' && ls('v292DfixCONT2W2On') === '1'; }
+  var CONT2_RULE_W2 = 'ongoing は、前の回から続いていること（続けている動作・手に持っている物・服）の控え。やめる・手放す・着替える出来事を今回の本文に書かない限り、今回もそのまま続いている。'
+    + '頼まれた動作は、完了・中止・実行不能になるまで続ける。本人の体の状態や周りの状況が変わったら、その動作が物理的に続けられるかを判断する。続けられないなら中断し、続けられるようになった後も、場面に応じて再開するかを判断する。'
+    + '別の指示が重なっただけなら、両方を同時に続ける形で書く（例: 揉む手を止めずに、自分も揉まれる）。変わらない動作を毎回書く必要はない（触れるなら 1 句）。触れない回も続いているものとして、食い違う動きを書かない。';
+  function cont2Incap(name, inp){
+    try {
+      if (!cont2r9On()) return false;
+      var st = G.__v292Dfix77Store && G.__v292Dfix77Store[name];
+      if (st && CONT2_INCAP.test(String(st.karada || '') + '／' + String(st.kizu || ''))) return true;
+      inp = String(inp || ''); if (!inp) return false;
+      var forms = String(name || '').split(/[ 　]+/).concat([String(name || '').replace(/[ 　]+/g, '')]).filter(Boolean);
+      return inp.split(/[。！？!?\n]/).some(function(sn){ return CONT2_INCAP.test(sn) && forms.some(function(f){
+        if (f.length >= 2) return sn.indexOf(f) >= 0;
+        var at = sn.indexOf(f); while (at >= 0){ if (/^[のはがもをに、]/.test(sn.slice(at + 1))) return true; at = sn.indexOf(f, at + 1); } return false;   /* 1 字の名（冴・澪）は、すぐ後ろが助詞のときだけ */
+      }); });
+    } catch(e){ return false; }
+  }
+  function cont2Items(sec, inp){   /* 本文を書く AI に渡す行（その場にいる人・主人公・直近 3 ターンの控えだけ）。inp＝今回の入力の文（r9。無ければ状態だけで見る） */
     try {
       if (!cont2On()) return [];
       var now = cont2Turns(); if (now == null) return [];
@@ -342,10 +372,16 @@
         var e = L[n]; ['c', 'h', 'w'].forEach(function(k){ if (e[k] && now - e[k].t > 3) delete e[k]; }); return !!(e.c || e.h || e.w); });
       var hn = hero || '主人公', req = [];
       var out = names.slice(0, 6).map(function(n){ var e = L[n], p = [];
+        if (e.c && cont2Incap(n, inp)) {   /* ★r9: 本人が動けない回 */
+          ct2.incap = (ct2.incap || 0) + 1;
+          if (e.c.o) p.push('頼まれた「' + e.c.v + '」は、いまの体では続けられない（無理に続けさせない。動けるようになってから、続けるかは場面に合わせる）');
+        } else
         if (e.c) { if (e.c.o) req.push({ n: n, v: e.c.v, p: e.c.p != null });
-          p.push(e.c.o ? (e.c.p != null ? '頼まれた「' + e.c.v + '」が途中で止まっている（' + hn + 'はやめろと言っていない。続けられる状況なら、今回、続きを再開する）' : '続けている: ' + e.c.v + '（' + hn + 'の頼み。' + hn + 'がやめさせるまで続く）') : '続けている: ' + e.c.v); }
+          p.push(e.c.o ? (cont2W2()
+              ? (e.c.p != null ? '頼まれた「' + e.c.v + '」が途中で止まっている（' + hn + 'はやめろと言っていない。体と状況が許すなら、場面に応じて再開する）' : '続けている: ' + e.c.v + '（' + hn + 'の頼み。完了・中止・実行不能になるまで続く）')
+              : (e.c.p != null ? '頼まれた「' + e.c.v + '」が途中で止まっている（' + hn + 'はやめろと言っていない。続けられる状況なら、今回、続きを再開する）' : '続けている: ' + e.c.v + '（' + hn + 'の頼み。' + hn + 'がやめさせるまで続く）')) : '続けている: ' + e.c.v); }
         if (e.h) p.push('手に: ' + e.h.v); if (e.w) p.push('服: ' + e.w.v);
-        return n + '｜' + p.join('／'); });
+        return p.length ? n + '｜' + p.join('／') : ''; }).filter(Boolean);
       out.req = req;
       return out;
     } catch(e){ return []; }
@@ -358,7 +394,7 @@
       if (ui < 0) return false;
       var u = b.messages[ui].content, ct = u.indexOf('\n\n━'), head = ct < 0 ? u : u.slice(0, ct), tail = ct < 0 ? '' : u.slice(ct);
       var o = JSON.parse(head); if (!o || typeof o !== 'object' || Array.isArray(o) || o.ongoing || JSON.stringify(o, null, 2) !== head) return false;
-      var n = {}, put = false, anchor = o.sceneContract ? 'sceneContract' : (o.whereNow ? 'whereNow' : (o.nowScene ? 'nowScene' : null)), val = { rule: CONT2_RULE, items: items };
+      var n = {}, put = false, anchor = o.sceneContract ? 'sceneContract' : (o.whereNow ? 'whereNow' : (o.nowScene ? 'nowScene' : null)), val = { rule: cont2W2() ? CONT2_RULE_W2 : CONT2_RULE, items: items };
       Object.keys(o).forEach(function(key){
         if (!put && !anchor && key === 'deltaInstruction'){ n.ongoing = val; put = true; }
         n[key] = o[key];
@@ -366,7 +402,7 @@
       });
       if (!put) n.ongoing = val;
       try { var rq = items.req || [], inp = (o.currentInput && typeof o.currentInput.text === 'string') ? o.currentInput.text : '';   /* r7: 頼みが続いている回は、今回の指示の文のすぐ後ろに一文 */
-        if (rq.length && typeof n.deltaInstruction === 'string' && !CONT2_STOP.test(inp)) { n.deltaInstruction += '（続いている頼み: ' + rq.map(function(x){ return x.n + '「' + x.v + '」'; }).join('、') + '。今回の入力は、これをやめさせる指示ではない。驚いて手が止まるのは一瞬だけにして、続けたまま今回の出来事を書く。）'; ct2.delta = (ct2.delta || 0) + 1; }
+        if (rq.length && typeof n.deltaInstruction === 'string' && !CONT2_STOP.test(inp)) { n.deltaInstruction += '（続いている頼み: ' + rq.map(function(x){ return x.n + '「' + x.v + '」'; }).join('、') + (cont2W2() ? '。今回の入力は、これをやめさせる指示ではない。ただし、本人の体や状況がその動作を物理的に続けられなくしたなら中断する。続けられるなら、続けたまま今回の出来事を書く。）' : '。今回の入力は、これをやめさせる指示ではない。驚いて手が止まるのは一瞬だけにして、続けたまま今回の出来事を書く。）'); ct2.delta = (ct2.delta || 0) + 1; }
       } catch(_r){}
       b.messages[ui].content = JSON.stringify(n, null, 2) + tail;
       return true;
@@ -458,7 +494,7 @@
     st.last = { cut: cut, kept: kept, before: src.length, after: out.length + add.length, add: !!add };
     if (sl) st.last.slim = sl.ops;
     if (s2) { st.last.slim2 = s2r ? s2r.ops.length : 0; st.slim2 = (st.slim2 || 0) + 1; }
-    var c2i = (function(){ var k0 = out.indexOf('【各キャラの現在の状態'), n0 = k0 >= 0 ? out.slice(k0 + 5).search(/\n+【[^】\n]{1,90}】/) : -1; return cont2Items(k0 >= 0 ? (n0 >= 0 ? out.slice(k0, k0 + 5 + n0) : out.slice(k0)) : ''); })();   /* ★CONT2（r5: その場にいる人にしぼる） */
+    var c2i = (function(){ var k0 = out.indexOf('【各キャラの現在の状態'), n0 = k0 >= 0 ? out.slice(k0 + 5).search(/\n+【[^】\n]{1,90}】/) : -1; return cont2Items(k0 >= 0 ? (n0 >= 0 ? out.slice(k0, k0 + 5 + n0) : out.slice(k0)) : '', cont2Input(b)); })();   /* ★CONT2（r5: その場にいる人にしぼる） */
     var c2Where = '', cb2 = '';
     if (c2i.length) {   /* r6: まず user の JSON（"ongoing"）へ。置けないとき・v292DfixCONT2Pos='sys' のときは system の節 */
       if (ls('v292DfixCONT2Pos') !== 'sys' && cont2User(b, c2i)) c2Where = 'user'; else { cb2 = cont2Block('', c2i); c2Where = 'sys'; }
