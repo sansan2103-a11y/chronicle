@@ -572,6 +572,34 @@
     return false;
   }
 
+  /* ★NSQ1 r2（2026-12-06・GPT #CAP2-1・kill v292DfixNSQ1Off='1' → 前の動き）: 台詞でない引用かどうかを、足す側と消す側で同じに見る。
+     ・その引用が本文（そのターン）に出てくる場所を全部見る。どれか 1 つでも「という言葉 …」等が続かない＝普通の台詞として書かれている → 台詞（同じ語が台詞と引用の両方に出るとき、台詞は残す）。
+     ・「という言葉が口をついて出た／漏れた／こぼれた／飛び出した」は口に出した台詞として扱う。
+     ・強い話者の根拠（fix922 と同じ: モデルの say タグそのまま・人手で直した話者）があるカードは、台詞として残す。
+     前: 消す側は最初の 1 か所だけを見て消し、足す側は検査なしで作り直していた（見回り 1 回おきに出る）。 */
+  var NSQ1_CITE = /^(?:という(?:事実|言葉|もの|こと|名前?|概念|感覚|感じ|気持ち|思い|考え|意味|響き|噂|話|風|点|わけ|の)|といった(?:もの|こと)|のような|のように|みたいな|みたいに|的な)/;
+  var NSQ1_SAID = /^という言葉が[^。、「」]{0,6}(?:口をついて|口から|漏れ|こぼれ|飛び出)/;
+  function nsq1Cited(narr, text){   // true = 本文に出てくる場所が全部「引用語」の形（1 か所も無ければ false）
+    if (!text || !narr) return false;
+    var QO = '「『〝', QC = '」』〟', seen = 0;
+    for (var o = 0; o < QO.length; o++){
+      for (var c = 0; c < QC.length; c++){
+        var needle = QO.charAt(o) + text + QC.charAt(c), idx = narr.indexOf(needle);
+        while (idx !== -1){
+          var after = narr.slice(idx + needle.length, idx + needle.length + 24);
+          if (!NSQ1_CITE.test(after) || NSQ1_SAID.test(after)) return false;
+          seen++; idx = narr.indexOf(needle, idx + needle.length);
+        }
+      }
+    }
+    return seen > 0;
+  }
+  function nsq1StrongByText(t, text){   // そのターンの _convSays のうち、同じ台詞で強い話者の根拠があるものがあるか
+    try { var cs = t && Array.isArray(t._convSays) ? t._convSays : null; if (!cs) return false;
+      for (var j = 0; j < cs.length; j++){ if (cs[j] && String(cs[j].say || '').trim() === text && strongTag922(t, j)) return true; } } catch(e){}
+    return false;
+  }
+
   // ---------- v292Dfix91: dialogue beat (会話ログに地の文の動作/トーンを添える) ----------
   // 引用に隣接する地の文（動作・表情・トーン）を1文抜き出して sub-text にする。
   // narrative 本体に書かれた "reaction" を会話ログにも反映し、bare quote だけの薄さを解消。
@@ -650,12 +678,14 @@
         var sp = String(speaker).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         if (cap2Off()) b = b.replace(new RegExp(sp + '(?:は|が|の|も|に|へ|と|を|、)?', 'g'), '');
         else {
-          /* ★CAP2（2026-12-06・Owner の実プレイ・kill v292DfixCAP2Off='1' → 前の動き）: 話者の名前を消すのは、消しても文が壊れない場所だけにする。
-             ① 主語（名前＋は／が／も。本文が「森 灯里 は」と名前の後に空白を入れても同じ）→ 今までどおり消す。
-             ② 文の頭の「名前＋の／に／へ／と／を／、」・名前だけ → 今までどおり消す。
-             ③ 文の途中の名前（「背の高い男、岸 一葉の声だった。」）→ 消さない（前は「背の高い男、声だった。」になっていた）。残した名前の中の空白はそのまま。 */
-          b = b.replace(new RegExp(sp + '[ \\t\\u3000]*(?:は|が|も)', 'g'), '');
-          b = b.replace(new RegExp('(^|[。！？!?\\n])([ \\t\\u3000]*)' + sp + '[ \\t\\u3000]*(?:の|に|へ|と|を|、)?', 'g'), '$1$2');
+          /* ★CAP2（2026-12-06・Owner の実プレイ・kill v292DfixCAP2Off='1' → 前の動き）: 話者の名前を消すのは、消しても文が壊れない場所だけにする（GPT #CAP2-1: 名前の重複より文の自然さ。迷ったら残す）。
+             消す: 文の頭（先頭か 。！？改行 の直後）の「名前＋は／の／、」（本文が「森 灯里 は」と名前の後に空白を入れても同じ）、文の頭の「名前。」、
+                   文の頭の「名前＋が／も」（その文の残りに「は」が無いとき＝名前が文の主語のとき。「岸 一葉が綱を握った。」→「綱を握った。」）。
+             残す: それ以外すべて。文の途中の名前（「背の高い男、岸 一葉の声だった。」「彼は岸 一葉が震えていることに気づいた。」）、
+                   文の頭でも「名前が…ことに彼は…」（残りに「は」がある＝名前は従属節の中）、「名前に／へ／と／を」（消すと意味が変わる）、「名前さん」。
+             前は文のどこでも「名前＋助詞」を消していた（「背の高い男、声だった。」「は綱に手をかけていた。」）。残した名前の中の空白はそのまま。 */
+          b = b.replace(new RegExp('(^|[。！？!?\\n])([ \\t\\u3000]*)' + sp + '(?:[ \\t\\u3000]*(?:は|の|、)|(?=[ \\t\\u3000]*(?:[。！？!?\\n]|$)))', 'g'), '$1$2');
+          b = b.replace(new RegExp('(^|[。！？!?\\n])([ \\t\\u3000]*)' + sp + '[ \\t\\u3000]*(?:が|も)(?=[^。！？!?\\nは]*(?:[。！？!?\\n]|$))', 'g'), '$1$2');
           b = b.replace(new RegExp(sp, 'g'), function(m){ return m.replace(/[ \t\u3000]/g, '\u0002'); });
         }
       }
@@ -1434,7 +1464,13 @@
           // skip input/STORY badge cards (📖 展開 等) — only plain dialogue cards
           if (__nm && /📖|⚔|💭|🎭|✨|展開/.test(__nm.textContent || '')) continue;
           var __ct = (__tx.textContent || '').trim();
-          if (__ct && isNonSpeechQuote(__allNarr, __ct) && __c.parentNode){
+          var __nsq;
+          if (nsq1Off()) __nsq = __ct && isNonSpeechQuote(__allNarr, __ct);
+          else {   /* ★NSQ1 r2: 元のターンが分かるカードは、そのターンの本文で「全部が引用語の形か」を見て、強い話者の根拠があれば残す。分からないカードは今までどおり */
+            var __t66 = __c.getAttribute('data-t66'), __tt = (__t66 != null && __t66 !== '' && turns[+__t66]) ? turns[+__t66] : null;
+            __nsq = __ct && (__tt ? (nsq1Cited(preprocessNarrative(__tt.narrative), __ct) && !nsq1StrongByText(__tt, __ct)) : isNonSpeechQuote(__allNarr, __ct));
+          }
+          if (__nsq && __c.parentNode){
             __c.parentNode.removeChild(__c);
             continue;
           }
@@ -1480,9 +1516,9 @@
           if (looksStateDescriptionCard(String(d.text || ''))) continue;
       // v292Dfix257c: 足す側ゲート再適用(fix257コミット不発の修理)。消す側line1204と同関数・同引数で判定統一
       if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''))) continue;
-      /* ★NSQ1（2026-12-06・Owner の実プレイで、本文中の引用語（「X」という言葉）が ??? のカードになった・kill v292DfixNSQ1Off='1' → 前の動き）: 台詞でない引用（「X」という言葉／という噂／のような …）は、
-         消す側（fix89）と同じ関数・同じ引数で、足す側でも作らない。前は足す側に検査が無く、見回りのたびに「作る → 次の回で消す → また作る」を繰り返していた（1 回おきに出る）。 */
-      if (!nsq1Off() && typeof __allNarr === 'string' && isNonSpeechQuote(__allNarr, String(d.text || ''))) continue;
+      /* ★NSQ1（2026-12-06・Owner の実プレイで、本文中の引用語（「X」という言葉を …）が ??? のカードになった・kill v292DfixNSQ1Off='1' → 前の動き）:
+         台詞でない引用は、足す側でも作らない（消す側と同じ判定 nsq1Cited ＋ 強い話者の根拠があれば残す）。 */
+      if (!nsq1Off() && nsq1Cited(preprocessNarrative(t.narrative), String(d.text || '')) && !(typeof d._ci === 'number' && strongTag922(t, d._ci))) continue;
           // v292Dfix110: clean the doubled-name glitch for display + dedup key.
           var sp = cleanSpeakerName(d.speaker);
           if (sayPartOn && typeof d._ci === 'number' && d._ci > 0){
