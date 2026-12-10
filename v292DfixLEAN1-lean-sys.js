@@ -583,7 +583,7 @@
    * (3) けがの語の規則: 「骨」1 字をやめ（骨折・骨がずれ／外れ／見え／露出／突き出／飛び出・ひび・砕）、明示的な変形の語（ありえない方向・変形・ねじれ・潰れ・千切れ・えぐ・貫・ただれ）を足す。「曲が」単独は足さない。
    * (4) 傷の更新: 記録に傷があるとき、同じ部位（左右まで一致）でより重い種類と分かるときだけ置き換え、はっきり別の部位なら「／」で足す。左右が片方だけ分からない・部位が 2 つ以上書かれている・分からないときは何もしない（消さない）。治癒は扱わない。
    * (5) 話者: 読み取りが who="なし"（不明・？）とはっきり答えた、行全体が「」だけの台詞は <say who="???"> で包む（後段が登録人物を当てない）。答えが無い台詞は今までどおり。 */
-  var a2s = { on: 0, stopDrop: 0, kAdd: 0, kSkip: 0, kRep: 0, kApp: 0, kKeep: 0, unk: 0, last: null };
+  var a2s = { on: 0, stopDrop: 0, kAdd: 0, kSkip: 0, kRep: 0, kApp: 0, kKeep: 0, kAmb: 0, unk: 0, youMap: 0, youDrop: 0, part: 0, partWrap: 0, last: null };
   function a2On(){ return ls('v292DfixA2REC1Off') !== '1' && ls('v292DfixA2REC1On') === '1'; }
   var A2_WOUND_SYS = '\n・傷 は、本文から明確に確認できる負傷だけを「部位＋損傷の種類」（骨折・脱臼・打撲・切り傷・刺し傷・出血・腫れ・捻挫・火傷・噛み傷 など）で書く。種類を確定できない場合は推測して書かない。痛み・接触（掴まれた・締められた）・危険な音（軋む・鳴る）だけでは 傷 を書かない。';
   var WRE_OLD = /切|裂|刺|折|打|腫|挫|捻|ひね|出血|血|傷|火傷|やけど|痣|あざ|擦|脱臼|骨|噛|咬|撃/;
@@ -607,15 +607,42 @@
     for (var i = 0; i < segs.length; i++) { var sp = a2Parts(segs[i]);
       if (!sp.length) return null;                                      /* 記録の傷に部位の分からないものがある → 何もしない */
       var rel = 0; sp.forEach(function(x){ rel = Math.max(rel, a2PartRel(x, np[0])); });
-      if (rel === 1) return null;                                       /* 左右が片方だけ分からない → 同じ部位とも別の部位とも言えないので何もしない */
+      if (rel === 1) { a2s.kAmb++; return null; }                      /* 左右が片方だけ分からない → 同じ部位とも別の部位とも言えないので何もしない（数える） */
       if (rel === 2) { if (sp.length !== 1) return null; hit = i; n2++; }   /* 記録の側に部位が 2 つ以上ある傷は置き換えない */
     }
     if (n2 > 1) return null;
     if (hit >= 0) { var ot = a2Tier(segs[hit]);
-      if (nt > 0 && ot > 0 && nt > ot) { segs[hit] = nw; var r = segs.join('／'); return r.length <= 60 ? { v: r, how: 'rep' } : null; }   /* 同じ部位・種類がはっきり重い → その部位だけ置き換え */
+      if (nt > 0 && (ot === 0 || nt > ot)) { segs[hit] = nw; var r = segs.join('／'); return r.length <= 60 ? { v: r, how: 'rep' } : null; }   /* 同じ部位で、新しい傷の種類がはっきりしていて、記録の傷より重い・記録の傷の種類が分からない（例「足首のねじれ」→「足首の骨折」）→ その部位だけ置き換え（r3） */
       return null; }                                                    /* 同じ部位・重いと言えない → 何もしない */
     if (segs.length >= 3) return null;
     var r2 = segs.concat([nw]).join('／'); return r2.length <= 60 ? { v: r2, how: 'app' } : null;   /* 別の部位 → 足す */
+  }
+  /* ★A2REC1 r4（GPT #FUN1-21 Q4）: A2 の物語で読み取りの返事が不完全（呼び出しの失敗・返事が無い／短い・途中で切れた・state も話者の答えも無い）とき、
+     答えの無い「行全体が台詞だけの「」」のうち、前後の文に「名前（または あなた）＋話す動詞」が無いものを <say who="???"> で包む。
+     ＝後段の推定（fix464 など）が、根拠の弱いまま登録人物の台詞として確定しないようにする。前後に話す人が書かれている台詞は包まない（後段がそのまま付ける）。 */
+  var A2_SPEAK = '(?:言|叫|呟|囁|答え|尋ね|告げ|声|悲鳴|口を開|怒鳴|喚|呼)';
+  function a2Names(){ var n = []; try { Object.keys(G.__v292Dfix77Store || {}).forEach(function(k){ n.push(k); }); var h = cont2Hero(); if (h) n.push(h);
+      var S = typeof G.__chronicleGetState === 'function' ? G.__chronicleGetState() : null; ((S && S.cast && S.cast.npcs) || []).forEach(function(x){ if (x && x.name) n.push(String(x.name)); }); } catch(_){}
+    var out = []; n.forEach(function(x){ x = String(x); if (out.indexOf(x) < 0) out.push(x); x.split(/[ 　]+/).forEach(function(pp){ if (pp.length >= 2 && out.indexOf(pp) < 0) out.push(pp); }); }); out.push('あなた'); return out; }
+  /* 台詞のすぐ後ろの文（次の行の最初の文）か、すぐ前の文（前の行の最後の文）に「名前が／は／の口・喉・声 … 話す動詞」がある＝話した人が書かれている */
+  function a2Clear(cW, s, e, nm){
+    var ls9 = cW.lastIndexOf('\n', s - 1) + 1, le9 = cW.indexOf('\n', e); if (le9 < 0) le9 = cW.length;
+    var prevL = ls9 > 0 ? cW.slice(cW.lastIndexOf('\n', ls9 - 2) + 1, ls9 - 1) : '', nextE = cW.indexOf('\n', le9 + 1), nextL = cW.slice(le9 + 1, nextE < 0 ? cW.length : nextE);
+    prevL = prevL.replace(/<[^>]+>/g, ''); nextL = nextL.replace(/<[^>]+>/g, '');
+    var nextS = (nextL.match(/^[^。！？]*[。！？]?/) || [''])[0], prevS = (prevL.replace(/[。！？]\s*$/, '').match(/[^。！？]*$/) || [''])[0];
+    for (var i = 0; i < nm.length; i++) { var esc = nm[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      var re = new RegExp(esc + '(?:が|は|の(?:口|喉|声))[^。「」]{0,16}' + A2_SPEAK);
+      if (re.test(nextS) || re.test(prevS)) return true; }
+    return false;
+  }
+  function a2Unsure(cW, bq, done){   /* done[i]=true は包み済み・答えのある台詞 */
+    var nm = a2Names(), n = 0;
+    for (var i = bq.length - 1; i >= 0; i--) { if (done && done[i]) continue;
+      var ls9 = cW.lastIndexOf('\n', bq[i].s - 1) + 1, le9 = cW.indexOf('\n', bq[i].e); if (le9 < 0) le9 = cW.length;
+      if (cW.slice(ls9, bq[i].s).trim() || cW.slice(bq[i].e, le9).trim()) continue;   /* 行全体が台詞のものだけ */
+      if (a2Clear(cW, bq[i].s, bq[i].e, nm)) continue;
+      cW = cW.slice(0, bq[i].s) + '<say who="???">' + bq[i].q + '</say>' + cW.slice(bq[i].e); n++; }
+    return { c: cW, n: n };
   }
   var WOUND_SYS = '\n・本文の中で、その人がけがをした・けがを負っていることがはっきり書かれているときだけ、同じ行に 傷="部位と状態" を足す（例: 傷="右足首の打撲・腫れ"）。書かれていなければ 傷 は書かない。治った・無傷 は書かない。からだ に 血・切り傷・腫れ・折れ を書いた人には、必ず 傷 も書く。';
   /* ---- ★CLEAN1（2026-11-28・既定 ON・kill v292DfixCLEAN1Off='1'）: 本文に混ざった表示用の記号だけを外す（実機 slim1・Q1: <ruby>…<rt>…</rt></ruby>、<br>、漢字(よみ)、「(以下本文続き)」）。<say>・<react>・<state> には触れない。 */
@@ -650,6 +677,7 @@
     return t;
   }
   function fillOne(self, u, o, reqBody, resp){
+    var a2Fb = null;   /* ★A2REC1 r4: 読み取りが失敗したときの手当て（A2 の物語で、印の無い台詞があるときだけ入る） */
     return resp.clone().text().then(function(txt){
       var j = JSON.parse(txt), msg = j && j.choices && j.choices[0] && j.choices[0].message, c = msg && msg.content;
       if (typeof c !== 'string' || c.length < 120) return resp;
@@ -666,6 +694,7 @@
       for (var i = 0; i < rb.messages.length; i++) if (rb.messages[i] && rb.messages[i].role === 'system' && typeof rb.messages[i].content === 'string') { sys = rb.messages[i].content; break; }
       var names = sect(sys, 'whoに使う名前') || sect(sys, 'キャラ属性'), prev = sect(sys, '各キャラの現在の状態');
       var A2 = a2On(); if (A2) a2s.on++; var body2 = {}; Object.keys(rb).forEach(function(k){ if (k === 'messages') return; if (A2 && k === 'stop') { a2s.stopDrop++; return; } body2[k] = rb[k]; });
+      if (A2 && bq.length) a2Fb = function(why){ var r9 = a2Unsure(c, bq, null); a2s.part++; a2s.last = { part: why, u: r9.n }; if (!r9.n) return resp; a2s.partWrap += r9.n; msg.content = r9.c; var h9 = {}; try { var ct9 = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct9) h9['content-type'] = ct9; } catch(_){} return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h9 }); };
       body2.max_tokens = bq.length ? 400 + Math.min(300, bq.length * 24) : 400; body2.temperature = 0.2;
       if (cont2On()) body2.max_tokens += 260;   /* ★CONT2 */
       /* r2（実機 fill1: 30 ターンで補完 7 回のうち 4 回が本文に無い内容。うち 2 回は参考に渡した前の状態の写し、2 回は本能の作文）→ 前の状態は渡さない。名前の表だけ渡す。 */
@@ -680,7 +709,7 @@
                            t = t.replace(/<say\b[^>]*\bwho\s*=\s*"([^"]{1,24})"[^>]*>\s*([\s\S]*?)\s*<\/say>/g, function(_, w, q){ q = String(q).trim(); return w + (/^[「『]/.test(q) ? q : '「' + q + '」'); });
                            return t.replace(/<\/?say\b[^>]*>/g, '').slice(0, 2600); })() } ];
       return of.apply(self, [u, Object.assign({}, o, { body: JSON.stringify(body2) })]).then(function(r2){
-        if (!r2 || !r2.ok) { fs1.fail++; fs1.last = { why: 'http' }; return resp; }
+        if (!r2 || !r2.ok) { fs1.fail++; fs1.last = { why: 'http' }; if (a2Fb) { try { return a2Fb('http'); } catch(_f){} } return resp; }
         return r2.text().then(function(t2){
           var j2 = JSON.parse(t2), c2 = j2 && j2.choices && j2.choices[0] && j2.choices[0].message && j2.choices[0].message.content;
           var c2Now = cont2On() ? cont2Turns() : null, c2L = c2Now != null ? cont2View(c2Now) : null, c2Set = {}, c2In0 = c2L ? cont2Input(rb) : '', c2Stop0 = !!(c2In0 && CONT2_STOP.test(c2In0)); if (c2Now != null) ct2.fillT = c2Now + 1;   /* ★CONT2: この回の番号＝今の本数＋1（本文はまだ積まれていない） */
@@ -689,6 +718,7 @@
             var w = /\bwho\s*=\s*"([^"]{1,24})"/.exec(tg); if (!w) return '';
             /* r6: 姓だけ・名だけの who は、記録にあるフルネームがちょうど 1 人なら、その名前に直す（実機 fill3 r5: 「宮下」の行が「宮下 誠」と別の項目になり、宮下 誠 が古いまま残った） */
             try { var stn = Object.keys(G.__v292Dfix77Store || {}).filter(function(k){ return k !== w[1] && k.split(/[ 　]+/).indexOf(w[1]) >= 0; }); if (stn.length === 1) w[1] = stn[0]; } catch(_){}
+            if (A2 && /^(?:あなた|主人公|プレイヤー)$/.test(w[1])) { var hn2 = cont2Hero(); if (!hn2) { a2s.youDrop++; return ''; } w[1] = hn2; a2s.youMap++; }   /* ★A2REC1 r3: A2 の本文は二人称なので、読み取りが主人公を「あなた」と書くことがある（実機 run28）。登録名に直す・名前が分からなければ捨てる＝別の人物として保存しない */
             if (sys.indexOf(w[1]) < 0 && !sayWho[w[1]] && !(G.__v292Dfix77Store && G.__v292Dfix77Store[w[1]])) return ''; var hv2 = have[w[1]] || {};
             /* r2: 姓だけ・名だけの短い形は足さない（実機: 「宮下」の行が「宮下 誠」と別の項目に入り、一度も送られなかった） */
             try { var esc = w[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); if (new RegExp(esc + '[ 　][一-龠々ぁ-んァ-ヶー]').test(sys) || new RegExp('[一-龠々ぁ-んァ-ヶー][ 　]' + esc + '(?![一-龠々ぁ-んァ-ヶー])').test(sys)) return ''; } catch(_){}
@@ -728,8 +758,9 @@
           if (bq.length && typeof c2 === 'string') {
             var qs = {}; (c2.match(/<q\b[^>]*\/?>/g) || []).forEach(function(tg){ var n1 = /\bn\s*=\s*"(\d{1,2})"/.exec(tg), w1 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg); if (n1 && w1) qs[+n1[1]] = w1[1].trim(); });
             var bodyTxt = c.replace(/<[^>]+>/g, '');
+            var a2Done = {};
             for (var q9 = bq.length - 1; q9 >= 0; q9--) {
-              var who9 = qs[q9 + 1]; if (!who9) continue;
+              var who9 = qs[q9 + 1]; if (!who9) continue; a2Done[q9] = true;
               if (/^(?:なし|無し|不明|[?？]+)$/.test(who9)) { sp1.none++;
                 if (A2) { try { var ls9 = cW.lastIndexOf('\n', bq[q9].s - 1) + 1, le9 = cW.indexOf('\n', bq[q9].e); if (le9 < 0) le9 = cW.length;
                   if (!cW.slice(ls9, bq[q9].s).trim() && !cW.slice(bq[q9].e, le9).trim()) { cW = cW.slice(0, bq[q9].s) + '<say who="???">' + bq[q9].q + '</say>' + cW.slice(bq[q9].e); nW++; a2s.unk++; a2L.u = (a2L.u || 0) + 1; } } catch(_u){} }
@@ -740,6 +771,13 @@
               cW = cW.slice(0, bq[q9].s) + '<say who="' + who9 + '">' + bq[q9].q + '</say>' + cW.slice(bq[q9].e); nW++;
             }
             sp1.wrapped += nW;
+            /* ★A2REC1 r4: 返事が不完全なら、答えの無い台詞に手当て（a2Unsure）。完全な返事で答えが無いだけの台詞は今までどおり（後段に任せる） */
+            var a2Fin = (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null;
+            /* 不完全の判定は形を優先（#FUN1-22）: 返事が無い・空・finish_reason が stop 以外・state も話者の答えも 0。短さは補助（100 字未満で、しかも閉じた state が 0）。 */
+            if (A2 && (typeof c2 !== 'string' || !c2.trim() || (a2Fin && a2Fin !== 'stop') || (!tags.length && !Object.keys(qs).length) || (c2.length < 100 && !(c2.match(/<state\b[^>]*\/>/g) || []).length))) {
+              try { var r8 = a2Unsure(cW, bareQuotes(cW), null); a2s.part++; a2L.part = 'short'; if (r8.n) { cW = r8.c; nW += r8.n; a2s.partWrap += r8.n; a2L.pw = r8.n; } } catch(_p){} }
+          } else if (A2 && bq.length) {
+            try { var r7 = a2Unsure(cW, bq, null); a2s.part++; a2L.part = 'nostr'; if (r7.n) { cW = r7.c; nW += r7.n; a2s.partWrap += r7.n; a2L.pw = r7.n; } } catch(_p2){}
           }
           if (A2) a2s.last = a2L;
           if (!tags.length && !nW) { if (!hasSt) fs1.fail++; fs1.last = { why: 'empty' }; return resp; }
@@ -749,7 +787,7 @@
           return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h });
         });
       });
-    }).catch(function(e){ fs1.err++; fs1.last = { why: 'err', m: String(e && e.message || e).slice(0, 80) }; return resp; });
+    }).catch(function(e){ fs1.err++; fs1.last = { why: 'err', m: String(e && e.message || e).slice(0, 80) }; if (a2Fb) { try { return a2Fb('err'); } catch(_f){} } return resp; });
   }
   var of = G.fetch;
   if (typeof of === 'function'){
