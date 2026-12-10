@@ -17,10 +17,10 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261210c';
+  var VER = 'a2send1-20261211d';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
-  var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, last: null };
+  var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
   var INTERNAL = { a2send: 1 };   /* scene の内部の印は AI に渡さない（#FUN1-24 Q1） */
   function docKey(){ try { var k = G.__chronicleDocumentStoryKey; if (typeof k === 'string' && k) return k; var q = new URL(G.location.href).searchParams.get('story'); return q ? 'q:' + q : null; } catch(e){ return null; } }
   function ls(k){ try { return G.localStorage.getItem(k); } catch(e){ return null; } }
@@ -40,6 +40,26 @@
   function isMain(o){ return !!(o && o.method === 'POST' && typeof o.body === 'string' && o.body.indexOf('"messages"') >= 0 && (o.body.indexOf('─見本A（') >= 0 || o.body.indexOf('＜あなたの役割＞') >= 0 || o.body.indexOf('\\"currentInput\\"') >= 0)); }   /* 見本の文と、user JSON の currentInput（どちらか一方が将来変わっても判定が残る・#FUN1-24 ①） */
   function flat(o, whole){ var out = []; for (var k in o){ if (k === 'name') continue; var v = o[k]; if (v == null || v === '') continue; if (typeof v === 'object'){ try { v = JSON.stringify(v); } catch(e){ continue; } } v = String(v); if (!whole && v.length > 400) v = v.slice(0, 400); var l = (LBL[k] !== undefined) ? LBL[k] : k; out.push((l ? l + ': ' : '') + v); } return out.join('／'); }
   function untag(c){ return String(c || '').replace(/<say\b[^>]*>\s*([\s\S]*?)\s*<\/say>/g, function(_, q){ return /^[「『]/.test(q) ? q : '「' + q + '」'; }).replace(/<state\b[^>]*\/?>/g, '').replace(/<react\b[^>]*>[\s\S]*?<\/react>/g, '').replace(/<react\b[^>]*\/?>/g, '').replace(/<\/?say\b[^>]*>/g, '').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, ''); }
+  /* ★PUNCT1（2026-12-11・100 ターン試験と T100 の比較 15 本）: 長いプレイで読点が増え続けるのは、直近の本文の癖を AI がまねるため。
+     送る写しの中だけ、崩れた段落（下の badCount の条件）で、「」の外の短すぎる区切り（6 字未満）の読点を外す。
+     接続の言葉（けれど・ただ・しかし など）の後の読点は残す。保存された本文は変えない。kill: v292DfixPUNCT1Off='1' */
+  var KEEPC = /^(?:けれど|けど|しかし|ただ|でも|だが|そして|それでも|それから|まるで|やがて|ふと|結局|一方|すると|だから|なのに|もし|いや|ええ|うん|ああ|ねえ|あの|ほら|そう|はい|いいえ)$/;
+  function punctOff(){ try { return G.localStorage.getItem('v292DfixPUNCT1Off') === '1'; } catch(e){ return false; } }
+  /* 崩れの判定（段落ごと）: 1 行 40 字以上・読点 100 字あたり 12 個以上・不自然な読点（助詞の前／1〜2 字ごと）が 3 個以上。
+     この条件を満たす段落だけ、「」の外の地の文で、区切りが 6 字未満の読点を外す（接続の語の後は残す）。「」の中の台詞・普通の文には触れない。 */
+  function badCount(line){ return (line.match(/、(?=[のはがをにへとでもや])/g) || []).length + ((line.match(/(^|[、。\n「])[^、。\n「」]{1,2}、/g) || []).filter(function(m){ return /[\u3040-\u309f]/.test(m); }).length); }   /* 並べた語（漢字・カタカナだけ）は数えない */
+  function smooth(text){ if (punctOff()) return text; var changed = false;
+    var out = String(text || '').split('\n').map(function(line){ var n = line.length, c = (line.match(/、/g) || []).length;
+      if (n < 40 || c * 100 < n * 12 || badCount(line) < 3) return line;
+      var o = '', seg = '', depth = 0; for (var i = 0; i < line.length; i++){ var ch = line.charAt(i);
+        if (ch === '「' || ch === '『'){ o += seg + ch; seg = ''; depth++; continue; }
+        if (ch === '」' || ch === '』'){ o += seg + ch; seg = ''; if (depth > 0) depth--; continue; }
+        if (ch === '、' && depth === 0){ var nx = line.charAt(i + 1), list = /^[\u4e00-\u9fff\u30a0-\u30ffー]{1,4}$/.test(seg) && /[\u4e00-\u9fff\u30a0-\u30ff]/.test(nx);   /* 「赤、青、黄」のような並べた語は残す */
+          if (seg.length < 6 && !KEEPC.test(seg) && !list){ o += seg; changed = true; } else o += seg + '、'; seg = ''; continue; }
+        if (ch === '、' || ch === '。' || ch === '！' || ch === '？'){ o += seg + ch; seg = ''; continue; }
+        seg += ch; }
+      return o + seg; }).join('\n');
+    if (changed) st.smoothed++; return out; }
   function inLine(kind, input){ input = String(input || '').replace(/^\s+|\s+$/g, ''); if (!input) return ''; if (/^続きを自然に進めてください/.test(input)) return '';
     if (kind === 'DO') return '> あなたは' + input + (/[。！？!?]$/.test(input) ? '' : '。');
     if (kind === 'SAY') return '> あなたは言う。「' + input.replace(/^「|」$/g, '') + '」';
@@ -50,6 +70,7 @@
       + '・入力にない主人公の重大な行動・決断は書かず、プレイヤーに残してください。\n'
       + '・一度に書くのは400字前後。区切りのよいところで止めてください。\n'
       + '・書くのは物語の本文だけです。見出し・タグ・箇条書き・解説は書きません。\n'
+      + (punctOff() ? '' : '・読点は意味の切れ目にだけ打ちます。単語の途中や助詞の前では区切りません。\n')
       + '・骨が折れる・肉を裂かれる・深く斬られるほどの強い痛みを受けた人物は、その最初の一瞬だけ、抑えきれない叫びを「」の台詞に音のまま書きます（こらえる性格の人物は唸りや短い声）。それ以外の場面には当てません。'; }
   /* 見出しで分けて、残す見出しだけ拾う（タグの書き方に触れる文は落とす） */
   function sections(text, out){
@@ -93,7 +114,7 @@
        送る写しの中だけ頭を削って末尾を残す（保存された本文は変えない・#FUN1-24 Q3） */
     var blocks = [], total = 0, from = turns.length;
     function tailTo(il0, nar, cap){ var room = cap - (il0 ? il0.length + 2 : 0) - 4; return (il0 ? il0 + '\n\n' : '') + '……' + nar.slice(nar.length - Math.max(room, 0)) + '\n\n'; }
-    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText), nar = untag(t.narrative), b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n';
+    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText), nar = smooth(untag(t.narrative)), b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n';
       if (!blocks.length){ var cap0 = RECENT_BUDGET - (i > 0 ? PREV_RES : 0); if (b.length > cap0){ b = tailTo(il0, nar, cap0); st.trimmed++; } }
       else if (blocks.length === 1){ if (total + b.length > RECENT_BUDGET){ b = tailTo(il0, nar, RECENT_BUDGET - total); st.trimmed++; blocks.unshift(b); total += b.length; from = i; break; } }
       else if (total + b.length > RECENT_BUDGET) break;
@@ -102,7 +123,7 @@
     if (from > 0 && uo){   /* 入りきらない古い回: 今の送信の控え（earlierFacts の該当する回の行と storySoFar） */
       var items = (uo.earlierFacts && Array.isArray(uo.earlierFacts.items)) ? uo.earlierFacts.items : [];
       var lines = items.filter(function(x){ var m = /^(\d+)ターン目/.exec(String(x)); return !m || +m[1] <= from; }).map(function(x){ return '・' + String(x).slice(0, 200); });
-      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + uo.storySoFar.slice(0, 400));
+      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = String(cur.text || ''), il = inLine(kind, inp); if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
