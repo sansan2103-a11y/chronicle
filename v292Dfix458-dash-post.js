@@ -43,6 +43,8 @@
   /* ★fix760: 「名詞——助詞＋句読点」だけを落とす分岐の個別逃げ道（f625off と同じ作法） */
   function f760off(){ try { return localStorage.getItem('v292Dfix760Off') === '1'; } catch(e){ return false; } }
   /* ★fix762: 「名詞——助詞＋非句読点」を直結する分岐の個別逃げ道（f760off と同じ作法） */
+  /* ★VOICE1（2026-12-10・試験専用・既定 OFF: v292Dfix458VoiceOn='1'／kill v292Dfix458VoiceOff='1'）: 台詞の中で、棒線のすぐ後ろが っ／ッ／！ のとき（叫び・息の一部）は、変えない・数えない。 */
+  function voiceOn(){ try { return localStorage.getItem('v292Dfix458VoiceOff') !== '1' && localStorage.getItem('v292Dfix458VoiceOn') === '1'; } catch(e){ return false; } }
   function f762off(){ try { return localStorage.getItem('v292Dfix762Off') === '1'; } catch(e){ return false; } }
   /* 前後がこれらなら `、` を足さない。★閉じ括弧は含めない（`」` は別分岐で `……` にする） */
   var PUNCT_RE = /[、。，．！？!?…‥]/;
@@ -63,15 +65,17 @@
   }
 
   // 1つの文字列を整える（keep = 残してよいダッシュの数）
-  function cleanStr(s, state){
+  function cleanStr(s, state, allQuote){
     if (typeof s !== 'string' || s.indexOf('——') < 0) return s;
     var out = '';
     var i = 0;
+    var VO = voiceOn(), depth = 0;
     while (i < s.length){
       if (s.charAt(i) === '—' && s.charAt(i + 1) === '—'){
         // 連続する — をすべて食う（———— のような重ねにも対応）
         var j = i;
         while (j < s.length && s.charAt(j) === '—') j++;
+        if (VO && (allQuote || depth > 0) && /[っッ！!]/.test(s.charAt(j))){ out += s.slice(i, j); i = j; state.voice = (state.voice || 0) + 1; continue; }   /* ★VOICE1 */
         state.seen++;
         if (state.seen <= state.keep){
           out += '——';                                  // 1回目は残す
@@ -144,15 +148,16 @@
         }
         i = j;
       } else {
+        if (VO){ var ch0 = s.charAt(i); if (ch0 === '「' || ch0 === '『') depth++; else if ((ch0 === '」' || ch0 === '』') && depth > 0) depth--; }   /* ★VOICE1 */
         out += s.charAt(i); i++;
       }
     }
     return out;
   }
 
-  function clean(text){
+  function clean(text, allQuote){
     var st = { seen: 0, keep: 1, replaced: 0, collided: 0 };
-    return cleanStr(String(text || ''), st);
+    return cleanStr(String(text || ''), st, !!allQuote);
   }
 
   function backupOnce(){
@@ -225,7 +230,7 @@
       for (var i = 0; i < t._convSays.length; i++){
         var c = t._convSays[i];
         if (c && typeof c.say === 'string'){
-          var v3 = cleanStr(c.say, st);
+          var v3 = cleanStr(c.say, st, true);
           if (v3 !== c.say){ if (!backupOnce()) break; c.say = v3; changed = 1; }   // fix495(C2)
         }
       }
