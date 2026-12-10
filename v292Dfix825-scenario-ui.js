@@ -868,6 +868,25 @@
   /* ★sp16 G3 の確認 1 枚。既存 overlay（#scOverlay）を使う（fix873 は OVERLAY_NOT_MINE なので
      こちら＝ fix825 側の実装である）。既定の選択肢は「このまま始める」＝ block ではない。
      内部 code（SCENARIO_LOOKS_EMPTY）は 1 文字も画面に出さない。 */
+  /* ★A2SEND1（2026-12-10・GPT #FUN1-23 Q1）: Owner のアカウントだけ、新しい物語を始める直前に「文章の書き方」を 1 回聞く（いつもの／手直し版〔試験〕）。
+     絵の自動作成の欄（STARTPICK1）の有無に関係なく出す。選んだ答えはこのシナリオの開始 1 回分だけ覚え、fix819 が新しい物語の scene.a2send に入れる。
+     判定は fix893 の /auth/me の答え（entitlement owner・status active・アカウント ID）。kill v292DfixA2SEND1Off='1' で聞かない（いつもの書き方で始まる）。 */
+  function a2Ask(){
+    try {
+      if (localStorage.getItem('v292DfixA2SEND1Off') === '1') return false;
+      var A = window.__v292Dfix893, m = (A && typeof A.serverMe === 'function') ? A.serverMe() : null;
+      return !!(m && m.accountId != null && String(m.accountId) !== '' && m.status === 'active' && m.entitlement === 'owner');
+    } catch(e){ return false; }
+  }
+  function a2Sheet(onPick){
+    overlay('<h3>文章の書き方</h3><div>「手直し版」は試験中の書き方です。地の文を読みやすい語りにして、記録は自動で付けます（このアカウントだけ）。始めたあとで切り替えはできません。</div>'
+          + '<div class="sc-acts"><button class="sc-btn" data-sc-a2="0">いつもの</button>'
+          + '<button class="sc-btn sc-primary" data-sc-a2="1">手直し版（試験）</button></div>',
+      function(p){
+        p.querySelector('[data-sc-a2="0"]').addEventListener('click', function(){ closeOverlay(); onPick(false); }, false);
+        p.querySelector('[data-sc-a2="1"]').addEventListener('click', function(){ closeOverlay(); onPick(true); }, false);
+      });
+  }
   function emptyStartConfirm(onYes){
     overlay('<h3>世界がまだ決まっていません</h3><div>このまま始めると、場所も人物も決まっていない状態から物語が動きます。</div>'
           + '<div class="sc-acts"><button class="sc-btn" data-sc-e="back">もどって書く</button>'
@@ -1027,6 +1046,16 @@
         return { ok: false, code: 'ICON_PICK', pending: true };
       }
     }
+    var a2v = false;   /* ★A2SEND1 */
+    if (a2Ask()){
+      var a2p = S.a2Pick;
+      if (!a2p || a2p.sid !== S.scenarioId || Date.now() - a2p.t > 120000){
+        var _oa = {}; for (var _ka in opts) _oa[_ka] = opts[_ka];
+        a2Sheet(function(v){ S.a2Pick = { sid: S.scenarioId, v: !!v, t: Date.now() }; start(_oa); });
+        return { ok: false, code: 'A2_PICK', pending: true };
+      }
+      a2v = !!a2p.v; S.a2Pick = null;
+    }
     var home = HOME();
     S.busy = 'start'; refreshEdit();
     if (!opts.force){
@@ -1042,6 +1071,7 @@
     }
     var runtime = null;
     try { runtime = home.newStoryRuntime(); } catch(e){ runtime = null; }
+    try { if (a2v){ runtime = runtime && typeof runtime === 'object' ? runtime : {}; runtime.a2send = 1; } } catch(eA2){}   /* ★A2SEND1 */
     try { if (opts.picked && opts.picked.art && artOn()){ runtime = runtime && typeof runtime === 'object' ? runtime : {}; runtime.artPreset = opts.picked.art; } } catch(eArt){}   /* ★STARTPICK1 ART */
     /* ★fix871: origin は startability() が fix820 から受け取ったものをそのまま渡す。 */
     var res = INST().instantiate({ scenario: sa.input, runtime: runtime, initialTitle: sa.initialTitle,

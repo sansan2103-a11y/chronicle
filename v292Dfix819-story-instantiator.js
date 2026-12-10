@@ -140,6 +140,7 @@
          それ以外の値・無指定は今までどおり key なし（＝ダーク）。 */
       var ap = trim(rt.artPreset); if (ap === 'beautiful' || ap === 'cool' || ap === 'dark') cfg.artPreset = ap;
       if (cfg.provider || cfg.orKey || cfg.artPreset) body.cfg = cfg;
+      if (rt.a2send === 1) body.scene.a2send = 1;   /* ★A2SEND1（2026-12-10）: 手直し版（A2）で書く物語。始めるときだけ・途中で変えない。有効にするかは送信のたびに A2SEND1 が Owner と kill で判定する */
     }
     /* ★v1.1 START_RULES / START_CONDITION bridge: input の top-level から Story.scene へ snapshot。
        ・input.scene.startRules / input.scene.startCondition は **読まない**（SCENE_FIELDS whitelist 外＝落ちる。

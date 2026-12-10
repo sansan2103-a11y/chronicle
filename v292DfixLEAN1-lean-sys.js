@@ -120,7 +120,7 @@
       return true;
     } catch(e){ return false; }
   }
-  function reactMode(){ if (ls('v292DfixREACT1Off') === '1') return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7' || v === '8') ? v : '8'; }   /* ★REACT2（2026-12-05・Owner 10:38「1 で進めて」）: 既定＝'8'（全端末）。前の形は v292DfixREACT1On='4'。   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
+  function reactMode(){ if (ls('v292DfixREACT1Off') === '1' || a2sOn()) return ''; var v = ls('v292DfixREACT1On'); return (v === '1' || v === '2' || v === '3' || v === '4' || v === '5' || v === '6' || v === '7' || v === '8') ? v : '8'; }   /* ★REACT2（2026-12-05・Owner 10:38「1 で進めて」）: 既定＝'8'（全端末）。前の形は v292DfixREACT1On='4'。   /* ★r7（2026-11-30・Owner「オンでいいよ」）: 既定 ON＝'4'（全端末）。kill: v292DfixREACT1Off='1' で送信バイトは元どおり。'1'〜'3'・'5' は試験用に残す（片づけ候補） */
   function reactOn(){ return reactMode() !== ''; }
   function addText(){
     var a = ADD, v = ls('v292DfixLEAN1AddV');
@@ -132,7 +132,7 @@
     if (reactOn() && reactMode() !== '4' && reactMode() !== '6' && reactMode() !== '7' && reactMode() !== '8') { var rM = reactMode() === '5' ? '3' : reactMode(), rT = rM === '3' ? ADD_R3 : (rM === '2' ? ADD_R2 : ADD_R1); if (rM === '3' && a.indexOf(R3_OLD) >= 0) a = a.replace(R3_OLD, R3_NEW); var kr = a.indexOf('・ここまでの約束は本文の書き方だけに当てる'); a = kr >= 0 ? a.slice(0, kr) + rT + a.slice(kr) : a + rT; }   /* ★REACT1 */
     return a;
   }
-  function addOn(){ return ls('v292DfixLEAN1AddOff') !== '1'; }   /* 既定 ON（kill: v292DfixLEAN1AddOff='1'） */
+  function addOn(){ return ls('v292DfixLEAN1AddOff') !== '1' && !a2sOn(); }   /* ★A2SEND1: 手直し版の物語では書き方の決まりを足さない（試験 A2G の鍵 LEAN1AddOff と同じ） */   /* 既定 ON（kill: v292DfixLEAN1AddOff='1'） */
   /* ★CONT2（2026-11-28・試験専用: localStorage v292DfixCONT2On='1'／kill v292DfixCONT2Off='1'・既定 OFF＝送信バイト同一・記録もしない）:
      Owner「（続けている動作が消える・使った物を持ったまま・脱いだ服を着ている）これは上手く直したい」。変わる出来事が本文に書かれるまで続くはずの状態を、人物ごとの短い控えとして持つ。
        ・読み取り（毎ターンの記録係・追加の呼び出しなし）に、その回の本文から 続き／手／服 を書いてもらう。分からないものは書かない。
@@ -561,7 +561,8 @@
    * 読み取りの AI に、印の無い「」へ番号を付けて渡し、話者が本文からはっきり分かるものだけ <q n="番号" who="名前"/> で返してもらい、その台詞を <say who> で包む。
    * 分からないもの・声に出していない「」（看板・題名・引用）は包まない（今までの話者推定に任せる）。名前は 名前の表・この回の印・本文に出てくる形だけ。 */
   var sp1 = { seen: 0, bare: 0, wrapped: 0, none: 0, bad: 0 };
-  function spkOn(){ return ls('v292DfixSPKFILL1Off') !== '1' && (SPKFILL_DEFAULT || ls('v292DfixSPKFILL1On') === '1'); }
+  function a2sOn(){ try { var A = G.__v292DfixA2SEND1; return !!(A && typeof A.active === 'function' && A.active()); } catch(e){ return false; } }   /* ★A2SEND1: その物語が手直し版（A2）で書く物語か（scene.a2send・Owner・kill を A2SEND1 が判定） */
+  function spkOn(){ return ls('v292DfixSPKFILL1Off') !== '1' && (SPKFILL_DEFAULT || ls('v292DfixSPKFILL1On') === '1' || a2sOn()); }
   function bareQuotes(c){   /* [{s,e,q}] : <say>…</say> の外にある「…」 */
     var out = [], re = /<say\b[^>]*>[\s\S]*?<\/say>|<(?:state|react)\b[^>]*>|「([^「」<>]{1,200})」/g, m;
     while ((m = re.exec(c))) { if (m[1] != null) out.push({ s: m.index, e: m.index + m[0].length, q: m[1] }); }
@@ -574,7 +575,7 @@
    * 実機 Q1（Q）: 足首のけがを AI が <state> に書かず、11 ターンのあいだ記録にも次の送信にも無かった。読み取りに「本文にはっきり書かれたけが」だけ 傷= で書かせ、
    * その人の記録に傷がまだ無く、AI もこの回に傷を書いていないときだけ足す（上書きしない・消さない）。けがの語を含まない値は足さない。 */
   var wf1 = { add: 0, skip: 0 };
-  function woundOn(){ return ls('v292DfixWOUNDFILL1Off') !== '1' && (WOUNDFILL_DEFAULT || ls('v292DfixWOUNDFILL1On') === '1'); }
+  function woundOn(){ return ls('v292DfixWOUNDFILL1Off') !== '1' && (WOUNDFILL_DEFAULT || ls('v292DfixWOUNDFILL1On') === '1' || a2sOn()); }
   var WOUNDFILL_DEFAULT = false;
   /* ---- ★A2REC1（2026-12-10・試験専用・既定 OFF: localStorage v292DfixA2REC1On='1'／kill v292DfixA2REC1Off='1'）----
    * A2 方式（本文の AI はタグを書かず、記録は読み取りだけが作る）で実測した不足への最小の手当て（GPT #FUN1-17〜19）。鍵が無ければ 1 字も変わらない。
@@ -584,7 +585,7 @@
    * (4) 傷の更新: 記録に傷があるとき、同じ部位（左右まで一致）でより重い種類と分かるときだけ置き換え、はっきり別の部位なら「／」で足す。左右が片方だけ分からない・部位が 2 つ以上書かれている・分からないときは何もしない（消さない）。治癒は扱わない。
    * (5) 話者: 読み取りが who="なし"（不明・？）とはっきり答えた、行全体が「」だけの台詞は <say who="???"> で包む（後段が登録人物を当てない）。答えが無い台詞は今までどおり。 */
   var a2s = { on: 0, stopDrop: 0, kAdd: 0, kSkip: 0, kRep: 0, kApp: 0, kKeep: 0, kAmb: 0, unk: 0, youMap: 0, youDrop: 0, part: 0, partWrap: 0, last: null };
-  function a2On(){ return ls('v292DfixA2REC1Off') !== '1' && ls('v292DfixA2REC1On') === '1'; }
+  function a2On(){ return ls('v292DfixA2REC1Off') !== '1' && (ls('v292DfixA2REC1On') === '1' || a2sOn()); }
   var A2_WOUND_SYS = '\n・傷 は、本文から明確に確認できる負傷だけを「部位＋損傷の種類」（骨折・脱臼・打撲・切り傷・刺し傷・出血・腫れ・捻挫・火傷・噛み傷 など）で書く。種類を確定できない場合は推測して書かない。痛み・接触（掴まれた・締められた）・危険な音（軋む・鳴る）だけでは 傷 を書かない。';
   var WRE_OLD = /切|裂|刺|折|打|腫|挫|捻|ひね|出血|血|傷|火傷|やけど|痣|あざ|擦|脱臼|骨|噛|咬|撃/;
   var WRE_A2 = /切|裂|刺|折|打|腫|挫|捻|ひね|出血|血|傷|火傷|やけど|痣|あざ|擦|脱臼|骨折|骨(?:が|を|の)?(?:ずれ|外れ|見え|露出|突き出|飛び出)|ひび|砕|噛|咬|撃|(?:ありえない|あらぬ|不自然な|おかしな|変な|逆の?)方向|変形|ねじ(?:れ|切)|潰れ|千切れ|ちぎれ|えぐ|貫|ただれ/;

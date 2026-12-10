@@ -1,0 +1,138 @@
+/* ★A2SEND1（2026-12-10・GPT #FUN1-21〜23・既定 OFF＝物語ごとの設定がある物語だけ。kill: localStorage v292DfixA2SEND1Off='1'）
+ * 「手直し版（A2）」の文章で書く物語の、本文の送信の中身を A2 の形に組み立て直す。
+ * - 有効になる条件（送信のたびに判定）: その物語の scene.a2send === 1 かつ Owner のアカウント（OWNERON1.owner()）かつ kill が無い。
+ *   scene の値や localStorage だけでは有効にしない。kill のときは設定を残したまま、今の送信で書く。
+ * - 置き場所: index.html で LEAN1 の直後に読む＝fetch の包みとしては、指示を足す部品（fix459・440・443・514・HEROVOICE1 など）より内側、
+ *   LEAN1・Vault の送信の関門より外側。外側の部品が足した文章生成用の指示は、ここで組み立て直すときに残らない。
+ *   messages と数値以外の項目（モデル名・Vault の chrStoryId など）はそのまま残す。
+ * - 組み立て（実機 run27・run28 で試した試験の仕掛け g2 と同じ）: 役割 5 行＋痛みの声 1 行／【キャラ属性】【口調】状態の人物の行／
+ *   【登場人物】【物語の出発点】世界設定の見出し・長期の記憶の見出し／これより前の出来事の控え／直近の本文と「> 入力」。0.7／0／0・900・stop「\n> 」。
+ * - 直近の本文は新しい回から文字数の上限（RECENT_BUDGET）まで、回の途中では切らない。最新の回は必ず入れ、それだけで上限を超えるときは送る写しの中だけ頭を削る（保存は変えない）。
+ *   送ってから返事までに物語・Owner・印が変わったら返事を使わない。入りきらない古い回は、
+ *   今の送信の earlierFacts（入力と数・持ち物の控え）と storySoFar で補う。長期の記憶の見出し（傷・関係・未解決・Memory Engine の呼び出し・知識）は、
+ *   今の送信が取得したものをそのまま残す（全保存データから独自に集め直さない）。
+ * - 組み立てに失敗したら、今の送信に黙って戻さない。送信を止め（ネットワークに出ない＝ターン・費用なし）、診断に理由を残す。
+ *   画面の失敗表示と入力の扱いは、送信が失敗したときの既存の流れに任せる。
+ */
+(function(){
+  var G = window;
+  if (G.__v292DfixA2SEND1) return;
+  var VER = 'a2send1-20261210c';
+  var RECENT_BUDGET = 8000;
+  var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
+  var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, last: null };
+  var INTERNAL = { a2send: 1 };   /* scene の内部の印は AI に渡さない（#FUN1-24 Q1） */
+  function docKey(){ try { var k = G.__chronicleDocumentStoryKey; if (typeof k === 'string' && k) return k; var q = new URL(G.location.href).searchParams.get('story'); return q ? 'q:' + q : null; } catch(e){ return null; } }
+  function ls(k){ try { return G.localStorage.getItem(k); } catch(e){ return null; } }
+  function killed(){ return ls('v292DfixA2SEND1Off') === '1'; }
+  function getS(){ try { return typeof G.__chronicleGetState === 'function' ? G.__chronicleGetState('a2send') : null; } catch(e){ return null; } }
+  function storyFlag(S){ try { return !!(S && S.scene && S.scene.a2send === 1); } catch(e){ return false; } }
+  /* Owner の判定は OWNERON1.owner()（{on, why} を返す）と、同じ答えのアカウント ID（fix893 /auth/me）。ID が取れなければ無効（#FUN1-25 Q1） */
+  function acct(){ try { var O = G.__v292DfixOWNERON1, r = (O && typeof O.owner === 'function') ? O.owner() : null; if (!r || r.on !== true) return null;
+    var F = G.__v292Dfix893, me = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; var a = me && me.accountId != null ? String(me.accountId) : '';
+    return (a && me.entitlement === 'owner' && me.status === 'active') ? a : null; } catch(e){ return null; } }
+  function owner(){ return acct() !== null; }
+  function active(){ if (killed()) return false; var S = getS(); if (!storyFlag(S)) return false; if (!docKey()) return false; if (!owner()) { st.inactiveOwner++; return false; } return true; }
+
+  var KEEP = ['【この場面の種', '【世界の掟】', '【呼称の固定】',
+              '【各キャラの永続状態', '【関係】', '【NPC間の関係】', '【記憶', '【要約】', '【過去に語られたこと'];
+  var LBL = { desc: '', personality: '性格', coreDesire: '望み', coreFear: '恐れ', wound: '過去の傷', gender: '性別', age: '年齢', role: '役割', speech: '口調', appearance: '外見', objective: '目的', tone: '雰囲気' };
+  function isMain(o){ return !!(o && o.method === 'POST' && typeof o.body === 'string' && o.body.indexOf('"messages"') >= 0 && (o.body.indexOf('─見本A（') >= 0 || o.body.indexOf('＜あなたの役割＞') >= 0 || o.body.indexOf('\\"currentInput\\"') >= 0)); }   /* 見本の文と、user JSON の currentInput（どちらか一方が将来変わっても判定が残る・#FUN1-24 ①） */
+  function flat(o, whole){ var out = []; for (var k in o){ if (k === 'name') continue; var v = o[k]; if (v == null || v === '') continue; if (typeof v === 'object'){ try { v = JSON.stringify(v); } catch(e){ continue; } } v = String(v); if (!whole && v.length > 400) v = v.slice(0, 400); var l = (LBL[k] !== undefined) ? LBL[k] : k; out.push((l ? l + ': ' : '') + v); } return out.join('／'); }
+  function untag(c){ return String(c || '').replace(/<say\b[^>]*>\s*([\s\S]*?)\s*<\/say>/g, function(_, q){ return /^[「『]/.test(q) ? q : '「' + q + '」'; }).replace(/<state\b[^>]*\/?>/g, '').replace(/<react\b[^>]*>[\s\S]*?<\/react>/g, '').replace(/<react\b[^>]*\/?>/g, '').replace(/<\/?say\b[^>]*>/g, '').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, ''); }
+  function inLine(kind, input){ input = String(input || '').replace(/^\s+|\s+$/g, ''); if (!input) return ''; if (/^続きを自然に進めてください/.test(input)) return '';
+    if (kind === 'DO') return '> あなたは' + input + (/[。！？!?]$/.test(input) ? '' : '。');
+    if (kind === 'SAY') return '> あなたは言う。「' + input.replace(/^「|」$/g, '') + '」';
+    if (kind === 'STORY') return '> ' + input; return ''; }
+  function role(hero){ var hn = hero ? ('（' + hero + '）') : '';
+    return 'あなたはテキストアドベンチャーの語り手です。プレイヤーが操作する主人公' + hn + 'を「あなた」と呼び、二人称の小説の文章で、物語の続きを書きます。\n'
+      + '・「> 」で始まる行はプレイヤーの入力です。その結果と、世界や人物の反応を書いてください。入力が無いときは、そのまま続きを書いてください。\n'
+      + '・入力にない主人公の重大な行動・決断は書かず、プレイヤーに残してください。\n'
+      + '・一度に書くのは400字前後。区切りのよいところで止めてください。\n'
+      + '・書くのは物語の本文だけです。見出し・タグ・箇条書き・解説は書きません。\n'
+      + '・骨が折れる・肉を裂かれる・深く斬られるほどの強い痛みを受けた人物は、その最初の一瞬だけ、抑えきれない叫びを「」の台詞に音のまま書きます（こらえる性格の人物は唸りや短い声）。それ以外の場面には当てません。'; }
+  /* 見出しで分けて、残す見出しだけ拾う（タグの書き方に触れる文は落とす） */
+  function sections(text, out){
+    var parts = String(text || '').split(/\n+(?=【[^】\n]{1,90}】)/), inW = false, inK = false;
+    parts.forEach(function(p){ var hd = (p.match(/^【[^】\n]{1,90}】/) || [''])[0]; if (!hd) return;
+      p = p.replace(/<say who>もこの一覧から選ぶ。/g, '').replace(/[^。\n]*<(say|react|state)\b[^。\n]*。/g, '').replace(/[^\n]*<(say|react|state)\b[^\n]*\n?/g, '').replace(/\s+$/, '');
+      if (hd.indexOf('【キャラ属性】') === 0){ out.attr = out.attr || p; return; }
+      if (hd.indexOf('【口調】') === 0){ out.tone = out.tone || p; return; }
+      if (hd.indexOf('【各キャラの現在の状態') === 0){ var ls2 = p.split('\n').filter(function(l, i){ return i === 0 || /^・[^｜\n]{1,24}｜/.test(l); }); if (ls2.length > 1) out.stSec = out.stSec || ls2.join('\n'); return; }
+      var on = false;
+      if (hd.indexOf('【世界設定・参照データ】') === 0) inW = true; if (inW) on = true; if (hd.indexOf('【世界設定ここまで】') === 0){ inW = false; on = true; }
+      if (hd.indexOf('【参考知識') === 0 && hd.indexOf('【参考知識ここまで】') !== 0) inK = true; if (inK) on = true; if (hd.indexOf('【参考知識ここまで】') === 0){ inK = false; on = true; }
+      if (!on) for (var i = 0; i < KEEP.length; i++){ if (hd.indexOf(KEEP[i]) === 0){ on = true; break; } }
+      if (on && p.replace(/^【[^】\n]{1,90}】/, '').trim() && out.seen.indexOf(hd) < 0){ out.keep.push(p); out.seen.push(hd); out.kn.push(hd.slice(0, 14)); } });
+  }
+  function build(body){
+    var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
+    ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
+    var cut = usr.indexOf('\n\n━━━'), js = cut >= 0 ? usr.slice(0, cut) : usr, uTail = cut >= 0 ? usr.slice(cut) : '';
+    var uo = null; try { uo = JSON.parse(js); } catch(e){ uo = null; }
+    var sec = { attr: '', tone: '', stSec: '', keep: [], seen: [], kn: [] };
+    sections(sys, sec); sections(uTail, sec);
+    if (!sec.attr){ var mw = /【whoに使う名前】[^\n]*?書く：([^。\n]+)。/.exec(sys); if (mw) sec.attr = '【キャラ属性】\n' + mw[1].split('／').map(function(n){ return '・' + n.replace(/^\s+|\s+$/g, ''); }).join('\n'); }
+    var castTxt = '', sceneTxt = '', hero = '', names = [], seen = {};
+    if (uo && uo.cast){ var c = uo.cast, pr = c.protagonist || c.hero || null; if (pr && pr.name) hero = String(pr.name); if (pr){ castTxt += '主人公（あなた）' + (pr.name ? '・' + pr.name : '') + ': ' + flat(pr, 1) + '\n'; }
+      (c.npcs || []).forEach(function(n){ if (n && n.name){ castTxt += n.name + ': ' + flat(n, 1) + '\n'; seen[n.name] = 1; names.push(String(n.name)); } }); }
+    var S = getS();
+    try { ((S && S.cast && S.cast.npcs) || []).forEach(function(n){ if (!n || !n.name) return; if (names.indexOf(String(n.name)) < 0) names.push(String(n.name)); if (seen[n.name]) return; castTxt += n.name + ': ' + flat({ desc: n.desc, personality: n.personality, speech: n.speech, gender: n.gender, age: n.age, role: n.role }) + '\n'; });
+      if (!hero && S && S.cast && S.cast.hero && S.cast.hero.name) hero = String(S.cast.hero.name); } catch(e){}
+    if (!hero) throw new Error('no-hero');
+    /* 【キャラ属性】が無い物語（性別などの情報が無く fix366 が足さない）は、登場人物の名前の一覧で作る（記録係が名前の表として読む） */
+    if (!sec.attr) sec.attr = '【キャラ属性】\n' + [hero].concat(names).map(function(n){ return '・' + n; }).join('\n');
+    /* 【呼称の固定】は fix459（外側）が【話者】へまとめて消すので、無ければ同じ文で作る（試験 A2G では fix459 を止めていたので、この見出しがそのまま残っていた） */
+    if (sec.seen.indexOf('【呼称の固定】') < 0){ var hl = [hero].concat(names), mh = /既出の存在は必ずこの呼称で呼ぶ:\s*([^。\n]+)。/.exec(sys);
+      if (mh) mh[1].split(/[、,]/).forEach(function(x){ x = x.trim(); if (x && hl.indexOf(x) < 0) hl.push(x); });
+      sec.keep.unshift('【呼称の固定】既出の存在は必ずこの呼称で呼ぶ: ' + hl.join('、') + '。同じ存在に別の呼称を作らない。本当に新しい存在にだけ新しい呼称を付ける。'); sec.seen.push('【呼称の固定】'); sec.kn.unshift('【呼称の固定】'); }
+    if (uo && uo.scene && typeof uo.scene === 'object'){ for (var k in uo.scene){ if (INTERNAL[k]) continue; var v = uo.scene[k]; if (v == null || v === '') continue; if (typeof v === 'object'){ try { v = JSON.stringify(v); } catch(e){ continue; } } sceneTxt += ((LBL[k] !== undefined && LBL[k]) ? LBL[k] : k) + ': ' + String(v) + '\n'; } }   /* 通常の送信と同じく丸ごと（切ると世界設定が欠ける・#FUN1-24 Q1） */
+    var turns = (S && S.turns) || [];
+    if (names.length && !turns.length) sceneTxt += '一緒にいる人物: ' + names.join('・') + '（物語の始まりから、あなたと一緒に行動している）\n';
+    /* 直近の本文: 最新の回は必ず入れ、それより前は回ごとに上限まで（回の途中では切らない）。最新の回だけで上限を超えるときは、
+       送る写しの中だけ頭を削って末尾を残す（保存された本文は変えない・#FUN1-24 Q3） */
+    var blocks = [], total = 0, from = turns.length;
+    function tailTo(il0, nar, cap){ var room = cap - (il0 ? il0.length + 2 : 0) - 4; return (il0 ? il0 + '\n\n' : '') + '……' + nar.slice(nar.length - Math.max(room, 0)) + '\n\n'; }
+    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText), nar = untag(t.narrative), b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n';
+      if (!blocks.length){ var cap0 = RECENT_BUDGET - (i > 0 ? PREV_RES : 0); if (b.length > cap0){ b = tailTo(il0, nar, cap0); st.trimmed++; } }
+      else if (blocks.length === 1){ if (total + b.length > RECENT_BUDGET){ b = tailTo(il0, nar, RECENT_BUDGET - total); st.trimmed++; blocks.unshift(b); total += b.length; from = i; break; } }
+      else if (total + b.length > RECENT_BUDGET) break;
+      blocks.unshift(b); total += b.length; from = i; }
+    var hist = blocks.join(''), older = '';
+    if (from > 0 && uo){   /* 入りきらない古い回: 今の送信の控え（earlierFacts の該当する回の行と storySoFar） */
+      var items = (uo.earlierFacts && Array.isArray(uo.earlierFacts.items)) ? uo.earlierFacts.items : [];
+      var lines = items.filter(function(x){ var m = /^(\d+)ターン目/.exec(String(x)); return !m || +m[1] <= from; }).map(function(x){ return '・' + String(x).slice(0, 200); });
+      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + uo.storySoFar.slice(0, 400));
+      if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
+    }
+    var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = String(cur.text || ''), il = inLine(kind, inp); if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
+    var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
+    var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
+      + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
+      + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。');
+    j.messages = [{ role: 'system', content: SYS }, { role: 'user', content: USR }];
+    j.temperature = 0.7; j.frequency_penalty = 0; j.presence_penalty = 0; j.max_tokens = 900; j.stop = ['\n> '];
+    return { body: JSON.stringify(j), info: { kind: kind || (turns.length ? 'CONT' : 'OPEN'), turns: turns.length, recentFrom: from, recentChars: total, olderLines: older ? older.split('\n').length - 3 : 0, sysLen: SYS.length, usrLen: USR.length, kept: sec.kn, st: sec.stSec ? sec.stSec.split('\n').length - 1 : 0 } };
+  }
+  var of = G.fetch;
+  if (typeof of === 'function'){
+    G.fetch = function(u, o){
+      var main = false; try { main = isMain(o); } catch(e){}
+      if (!main || !active()) return of.apply(this, arguments);
+      st.active++;
+      var b; try { b = build(o.body); }
+      catch(e){ st.fail++; st.last = { t: Date.now(), ok: false, why: String(e && e.message || e).slice(0, 80) }; try { console.warn('[A2SEND1] build failed:', st.last.why); } catch(_){}
+        var err = new Error('A2SEND1_BUILD_FAILED: ' + st.last.why); err.a2send = true; return Promise.reject(err); }
+      st.built++; st.last = { t: Date.now(), ok: true, info: b.info };
+      var o2 = {}; for (var k in o) o2[k] = o[k]; o2.body = b.body;
+      /* 送ってから返事が来るまで、同じ物語・同じ Owner・同じ印のままか（#FUN1-24 Q1）。変わっていたら返事を使わない */
+      var k0 = docKey(), a0 = acct();
+      return of.call(this, u, o2).then(function(r){
+        var ok = docKey() === k0 && a0 !== null && acct() === a0 && storyFlag(getS()) && !killed();
+        if (ok) return r;
+        st.ctxChanged++; st.last = { t: Date.now(), ok: false, why: 'context-changed' };
+        var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; });
+    };
+  }
+  G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; } };
+})();
