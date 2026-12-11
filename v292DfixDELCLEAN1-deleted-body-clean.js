@@ -23,6 +23,16 @@
  *      at は数で未来すぎない・bodyPreserved は真偽値・行の deletedAt === at・行の deleteOpId === ('dl2_' | 'dl2r_') + id + '_' + at
  *      （fix587 dl2ApplyLocked が同じ時刻 now から 3 つを作る＝ほかの経路では揃わない）
  *   4  serverTombstone.localState が null、または dp1 === 'CONTENT_EQUAL'（その時の確認としてだけ数える。その後は 6 で別に確かめる）
+ *      ★r2（GPT #FUN1-36 Q1・Owner 2026-12-11 14:32）explicitDirty: Vault でない物語で、source==='dl2-delete'（この端末の DL2 シートでの明示的な削除）・
+ *      localState が DIRTY_LOCAL / DIVERGED・dp1 なし・bodyPreserved===true（今の本文は削除の時に残したもの）なら 4 を通す。そのとき
+ *      6 は「今の印がある・状態が削除の時と同じ・updatedAt ≤ at・送信中でない・FREE2 の証明（同じ rev の mk）があれば印の指紋が同じ」を求め、
+ *      墓標の後の痕跡（f911 / f697p / rescue / dl2conflict / fix750 / 開いた計画 / IndexedDB の下書き〔fix781・SAVEQ1〕/ 送信中）は今までどおり残す。
+ *      9 はサーバーの行（200・id・deleted・authority・rev ≥ 墓標の rev・locked でない）だけを見て、ターン数・内容・hash の違いでは止めない
+ *      （未同期の部分を含めて消すのが Owner の判断）。localState null の hash 不一致・dl2-receive・墓標なし・Vault は変えない。
+ *      dryRun は candidates.normal.explicitDirty、runOne は explicitDirty:true で別に数える。kill: v292DfixDELCLEAN1EDOff='1'
+ *      ★r2b（GPT #FUN1-38 Q2）: Owner が承認した物語だけ＝localStorage v292DfixDELCLEAN1EDIds（id の JSON 配列・最大 50）に載る id だけ。
+ *      鍵なし・空 → r1 と同じ。形が違う → 'ed-list-bad'。載っていない → 'not-in-ed-list'。Lock の中で読み直し、外れたら 'explicit-changed'。
+ *      dryRun は candidates.normal.explicitDirty.ids（照合用の id だけ）と edList {n, bad} を返す（status も edList を返す）
  *   5  所有者: iso2 の記録 v292iso2_slotown.s[id] があり、c が今のアカウントの印・w は無いか同じ（無い・読めない・違う → 残す）。
  *      ★例外は OWNER_APPROVED_TAGS（Owner が承認した Owner 自身の試験用アカウントの印）: c と（あれば）w がどちらもその 1 つの印なら通す
  *      （dryRun の candidates.*.approvedTag・runOne の approvedTag で別に数える）。2〜9 はそのまま
@@ -57,8 +67,29 @@
 (function (root) {
   'use strict';
   if (root.__v292DfixDELCLEAN1) return;
-  var VER = 'DELCLEAN1-r1';
+  var VER = 'DELCLEAN1-r2';
   var KILL = 'v292DfixDELCLEAN1Off', RUN_ON = 'v292DfixDELCLEAN1RunOn';
+  /* ★r2（GPT #FUN1-36 Q1 GO_WITH_FIXES・Owner 判断 2026-12-11 14:32）: この端末の DL2 シートで「明示的に」削除した物語
+     （fix587 acceptServerTombstone allowDirty:true → serverTombstone.source='dl2-delete'・localState DIRTY_LOCAL / DIVERGED）が
+     この端末に残した本文は、未同期の部分も含めて消してよい（explicitDirty）。条件は judge の ★r2 の説明。
+     kill: localStorage v292DfixDELCLEAN1EDOff='1' → r1 と同じ判断（'tomb-local-state' で残す）。 */
+  var ED_OFF = 'v292DfixDELCLEAN1EDOff', ED_STATES = { DIRTY_LOCAL: 1, DIVERGED: 1 }, F2_KEY = 'v292DfixFREE2_proofs';
+  /* ★r2b（GPT #FUN1-38 Q2 GO_WITH_FIXES）: explicitDirty は全員の一般則にしない。Owner が承認した物語だけ＝実行時の一覧
+     localStorage v292DfixDELCLEAN1EDIds（物語 id の JSON 配列・最大 50・各 /^[A-Za-z0-9]+$/）に載っている id だけ。このファイルに id は書かない。
+     ・鍵が無い／空の配列 → explicitDirty は常に false（r1 と同じ判断・'tomb-local-state'）
+     ・形が違う（JSON でない・配列でない・51 件以上・形の違う id）→ 条件を満たす物語も 'ed-list-bad' で残す（fail-closed）
+     ・一覧はあるがその id が無い → 条件を満たす物語は 'not-in-ed-list' で残す（照合のため別の理由コード）
+     ・Lock の中で一覧を読み直し、外れていれば 'explicit-changed' で止める */
+  var ED_IDS = 'v292DfixDELCLEAN1EDIds', ED_MAX = 50, ED_ID_RE = /^[A-Za-z0-9]+$/;
+  function edList() {
+    var raw = rawGet(ED_IDS); RD.metaReads++;
+    if (raw == null) return { ids: {}, n: 0, bad: false, set: false };
+    var a = J(raw, undefined);
+    if (!isArr(a) || a.length > ED_MAX) return { ids: {}, n: 0, bad: true, set: true };
+    var ids = {}, n = 0;
+    for (var i = 0; i < a.length; i++) { if (typeof a[i] !== 'string' || !ED_ID_RE.test(a[i])) return { ids: {}, n: 0, bad: true, set: true }; if (ids[a[i]] !== 1) { ids[a[i]] = 1; n++; } }
+    return { ids: ids, n: n, bad: false, set: n > 0 };
+  }
   var INTENT = 'deleted-body-clean';
   var ID_RE = /^s[0-9a-z]{8,10}$/, PROTECT = { smv6r10s7u9: 1 };   /* STORE1b / DL2 と同じ */
   var OPEN_LOCK = 'chronicle:story-open:', MAT_LOCK = 'chronicle:cc2:materialization:v1';
@@ -99,6 +130,14 @@
   function fnv(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; } return (h >>> 0).toString(36); }
   function hsh(s) { var h = 0; s = String(s); for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return Math.abs(h).toString(36); }
   function tagOf(raw) { return 'o' + fnv(raw) + hsh(raw); }
+  function h53(str) {   /* STORE1b h53 と同じ（FREE2 の証明 mk = 削除の時の印の指紋と比べるだけ） */
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16) + ':' + (h1 >>> 0).toString(16);
+  }
+  function edOn() { return lsg(ED_OFF) !== '1'; }
 
   /* ---- 依存 ---- */
   function onHome() { try { return /(^|\/)home(\.html)?$/.test(String(root.location.pathname || '')); } catch (e) { return false; } }
@@ -146,7 +185,7 @@
 
   /* ---- 一度に読む端末の状態（同期・値は印だけ）---- */
   function snapshot(a0, te) {
-    var cx = { ok: true, why: null, now: Date.now(), a0: a0, te: te, keys: {}, keyArr: [], rows: {}, meta: null, conf: null, confBad: false, pend: null, pendBad: false, mat: null, matBad: false, stamps: null, stampsBad: false };
+    var cx = { ok: true, why: null, now: Date.now(), a0: a0, te: te, ed: edList(), keys: {}, keyArr: [], rows: {}, meta: null, conf: null, confBad: false, pend: null, pendBad: false, mat: null, matBad: false, stamps: null, stampsBad: false };
     cx.keyArr = keyList(); for (var i = 0; i < cx.keyArr.length; i++) cx.keys[cx.keyArr[i]] = 1;
     var raw = readMeta('chr6_slots_meta'), m = J(raw || '[]', null);
     if (!isArr(m)) { cx.ok = false; cx.why = 'meta-unreadable'; return cx; }
@@ -188,7 +227,7 @@
   }
 
   /* ---- 正規の確定削除の墓標か（3・4）---- */
-  function tombCheck(id, row, now) {
+  function tombCheck(id, row, now, ed) {
     var T = root.__v292Dfix579, v = null;
     try { v = T.validate({ id: row.id, deleted: row.deleted, deleteOpId: row.deleteOpId, lifecycleVersion: row.lifecycleVersion }); } catch (e) { v = null; }
     if (!v || v.ok !== true) return 'tomb-invalid';
@@ -202,14 +241,14 @@
     if (typeof st.bodyPreserved !== 'boolean') return 'tomb-not-regular';
     if (row.deletedAt !== st.at || String(row.deleteOpId) !== SRC_PREFIX[st.source] + id + '_' + st.at) return 'tomb-not-regular';
     if (st.localState != null) {
-      if (!(st.dp1 === 'CONTENT_EQUAL' && typeof st.localState === 'string' && own(UNSYNCED_LOCAL, st.localState))) return 'tomb-local-state';
+      if (!(st.dp1 === 'CONTENT_EQUAL' && typeof st.localState === 'string' && own(UNSYNCED_LOCAL, st.localState)) && ed !== true) return 'tomb-local-state';
     }
     return null;
   }
   /* ---- ローカルの関門（同期）。{ why, kind, body } ---- */
   function localJudge(id, cx) {
     id = String(id);
-    var out = { why: null, kind: null, body: false, approvedTag: false };
+    var out = { why: null, kind: null, body: false, approvedTag: false, explicitDirty: false, edHold: null };
     function no(w) { out.why = w; return out; }
     if (!ID_RE.test(id)) return no('id-shape');
     if (PROTECT[id] === 1) return no('protected');
@@ -221,8 +260,19 @@
     if (!out.body) return no('nothing-left');                      /* 片づけ済み・もともと無い（HOLD ではない） */
     if (out.kind === 'unknown') return no('vault-state-unknown');
     if (out.kind === 'passcode') return no('passcode');
-    var row = r.row, tw = tombCheck(id, row, cx.now); if (tw) return no(tw);
+    var row = r.row, st0 = row.serverTombstone;
+    /* ★r2 explicitDirty の候補: 普通の物語・この端末のシートでの明示的な削除（source dl2-delete）・削除の時の印が DIRTY_LOCAL / DIVERGED・
+       削除の時に本文がこの端末にあった（bodyPreserved===true＝今の本文はその時に残したもの）。dp1 の墓標はこれまでどおり（ここを通らない） */
+    var ed = edOn() && out.kind === 'normal' && !!st0 && typeof st0 === 'object' && st0.source === 'dl2-delete' && typeof st0.localState === 'string' &&
+             ED_STATES[st0.localState] === 1 && st0.dp1 == null && st0.bodyPreserved === true;
+    /* ★r2b: 一覧が無い・空 → r1 と同じ（ed にしない）。形が違う・載っていない → ほかの条件を全部確かめた上で最後に残す（edHold） */
+    var el = cx.ed || { set: false };
+    if (ed && !el.bad && !el.set) ed = false;
+    else if (ed && el.bad) out.edHold = 'ed-list-bad';
+    else if (ed && el.ids[id] !== 1) out.edHold = 'not-in-ed-list';
+    var tw = tombCheck(id, row, cx.now, ed); if (tw) return no(tw);
     var st = row.serverTombstone;
+    out.explicitDirty = ed && st.localState != null && !out.edHold;
     if (st.bodyPreserved === false) return no('body-after-tomb');   /* 削除の時に無かった本文が今ある */
     /* 5 所有者 */
     if (cx.stampsBad) return no('owner-record-unreadable');
@@ -244,6 +294,10 @@
       if (typeof mo.updatedAt !== 'number' || !isFinite(mo.updatedAt)) return no('marker-unknown');
       if (mo.updatedAt > st.at) return no('marker-after-tomb');   /* 削除の後に印が書かれた（世代・状態・送信） */
       if (st.localState == null ? mo.state !== 'CLEAN' : mo.state !== st.localState) return no('unsynced');
+      if (ed) {   /* ★r2: 世代が削除の時から変わっていないこと。FREE2 の証明（削除の時の印の指紋 mk・同じ rev）があればそれと 1 文字も違わないこと。無ければ updatedAt ≤ at（上）に頼る */
+        var pf = J(readMeta(F2_KEY), null), pp = (pf && typeof pf === 'object' && !isArr(pf) && own(pf, id)) ? pf[id] : null;
+        if (pp && typeof pp === 'object' && pp.rev === st.rev && typeof pp.mk === 'string' && pp.mk !== h53(readMeta(mkK) || '')) return no('marker-after-tomb');
+      }
     } else if (st.localState != null) return no('marker-missing');
     if (cx.keys['v292Dfix402_f911_' + id] === 1) return no('stash');
     if (cx.keys['v292Dfix402_f697p_' + id] === 1) return no('journal');
@@ -286,7 +340,7 @@
               if (typeof os.getAllKeys !== 'function') { db.close(); return fin({ ok: false }); }
               RD.idbKeyLists++;
               var g = os.getAllKeys();
-              g.onsuccess = function () { var ids = {}, ks = g.result || []; for (var j = 0; j < ks.length; j++) { var k = String(ks[j]), p = k.indexOf('_'); if (p > 0) ids[k.slice(0, p)] = 1; else ids['?'] = 1; } try { db.close(); } catch (e) {} fin({ ok: true, ids: ids }); };
+              g.onsuccess = function () { var ids = {}, ks = g.result || []; for (var j = 0; j < ks.length; j++) { var k = String(ks[j]), m = /^saveq1_([A-Za-z0-9]+)_/.exec(k) || /^([A-Za-z0-9]+)_/.exec(k); if (m && m[1] !== 'saveq1') ids[m[1]] = 1; else ids['?'] = 1; } try { db.close(); } catch (e) {} fin({ ok: true, ids: ids }); };   /* ★r2: SAVEQ1 の控え（saveq1_<id>_…）も物語 id で数える。形の分からないキー → 全部止める */
               g.onerror = function () { try { db.close(); } catch (e) {} fin({ ok: false }); };
             } catch (e) { try { db.close(); } catch (e2) {} fin({ ok: false }); }
           };
@@ -329,7 +383,7 @@
       try { W.getStoryV2Once(String(id), function (x, err) { res(err ? null : x); }); } catch (e) { res(null); }
     });
   }
-  function contentCheck(id, row, kind) {
+  function contentCheck(id, row, kind, ed) {
     if (kind !== 'normal') return Promise.resolve('content-check-refused');   /* 呼ばれない（呼ばれても読まない） */
     var st = row.serverTombstone;
     return getStory(id).then(function (r) {
@@ -343,6 +397,7 @@
       if (j.deleted !== true) return 'server-live';
       if (j.authority !== 'shadow' && j.authority !== 'canonical') return 'server-authority';
       if (typeof j.rev !== 'number' || j.rev < st.rev) return 'server-rev';
+      if (ed === true) return null;   /* ★r2 explicitDirty: 端末の未同期の部分（ターンが多い・内容が違う）は承知の上の削除（Owner 判断）。サーバーの行の確認（上）だけ */
       var rec = j.record, b = rec && rec.body;
       if (!rec || rec.deleted !== true || !b || !isArr(b.turns)) return null;   /* 本文を持たない墓標: serverTombstone を根拠に通す（GPT Q3） */
       var rv = readNormal(id, 'chr6_slot_' + id, 'normal'), lb = J(rv.v, null); rv = null;
@@ -370,7 +425,7 @@
     return p.then(function (h) {
       if (h !== false) { lj.why = (h === true) ? 'open-in-tab' : 'locks-unavailable'; return lj; }
       if (lj.kind === 'vault') return lj;                           /* Vault: 値を読まない・通信しない */
-      return contentCheck(id, cx.rows[id].row, lj.kind).then(function (cw) { if (cw) lj.why = cw; return lj; });
+      return contentCheck(id, cx.rows[id].row, lj.kind, lj.explicitDirty || !!lj.edHold).then(function (cw) { if (cw) lj.why = cw; else if (lj.edHold) lj.why = lj.edHold; return lj; });   /* ★r2b: ほかを全部満たした後で、一覧に無い／一覧が壊れている */
     });
   }
   function prepare() {
@@ -419,9 +474,9 @@
     if (lsg(KILL) === '1') return Promise.resolve({ v: VER, code: 'off' });
     var t0 = Date.now(), rd0 = JSON.parse(JSON.stringify(RD));
     return prepare().then(function (cx) {
-      var res = { v: VER, code: 'dry', at: t0, enabled: lsg(RUN_ON) === '1', global: null,
+      var res = { v: VER, code: 'dry', at: t0, enabled: lsg(RUN_ON) === '1', global: null, edList: (function () { var e = edList(); return { n: e.n, bad: e.bad }; })(),
                   tombstones: { normal: 0, vault: 0, unknown: 0, passcode: 0 },
-                  candidates: { normal: { n: 0, chars: 0, approvedTag: { n: 0, chars: 0 } }, vault: { n: 0, chars: 0, approvedTag: { n: 0, chars: 0 } } },
+                  candidates: { normal: { n: 0, chars: 0, approvedTag: { n: 0, chars: 0 }, explicitDirty: { n: 0, chars: 0, ids: [] } }, vault: { n: 0, chars: 0, approvedTag: { n: 0, chars: 0 }, explicitDirty: { n: 0, chars: 0 } } },
                   held: { normal: { n: 0, chars: 0, byReason: {} }, vault: { n: 0, chars: 0, byReason: {} }, unknown: { n: 0, chars: 0, byReason: {} } },
                   noBody: { normal: 0, vault: 0, unknown: 0 }, stage2: null, reads: null, proof: null };
       if (cx.global) { res.code = 'global'; res.global = cx.global; res.reads = delta(rd0); res.proof = proofOf(res.reads); last.dry = res; return res; }
@@ -434,7 +489,7 @@
           kinds[id] = kd; bump(res.tombstones, kd === 'vault' || kd === 'normal' || kd === 'passcode' ? kd : 'unknown');
           if (!j.body) { res.noBody[cls]++; return next(); }
           var n = lenOnly('chr6_slot_' + id, cls !== 'normal');
-          if (!j.why) { var cc = res.candidates[cls === 'unknown' ? 'vault' : cls]; cc.n++; cc.chars += n > 0 ? n : 0; if (j.approvedTag) { cc.approvedTag.n++; cc.approvedTag.chars += n > 0 ? n : 0; } }
+          if (!j.why) { var cc = res.candidates[cls === 'unknown' ? 'vault' : cls]; cc.n++; cc.chars += n > 0 ? n : 0; if (j.approvedTag) { cc.approvedTag.n++; cc.approvedTag.chars += n > 0 ? n : 0; } if (j.explicitDirty) { cc.explicitDirty.n++; cc.explicitDirty.chars += n > 0 ? n : 0; if (cc.explicitDirty.ids) cc.explicitDirty.ids.push(id); } }
           else { var h = res.held[cls]; h.n++; h.chars += n > 0 ? n : 0; bump(h.byReason, j.why); }
           return next();
         });
@@ -461,7 +516,7 @@
     if (lsg(RUN_ON) !== '1') return Promise.resolve({ v: VER, code: 'not-enabled' });
     if (busy) return Promise.resolve({ v: VER, code: 'busy' });
     busy = true;
-    var out = { v: VER, code: null, kind: null, removed: 0, tried: 0, approvedTag: false, at: Date.now() };
+    var out = { v: VER, code: null, kind: null, removed: 0, tried: 0, approvedTag: false, explicitDirty: false, at: Date.now() };
     function fin(c) { out.code = c; return out; }
     return prepare().then(function (cx) {
       if (cx.global) return fin(cx.global);
@@ -471,15 +526,15 @@
         var id = ids[i++];
         return judgeFull(id, cx, cx.ib, null).then(function (j) {
           if (j.why) { if (!firstWhy) firstWhy = j.why; return next(); }
-          out.tried++; out.kind = j.kind; out.approvedTag = !!j.approvedTag;
-          return cleanOne(id, cx, j.kind, !!j.approvedTag).then(function (c) { if (c === 'cleaned') out.removed = 1; return fin(c); });
+          out.tried++; out.kind = j.kind; out.approvedTag = !!j.approvedTag; out.explicitDirty = !!j.explicitDirty;
+          return cleanOne(id, cx, j.kind, !!j.approvedTag, !!j.explicitDirty).then(function (c) { if (c === 'cleaned') out.removed = 1; return fin(c); });
         });
       }
       return next();
-    }).then(function (x) { busy = false; last.run = { at: x.at, code: x.code, kind: x.kind, removed: x.removed, approvedTag: x.approvedTag }; return x; },
+    }).then(function (x) { busy = false; last.run = { at: x.at, code: x.code, kind: x.kind, removed: x.removed, approvedTag: x.approvedTag, explicitDirty: x.explicitDirty }; return x; },
             function () { busy = false; return fin('threw'); });
   }
-  function cleanOne(id, cx0, kind0, ap0) {
+  function cleanOne(id, cx0, kind0, ap0, ed0) {
     var key = 'chr6_slot_' + id, a0 = cx0.a0;
     return lockHeld(id).then(function (h) {
       if (h !== false) return h === true ? 'open-in-tab' : 'locks-unavailable';
@@ -491,9 +546,11 @@
           var cx1 = snapshot(a1, te); if (!cx1.ok) return cx1.why;
           return idbDraftIds().then(function (ib) {
             return judgeFull(id, cx1, ib, { inLock: true }).then(function (j) {
+              if (ed0 && (j.why === 'not-in-ed-list' || j.why === 'ed-list-bad' || j.why === 'tomb-local-state')) return 'explicit-changed';   /* ★r2b: Lock の中で一覧から外れた */
               if (j.why) return j.why;
               if (j.kind !== kind0) return 'vault-state-changed';
               if (!!j.approvedTag !== ap0) return 'owner-changed';
+              if (!!j.explicitDirty !== ed0) return 'explicit-changed';
               var mk1 = cx1.keys['v292Dfix402_f781g_' + id] === 1 ? readMeta('v292Dfix402_f781g_' + id) : null, row1 = cx1.rows[id].rowStr;
               return who().then(function (a2) {
                 if (!a2 || a2 !== a0) return 'principal-changed';
@@ -501,9 +558,13 @@
                   /* ここから同期だけ（await なし） */
                   var g2 = globalSync(); if (g2) return g2;
                   var cx2 = snapshot(a2, te); if (!cx2.ok) return cx2.why;
-                  var l2 = localJudge(id, cx2); if (l2.why) return l2.why;
+                  var l2 = localJudge(id, cx2);
+                  if (ed0 && (l2.why === 'tomb-local-state' || (!l2.why && !l2.explicitDirty))) return 'explicit-changed';
+                  if (l2.why) return l2.why;
+                  if (l2.edHold) return ed0 ? 'explicit-changed' : l2.edHold;
                   if (l2.kind !== kind0) return 'vault-state-changed';
                   if (!!l2.approvedTag !== ap0) return 'owner-changed';
+                  if (!!l2.explicitDirty !== ed0) return 'explicit-changed';
                   if (cx2.rows[id].rowStr !== row1) return 'meta-changed';
                   var mk2 = cx2.keys['v292Dfix402_f781g_' + id] === 1 ? readMeta('v292Dfix402_f781g_' + id) : null;
                   if (mk2 !== mk1) return 'marker-changed';
@@ -541,8 +602,8 @@
     explain: function (id) {
       if (lsg(KILL) === '1') return Promise.resolve({ code: 'off' });
       return prepare().then(function (cx) { if (cx.global) return { code: 'global', why: cx.global };
-        return judgeFull(String(id), cx, cx.ib, null).then(function (j) { return { code: j.why ? 'held' : (j.body ? 'candidate' : 'nothing-left'), why: j.why, kind: j.kind, approvedTag: !!j.approvedTag }; }); }); },
-    status: function () { return { v: VER, killed: lsg(KILL) === '1', enabled: lsg(RUN_ON) === '1', busy: busy, reads: JSON.parse(JSON.stringify(RD)), last: JSON.parse(JSON.stringify(last)) }; },
+        return judgeFull(String(id), cx, cx.ib, null).then(function (j) { return { code: j.why ? 'held' : (j.body ? 'candidate' : 'nothing-left'), why: j.why, kind: j.kind, approvedTag: !!j.approvedTag, explicitDirty: !!j.explicitDirty }; }); }); },
+    status: function () { return { v: VER, killed: lsg(KILL) === '1', enabled: lsg(RUN_ON) === '1', explicitDirtyOn: edOn(), edList: (function () { var e = edList(); return { n: e.n, bad: e.bad }; })(), busy: busy, reads: JSON.parse(JSON.stringify(RD)), last: JSON.parse(JSON.stringify(last)) }; },
     /* fix660 の 'deleted-body-clean' だけが呼ぶ（削除の 1 回のあいだだけ値を返す） */
     _binding: function () { return ARM ? { key: ARM.key, storyId: ARM.storyId, runId: ARM.runId } : null; }
   };
