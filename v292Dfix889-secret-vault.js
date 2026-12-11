@@ -756,6 +756,7 @@
     VIS.inflight = true;
     stats.list++;
     post({ op: 'listshadow' }, function (r, err) {
+      VIS.httpStatus = (r && typeof r.status === 'number') ? r.status : 0;   /* ★CSRF1: 表示の文を選ぶためだけに覚える（判定には使わない） */
       if (err || !okOf(r)) { settleOffline(err || codeOf(r) || 'BAD_RESPONSE'); if (cb) cb(); return; }
       var vis = idsOf(r.j);
       var tok = session();
@@ -805,8 +806,28 @@
     var s = canonState();
     if (s === 'ready') return '';
     if (s === 'noauth') return MSG_NOAUTH_CANON;
-    if (s === 'offline') return MSG_OFFLINE_CANON;
+    if (s === 'offline') return offlineText();
     return MSG_CHECKING;
+  }
+  /* ★CSRF1（storestore 段 1d・kill v292DfixCSRF1Off='1'）: 「届かなかった」理由が Worker の CSRF 403（= 正式でない入口。
+     2 つ目の *.pages.dev など）なら「オフライン」とは言わない。正式な入口は v292DfixS1 の OFFICIAL（officialUrl）から読む（ここに URL を書かない）。
+     理由の分からない 403 は「サーバーが保存を拒否しました」（入口違いとは言わない）。本当のオフライン（NETWORK）・他の理由は従来の文のまま。
+     表示だけ: 通信・判定・認可・非公開情報・転送先は 1 行も変えない（officialUrl は既存コードの定数からだけ作る）。 */
+  function officialHost() {
+    try { var S1 = window.__v292DfixS1; if (!S1 || typeof S1.officialUrl !== 'function') return null;
+          var m = /^https?:\/\/([^\/?#]+)/i.exec(String(S1.officialUrl({ pathname: '/', search: '', hash: '' }) || ''));
+          return m ? m[1].toLowerCase() : null; } catch (e) { return null; }
+  }
+  var MSG_SERVER_REFUSED = 'サーバーが保存を拒否しました';
+  function offlineText() {
+    try {
+      if (lsg('v292DfixCSRF1Off') === '1') return MSG_OFFLINE_CANON;
+      if (VIS.code === 'NETWORK') return MSG_OFFLINE_CANON;                 /* 本当に届かない */
+      if (VIS.code !== 'CSRF') return (VIS.httpStatus === 403) ? MSG_SERVER_REFUSED : MSG_OFFLINE_CANON;   /* 403 で理由が分からない */
+      var oh = officialHost(), here = String(location.host || '').toLowerCase();
+      if (!oh || oh === here) return MSG_SERVER_REFUSED;                   /* 入口違いと言い切れない CSRF（正式な入口・正式な入口が分からない） */
+      return 'このアドレスからはクラウドに接続できません。いつものアドレス（' + oh + '）から開いてください。';
+    } catch (e) { return MSG_OFFLINE_CANON; }
   }
 
   /* この行をいま描いてよいか。★「分からない」は描かない側へ倒す。 */
@@ -2160,7 +2181,7 @@
                                          manifestRows: (NS.man ? Object.keys(NS.man).length : -1) }; },
     limit: function () { return { code: LIMIT.code, retryAfterMs: LIMIT.retryAfterMs, keepLocal: LIMIT.keepLocal, count: LIMIT.count }; },
     status: function () {
-      return { uiOff: uiOff(), v: 7.8, state: VIS.state, canon: canonState(), open: VIS.open, unlocked: !!session(),
+      return { uiOff: uiOff(), v: 7.8, state: VIS.state, code: VIS.code, httpStatus: VIS.httpStatus || 0, canon: canonState(), open: VIS.open, unlocked: !!session(),
                hidden: Object.keys(VIS.hidden).length, visible: Object.keys(VIS.visible).length,
                loggedIn: loggedIn(), fetchWrapped: fetchWrapped,
                backfill: { running: backfill.running, left: backfill.queue.length, done: backfill.done,

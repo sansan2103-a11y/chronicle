@@ -36,7 +36,7 @@
   var lowWarnedAt = 0;
 
   var PROBE_KEY = '__v543hp';
-  function note(key, size, err){
+  function note(key, size, err, val){
     try {
       /* ★fix543b(実機で発覚): 空き容量の推定は setItem を意図的に失敗させて測るので、
          そのプローブ自身の失敗を数えてしまっていた(実測: failures=34 が全部プローブ)。
@@ -63,8 +63,13 @@
           toast('このターンを保存できませんでした（保存領域の空き不足）。このままだと進行が失われます。', true);
         }
         unsaved.count++;
+        /* ★SAVEQ1(段1a・kill v292DfixSAVEQ1Off='1'): 保存が失敗したら空き容量の 60 秒キャッシュを捨てる
+           （実測 SF6: 実際の空きが約 60 字でも帯に「200KB以上」と古い値が出ていた）。 */
+        try { if (localStorage.getItem('v292DfixSAVEQ1Off') !== '1'){ lastProbe = 0; lastHeadroom = -1; lastLowerBound = false; } } catch(eQ){}
         showBanner();
         enforceSendDisabled();   /* ★fix546 */
+        /* ★SAVEQ1: 未保存にした本文を IndexedDB の控えへ退避する口（予約だけ・ここでは書かない。本文は記録しない） */
+        try { var Q1 = window.__v292DfixSAVEQ1; if (Q1 && typeof Q1.onUnsaved === 'function') Q1.onUnsaved(String(key), val, err); } catch(eQ1){}
       }
     } catch(e){}
   }
@@ -265,7 +270,7 @@
         catch(e){
           if (!off()){
             var size = 0; try { size = String(v == null ? '' : v).length; } catch(_){}
-            note(k, size, e);
+            note(k, size, e, v);
           }
           throw e;   /* ★投げ直す。既存の呼び出し側は catch しているので挙動は不変 */
         }

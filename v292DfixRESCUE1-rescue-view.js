@@ -28,7 +28,7 @@
 (function v292DfixRESCUE1(){
   'use strict';
   if (window.__v292DfixRESCUE1) return;
-  var BUILD = 'rescue1.a';
+  var BUILD = 'rescue1.b-saveq1';
   var PFX = 'v292Dfix945_rescue_';
   var MAX_N = 3, MAX_TOTAL = 450000, MAX_ONE = 200000, MAX_TURNS = 20, TTL = 14 * 24 * 3600 * 1000;
   var ID_RE = /^[A-Za-z0-9]+$/;
@@ -102,21 +102,30 @@
 
   /* ---- (1) 書く口（fix945 から呼ばれる） ---- */
   function slim(t){ var n = (t && t.narrative != null) ? t.narrative : ''; if (Array.isArray(n)) n = n.join('\n'); return { inputType: (t && typeof t.inputType === 'string') ? t.inputType.slice(0, 10) : null, playerText: (t && t.playerText != null) ? String(t.playerText) : '', narrative: String(n) }; }
-  function store(id, src){
+  /* ★SAVEQ1: 控えの形と関門（アカウント・Vault・大きさ）を store と共用する。書かずに { rec, js } を返す（拒否は { why }）。 */
+  function prepare(id, src){
     try {
-      if (!id || !ID_RE.test(String(id)) || id === 'default') { bump(st.refused, 'bad-id'); return null; }
-      var a = acct(); if (!a.known){ bump(st.refused, 'acct-' + (a.why || 'unknown')); return null; }
-      var v = vault(id); if (v !== 'visible'){ bump(st.refused, 'vault-' + v); return null; }
+      if (!id || !ID_RE.test(String(id)) || id === 'default') return { why: 'bad-id' };
+      var a = acct(); if (!a.known) return { why: 'acct-' + (a.why || 'unknown') };
+      var v = vault(id); if (v !== 'visible') return { why: 'vault-' + v };
       var turns = (src && Array.isArray(src.turns)) ? src.turns.map(slim) : [];
       var inp = (src && src.pendingInput) ? String(src.pendingInput).slice(0, 4000) : null;
-      if (!turns.length && !inp){ bump(st.refused, 'empty'); return null; }
+      if (!turns.length && !inp) return { why: 'empty' };
       var from = (src && +src.fromTurn) || 0, cut = 0;
       if (turns.length > MAX_TURNS){ cut = turns.length - MAX_TURNS; turns = turns.slice(cut); }
       var rec = { v: 2, storyId: String(id), acct: a.tag, at: Date.now(), why: (src && src.why) || null, fromTurn: from + cut, memTurns: (src && +src.memTurns) || null,
                   turns: turns, pendingInput: inp, trimmed: cut > 0, build: (src && src.build) || null, r1: BUILD };
       var js = JSON.stringify(rec);
       while (js.length > MAX_ONE && rec.turns.length > 1){ rec.turns.shift(); rec.fromTurn++; rec.trimmed = true; js = JSON.stringify(rec); }
-      if (js.length > MAX_ONE){ bump(st.refused, 'too-big'); return null; }
+      if (js.length > MAX_ONE) return { why: 'too-big' };
+      return { rec: rec, js: js };
+    } catch (e){ return { why: 'threw:' + String((e && e.name) || e).slice(0, 24) }; }
+  }
+  function store(id, src){
+    try {
+      var pr = prepare(id, src);
+      if (!pr || !pr.rec){ bump(st.refused, (pr && pr.why) || 'refused'); return null; }
+      var rec = pr.rec, js = pr.js;
       if (!lss(PFX + id, js)){ bump(st.refused, 'readback'); return null; }
       st.stored++;
       sweep('store');
@@ -126,12 +135,28 @@
   }
 
   /* ---- (3) 画面 ---- */
+  function q1(){ try { var Q = window.__v292DfixSAVEQ1; return (Q && Q.armed === true && typeof Q.peek === 'function') ? Q : null; } catch (e) { return null; } }
+  function q1Off(){ return lsg('v292DfixRESCUE1Q1ReadOff') === '1'; }   /* SAVEQ1 の控えを帯に出さない（読む側だけの非常停止） */
+  /* ★SAVEQ1: sweep と同じ規則で 1 件を判定（IndexedDB の控えの掃除に使う）。null = 残す。判定できない時は残す。 */
+  function sweepVerdict(id, tag, at){
+    try {
+      var a = acct(), hid = hiddenNow(), dead = deletedIds(), now = Date.now();
+      if (!ID_RE.test(String(id))) return 'broken';
+      if (a.out) return 'logout';
+      if (hid && hid.indexOf(String(id)) >= 0) return 'vault-hidden';
+      if (storyGone(String(id), dead)) return 'story-deleted';
+      if (!(at > 0) || now - at > TTL || at - now > 600000) return 'expired';
+      if (a.known && (typeof tag !== 'string' || tag !== a.tag)) return 'other-account';
+      return null;
+    } catch (e) { return null; }
+  }
   function readMine(id){
     if (!id) return { ok: false, why: 'no-story' };
     var a = acct(); if (!a.known) return { ok: false, why: 'acct-' + (a.why || 'unknown') };
     if (vault(id) !== 'visible') return { ok: false, why: 'vault-' + vault(id) };
     try { var X = window.__v292Dfix945; if (X && typeof X.isStale === 'function' && X.isStale(id)) return { ok: false, why: 'tab-stale' }; } catch (e) { return { ok: false, why: 'stale?' }; }
     var rec = parse(lsg(PFX + id) || 'null');
+    if ((!rec || rec.storyId !== id) && !q1Off()){ var Q = q1(); try { var q = Q ? Q.peek(id) : null; if (q && q.storyId === id && Array.isArray(q.turns)) rec = q; } catch (e) {} }   /* ★SAVEQ1: IndexedDB の控え（容量不足） */
     if (!rec || rec.storyId !== id) return { ok: false, why: 'none' };
     if (rec.acct !== a.tag) return { ok: false, why: 'other-account' };
     if (storyGone(id, deletedIds())) return { ok: false, why: 'story-deleted' };
@@ -181,7 +206,11 @@
     ov.id = 'v292DfixRESCUE1-view'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
     var box = el('div', 'background:#1b1b22;color:#e6e6e6;border:1px solid #555;border-radius:10px;max-width:720px;width:100%;max-height:86vh;display:flex;flex-direction:column;font:14px/1.6 system-ui,sans-serif');
     var hd = el('div', 'padding:10px 14px;border-bottom:1px solid #333;font-weight:600', '保存されなかったターンの控え（読むだけ・物語には入っていません）');
-    var note = el('div', 'padding:6px 14px;font-size:12px;opacity:.8', '別のタブで物語が先に進んだため、このターンは保存されませんでした。続けたいときは「入力欄に戻す」で入力を戻し、最新の物語で送り直してください。');
+    var noteText = '別のタブで物語が先に進んだため、このターンは保存されませんでした。続けたいときは「入力欄に戻す」で入力を戻し、最新の物語で送り直してください。';
+    if (rec.__saveq1) noteText = (rec.__saveq1Mode === 'ahead')
+      ? '保存領域の空きが足りず、このターンは保存されませんでした。その後、別の端末などで物語が先に進んでいます。保存できなかった入力を戻すことはできますが、最新の物語の続きとして改めて送信されます。この控えは自動では送りません。'
+      : '保存領域の空きが足りなかったため、このターンは保存されませんでした（この端末の控えに残っていました）。続けたいときは「入力欄に戻す」で入力を戻し、送り直してください。';
+    var note = el('div', 'padding:6px 14px;font-size:12px;opacity:.8', noteText); note.setAttribute('data-r1', 'note'); if (rec.__saveq1) note.setAttribute('data-r1-q1', String(rec.__saveq1Mode || ''));
     var body = el('div', 'padding:8px 14px;overflow:auto;flex:1 1 auto'); body.setAttribute('data-r1', 'body');
     rec.turns.forEach(function (t, i){
       var row = el('div', 'margin:0 0 12px 0;padding:8px;border:1px solid #333;border-radius:8px');
@@ -224,6 +253,8 @@
   }
   function discard(box){
     var id = currentId(), r = readMine(id); if (!r.ok){ msg(box, 'この控えはもう使えません。'); render('discard-refused'); return; }
+    if (r.rec.__saveq1){ var Q = q1(); if (!Q){ msg(box, '捨てられませんでした。'); return; }
+      Q.discard(id, r.rec.__saveq1, function (ok){ if (ok){ st.discarded++; closeView(); removeBand(); try { if (typeof showToast === 'function') showToast('控えを捨てました。'); } catch (e) {} } else msg(box, '捨てられませんでした。'); }); return; }
     if (lsd(PFX + id)){ st.discarded++; closeView(); removeBand(); try { if (typeof showToast === 'function') showToast('控えを捨てました。'); } catch (e) {} }
     else msg(box, '捨てられませんでした。');
   }
@@ -247,7 +278,7 @@
 
   window.__v292DfixRESCUE1 = {
     armed: true, BUILD: BUILD, PFX: PFX, limits: { MAX_N: MAX_N, MAX_TOTAL: MAX_TOTAL, MAX_ONE: MAX_ONE, MAX_TURNS: MAX_TURNS, TTL: TTL },
-    store: store, sweep: sweep, render: render, open: openView,
+    store: store, prepare: prepare, sweepVerdict: sweepVerdict, vaultOf: function (id){ return vault(String(id)); }, sweep: sweep, render: render, open: openView,
     mine: function (id){ var r = readMine(id || currentId()); return r.ok ? { ok: true, turns: r.rec.turns.length, at: r.rec.at, fromTurn: r.rec.fromTurn } : r; },   /* 本文は返さない */
     list: function (){ return list().map(function (e){ return { id: e.id, len: e.len, at: e.at, acctMatch: e.rec ? e.rec.acct === acct().tag : null, turns: e.rec ? e.rec.turns.length : null }; }); },   /* 本文は返さない */
     status: function (){ var a = acct(); return { build: BUILD, page: isIndex ? 'index' : 'other', acct: { known: a.known, out: !!a.out, why: a.why || null }, stats: JSON.parse(JSON.stringify(st)) }; }
