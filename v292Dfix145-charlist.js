@@ -436,6 +436,8 @@
             var __label = __f487label(__h, __t);
             // ★fix487d: 汎用未識別(???)は、その核(例「若い男」)が具体呼称として既出なら畳む(生成側を残す)
             if (__f487gen(__h)){ var __core = __coreOf(__label); if (__core && __specific[__core] && Object.keys(__specific).length === 1) continue; }  // ★fix487f: 具体候補が1つの時だけ畳む(複数=別人の恐れ→畳まない)
+            /* ★CAST1S（2026-12-11・GPT #FUN1-37 Q1・影モード）: 仮の行を既にある未登録の行へ畳むとしたらどうなるかを記録するだけ（表示・保存・人物 ID は変えない）。kill v292DfixCAST1SOff='1' */
+            try { if (__f487gen(__h) && window.__v292DfixCAST1S && typeof window.__v292DfixCAST1S.observe === 'function') window.__v292DfixCAST1S.observe({ label: __label, rawWho: __h, turn: __t, si: __si, gidx: __gidx, rows: out.story.slice(), turns: turns }); } catch(eC1s){}
             if (__f487have[__label]) continue;
             if (__nws2Dup(__label)) continue;
             __f487have[__label] = 1;

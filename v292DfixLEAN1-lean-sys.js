@@ -693,7 +693,7 @@
     var a2Fb = null;   /* ★A2REC1 r4: 読み取りが失敗したときの手当て（A2 の物語で、印の無い台詞があるときだけ入る） */
     return resp.clone().text().then(function(txt){
       var j = JSON.parse(txt), msg = j && j.choices && j.choices[0] && j.choices[0].message, c = msg && msg.content;
-      if (typeof c !== 'string' || c.length < 120) return resp;
+      if (typeof c !== 'string' || c.length < 120) { try { if (typeof c === 'string' && G.__v292DfixF0S) G.__v292DfixF0S.noteSkip(c.length, bareQuotes(c).map(function(b0){ return b0.q; })); } catch(_f0){} return resp; }   /* ★F0S（影・記録だけ）: 本文が短く記録係を呼ばない回の「」の行方を数える */
       fs1.seen++;
       /* r3 ★毎ターン（v292DfixSTFILL1Mode='all'）: 実機 fill2 では、今の形でも「気づけない記録の欠け」が 31/69（人物×ターン）あり、<state> が付いていても人物の行が抜ける・崩れる回が多かった。
          'all' では <state> の有無にかかわらず毎ターン本文から読み取り、AI 自身が書かなかった人物の行だけを足す（AI が書いた行は上書きしない）。 */
@@ -775,6 +775,7 @@
             for (var q9 = bq.length - 1; q9 >= 0; q9--) {
               var who9 = qs[q9 + 1]; if (!who9) continue; a2Done[q9] = true;
               if (/^(?:なし|無し|不明|[?？]+)$/.test(who9)) { sp1.none++;
+                try { if (/^(?:なし|無し)$/.test(who9) && G.__v292DfixF0S) G.__v292DfixF0S.noteNone(bq[q9].q); } catch(_f0){}   /* ★F0S（影・記録だけ）: 記録係が「声に出した台詞ではない」と答えた「」の行方を数える */
                 if (A2) { try { var ls9 = cW.lastIndexOf('\n', bq[q9].s - 1) + 1, le9 = cW.indexOf('\n', bq[q9].e); if (le9 < 0) le9 = cW.length;
                   if (!cW.slice(ls9, bq[q9].s).trim() && !cW.slice(bq[q9].e, le9).trim()) { cW = cW.slice(0, bq[q9].s) + '<say who="???">' + bq[q9].q + '</say>' + cW.slice(bq[q9].e); nW++; a2s.unk++; a2L.u = (a2L.u || 0) + 1; } } catch(_u){} }
                 continue; }

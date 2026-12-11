@@ -170,11 +170,75 @@
     return '主役(以下)は絶対に載せない: '+(castNames().join('、')||'(不明)')+'\n既存台帳(同一存在には必ずこの呼称を再利用・外見や特徴が一致する存在に新しい呼称を作らない):\n'+(existingLines.join('\n')||'(なし)')+'\n\n--- 物語 ---\n'+transcript;
   }
 
+  /* ============ ★ALIAS307S（2026-12-11・GPT #FUN1-37 Q2・影モード・既定 OFF）============
+     なぜ: A2 の 100 ターン試験で、名前の無い存在（制服の女の子／会話ログの「女の子」）に後から名前（しずく）が分かっても、
+       この抽出は新しい呼称を足すだけで「前の呼び名と同じ存在」を表す道が無く、一覧と台帳で別人のまま残った。
+     やること（鍵 v292DfixALIAS307SOn='1' のときだけ・kill v292DfixALIAS307SOff='1'）:
+       ・今の抽出の 1 回の呼び出しに相乗り（新しい AI 呼び出しは無い）。指示に 1 段落、user に「会話ログの話者名（名前の表に無い人）」を 1 行足し、
+         出力の各要素に任意の "同じ存在"・"根拠"・"分かり方" を書けるようにする。max_tokens は 1200 → 1600。
+       ・返ってきた提案は **記録するだけ**（メモリ上の数と直近 20 件・呼び名はハッシュ）。addAlias・台帳の改名・会話ログの書き換えはしない。
+         mergeRoster は今までどおり 呼称/種別/重要度/外見 だけを読む（追加の欄は無視）＝台帳の中身は変わらない。
+       ・判定: 根拠が本文に無い／相手が台帳・会話ログに無い／登録人物が絡む → 採らない。
+         名前を写真・名簿・記事・墓などの「文書で読んだ」と読める根拠は、文書の人物と目の前の存在が同じだと根拠の中に書かれていなければ採らない（read-name-ambiguous）。
+     鍵が無いときは、送る指示・user・max_tokens・台帳への書き込みは前の版とバイト単位で同じ。 */
+  function a307On(){ try{ return localStorage.getItem('v292DfixALIAS307SOff')!=='1' && localStorage.getItem('v292DfixALIAS307SOn')==='1'; }catch(e){ return false; } }
+  var ALIAS_SYS='\n追加(任意): 既存台帳の呼称、または「会話ログの話者名」で呼ばれていた存在が、この物語の本文で、別の呼称・名前の存在と同じ存在だとはっきり分かる場合だけ、その要素に "同じ存在":"既存台帳の呼称か会話ログの話者名", "根拠":"本文からそのまま抜き出した20〜60字(同じ存在だと分かる箇所)", "分かり方":"名乗り"|"他の人物が本人を名前で呼んだ"|"文書"|"その他" を足す。'+
+    '写真・名簿・記事・墓・手紙などの文書で名前を読んだだけで、その文書の人物と目の前の存在が同じ存在だと本文に書かれていなければ "同じ存在" は書かない。似ている・同じ場所にいる・同じ年頃というだけでは書かない。分からなければ書かない(書かないのが普通)。';
+  function quasiLabels(){ var out=[]; try{ var q=window.__v292Dfix298api&&window.__v292Dfix298api.quasiRoster(); Object.keys(q||{}).forEach(function(n){ if(n&&out.indexOf(n)<0) out.push(n); }); }catch(e){} return out.slice(0,12); }
+  function a307Hash(s){ s=String(s==null?'':s); var x=0x811c9dc5; for(var i=0;i<s.length;i++){ x^=s.charCodeAt(i); x=Math.imul(x,0x01000193)>>>0; } return 'h:'+('0000000'+x.toString(16)).slice(-8); }
+  function a307Norm(s){ return String(s==null?'':s).replace(/[\s　、。，．,.「」『』（）()…‥・!！?？―—ー\-]/g,''); }
+  var A307_DOC=/写真|写って|アルバム|名簿|名札|記事|墓|碑|手紙|卒業|書かれ|書いて|読む|読ん|読め|文字|活字|表札|看板|新聞/;
+  var A307_SAME=/同じ人だ|同一人物|本人|この子だ|その子だ|あの子だ|この子が|その子が|あの子が|間違いなく|それが.{0,6}だった|が.{0,4}だった/;
+  var A307_LINK=/この子|その子|あの子|彼女|彼|本人|少女|少年|女の子|男の子|女|男|老人|影/;
+  /* 純関数: arr（抽出の答え）→ 提案の配列。ctx={transcript, roster:[呼称], quasi:[話者名], cast:[登録名]} */
+  function aliasShadowEval(arr, ctx){
+    var out=[]; ctx=ctx||{};
+    var T=a307Norm(ctx.transcript||''), roster=ctx.roster||[], quasi=ctx.quasi||[], cast=ctx.cast||[];
+    var castK={}; cast.forEach(function(c){ castK[a307Norm(c)]=1; });
+    (arr||[]).forEach(function(it){
+      if(!it||typeof it!=='object') return;
+      var same=it['同じ存在']; if(same==null||same==='') return;
+      var name=String((it['呼称']!=null?it['呼称']:it.handle)||'').trim(); same=String(same).trim();
+      var ev=String(it['根拠']==null?'':it['根拠']), how=String(it['分かり方']==null?'':it['分かり方']);
+      var p={ cand:a307Hash(name), target:a307Hash(same), how:how.slice(0,12), evidence:false, decision:'', risk:'' };
+      if(!name||!same||name===same){ p.decision='ignore:self'; out.push(p); return; }
+      if(castK[a307Norm(name)]||castK[a307Norm(same)]){ p.decision='reject:cast'; out.push(p); return; }
+      if(roster.indexOf(same)<0 && quasi.indexOf(same)<0){ p.decision='reject:unknown-target'; out.push(p); return; }
+      var en=a307Norm(ev); p.evidence=!!(en.length>=4 && T.indexOf(en)>=0);
+      if(!p.evidence){ p.decision='reject:no-evidence'; out.push(p); return; }
+      var doc=(how==='文書') || A307_DOC.test(ev);   /* 文書で読んだ名前は、文書の人物＝目の前の存在と根拠に書かれていなければ採らない（先に見る） */
+      if(doc && !A307_SAME.test(ev)){ p.decision='reject:read-name-ambiguous'; p.risk='high'; out.push(p); return; }
+      var parts=[name].concat(name.split(/[\s　・]+/).filter(function(x){ return x.length>=2; }));
+      var hasName=parts.some(function(x){ return en.indexOf(a307Norm(x))>=0; });
+      var core=same.replace(/^.*の/,''), hasLink=en.indexOf(a307Norm(same))>=0 || (core.length>=1 && en.indexOf(core)>=0) || A307_LINK.test(ev);
+      if(!hasName||!hasLink){ p.decision='reject:no-link-in-evidence'; out.push(p); return; }
+      p.decision='would-link'; p.risk=doc?'medium-doc':(how==='名乗り'?'low':'medium'); out.push(p);
+    });
+    return out;
+  }
+  /* 「同じ顔」は採らない: この試験の物語では幽霊が主人公と「同じ顔」をしている（T35）。顔が似ていることは同じ存在の証拠にならない（双子・親族・化けた存在） */
+  var a307St={ runs:0, withProposals:0, proposals:0, decisions:{}, err:0, staleRuns:0, staleIgnored:0 }, a307Ring=[];
+  /* ★FUN1-39 Q3-a(1): 本文の履歴が抽出中に変わった（SC1 stale）答えは、提案として数えない。stale の回は staleRuns / staleIgnored（同じ存在の欄の数）だけを足す（判定も直近の記録もしない）。
+     呼ぶ場所は、SC1 の stale 判定を 2 回とも通って台帳へ書く直前（stale=false）と、stale で捨てる 2 か所（stale=true）。staleSc1() は増やして呼ばない（SC1 の数を変えない）。 */
+  function aliasShadowRecord(arr, transcript, ct, stale){
+    try{
+      if(!a307On()) return null;
+      if(stale){ a307St.staleRuns++; (arr||[]).forEach(function(it){ if(it&&typeof it==='object'&&it['同じ存在']!=null&&it['同じ存在']!=='') a307St.staleIgnored++; }); return []; }
+      var roster=[]; try{ roster=loadRosterRaw().map(function(r){ return r&&r.handle; }).filter(Boolean); }catch(e0){}
+      var ps=aliasShadowEval(arr, { transcript:transcript, roster:roster, quasi:quasiLabels(), cast:castNames() });
+      a307St.runs++; if(ps.length) a307St.withProposals++; a307St.proposals+=ps.length;
+      ps.forEach(function(p){ a307St.decisions[p.decision]=(a307St.decisions[p.decision]||0)+1; p.turn=ct; a307Ring.push(p); if(a307Ring.length>20) a307Ring.shift(); });
+      return ps;
+    }catch(e){ a307St.err++; return null; }
+  }
+
   function callLLM(transcript, cb){
     var key=getKey(); if(!key){ cb(null); return; }
     var user=buildUserPrompt(transcript);   // ★fix408強化: 総文字数上限+改行1行化(buildExistingLines)
     var _m=MODEL(); if(!_m){ cb(null); return; }   /* v292Dsmrc1: fail-closed */
-    var _b={ model:_m, temperature:0.2, max_tokens:1200, messages:[{role:'system',content:SYS},{role:'user',content:user}] };
+    var _a307=a307On();   /* ★ALIAS307S: 鍵のあるときだけ 指示 1 段落・話者名 1 行・max_tokens を足す（無いときはバイト同一） */
+    if(_a307){ var _ql=quasiLabels(); if(_ql.length) user+='\n\n会話ログの話者名(名前の表に無い人): '+_ql.join('、'); }
+    var _b={ model:_m, temperature:0.2, max_tokens:(_a307?1600:1200), messages:[{role:'system',content:(_a307?SYS+ALIAS_SYS:SYS)},{role:'user',content:user}] };
     /* ★v292Dsmrc2b: MODEL-SPECIFIC REQUEST POLICY（effective model = _m = registry.primary()）。
        registry の applyRequestPolicy() を 1 回呼ぶだけ。registry 不在なら従来 body（fail-open）。 */
     try { var _R=window.__CHR_MODEL_REGISTRY; if(_R&&_R.applyRequestPolicy) _R.applyRequestPolicy(_b,_m); }catch(e){}
@@ -337,10 +401,11 @@
       if(slotSfx()!==sfx){ _inflight=false; return; }                  // アクティブスロットが変わった（何も書かない）
       var arr=parseArr(out);
       if(!arr){ giveUp(); return; }          // 失敗: cursor を戻して 60 秒後に再試行
-      if(staleSc1()){ try{ console.log(TAG,'SC1: 抽出中に本文の履歴が変わったので、この結果は書かない'); }catch(e){} giveUp(); return; }
+      if(staleSc1()){ try{ aliasShadowRecord(arr, tr, ct, true); }catch(eA){} try{ console.log(TAG,'SC1: 抽出中に本文の履歴が変わったので、この結果は書かない'); }catch(e){} giveUp(); return; }   /* ★ALIAS307S: stale は提案に数えない */
       /* ★fix748(C5): roster 書込は Class C transaction。network(callLLM) は **この外**で終わっている。 */
       f748RunC('FIX307_ROSTER', function(){
-        if(staleSc1()) return { merged: [], w: { skip:true, sc1:'STALE_ASYNC' } };   /* ★v292DfixSC1: lock 待ちの間の取消も見る */
+        if(staleSc1()){ try{ aliasShadowRecord(arr, tr, ct, true); }catch(eA){} return { merged: [], w: { skip:true, sc1:'STALE_ASYNC' } }; }   /* ★v292DfixSC1: lock 待ちの間の取消も見る（★ALIAS307S: stale は提案に数えない） */
+        try{ aliasShadowRecord(arr, tr, ct, false); }catch(eA){}   /* ★ALIAS307S: 記録だけ（arr は変えない）。SC1 の stale 判定を通った答えだけ */
         var ex0=loadRosterK(storeK); try{ var X3=window.__v292DfixSC1; if(X3 && typeof X3.preMerge==='function') X3.preMerge(ex0, ct); }catch(e){}   /* ★v292DfixSC1: 隠れている外見を退避してから merge（再抽出で古い外見を復活させない） */
         var merged=mergeRoster(ex0, arr);
         try{ var X2=window.__v292DfixSC1; if(X2 && typeof X2.stampRoster==='function') X2.stampRoster(merged, ct); }catch(e){}
@@ -419,6 +484,6 @@
   installWiShim();
   try{ window.addEventListener('focus', function(){ try{ run(); }catch(e){} }); }catch(e){}
 
-  window.__v292Dfix307api={ loadRoster:loadRoster, loadRosterRaw:loadRosterRaw, saveRoster:saveRoster, run:run, mergeRoster:mergeRoster, dedupe764:dedupe764, fkey764:fkey764, parseArr:parseArr, recentTranscript:recentTranscript, installWiShim:installWiShim, SYS:SYS, buildExistingLines:buildExistingLines, buildUserPrompt:buildUserPrompt };
+  window.__v292Dfix307api={ aliasShadow:{ on:a307On, eval:aliasShadowEval, stats:function(){ return JSON.parse(JSON.stringify(a307St)); }, recent:function(){ return a307Ring.slice(); }, SYS:ALIAS_SYS }, loadRoster:loadRoster, loadRosterRaw:loadRosterRaw, saveRoster:saveRoster, run:run, mergeRoster:mergeRoster, dedupe764:dedupe764, fkey764:fkey764, parseArr:parseArr, recentTranscript:recentTranscript, installWiShim:installWiShim, SYS:SYS, buildExistingLines:buildExistingLines, buildUserPrompt:buildUserPrompt };
   try{ console.log(TAG,'loaded (fix307e slot-strict)'); }catch(e){}
 })();
