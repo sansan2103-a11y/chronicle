@@ -6,7 +6,7 @@
 <script src="v292DfixNDI1-no-direct-image.js?cb=20261103-bundle91-b"></script><!-- ★NDI1 (GPT #127-QK): 画像サービスへブラウザから直接つながない。最初に読む（ほかのラッパより内側）。kill なし -->
 <script src="v292Dvault2-sendgate.js?cb=20261122-vaultsend1r2"></script>
 <script src="v292Dvault2-copygate.js?cb=20261203-restore1"></script>
-<script src="v292DfixLEAN1-lean-sys.js?cb=20261210-a2send1"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
+<script src="v292DfixLEAN1-lean-sys.js?cb=20261211-spku1"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
 <script src="v292DfixA2SEND1-a2-send.js?cb=20261211-punct1"></script><!-- ★A2SEND1（2026-12-10・GPT #FUN1-23）: 手直し版（A2）の物語の本文の送信を組み立て直す。LEAN1 の直後＝指示を足す部品より内側・LEAN1 より外側。物語の scene.a2send・Owner・kill で有効（既定は無効） -->
 <script src="v292DfixCP1-final-tap.js?cb=20261023-bundle43a-r5"></script><!-- CP1 tap r43e (GPT #127-JY/#127-KA/#127-KK/#127-LA/#127-LC): 送信直前の body を CP1 に見せる観測口（送る中身は不変）。読み込み時に v292DfixCP1On='1'（かつ v292DfixCP1Off≠'1'）のときだけ fetch を包む。OFF/kill は何もしない。CP1 を使ったターンの途中でアカウント・物語・Owner 権限が変わった・kill されたときは、その送信を出さない／送信後に変わったら応答を捨てる。止めたターンは自動で送り直さない -->
 <script src="v292DfixHEROVOICE1-hero-voice.js?cb=20261127-hva1"></script><!-- ★HEROVOICE1（laneHV2・2026-11-14）: 物語ごとの「主人公はどれくらい喋る？」（おまかせ＝既定・今までの動き／よく喋る・反応する／自分からは喋らない）。送信直前に sys の決まった文だけ置き換える（おまかせは触らない＝送信バイト同一）。出口は parsePlan の主人公ロックが lockMode() を聞く。保存は この端末の localStorage v292DfixHEROVOICE1:<物語キー>（物語本体・クラウドには書かない）。kill: v292DfixHEROVOICE1Off='1'。ACTOR1 の内側・CP1-final-tap の外側に置く（CP1 tap は置き換え後を見る）。 -->
@@ -363,7 +363,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261211-punct1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261211-spku1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4881,7 +4881,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix459-sys-v2.js?cb=20261123-unseen1"></script>
 <script src="v292Dfix462-bare-speaker.js?cb=20260829-fix748"></script>
 <script src="v292Dfix463-human-guard.js?cb=v292Dfix463"></script>
-<script src="v292Dfix464-say-promote.js?cb=v292Dfix465"></script>
+<script src="v292Dfix464-say-promote.js?cb=20261211-spku1"></script>
 <script src="v292Dfix465-role-who.js?cb=20261115-rw1"></script>
 <script src="v292Dfix466-dup-say.js?cb=v292Dfix466"></script>
 <script src="v292Dfix467-readability-rules.js?cb=v292Dfix468"></script>
@@ -4905,7 +4905,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- ★SPKCHK1（既定 OFF・鍵 v292DfixSPKCHK1On・kill v292DfixSPKCHK1Off）: 名札を本文と照らす（登録名の札に本文の強い反証があるときだけ who を本文の呼び名へ） -->
 <script src="v292DfixSPKCHK1-speaker-check.js?cb=20261124-spkq1"></script>
 <!-- ★SPKQ1（既定 OFF・鍵 v292DfixSPKQ1On・kill v292DfixSPKQ1Off）: AI の札が無いカードのうち、本文と矛盾する札だけを ??? に（効果音・口に出していない「」は外す）。SPKCHK1 の部品を読む -->
-<script src="v292DfixSPKQ1-speaker-unknown.js?cb=20261206-opn1"></script>
+<script src="v292DfixSPKQ1-speaker-unknown.js?cb=20261211-spku1"></script>
 <script src="v292DfixIDSPLIT2-selfname-merge.js?cb=20261108-bundle93-i"></script><!-- v292DfixIDSPLIT2 (★93-i: 管理者画面の機能スイッチ idsplit2。行なし = OFF): 名乗りで記述的な呼び名を登録NPCへ結び付ける（証拠がそろう時だけ・それ以外は観測のみ）。kill: localStorage v292DfixIDSPLIT2Off=1 -->
 <!-- fix616: 話者の由来をターンへ記録（GPT実装順②）。並行配列 turn._convSayMeta に書き、
      _convSays / who / say / DOM は触らない。**新ターンだけ**・自分から保存しない。

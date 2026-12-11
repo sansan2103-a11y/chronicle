@@ -25,7 +25,10 @@
   var VER = 'spkq1-20261206-r5-opn1';
   var ST = { turns: 0, unknown: 0, sfx: 0, flip: 0, guard: 0, kept: {}, why: {}, errors: 0 };
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
-  function on() { return lsg('v292DfixSPKQ1Off') !== '1'; }   /* 20261124-spkq1on: 全員 既定 ON（保存済みの実 AI 出力 684 枚で 9 枚を直し誤り 0・実機 10 ターンで 1 枚を直し誤り 0・後段と再読み込みで戻らない）。止めるのは kill v292DfixSPKQ1Off='1' */
+  function on() { return lsg('v292DfixSPKQ1Off') !== '1'; }
+  var WRITTEN = /文字|書かれ|書いて|書き残|記され|刻まれ|張り紙|貼り紙|札|看板|黒板|チョーク|紙に|紙には|メモ|ノート|名札|表札|日記|手紙|画面に|浮かび上が|読める|読んだ|読む|綴られ/;
+  var SPOKE = /言[っうい]|呟|囁|叫|声|告げ|答え|問[いう]|話し|口を開|口が動/;
+  function nsOn() { try { if (lsg('v292Dfix464NsOff') === '1') return false; var A = root.__v292DfixA2SEND1; return !!(A && typeof A.active === 'function' && A.active()); } catch (e) { return false; } }   /* 20261124-spkq1on: 全員 既定 ON（保存済みの実 AI 出力 684 枚で 9 枚を直し誤り 0・実機 10 ターンで 1 枚を直し誤り 0・後段と再読み込みで戻らない）。止めるのは kill v292DfixSPKQ1Off='1' */
   function dropOn() { return lsg('v292DfixSPKQ1DropOff') !== '1' && lsg('v292DfixSPKQ1DropOn') === '1'; }   /* カードを外す道（効果音・口に出していない「」）は実機で未確認のため 別の鍵・既定 OFF */
   function H() { try { return root.__v292DfixSPKCHK1 && root.__v292DfixSPKCHK1._h; } catch (e) { return null; } }
   function bump(o, k) { o[k] = (o[k] || 0) + 1; }
@@ -123,6 +126,9 @@
       if (isSfx(q.body, between, post)) { out('drop', 'sfx'); continue; }
       if (NOTSAID.test(postFlat)) { out('drop', 'not-spoken'); continue; }
       if (!X || X === '???') { out('keep', 'already-unknown'); continue; }
+      /* ★464NS（2026-12-11・手直し版の物語だけ・kill v292Dfix464NsOff='1'）: 直前の地の文が「書かれた文字」を示し、話す語が無い「」は、隣の主語で人の札を付けない（'???'）。
+         A2 の 100 ターン試験の T21「いそいで」（チョークの文字）が P5 で美優の札になった（GPT #FUN1-28 Q2）。 */
+      if (nsOn() && /^[^、。！？!?…〜ー]{1,14}$/.test(String(q.body || '').trim()) && WRITTEN.test(String(between).slice(-40)) && !SPOKE.test(String(between).slice(-40))) { out('unknown', 'written-a2'); continue; }
       var xf = spk.formsOf(X, cast, narr);
       var isHero = !!(h.nrm(hero) && h.nrm(X) === h.nrm(hero));
       var preSents = h.sentencesOf(between);

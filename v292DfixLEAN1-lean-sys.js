@@ -571,6 +571,18 @@
   var SPK_SYS = '\n\n【話者の印】本文の中で【番号】が付いている「」は、誰の台詞かの印がまだ無い。番号ごとに、その台詞を口に出した人を 1 行ずつ書く: <q n="番号" who="名前"/>\n'
     + '・本文を読んで話者がはっきり分かるものだけ書く。どちらとも取れるものは書かない。\n・声に出した台詞ではない「」（看板や書類の文字・題名・呼び名の引用・心の中の言葉）は who="なし"。\n'
     + '・名前は、名前の表か本文に出てくる形のまま書く（主人公の台詞は主人公の名前）。名前の分からない人は、本文での呼び方（「フードの男」「老人」など）で書く。前に出た別の人の名前を当てない。';
+  /* ★SPKU1（2026-12-11・A2 の物語だけ・kill v292DfixSPKU1Off='1'）: A2 の 100 ターン試験で、名前の表に無い存在（幽霊・用務員）の台詞 20 枚が
+     登録済みの人物に付いた（記録係の印そのものが誤り 17）。A2 では本文に印が無く「この回に話した人」が空になるため、未登録の存在が記録係から見えない。
+     既にある準登録（fix298）とロスター（fix307）の呼び名のうち、この回の本文に出てくるものを「名前の表とは別の人」として渡し、1 文足す（GPT #FUN1-27 Q3①: 自動登録・統合はしない）。 */
+  function spkuOn(){ return ls('v292DfixSPKU1Off') !== '1'; }
+  var SPKU_SYS = '\n・名前の表の人の名前は、本文でその人が話したと分かるときだけ書く。幽霊・見知らぬ人・声だけの存在など、名前の表に無い者の台詞に名前の表の人の名前を当てない。';
+  var spku = { on: 0, labels: 0 };
+  /* 名前の表の人は「集合」として除く（部分一致にしない・GPT #FUN1-28 Q1）: 姓名・空白なし・姓・名のどれかと完全に同じ呼び名だけ除く。 */
+  function regSet(namesStr){ var set = {}; String(namesStr || '').split('\n').forEach(function(l){ var m = /^[・\s]*([^｜（(\n]{1,24})/.exec(l); if (!m || l.indexOf('【') === 0) return; var full = m[1].trim(); if (!full) return; set[full] = 1; set[full.replace(/\s+/g, '')] = 1; full.split(/\s+/).forEach(function(p){ if (p) set[p] = 1; }); }); return set; }
+  function unregLabels(text, namesStr){ var out = [], seen = {}, reg = regSet(namesStr); function add(n){ n = String(n || '').trim(); if (!n || n.length > 16 || seen[n]) return; seen[n] = 1; if (reg[n] || reg[n.replace(/\s+/g, '')]) return; if (text.indexOf(n) < 0) return; out.push(n); }
+    try { var q = G.__v292Dfix298api && G.__v292Dfix298api.quasiRoster(); Object.keys(q || {}).forEach(add); } catch(e){}
+    try { var r = G.__v292Dfix307api && G.__v292Dfix307api.loadRoster(); (r || []).forEach(function(x){ add(x && (x.handle || x.name)); }); } catch(e){}
+    return out.slice(0, 8); }
   /* ---- ★WOUNDFILL1（2026-11-28・試験専用: localStorage v292DfixWOUNDFILL1On='1'／kill v292DfixWOUNDFILL1Off='1'）----
    * 実機 Q1（Q）: 足首のけがを AI が <state> に書かず、11 ターンのあいだ記録にも次の送信にも無かった。読み取りに「本文にはっきり書かれたけが」だけ 傷= で書かせ、
    * その人の記録に傷がまだ無く、AI もこの回に傷を書いていないときだけ足す（上書きしない・消さない）。けがの語を含まない値は足さない。 */
@@ -701,7 +713,7 @@
       /* r2（実機 fill1: 30 ターンで補完 7 回のうち 4 回が本文に無い内容。うち 2 回は参考に渡した前の状態の写し、2 回は本能の作文）→ 前の状態は渡さない。名前の表だけ渡す。 */
       /* r4: 「名前の表に無い」で判定する（実機 fill3: 宮下 誠は入力の文として system に出ていたため「登録済み」と誤って扱われ、読み取りの対象に入らなかった） */
       var extra = Object.keys(sayWho).filter(function(n){ return names.indexOf(n) < 0; });   /* 登録されていないが、この回に話した人（名前のある新しい人） */
-      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? WOUND_SYS + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(c.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bq.length ? SPK_SYS : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (prev ? '\n\n（この場面にいる人の名前）\n' + (prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) || []).join('\n') : '') },
+      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? WOUND_SYS + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(c.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bq.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bq.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(c.replace(/<[^>]+>/g, ''), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + (prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) || []).join('\n') : '') },
                          { role: 'user', content: '本文:\n' + (function(){
                            /* r5: 台詞の印を消すと、誰が話したかが本文から消える（実機 fill3 r4: 宮下 誠は say の印で 2 回話したのに、読み取りに 1 行も出なかった。地の文では姓や役割でしか呼ばれない）。
                               印は「名前「台詞」」の形に直して渡す。<react> と <state> の行は渡さない。 */
@@ -819,5 +831,5 @@
     w.__fLEAN1 = true; G.fetch = w;
   }
   G.__v292DfixLEAN1 = { VER: 'lean1-20261205-recur1', recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
-    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: a2Parts, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
+    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: a2Parts, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
 })();

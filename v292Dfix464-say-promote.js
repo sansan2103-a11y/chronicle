@@ -28,7 +28,17 @@
 
   function off(){ try { return localStorage.getItem('v292Dfix464Off') === '1'; } catch(e){ return false; } }
   function getS(){ try { return (0,eval)('typeof S!=="undefined" ? S : null'); } catch(e){ return null; } }
-  var stats = { turns: 0, promoted: 0, left: 0, last: [] };
+  var stats = { turns: 0, promoted: 0, left: 0, nonSpeech: 0, last: [] };
+  /* ★464NS（2026-12-11・手直し版の物語だけ・kill v292Dfix464NsOff='1'）: A2 の 100 ターン試験で、黒板のチョークの文字「いそいで」と声（T14）が
+     美優のカードになった（GPT #FUN1-27 Q3③）。直前・直後の行に「書かれた文字」を示す語があり、話す語が無い行は、昇格させない（裸のまま残す）。 */
+  var WRITTEN = /文字|書かれ|書いて|書き残|記され|刻まれ|張り紙|貼り紙|札|看板|黒板|チョーク|紙に|紙には|メモ|ノート|名札|表札|日記|手紙|画面に|浮かび上が|読める|読んだ|読む|綴られ/;
+  var SPOKE = /言[っうい]|呟|囁|叫|声|告げ|答え|問[いう]|話し|口を開|口が動/;
+  var SHORTW = /^[^、。！？!?…〜ー]{1,14}$/;   /* 書かれた文字らしい形（14 字以内・句読点や……が無い） */
+  function nsOn(){ try { if (localStorage.getItem('v292Dfix464NsOff') === '1') return false; var A = window.__v292DfixA2SEND1; return !!(A && typeof A.active === 'function' && A.active()); } catch(e){ return false; } }
+  function writtenAround(lines, i){ var p = '', n = '';
+    for (var a = i - 1; a >= 0; a--){ if (String(lines[a] || '').trim()){ p = String(lines[a]); break; } }
+    for (var b = i + 1; b < lines.length; b++){ if (String(lines[b] || '').trim()){ n = String(lines[b]); break; } }
+    var near = p.slice(-40) + '\n' + n.slice(0, 40); return WRITTEN.test(near) && !SPOKE.test(near); }
 
   function names(){
     var out = [];
@@ -60,6 +70,7 @@
       var m = t.match(/^[「『]([^」』]{2,})[」』]$/);                          // 行全体が裸のセリフ
       if (!m) continue;
       var say = m[1];
+      if (nsOn() && SHORTW.test(say.trim()) && writtenAround(lines, i)){ left++; stats.nonSpeech++; continue; }   /* ★464NS: 短く句読点の無い「」だけ（台詞らしい文は対象外） */
       var r = null;
       try { r = resolve(head, t, tokens); } catch(e){ r = null; }
       if (!r || r.score < 4 || !r.who){ left++; continue; }                   // 強い手がかりだけ採用
