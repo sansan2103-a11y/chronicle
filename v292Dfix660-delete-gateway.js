@@ -302,7 +302,58 @@
      公開: 1キーの exact-delete
      ===================================================================== */
   var inFlight = false;
+  /* =====================================================================
+     ★DELCLEAN1（GPT #FUN1-32 GO_WITH_FIXES・2026-12-11）: intent 'deleted-body-clean' だけの「名前だけの」exact-delete。
+     サーバーで削除が確定した物語（墓標の serverTombstone がある）の、この端末に残った本文 chr6_slot_<id> を 1 本だけ消す。
+     ・値を読まない: 在るかはキーの列挙（native key）だけで見る。getItem・hash・bytes・classifyKey・deletePolicy・protectedSet・
+       incompleteCompleteManifests（どれも値を読む）を呼ばない。token に hash / bytes / value があれば断る。
+     ・保護の判断は名前だけ: キーは chr6_slot_<英数字> に完全一致し、token.slotId と同じ id でなければならない。
+       fix562 protectedSet() が返すキーは chr6_bk_ / chr6_snap_ の名前だけ（fix562 P0-B の説明）なので、chr6_slot_ の名前は保護集合に入らない。
+     ・許可: DELCLEAN1 がその 1 回だけ立てる印（__v292DfixDELCLEAN1._binding()：key・storyId・runId）と token が一致するときだけ。
+     ・控えを作らない・ほかのキーに触らない: 消すのは fix569 が最初に捕捉した native removeItem 1 回だけ（fix246 / fix569 の影・CopyGate など
+       localStorage.removeItem のラッパを 1 枚も通らない）。消した後にキーの列挙で「その 1 本だけが消え、ほかは増えも減りもしていない」を確かめる。
+     ・記録はメモリの ring だけ（localStorage の v292Dfix660_gclog へは書かない）。キー名の id は伏せる（Vault の物語の id を残さない）。
+     ほかの intent の動きは 1 行も変わらない。kill は今までどおり v292Dfix660Off='1'（→ 'off'）。 */
+  var DC_INTENT = 'deleted-body-clean', DC_KEY_RE = /^chr6_slot_([A-Za-z0-9]{1,80})$/;
+  var dcStats = { calls: 0, deleted: 0, refused: {} };
+  function dcDelete(tok){
+    dcStats.calls++;
+    var rec = { at: Date.now(), key: 'chr6_slot_<id>', planId: null, unitId: null, intent: DC_INTENT, bytes: null, family: 'chr6_slot_', slotId: null,
+                urgent: false, code: 'unknown', deleted: false, nameOnly: true };
+    function out(code, deleted){
+      rec.code = code; rec.deleted = !!deleted;
+      if (code === 'deleted') dcStats.deleted++; else dcStats.refused[code] = (dcStats.refused[code] || 0) + 1;
+      try { RING.push(rec); while (RING.length > RING_MAX) RING.shift(); } catch(e){}   /* メモリだけ（LS へ書かない） */
+      return { ok: code === 'deleted', deleted: !!deleted, code: code, key: String(tok.key == null ? '' : tok.key), checks: null, why: null };
+    }
+    try {
+      if (off()) return out('off', false);
+      if (inFlight) return out('reentrant', false);
+      inFlight = true;
+      try {
+        var key = String(tok.key == null ? '' : tok.key), m = DC_KEY_RE.exec(key);
+        if (!m || tok.slotId == null || String(tok.slotId) !== m[1]) return out('bad-key', false);
+        if (tok.hash != null || tok.bytes != null || tok.value !== undefined || tok.expectedHash != null || tok.expectedBytes != null) return out('value-free-required', false);
+        var D = null, b = null;
+        try { D = window.__v292DfixDELCLEAN1; b = (D && typeof D._binding === 'function') ? D._binding() : null; } catch(e){ b = null; }
+        if (!b || b.key !== key || b.storyId !== m[1] || !tok.planId || b.runId !== tok.planId) return out('not-armed', false);
+        if (snapshotInFlight()) return out('snapshot-in-flight', false);
+        if (!nativeRemove || !nativeKey || !bypassesRewriters()) return out('policy-unavailable', false);
+        var before = rawKeys();
+        if (before.indexOf(key) < 0) return out('missing', false);
+        try { nativeRemove.call(localStorage, key); } catch(e){ return out('delete-failed', false); }
+        var after = rawKeys();
+        if (after.indexOf(key) >= 0) return out('not-deleted', false);
+        var seen = {}, i;
+        for (i = 0; i < after.length; i++) seen[after[i]] = 1;
+        var vanished = 0; for (i = 0; i < before.length; i++) if (before[i] !== key && seen[before[i]] !== 1) vanished++;
+        if (vanished || after.length !== before.length - 1) return out('other-keys-changed', true);   /* 消えたのは確か。ほかのタブの書き込みと重なった可能性 */
+        return out('deleted', true);
+      } finally { inFlight = false; }
+    } catch(e){ inFlight = false; return out('error', false); }
+  }
   function deleteExact(token, opts){
+    if (token && token.intent === DC_INTENT) return dcDelete(token);   /* ★DELCLEAN1: 名前だけの経路（下の 9 項目は値を読むので通さない） */
     opts = opts || {};
     var urgent = !!opts.urgent;
     var tok = token || {};
@@ -369,6 +420,7 @@
     try {
       if (off()){ res.code = 'off'; return res; }
       var tokens = Array.isArray(u.tokens) ? u.tokens.slice() : [];
+      for (var t0 = 0; t0 < tokens.length; t0++){ if (tokens[t0] && tokens[t0].intent === DC_INTENT){ res.code = 'dc-single-only'; return res; } }   /* ★DELCLEAN1: 1 本ずつ deleteExact だけ */
       if (!tokens.length){ res.code = 'empty'; return res; }
       /* ① 全パーツを**先に**再検証する(途中まで消してから止まるのを避ける) */
       for (var i = 0; i < tokens.length; i++){
@@ -402,7 +454,8 @@
       policyAvailable: (function(){ try { var f = window.__v292Dfix562; return !!(f && f.classifyKey && f.deletePolicy && f.protectedSet); } catch(e){ return false; } })(),
       policyVersion: POLICY_VERSION,
       logged: RING.length, persistPending: persistPending,
-      migrationAllowlist: MIGRATION_ALLOWLIST.slice()
+      migrationAllowlist: MIGRATION_ALLOWLIST.slice(),
+      dc: { intent: DC_INTENT, nameOnly: true, calls: dcStats.calls, deleted: dcStats.deleted, refused: JSON.parse(JSON.stringify(dcStats.refused)) }   /* ★DELCLEAN1 */
     };
   }
   function selfTest(){

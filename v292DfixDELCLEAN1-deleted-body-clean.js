@@ -1,0 +1,549 @@
+/* =====================================================================
+ * v292DfixDELCLEAN1-deleted-body-clean.js — 削除済みの物語がこの端末に残した本文の片づけ（段 1）
+ * GPT #FUN1-32 GO_WITH_FIXES（2026-12-11）。承認範囲 = ローカル実装・合成 QA・Owner PC の dry-run。実データの削除は HOLD。
+ * ---------------------------------------------------------------------
+ * ■何をするか
+ *   サーバーで削除が確定した物語（meta の墓標の行に、正規の確定削除の経路 fix587 dl2ApplyLocked が書いた serverTombstone がある）について、
+ *   この端末に残った本文 chr6_slot_<id> だけを 1 回に 1 本、fix660 の新しい intent 'deleted-body-clean'（名前だけの exact-delete）で消す。
+ *   段 2（__gen_ / chr6_bk_ / chr6_snap*）は実装しない。dry-run で物語 id と用途ごとに数えるだけ（値の長さだけ）。
+ *   墓標の行・serverTombstone・所有者の記録（iso2）・同期の印・未送信の写しは何も変えない（読むだけ）。
+ *
+ * ■入口（自動では何も動かない。読み込んだだけでは何も読まない・書かない・通信しない）
+ *   window.__v292DfixDELCLEAN1.dryRun()   … 数えるだけ（消さない・書かない）。返すのは件数・字数・理由コードだけ（id・題名・本文は返さない）
+ *   window.__v292DfixDELCLEAN1.runOne()   … 1 本だけ消す。localStorage v292DfixDELCLEAN1RunOn='1' が無ければ { code:'not-enabled' }（既定 OFF＝実削除 HOLD）
+ *   kill: localStorage v292DfixDELCLEAN1Off='1' → dryRun / runOne とも { code:'off' }（kill キー 1 本を読むだけ）
+ *
+ * ■消してよい物語（全部満たすときだけ。1 つでも判断できなければ残す＝HOLD）
+ *   G  全体: HOME（home.html）・fix660 が名前だけの削除に対応・fix579 / KEY1 / Web Locks / VAULTUNI1 / iso2 / ISO1 / fix893 がある・
+ *      SOL1・fix588（fix527）・fix781 が止められていない・fix721 の復元中でない・DL2 のシートが開いていない・
+ *      /api/auth/me の accountId があり、その iso2 の持ち主の印（tagOf('acct:'+id)）が ISO1.status().me・iso2.owner().now と同じ
+ *   1  id の形 /^s[0-9a-z]{8,10}$/・保護 id でない
+ *   2  meta にその id の行がちょうど 1 行で deleted===true（生きた行なし）・fix579 validate が ok
+ *   3  serverTombstone が正規の確定削除の形: rev は 1 以上の整数・authority は shadow / canonical・source は dl2-delete / dl2-receive・
+ *      at は数で未来すぎない・bodyPreserved は真偽値・行の deletedAt === at・行の deleteOpId === ('dl2_' | 'dl2r_') + id + '_' + at
+ *      （fix587 dl2ApplyLocked が同じ時刻 now から 3 つを作る＝ほかの経路では揃わない）
+ *   4  serverTombstone.localState が null、または dp1 === 'CONTENT_EQUAL'（その時の確認としてだけ数える。その後は 6 で別に確かめる）
+ *   5  所有者: iso2 の記録 v292iso2_slotown.s[id] があり、c が今のアカウントの印・w は無いか同じ（無い・読めない・違う → 残す）。
+ *      ★例外は OWNER_APPROVED_TAGS（Owner が承認した Owner 自身の試験用アカウントの印）: c と（あれば）w がどちらもその 1 つの印なら通す
+ *      （dryRun の candidates.*.approvedTag・runOne の approvedTag で別に数える）。2〜9 はそのまま
+ *   6  墓標の後に何も無い: 同期の印 f781g は (無い & localState null) か (storyId 一致・送信中でない・updatedAt ≤ at・状態が削除時と同じ
+ *      〔null → CLEAN / dp1 → localState と同じ〕)。f911 / f697p / 945_rescue のキー・dl2conflict の行・fix750 の journal・
+ *      fix587 の開いた計画・IndexedDB chr6_unsynced_recovery の下書き（キーの名前だけで見る）・この画面の fix697 の送信中 が無い。
+ *      本文が削除の時に無かった（bodyPreserved=false）のに今ある → 残す。読めない・分からない → 残す
+ *   7  開いていない: Web Lock 'chronicle:story-open:<id>' を query で見て誰も持っていない／待っていない・lastOpenedAt が 10 分以内でない
+ *      （lastOpenedAt が古いことだけでは「開いていない」としない）
+ *   8  Vault: VAULTUNI1.del が 'vault'（または v1 の隠し一覧・fix889）→ 施錠中でも対象（Owner 判断 2026-12-11）。値を読まない・
+ *      サーバーに問い合わせない（根拠は削除確定の時の serverTombstone だけ）。'hold'（分からない）・パスコードの物語 → 残す
+ *   9  Vault でない物語だけ: 本文を持つサーバーの墓標（getstory）と突き合わせる（STORE1b serverEval / FREE2c tombHashCheck と同じ規則）。
+ *      端末のターンがサーバーより多い → server-body-behind・違う → content-mismatch・source=dl2-delete で端末の全体の hash が墓標の hash と違う →
+ *      tomb-hash-mismatch・確かめられない → tomb-hash-unproven（全部残す）。サーバーが本文を持たない墓標は serverTombstone を根拠に通す（GPT Q3）
+ *   実行のときは、その物語の Web Lock を exclusive・ifAvailable で取り（取れなければ残す）、その中で /api/auth/me・1〜9 をやり直し、
+ *   さらに chronicle:cc2:materialization:v1（exclusive・ifAvailable）の中で同期のまま 1〜8 と墓標の行・印の文字列が変わっていないことを
+ *   確かめてから fix660.deleteExact を 1 回だけ呼ぶ（STORE1b r2 と同じ取得順）。
+ *
+ * ■何を読むか（正確に）
+ *   ・キーの名前の列挙（fix660 の native key）。値は読まない。
+ *   ・chr6_slots_meta（HOME の一覧と同じく丸ごと JSON.parse。使うのは id / deleted / deleteOpId / deletedAt / lifecycleVersion /
+ *     lastOpenedAt / serverTombstone だけ。title / name は読まない・写さない・返さない）。
+ *   ・物語ごとの印（本文・題名・人物を含まないもの）: v292Dfix402_f781g_<id>・v292Dfix587_dl2conflict・v292Dfix587_pending・
+ *     v292Dfix750_matTxn・v292Dfix721_txn・v292iso2_slotown（使うのは id の有無・状態・時刻・持ち主の印だけ）。
+ *   ・本文や控えの「長さ」だけ（dry-run の字数）: lenOnly() が native getItem で値を取り .length だけを数え、その場で捨てる
+ *     （変数に残さない・ログ・返り値・保存に出さない）。Vault の物語も同じ（reads.lenVault に数える）。runOne は長さも読まない。
+ *   ・Vault でない物語の本文の値（9 の突き合わせだけ・メモリの中で比べるだけ）。Vault の物語の値はどの関数も読まない
+ *     （readNormal() は Vault の id なら読まずに reads.vaultValueRefused を数えて断る）。
+ *   ・通信: /api/auth/me と、Vault でない候補だけの getstory（9）。Vault の物語のための通信は 0。
+ * ■書くもの: 無い（消すのは fix660 経由の chr6_slot_<id> 1 本だけ。記録はメモリだけ）。
+ * ===================================================================== */
+(function (root) {
+  'use strict';
+  if (root.__v292DfixDELCLEAN1) return;
+  var VER = 'DELCLEAN1-r1';
+  var KILL = 'v292DfixDELCLEAN1Off', RUN_ON = 'v292DfixDELCLEAN1RunOn';
+  var INTENT = 'deleted-body-clean';
+  var ID_RE = /^s[0-9a-z]{8,10}$/, PROTECT = { smv6r10s7u9: 1 };   /* STORE1b / DL2 と同じ */
+  var OPEN_LOCK = 'chronicle:story-open:', MAT_LOCK = 'chronicle:cc2:materialization:v1';
+  var SRC_PREFIX = { 'dl2-delete': 'dl2_', 'dl2-receive': 'dl2r_' };   /* fix587 dl2ApplyLocked の deleteOpId の形 */
+  var RECENT_OPEN_MS = 10 * 60 * 1000, FUTURE_SKEW_MS = 5 * 60 * 1000;
+  var IDB_DB = 'chr6_unsynced_recovery', IDB_STORE = 'drafts', IDB_MS = 5000;   /* fix781 の Recovery Draft（keyPath 'id' = <storyId>_<gen>_<at>） */
+  /* ★Owner の承認（2026-12-11 13:57「もちろん消していいよ」）: Owner 自身の顧客試験用アカウント（beta）の、サーバーで削除が確定した物語の
+     この端末の写しは、いまログインしているアカウントの印でなくても所有者の条件を通す。使うのは所有者の確認（条件 5）だけ。
+     ほかの条件（正規の墓標・localState・墓標の後の痕跡・Lock・Vault を読まない・サーバーに問い合わせない）は 1 つも緩めない。
+     生きている物語（墓標の無い行）は条件 2 で必ず外れる。印の値は iso2 の tagOf('acct:<accountId>')。 */
+  var OWNER_APPROVED_TAGS = {};   /* GPT #FUN1-35 Q3 HOLD: 承認済みの印の例外は無効（空）。Owner の試験アカウント o1i36tylwt51ie の 27 本は、そのアカウントでログインして通常の経路で片づける。 */
+  var UNSYNCED_LOCAL = { DIRTY_INTENT: 1, DIRTY_LOCAL: 1, DIVERGED: 1, BOOTSTRAP_HOLD: 1, IN_FLIGHT: 1, MARKER_UNREADABLE: 1 };
+
+  /* ---- 読み取りの口（数える）---- */
+  var RD = { keyLists: 0, lenReads: 0, lenVault: 0, lenNormal: 0, normalValueReads: 0, vaultValueRefused: 0, metaReads: 0, idbKeyLists: 0, authMe: 0, getstory: 0 };
+  function gw() { try { var G = root.__v292Dfix660gw; return (G && G.__real && typeof G.deleteExact === 'function' && typeof G._rawKeys === 'function' && typeof G._rawGet === 'function') ? G : null; } catch (e) { return null; } }
+  function rawGet(k) { var G = gw(); try { return G ? G._rawGet(k) : root.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsg(k) { return rawGet(k); }                          /* 設定の鍵・印だけに使う */
+  function keyList() { RD.keyLists++; var G = gw(); try { return G ? G._rawKeys() : []; } catch (e) { return []; } }
+  function lenOnly(k, isVault) {                                  /* 長さだけ（値はこの関数の外へ出ない） */
+    RD.lenReads++; if (isVault) RD.lenVault++; else RD.lenNormal++;
+    var v = rawGet(k), n = (typeof v === 'string') ? v.length : -1; v = null; return n;
+  }
+  function readMeta(k) { RD.metaReads++; return rawGet(k); }      /* 本文・題名・人物を含まない印だけ */
+  function J(s, d) { try { var v = JSON.parse(s); return v === undefined ? d : v; } catch (e) { return d; } }
+  function isArr(a) { return Object.prototype.toString.call(a) === '[object Array]'; }
+  function own(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function bump(o, k, n) { o[k] = (o[k] || 0) + (n == null ? 1 : n); }
+  function stable(v) {   /* STORE1b stable() / Worker chrStableStringify と同じ規約 */
+    if (v === undefined) return 'null';
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (isArr(v)) { var a = '['; for (var i = 0; i < v.length; i++) a += (i ? ',' : '') + stable(v[i]); return a + ']'; }
+    var ks = []; for (var k in v) if (own(v, k)) ks.push(k); ks.sort();
+    var o = ''; for (var j = 0; j < ks.length; j++) { if (v[ks[j]] === undefined) continue; o += (o ? ',' : '') + JSON.stringify(ks[j]) + ':' + stable(v[ks[j]]); }
+    return '{' + o + '}';
+  }
+  /* iso2 / ISO1 と同じ持ち主の印の式（tagOf('acct:'+accountId)）。ISO1.status().me・iso2.owner().now と一致することを必ず確かめる */
+  function fnv(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; } return (h >>> 0).toString(36); }
+  function hsh(s) { var h = 0; s = String(s); for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return Math.abs(h).toString(36); }
+  function tagOf(raw) { return 'o' + fnv(raw) + hsh(raw); }
+
+  /* ---- 依存 ---- */
+  function onHome() { try { return /(^|\/)home(\.html)?$/.test(String(root.location.pathname || '')); } catch (e) { return false; } }
+  function locks() { try { var L = root.navigator && root.navigator.locks; return (L && typeof L.request === 'function' && typeof L.query === 'function') ? L : null; } catch (e) { return null; } }
+  function key1() { try { var K = root.__v292DfixKEY1; return (K && typeof K.enabled === 'function' && K.enabled() && typeof K.storyOf === 'function' && typeof K.mentions === 'function') ? K : null; } catch (e) { return null; } }
+  function vu() { try { var U = root.__v292DfixVAULTUNI1; return (U && typeof U.on === 'function' && U.on() && typeof U.del === 'function') ? U : null; } catch (e) { return null; } }
+
+  function globalSync() {
+    if (lsg(KILL) === '1') return 'off';
+    if (!onHome()) return 'not-home';
+    var G = gw(); if (!G) return 'gateway-unavailable';
+    try { var s = G.status(); if (!s || !s.dc || s.dc.intent !== INTENT || s.on !== true) return s && s.on !== true ? 'gateway-off' : 'gateway-no-dc'; } catch (e) { return 'gateway-no-dc'; }
+    var T = root.__v292Dfix579; if (!T || typeof T.validate !== 'function') return 'tomb-validator-unavailable';
+    if (!key1()) return 'key1-unavailable';
+    if (!locks()) return 'locks-unavailable';
+    if (!vu()) return 'vault-unify-unavailable';
+    if (lsg('v292DfixSOL1Off') === '1') return 'open-lock-off';                              /* 物語画面が Lock を持たない＝開いているか分からない */
+    if (lsg('v292Dfix588Off') === '1' || lsg('v292Dfix527Off') === '1') return 'open-guard-off';   /* 削除済みの物語を開かせない守りが無い */
+    if (lsg('v292Dfix781Off') === '1') return 'marker-guard-off';                           /* 墓標の後の書き込みが印に残らない */
+    var tx = readMeta('v292Dfix721_txn');
+    if (tx != null) { var t = J(tx, null); if (!t || typeof t !== 'object' || /PREPARED|APPLYING/.test(String(t.state || t.phase || ''))) return 'restore-hold'; }
+    try { var D = root.__v292DfixDL2, ds = (D && typeof D.status === 'function') ? D.status() : null; if (ds && ds.sheetOpen && ds.phase !== 'done') return 'home-busy'; } catch (e2) { return 'home-busy'; }   /* 削除のシートが動いている */
+    var I = root.__v292Diso2, O = root.__v292DfixISO1;
+    if (lsg('v292Diso2Off') === '1' || !I || typeof I.stampOf !== 'function' || typeof I.owner !== 'function' || !O || typeof O.status !== 'function') return 'owner-check-unavailable';
+    var A = root.__v292Dfix893; if (!(A && A.active)) return 'account-unavailable';
+    return null;
+  }
+  function who() {
+    RD.authMe++;
+    try {
+      return root.fetch('/api/auth/me', { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: { 'x-chronicle-csrf': '1' } })
+        .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+        .then(function (j) { return (j && j.ok === true && j.accountId) ? String(j.accountId) : null; }, function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  /* 今のアカウントの持ち主の印（3 つの出所が全部同じときだけ）。null = 確かめられない */
+  function ownerTag(a0) {
+    if (!a0) return null;
+    var te = tagOf('acct:' + a0);
+    try { var O = root.__v292DfixISO1.status(); if (!O || O.viewer !== 'acct' || O.me !== te) return null; } catch (e) { return null; }
+    try { var I = root.__v292Diso2.owner(); if (!I || I.now !== te) return null; } catch (e2) { return null; }
+    try { var A = root.__v292Dfix893, m = (A && typeof A.serverMe === 'function') ? A.serverMe() : null; if (m && m.accountId && String(m.accountId) !== a0) return null; } catch (e3) { return null; }
+    return te;
+  }
+
+  /* ---- 一度に読む端末の状態（同期・値は印だけ）---- */
+  function snapshot(a0, te) {
+    var cx = { ok: true, why: null, now: Date.now(), a0: a0, te: te, keys: {}, keyArr: [], rows: {}, meta: null, conf: null, confBad: false, pend: null, pendBad: false, mat: null, matBad: false, stamps: null, stampsBad: false };
+    cx.keyArr = keyList(); for (var i = 0; i < cx.keyArr.length; i++) cx.keys[cx.keyArr[i]] = 1;
+    var raw = readMeta('chr6_slots_meta'), m = J(raw || '[]', null);
+    if (!isArr(m)) { cx.ok = false; cx.why = 'meta-unreadable'; return cx; }
+    for (var j = 0; j < m.length; j++) {
+      var e = m[j]; if (!e || e.id == null) continue;
+      var id = String(e.id), r = cx.rows[id] || (cx.rows[id] = { live: 0, tomb: 0, row: null, rowStr: null });
+      if (e.deleted === true) {
+        r.tomb++;
+        /* 題名・名前は写さない（使う項目だけを取り出す） */
+        r.row = { id: id, deleted: true, deleteOpId: e.deleteOpId, deletedAt: e.deletedAt, lifecycleVersion: e.lifecycleVersion, lastOpenedAt: e.lastOpenedAt,
+                  serverTombstone: (e.serverTombstone && typeof e.serverTombstone === 'object') ? JSON.parse(JSON.stringify(e.serverTombstone)) : e.serverTombstone };
+        r.rowStr = stable(r.row);
+      } else r.live++;
+    }
+    m = null; raw = null;
+    var cf = readMeta('v292Dfix587_dl2conflict'); if (cf != null) { cx.conf = J(cf, null); if (!cx.conf || typeof cx.conf !== 'object' || isArr(cx.conf)) cx.confBad = true; }
+    var pd = readMeta('v292Dfix587_pending'); if (pd != null) { var pa = J(pd, null); if (!isArr(pa)) cx.pendBad = true; else { cx.pend = []; for (var p = 0; p < pa.length; p++) { var q = pa[p]; if (q) cx.pend.push({ slotId: q.slotId, storyId: q.storyId, sdTerminal: q.sdTerminal, sdResolution: q.sdResolution }); } } }
+    var mt = readMeta('v292Dfix750_matTxn'); if (mt != null) { var to = J(mt, null); if (!to || typeof to !== 'object') cx.matBad = true; else cx.mat = { storyId: to.storyId, slotId: to.slotId }; }
+    var so = readMeta('v292iso2_slotown');
+    if (so == null) cx.stamps = { s: {} }; else { var o = J(so, null); if (o && o.v === 1 && o.s && typeof o.s === 'object') cx.stamps = { s: o.s }; else cx.stampsBad = true; }
+    return cx;
+  }
+  function tombIds(cx) { var out = []; for (var id in cx.rows) if (own(cx.rows, id) && cx.rows[id].tomb > 0) out.push(id); out.sort(); return out; }
+
+  /* Vault の判定（名前だけ・値を読まない）: 'vault' | 'normal' | 'unknown' | 'passcode' */
+  function vaultKind(id, keys) {
+    var U = vu(); if (!U) return 'unknown';
+    var d = null; try { d = U.del(String(id), null); } catch (e) { d = 'hold'; }
+    if (d === 'vault') return 'vault';
+    if (d !== 'ok') return 'unknown';
+    var vh = readMeta('chr6_vault_hidden');                         /* v1（凍結）の隠し一覧: id の配列だけを見る */
+    if (vh != null) { var v = J(vh, null); if (!v || typeof v !== 'object' || isArr(v)) return 'unknown'; if (v.hidden !== undefined && !isArr(v.hidden)) return 'unknown';
+      if (isArr(v.hidden)) for (var j = 0; j < v.hidden.length; j++) if (String(v.hidden[j]) === id) return 'vault'; }
+    try { var F = root.__v292Dfix889; if (F && typeof F.isHidden === 'function' && F.isHidden(id)) return 'vault'; } catch (e2) { return 'unknown'; }
+    var ks = keys || null; if (!ks) { ks = {}; var kl = keyList(); for (var i = 0; i < kl.length; i++) ks[kl[i]] = 1; }
+    if (ks['chr6_storysess_' + id] === 1) return 'passcode';         /* パスコードの印は名前だけで見る（値は読まない） */
+    try { var SS = root.sessionStorage; if (SS) { var n = SS.length; for (var s2 = 0; s2 < n; s2++) if (SS.key(s2) === 'chr6_storysess_' + id) return 'passcode'; } } catch (e3) { return 'unknown'; }
+    return 'normal';
+  }
+
+  /* ---- 正規の確定削除の墓標か（3・4）---- */
+  function tombCheck(id, row, now) {
+    var T = root.__v292Dfix579, v = null;
+    try { v = T.validate({ id: row.id, deleted: row.deleted, deleteOpId: row.deleteOpId, lifecycleVersion: row.lifecycleVersion }); } catch (e) { v = null; }
+    if (!v || v.ok !== true) return 'tomb-invalid';
+    var st = row.serverTombstone;
+    if (st == null) return 'no-server-tombstone';
+    if (typeof st !== 'object' || isArr(st)) return 'tomb-not-regular';
+    if (typeof st.rev !== 'number' || !isFinite(st.rev) || Math.floor(st.rev) !== st.rev || st.rev < 1) return 'tomb-not-regular';
+    if (st.authority !== 'shadow' && st.authority !== 'canonical') return 'tomb-not-regular';
+    if (!own(SRC_PREFIX, String(st.source))) return 'tomb-not-regular';
+    if (typeof st.at !== 'number' || !isFinite(st.at) || !(st.at > 0) || st.at > now + FUTURE_SKEW_MS) return 'tomb-not-regular';
+    if (typeof st.bodyPreserved !== 'boolean') return 'tomb-not-regular';
+    if (row.deletedAt !== st.at || String(row.deleteOpId) !== SRC_PREFIX[st.source] + id + '_' + st.at) return 'tomb-not-regular';
+    if (st.localState != null) {
+      if (!(st.dp1 === 'CONTENT_EQUAL' && typeof st.localState === 'string' && own(UNSYNCED_LOCAL, st.localState))) return 'tomb-local-state';
+    }
+    return null;
+  }
+  /* ---- ローカルの関門（同期）。{ why, kind, body } ---- */
+  function localJudge(id, cx) {
+    id = String(id);
+    var out = { why: null, kind: null, body: false, approvedTag: false };
+    function no(w) { out.why = w; return out; }
+    if (!ID_RE.test(id)) return no('id-shape');
+    if (PROTECT[id] === 1) return no('protected');
+    var r = cx.rows[id]; if (!r || !r.tomb) return no('no-tombstone');
+    if (r.live) return no('live-row');
+    if (r.tomb !== 1) return no('dup-tombstone');
+    var bk = 'chr6_slot_' + id; out.body = cx.keys[bk] === 1;
+    out.kind = vaultKind(id, cx.keys);
+    if (!out.body) return no('nothing-left');                      /* 片づけ済み・もともと無い（HOLD ではない） */
+    if (out.kind === 'unknown') return no('vault-state-unknown');
+    if (out.kind === 'passcode') return no('passcode');
+    var row = r.row, tw = tombCheck(id, row, cx.now); if (tw) return no(tw);
+    var st = row.serverTombstone;
+    if (st.bodyPreserved === false) return no('body-after-tomb');   /* 削除の時に無かった本文が今ある */
+    /* 5 所有者 */
+    if (cx.stampsBad) return no('owner-record-unreadable');
+    var sp = cx.stamps.s[id];
+    if (!sp || typeof sp !== 'object') return no('owner-unknown');
+    if (!(sp.c === cx.te && (sp.w == null || sp.w === cx.te))) {
+      var ap = (typeof sp.c === 'string' && own(OWNER_APPROVED_TAGS, sp.c) && (sp.w == null || sp.w === sp.c)) ? sp.c : null;
+      if (!ap) return no('owner-mismatch');
+      out.approvedTag = true;                                       /* ★Owner 承認の印で通った（タグの値は返さない） */
+    }
+    /* 6 墓標の後に何も無い */
+    var mkK = 'v292Dfix402_f781g_' + id;
+    if (cx.keys[mkK] === 1) {
+      var mo = J(readMeta(mkK), null);
+      if (!mo || typeof mo !== 'object' || isArr(mo)) return no('marker-unreadable');
+      if (mo.v !== 1 || typeof mo.state !== 'string' || typeof mo.localGeneration !== 'number') return no('marker-unknown');
+      if (mo.storyId != null && String(mo.storyId) !== id) return no('marker-id-mismatch');
+      if (mo.inFlightSave) return no('in-flight');
+      if (typeof mo.updatedAt !== 'number' || !isFinite(mo.updatedAt)) return no('marker-unknown');
+      if (mo.updatedAt > st.at) return no('marker-after-tomb');   /* 削除の後に印が書かれた（世代・状態・送信） */
+      if (st.localState == null ? mo.state !== 'CLEAN' : mo.state !== st.localState) return no('unsynced');
+    } else if (st.localState != null) return no('marker-missing');
+    if (cx.keys['v292Dfix402_f911_' + id] === 1) return no('stash');
+    if (cx.keys['v292Dfix402_f697p_' + id] === 1) return no('journal');
+    if (cx.keys['v292Dfix945_rescue_' + id] === 1) return no('rescue');
+    if (cx.confBad) return no('conflict-unreadable');
+    if (cx.conf && own(cx.conf, id)) return no('conflict');
+    if (cx.matBad) return no('mat-journal-unreadable');
+    if (cx.mat && (String(cx.mat.storyId) === id || String(cx.mat.slotId) === id)) return no('mat-journal');
+    if (cx.pendBad) return no('pending-unreadable');
+    if (cx.pend) for (var p = 0; p < cx.pend.length; p++) { var q = cx.pend[p];
+      if (String(q.slotId) !== id && String(q.storyId || '') !== id) continue;
+      if (!(q.sdTerminal === true && (q.sdResolution === 'SERVER_TOMBSTONED_BY_DL2' || q.sdResolution === 'SERVER_TOMBSTONED_BY_LDR'))) return no('delete-plan-open'); }
+    /* 7 最近開いた（補助。Lock が主） */
+    var lo = row.lastOpenedAt ? Date.parse(row.lastOpenedAt) : 0;
+    if (lo && cx.now - lo < RECENT_OPEN_MS && cx.now >= lo) return no('recently-opened');
+    try { var W = root.__v292Dfix697, s = (W && typeof W.status === 'function') ? W.status() : null; if (s && s.storyId != null && String(s.storyId) === id && s.inFlight) return no('in-flight'); } catch (e) { return no('in-flight'); }
+    return out;
+  }
+
+  /* ---- IndexedDB の下書き（キーの名前だけ。値は読まない）。{ ids:{}, ok } ---- */
+  function idbDraftIds() {
+    return new Promise(function (res) {
+      var done = false, fin = function (x) { if (!done) { done = true; res(x); } };
+      try {
+        var I = root.indexedDB; if (!I || typeof I.open !== 'function') return fin({ ok: true, ids: {}, none: true });
+        if (typeof I.databases !== 'function') return fin({ ok: false });   /* 在るか確かめずに open すると DB を作ってしまう */
+        setTimeout(function () { fin({ ok: false }); }, IDB_MS);
+        I.databases().then(function (dbs) {
+          var has = false; for (var i = 0; i < (dbs || []).length; i++) if (dbs[i] && dbs[i].name === IDB_DB) has = true;
+          if (!has) return fin({ ok: true, ids: {} });
+          var rq = I.open(IDB_DB);
+          rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) {} fin({ ok: false }); };   /* 在ったはずの DB が無い（消えた）→ 作らない */
+          rq.onerror = function () { fin({ ok: false }); };
+          rq.onblocked = function () { fin({ ok: false }); };
+          rq.onsuccess = function () {
+            var db = rq.result;
+            try {
+              if (!db.objectStoreNames.contains(IDB_STORE)) { db.close(); return fin({ ok: true, ids: {} }); }
+              var tx = db.transaction(IDB_STORE, 'readonly'), os = tx.objectStore(IDB_STORE);
+              if (typeof os.getAllKeys !== 'function') { db.close(); return fin({ ok: false }); }
+              RD.idbKeyLists++;
+              var g = os.getAllKeys();
+              g.onsuccess = function () { var ids = {}, ks = g.result || []; for (var j = 0; j < ks.length; j++) { var k = String(ks[j]), p = k.indexOf('_'); if (p > 0) ids[k.slice(0, p)] = 1; else ids['?'] = 1; } try { db.close(); } catch (e) {} fin({ ok: true, ids: ids }); };
+              g.onerror = function () { try { db.close(); } catch (e) {} fin({ ok: false }); };
+            } catch (e) { try { db.close(); } catch (e2) {} fin({ ok: false }); }
+          };
+        }, function () { fin({ ok: false }); });
+      } catch (e) { fin({ ok: false }); }
+    });
+  }
+  function idbWhy(id, ib) { if (!ib || ib.ok !== true) return 'draft-unknown'; if (ib.ids['?'] === 1) return 'draft-unknown'; return ib.ids[id] === 1 ? 'recovery-draft' : null; }
+
+  /* ---- Web Locks（STORE1b lockCtx と同じ意味）---- */
+  function lockHeld(id) {
+    var L = locks(); if (!L) return Promise.resolve(null);
+    return Promise.resolve().then(function () { return L.query(); }).then(function (q) {
+      var nm = OPEN_LOCK + id, a = [].concat((q && q.held) || [], (q && q.pending) || []);
+      for (var i = 0; i < a.length; i++) if (a[i] && a[i].name === nm) return true;
+      return false;
+    }, function () { return null; });
+  }
+  function withLock(name, fn) {
+    var L = locks(); if (!L) return Promise.resolve({ granted: false, api: false });
+    var granted = false;
+    return Promise.resolve().then(function () {
+      return L.request(name, { mode: 'exclusive', ifAvailable: true }, function (lk) {
+        if (!lk) return { granted: false };
+        granted = true;
+        return Promise.resolve().then(fn).then(function (v) { return { granted: true, value: v }; }, function () { return { granted: true, threw: true }; });
+      });
+    }).then(function (x) { return x || { granted: false }; }, function () { return { granted: granted, threw: true }; });
+  }
+
+  /* ---- 9 Vault でない物語だけ: 本文を持つサーバーの墓標との突き合わせ ---- */
+  function readNormal(id, k, kind) {                               /* Vault の物語の値は読まない（読む前に断る） */
+    if (kind !== 'normal') { RD.vaultValueRefused++; return { refused: true }; }
+    RD.normalValueReads++; return { v: rawGet(k) };
+  }
+  function getStory(id) {
+    return new Promise(function (res) {
+      var W = root.__v292Dfix697; if (!W || typeof W.getStoryV2Once !== 'function') return res(null);
+      RD.getstory++;
+      try { W.getStoryV2Once(String(id), function (x, err) { res(err ? null : x); }); } catch (e) { res(null); }
+    });
+  }
+  function contentCheck(id, row, kind) {
+    if (kind !== 'normal') return Promise.resolve('content-check-refused');   /* 呼ばれない（呼ばれても読まない） */
+    var st = row.serverTombstone;
+    return getStory(id).then(function (r) {
+      if (!r || typeof r !== 'object') return 'server-unreachable';
+      if (r.status === 404) return 'server-404';
+      if (r.status !== 200) return 'server-unreachable';
+      var j = r.j || {};
+      if (j.ok !== true) return 'server-not-ok';
+      if (j.id != null && String(j.id) !== id) return 'server-id-mismatch';
+      if (j.locked) return 'server-locked';
+      if (j.deleted !== true) return 'server-live';
+      if (j.authority !== 'shadow' && j.authority !== 'canonical') return 'server-authority';
+      if (typeof j.rev !== 'number' || j.rev < st.rev) return 'server-rev';
+      var rec = j.record, b = rec && rec.body;
+      if (!rec || rec.deleted !== true || !b || !isArr(b.turns)) return null;   /* 本文を持たない墓標: serverTombstone を根拠に通す（GPT Q3） */
+      var rv = readNormal(id, 'chr6_slot_' + id, 'normal'), lb = J(rv.v, null); rv = null;
+      if (!lb || typeof lb !== 'object' || isArr(lb) || !isArr(lb.turns)) return 'local-body-unreadable';
+      if (lb.turns.length > b.turns.length) return 'server-body-behind';
+      try { for (var i = 0; i < lb.turns.length; i++) if (stable(lb.turns[i]) !== stable(b.turns[i])) return 'content-mismatch'; } catch (e) { return 'content-mismatch'; }
+      lb = null;
+      if (st.source !== 'dl2-delete') return null;                  /* FREE2c と同じ: 公式の削除シートの墓標だけ全体の hash も見る */
+      var S = root.__v292DfixSTORE1b, sh = String(j.serverHash || '');
+      if (!S || typeof S.free2Hash !== 'function' || !/^[0-9a-f]{64}$/.test(sh) || typeof rec.title !== 'string') return 'tomb-hash-unproven';
+      var mem = !!(rec.sidecar && typeof rec.sidecar === 'object' && own(rec.sidecar, 'memoryV1'));
+      return Promise.resolve(S.free2Hash(id, rec.title, mem ? { mem: true } : undefined)).then(function (x) {
+        if (!x || !x.h) return 'tomb-hash-unproven';
+        return x.h === sh ? null : 'tomb-hash-mismatch';
+      }, function () { return 'tomb-hash-unproven'; });
+    }, function () { return 'server-unreachable'; });
+  }
+
+  /* ---- 1 物語の全部の判定（dry-run と実行が同じ関数を通る）。inLock: その物語の Lock を exclusive で持っている（query を飛ばす）---- */
+  function judgeFull(id, cx, ib, opt) {
+    var lj = localJudge(id, cx);
+    if (lj.why) return Promise.resolve(lj);
+    var dw = idbWhy(id, ib); if (dw) { lj.why = dw; return Promise.resolve(lj); }
+    var p = (opt && opt.inLock) ? Promise.resolve(false) : lockHeld(id);
+    return p.then(function (h) {
+      if (h !== false) { lj.why = (h === true) ? 'open-in-tab' : 'locks-unavailable'; return lj; }
+      if (lj.kind === 'vault') return lj;                           /* Vault: 値を読まない・通信しない */
+      return contentCheck(id, cx.rows[id].row, lj.kind).then(function (cw) { if (cw) lj.why = cw; return lj; });
+    });
+  }
+  function prepare() {
+    var gw0 = globalSync(); if (gw0) return Promise.resolve({ global: gw0 });
+    var U = vu();
+    var rd = (U && typeof U.ready === 'function') ? U.ready(8000) : Promise.resolve(true);
+    return Promise.resolve(rd).then(function () { return who(); }).then(function (a0) {
+      if (!a0) return { global: 'no-account' };
+      var te = ownerTag(a0); if (!te) return { global: 'owner-tag-mismatch' };
+      var cx = snapshot(a0, te); if (!cx.ok) return { global: cx.why };
+      var ids = tombIds(cx), un = [];
+      for (var i = 0; i < ids.length; i++) if (cx.keys['chr6_slot_' + ids[i]] === 1 && vaultKind(ids[i], cx.keys) === 'unknown') un.push(ids[i]);
+      var w = (un.length && typeof U.wait === 'function') ? U.wait(un, 8000) : Promise.resolve(true);
+      return Promise.resolve(w).then(function () { return idbDraftIds(); }).then(function (ib) { cx.ib = ib; return cx; });
+    });
+  }
+
+  /* ---- 段 2 の数（名前と長さだけ）: その物語の __gen_ / chr6_bk_ / chr6_snap* / そのほかの family ---- */
+  function bkPurpose(k) { var r = k.slice(8), p = r.indexOf('_'); var s = p > 0 ? r.slice(0, p) : r; return /^[a-z0-9]{1,24}$/i.test(s) ? s : 'other'; }
+  function stage2(cx, ids, kinds) {
+    var K = key1(), o = { normal: blank2(), vault: blank2() };
+    function blank2() { return { gen: { keys: 0, chars: 0 }, snap: { keys: 0, chars: 0 }, bk: { keys: 0, chars: 0, byPurpose: {} }, side: { keys: 0, chars: 0 }, sync: { keys: 0 } }; }
+    var want = {}; for (var i = 0; i < ids.length; i++) want[ids[i]] = 1;
+    for (var j = 0; j < cx.keyArr.length; j++) {
+      var k = cx.keyArr[j], s = K.storyOf(k), id = null, cls = null;
+      if (s && want[s.id] === 1) {
+        id = s.id;
+        if (s.kind === 'body') continue;                              /* 段 1 の対象（別に数える） */
+        if (s.kind === 'gen') cls = 'gen'; else if (s.kind === 'snapshot') cls = 'snap'; else if (s.kind === 'sync' || s.kind === 'rescue' || s.kind === 'vault') cls = 'sync'; else cls = 'side';
+      } else if (k.indexOf('chr6_bk_') === 0) {
+        for (var q = 0; q < ids.length; q++) if (K.mentions(k, ids[q])) { id = ids[q]; break; }
+        if (!id) continue; cls = 'bk';
+      } else continue;
+      var kind = kinds[id] === 'normal' ? 'normal' : 'vault', t = o[kind][cls];
+      t.keys++;
+      if (cls === 'sync') continue;                                   /* 未送信の印は数だけ（長さも読まない） */
+      var n = lenOnly(k, kind !== 'normal'); if (n > 0) t.chars += n;
+      if (cls === 'bk') bump(t.byPurpose, bkPurpose(k));
+    }
+    return o;
+  }
+
+  /* ---- dry-run（読むだけ・消さない・書かない）---- */
+  var last = { dry: null, run: null };
+  function dryRun() {
+    if (lsg(KILL) === '1') return Promise.resolve({ v: VER, code: 'off' });
+    var t0 = Date.now(), rd0 = JSON.parse(JSON.stringify(RD));
+    return prepare().then(function (cx) {
+      var res = { v: VER, code: 'dry', at: t0, enabled: lsg(RUN_ON) === '1', global: null,
+                  tombstones: { normal: 0, vault: 0, unknown: 0, passcode: 0 },
+                  candidates: { normal: { n: 0, chars: 0, approvedTag: { n: 0, chars: 0 } }, vault: { n: 0, chars: 0, approvedTag: { n: 0, chars: 0 } } },
+                  held: { normal: { n: 0, chars: 0, byReason: {} }, vault: { n: 0, chars: 0, byReason: {} }, unknown: { n: 0, chars: 0, byReason: {} } },
+                  noBody: { normal: 0, vault: 0, unknown: 0 }, stage2: null, reads: null, proof: null };
+      if (cx.global) { res.code = 'global'; res.global = cx.global; res.reads = delta(rd0); res.proof = proofOf(res.reads); last.dry = res; return res; }
+      var ids = tombIds(cx), kinds = {}, i = 0;
+      function next() {
+        if (i >= ids.length) return Promise.resolve();
+        var id = ids[i++];
+        return judgeFull(id, cx, cx.ib, null).then(function (j) {
+          var kd = j.kind || vaultKind(id, cx.keys), cls = kd === 'vault' ? 'vault' : (kd === 'normal' ? 'normal' : 'unknown');
+          kinds[id] = kd; bump(res.tombstones, kd === 'vault' || kd === 'normal' || kd === 'passcode' ? kd : 'unknown');
+          if (!j.body) { res.noBody[cls]++; return next(); }
+          var n = lenOnly('chr6_slot_' + id, cls !== 'normal');
+          if (!j.why) { var cc = res.candidates[cls === 'unknown' ? 'vault' : cls]; cc.n++; cc.chars += n > 0 ? n : 0; if (j.approvedTag) { cc.approvedTag.n++; cc.approvedTag.chars += n > 0 ? n : 0; } }
+          else { var h = res.held[cls]; h.n++; h.chars += n > 0 ? n : 0; bump(h.byReason, j.why); }
+          return next();
+        });
+      }
+      return next().then(function () {
+        try { res.stage2 = stage2(cx, ids, kinds); } catch (e) { res.stage2 = { failed: true }; }
+        res.reads = delta(rd0); res.proof = proofOf(res.reads); res.ms = Date.now() - t0;
+        last.dry = { at: res.at, code: res.code, candidates: res.candidates, heldN: res.held.normal.n + res.held.vault.n + res.held.unknown.n };
+        return res;
+      });
+    }, function () { return { v: VER, code: 'threw' }; });
+  }
+  function delta(rd0) { var o = {}; for (var k in RD) if (own(RD, k)) o[k] = RD[k] - (rd0[k] || 0); return o; }
+  function proofOf(r) {
+    return { vaultValueReads: 0, vaultValueRefused: r.vaultValueRefused, vaultLengthReads: r.lenVault,
+             note: 'Vault の物語の値は lenOnly() の .length 以外で読んでいない（readNormal は Vault を断る・getstory は Vault でない物語だけ）' };
+  }
+
+  /* ---- 実行: 1 回に 1 本だけ ---- */
+  var ARM = null, runSeq = 0, busy = false;
+  function runOne(opt) {
+    opt = opt || {};
+    if (lsg(KILL) === '1') return Promise.resolve({ v: VER, code: 'off' });
+    if (lsg(RUN_ON) !== '1') return Promise.resolve({ v: VER, code: 'not-enabled' });
+    if (busy) return Promise.resolve({ v: VER, code: 'busy' });
+    busy = true;
+    var out = { v: VER, code: null, kind: null, removed: 0, tried: 0, approvedTag: false, at: Date.now() };
+    function fin(c) { out.code = c; return out; }
+    return prepare().then(function (cx) {
+      if (cx.global) return fin(cx.global);
+      var ids = opt.id != null ? [String(opt.id)] : tombIds(cx), i = 0, firstWhy = null;
+      function next() {
+        if (i >= ids.length) return fin(firstWhy && opt.id != null ? firstWhy : 'none');
+        var id = ids[i++];
+        return judgeFull(id, cx, cx.ib, null).then(function (j) {
+          if (j.why) { if (!firstWhy) firstWhy = j.why; return next(); }
+          out.tried++; out.kind = j.kind; out.approvedTag = !!j.approvedTag;
+          return cleanOne(id, cx, j.kind, !!j.approvedTag).then(function (c) { if (c === 'cleaned') out.removed = 1; return fin(c); });
+        });
+      }
+      return next();
+    }).then(function (x) { busy = false; last.run = { at: x.at, code: x.code, kind: x.kind, removed: x.removed, approvedTag: x.approvedTag }; return x; },
+            function () { busy = false; return fin('threw'); });
+  }
+  function cleanOne(id, cx0, kind0, ap0) {
+    var key = 'chr6_slot_' + id, a0 = cx0.a0;
+    return lockHeld(id).then(function (h) {
+      if (h !== false) return h === true ? 'open-in-tab' : 'locks-unavailable';
+      return withLock(OPEN_LOCK + id, function () {
+        return who().then(function (a1) {
+          if (!a1 || a1 !== a0) return 'principal-changed';
+          var g1 = globalSync(); if (g1) return g1;
+          var te = ownerTag(a1); if (!te || te !== cx0.te) return 'owner-tag-mismatch';
+          var cx1 = snapshot(a1, te); if (!cx1.ok) return cx1.why;
+          return idbDraftIds().then(function (ib) {
+            return judgeFull(id, cx1, ib, { inLock: true }).then(function (j) {
+              if (j.why) return j.why;
+              if (j.kind !== kind0) return 'vault-state-changed';
+              if (!!j.approvedTag !== ap0) return 'owner-changed';
+              var mk1 = cx1.keys['v292Dfix402_f781g_' + id] === 1 ? readMeta('v292Dfix402_f781g_' + id) : null, row1 = cx1.rows[id].rowStr;
+              return who().then(function (a2) {
+                if (!a2 || a2 !== a0) return 'principal-changed';
+                return withLock(MAT_LOCK, function () {
+                  /* ここから同期だけ（await なし） */
+                  var g2 = globalSync(); if (g2) return g2;
+                  var cx2 = snapshot(a2, te); if (!cx2.ok) return cx2.why;
+                  var l2 = localJudge(id, cx2); if (l2.why) return l2.why;
+                  if (l2.kind !== kind0) return 'vault-state-changed';
+                  if (!!l2.approvedTag !== ap0) return 'owner-changed';
+                  if (cx2.rows[id].rowStr !== row1) return 'meta-changed';
+                  var mk2 = cx2.keys['v292Dfix402_f781g_' + id] === 1 ? readMeta('v292Dfix402_f781g_' + id) : null;
+                  if (mk2 !== mk1) return 'marker-changed';
+                  var G = gw(); if (!G) return 'gateway-unavailable';
+                  var runId = 'dc1-' + Date.now() + '-' + (++runSeq);
+                  ARM = { key: key, storyId: id, runId: runId };
+                  var r = null;
+                  try { r = G.deleteExact({ key: key, slotId: id, intent: INTENT, planId: runId, path: 'DELCLEAN1' }); } catch (eG) { r = null; }
+                  finally { ARM = null; }
+                  if (!r || r.deleted !== true) return 'gate-refused:' + String(r && r.code || 'none');
+                  if (r.ok !== true) return 'gate-postcheck:' + String(r.code);
+                  return 'cleaned';
+                }).then(function (m) {
+                  if (!m || m.granted !== true) return m && m.api === false ? 'locks-unavailable' : 'mat-lock-busy';
+                  if (m.threw) return 'threw';
+                  return m.value;
+                });
+              });
+            });
+          });
+        });
+      }).then(function (x) {
+        if (!x || x.granted !== true) return x && x.api === false ? 'locks-unavailable' : 'open-in-tab';   /* 取れない＝誰かが開いている */
+        if (x.threw) return 'threw';
+        return x.value;
+      });
+    });
+  }
+
+  root.__v292DfixDELCLEAN1 = {
+    VER: VER, INTENT: INTENT, KILL: KILL, RUN_ON: RUN_ON,
+    dryRun: dryRun,
+    runOne: runOne,
+    /* その 1 件の理由コードだけ（何も消さない・書かない。Vault の物語は値を読まない・通信しない） */
+    explain: function (id) {
+      if (lsg(KILL) === '1') return Promise.resolve({ code: 'off' });
+      return prepare().then(function (cx) { if (cx.global) return { code: 'global', why: cx.global };
+        return judgeFull(String(id), cx, cx.ib, null).then(function (j) { return { code: j.why ? 'held' : (j.body ? 'candidate' : 'nothing-left'), why: j.why, kind: j.kind, approvedTag: !!j.approvedTag }; }); }); },
+    status: function () { return { v: VER, killed: lsg(KILL) === '1', enabled: lsg(RUN_ON) === '1', busy: busy, reads: JSON.parse(JSON.stringify(RD)), last: JSON.parse(JSON.stringify(last)) }; },
+    /* fix660 の 'deleted-body-clean' だけが呼ぶ（削除の 1 回のあいだだけ値を返す） */
+    _binding: function () { return ARM ? { key: ARM.key, storyId: ARM.storyId, runId: ARM.runId } : null; }
+  };
+})(typeof window !== 'undefined' ? window : this);
