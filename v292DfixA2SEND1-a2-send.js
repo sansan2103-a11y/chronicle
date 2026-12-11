@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261211d';
+  var VER = 'a2send1-20261211f';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -32,7 +32,7 @@
     var F = G.__v292Dfix893, me = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; var a = me && me.accountId != null ? String(me.accountId) : '';
     return (a && me.entitlement === 'owner' && me.status === 'active') ? a : null; } catch(e){ return null; } }
   function owner(){ return acct() !== null; }
-  function active(){ if (killed()) return false; var S = getS(); if (!storyFlag(S)) return false; if (!docKey()) return false; if (!owner()) { st.inactiveOwner++; return false; } return true; }
+  function active(quiet){ if (killed()) return false; var S = getS(); if (!storyFlag(S)) return false; if (!docKey()) return false; if (!owner()) { if (quiet !== true) st.inactiveOwner++; return false; } return true; }   /* quiet=true: A2READ1 の判定（送信の診断 inactiveOwner を数えない） */
 
   var KEEP = ['【この場面の種', '【世界の掟】', '【呼称の固定】',
               '【各キャラの永続状態', '【関係】', '【NPC間の関係】', '【記憶', '【要約】', '【過去に語られたこと'];
@@ -48,18 +48,33 @@
   /* 崩れの判定（段落ごと）: 1 行 40 字以上・読点 100 字あたり 12 個以上・不自然な読点（助詞の前／1〜2 字ごと）が 3 個以上。
      この条件を満たす段落だけ、「」の外の地の文で、区切りが 6 字未満の読点を外す（接続の語の後は残す）。「」の中の台詞・普通の文には触れない。 */
   function badCount(line){ return (line.match(/、(?=[のはがをにへとでもや])/g) || []).length + ((line.match(/(^|[、。\n「])[^、。\n「」]{1,2}、/g) || []).filter(function(m){ return /[\u3040-\u309f]/.test(m); }).length); }   /* 並べた語（漢字・カタカナだけ）は数えない */
-  function smooth(text){ if (punctOff()) return text; var changed = false;
-    var out = String(text || '').split('\n').map(function(line){ var n = line.length, c = (line.match(/、/g) || []).length;
-      if (n < 40 || c * 100 < n * 12 || badCount(line) < 3) return line;
-      var o = '', seg = '', depth = 0; for (var i = 0; i < line.length; i++){ var ch = line.charAt(i);
-        if (ch === '「' || ch === '『'){ o += seg + ch; seg = ''; depth++; continue; }
-        if (ch === '」' || ch === '』'){ o += seg + ch; seg = ''; if (depth > 0) depth--; continue; }
-        if (ch === '、' && depth === 0){ var nx = line.charAt(i + 1), list = /^[\u4e00-\u9fff\u30a0-\u30ffー]{1,4}$/.test(seg) && /[\u4e00-\u9fff\u30a0-\u30ff]/.test(nx);   /* 「赤、青、黄」のような並べた語は残す */
-          if (seg.length < 6 && !KEEPC.test(seg) && !list){ o += seg; changed = true; } else o += seg + '、'; seg = ''; continue; }
-        if (ch === '、' || ch === '。' || ch === '！' || ch === '？'){ o += seg + ch; seg = ''; continue; }
-        seg += ch; }
-      return o + seg; }).join('\n');
-    if (changed) st.smoothed++; return out; }
+  /* ★PUNCT1 規則 B（2026-12-11・GPT #FUN1-33 GO_WITH_FIXES）。PUNCT1（送る写し）と A2READ1（保存の前）が同じこの規則を使う。
+     行の判定（変えない・#FUN1-33 ②）: 1 行 LEN 字以上・読点 100 字あたり DENS 以上・不自然な読点 BAD 以上。
+     外してよい読点（「」『』の外だけ）は、次の 3 つをすべて満たすものだけ:
+       (i)  元の文の、直前の区切り（読点から読点まで。外した読点でも区切る）が SEG 字未満・空でない・接続の語（KEEPC）でない・漢字かカタカナだけの 1〜4 字でない
+       (ii) その区切りが助詞（PART）で終わる、または 2 字以下
+       (iii) 直後の区切り（次の 、。「」改行… まで）が接続の語でない
+     「」『』の深さは前の行から持ち越す（#FUN1-33 ③・行をまたぐ台詞の中は触れない。閉じない「があれば、そこから後ろは 1 字も変えない）。
+     smoothLine(line, d0): d0 は行の始まりの深さ。返り値 { s: 整えた行, d: 行の終わりの深さ }。PC・PART は仮の値（#FUN1-33 で固定）。 */
+  var PC = { LEN: 40, DENS: 12, BAD: 3, SEG: 6 };
+  var PART = 'をのにがはもでとへやね', NEXT_END = '、。「」\n…', SEG_END = '、。！？…';
+  function nextSeg(line, i){ var s = ''; for (var j = i + 1; j < line.length; j++){ var c = line.charAt(j); if (NEXT_END.indexOf(c) >= 0) break; s += c; } return s; }
+  function smoothLine(line, d0){ line = String(line); var n = line.length, c = (line.match(/、/g) || []).length, depth = d0 || 0, o = '', seg = '';
+    var gate = !(n < PC.LEN || c * 100 < n * PC.DENS || badCount(line) < PC.BAD);
+    for (var i = 0; i < line.length; i++){ var ch = line.charAt(i);
+      if (ch === '「' || ch === '『'){ o += seg + ch; seg = ''; depth++; continue; }
+      if (ch === '」' || ch === '』'){ o += seg + ch; seg = ''; if (depth > 0) depth--; continue; }
+      if (gate && ch === '、' && depth === 0){
+        var ok = seg.length > 0 && seg.length < PC.SEG && !KEEPC.test(seg) && !/^[一-鿿゠-ヿー]{1,4}$/.test(seg)   /* (i) 「赤、青、黄」のような並べた語は残す */
+          && (PART.indexOf(seg.charAt(seg.length - 1)) >= 0 || seg.length <= 2)                                                    /* (ii) */
+          && !KEEPC.test(nextSeg(line, i));                                                                                           /* (iii) */
+        o += ok ? seg : seg + '、'; seg = ''; continue; }
+      if (SEG_END.indexOf(ch) >= 0){ o += seg + ch; seg = ''; continue; }
+      seg += ch; }
+    return { s: gate ? o + seg : line, d: depth }; }
+  function smooth(text){ if (punctOff()) return text; var src = String(text || ''), d = 0;
+    var out = src.split('\n').map(function(line){ var r = smoothLine(line, d); d = r.d; return r.s; }).join('\n');   /* 深さを行から行へ持ち越す */
+    if (out !== src) st.smoothed++; return out; }
   function inLine(kind, input){ input = String(input || '').replace(/^\s+|\s+$/g, ''); if (!input) return ''; if (/^続きを自然に進めてください/.test(input)) return '';
     if (kind === 'DO') return '> あなたは' + input + (/[。！？!?]$/.test(input) ? '' : '。');
     if (kind === 'SAY') return '> あなたは言う。「' + input.replace(/^「|」$/g, '') + '」';
@@ -155,5 +170,6 @@
         var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; });
     };
   }
-  G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; } };
+  G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
+    punct: { line: smoothLine, smooth: smooth, untag: untag, consts: function(){ return { PC: JSON.parse(JSON.stringify(PC)), PART: PART, NEXT_END: NEXT_END, SEG_END: SEG_END, rule: 'B' }; } } };   /* ★A2READ1: 規則は 1 つ（smoothLine）。smooth は PUNCT1 そのもの（kill v292DfixPUNCT1Off を見る） */
 })();
