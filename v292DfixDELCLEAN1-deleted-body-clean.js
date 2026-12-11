@@ -67,7 +67,7 @@
 (function (root) {
   'use strict';
   if (root.__v292DfixDELCLEAN1) return;
-  var VER = 'DELCLEAN1-r2';
+  var VER = 'DELCLEAN1-r3';
   var KILL = 'v292DfixDELCLEAN1Off', RUN_ON = 'v292DfixDELCLEAN1RunOn';
   /* ★r2（GPT #FUN1-36 Q1 GO_WITH_FIXES・Owner 判断 2026-12-11 14:32）: この端末の DL2 シートで「明示的に」削除した物語
      （fix587 acceptServerTombstone allowDirty:true → serverTombstone.source='dl2-delete'・localState DIRTY_LOCAL / DIVERGED）が
@@ -322,33 +322,34 @@
     return new Promise(function (res) {
       var done = false, fin = function (x) { if (!done) { done = true; res(x); } };
       try {
-        var I = root.indexedDB; if (!I || typeof I.open !== 'function') return fin({ ok: true, ids: {}, none: true });
-        if (typeof I.databases !== 'function') return fin({ ok: false });   /* 在るか確かめずに open すると DB を作ってしまう */
-        setTimeout(function () { fin({ ok: false }); }, IDB_MS);
+        var I = null; try { I = root.indexedDB; } catch (eI) { I = null; }
+        if (!I || typeof I.open !== 'function') return fin({ ok: false, why: 'idb-unavailable' });   /* ★r3b: 確かめられない ≠ 無い（GPT #FUN1-41 1） */
+        if (typeof I.databases !== 'function') return fin({ ok: false, why: 'idb-unavailable' });   /* 在るか確かめずに open すると DB を作ってしまう */
+        setTimeout(function () { fin({ ok: false, why: 'idb-timeout' }); }, IDB_MS);
         I.databases().then(function (dbs) {
           var has = false; for (var i = 0; i < (dbs || []).length; i++) if (dbs[i] && dbs[i].name === IDB_DB) has = true;
           if (!has) return fin({ ok: true, ids: {} });
           var rq = I.open(IDB_DB);
-          rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) {} fin({ ok: false }); };   /* 在ったはずの DB が無い（消えた）→ 作らない */
-          rq.onerror = function () { fin({ ok: false }); };
-          rq.onblocked = function () { fin({ ok: false }); };
+          rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) {} fin({ ok: false, why: 'idb-open-error' }); };   /* 在ったはずの DB が無い（消えた）→ 作らない */
+          rq.onerror = function () { fin({ ok: false, why: 'idb-open-error' }); };
+          rq.onblocked = function () { fin({ ok: false, why: 'idb-open-error' }); };
           rq.onsuccess = function () {
             var db = rq.result;
             try {
               if (!db.objectStoreNames.contains(IDB_STORE)) { db.close(); return fin({ ok: true, ids: {} }); }
               var tx = db.transaction(IDB_STORE, 'readonly'), os = tx.objectStore(IDB_STORE);
-              if (typeof os.getAllKeys !== 'function') { db.close(); return fin({ ok: false }); }
+              if (typeof os.getAllKeys !== 'function') { db.close(); return fin({ ok: false, why: 'idb-unavailable' }); }
               RD.idbKeyLists++;
               var g = os.getAllKeys();
               g.onsuccess = function () { var ids = {}, ks = g.result || []; for (var j = 0; j < ks.length; j++) { var k = String(ks[j]), m = /^saveq1_([A-Za-z0-9]+)_/.exec(k) || /^([A-Za-z0-9]+)_/.exec(k); if (m && m[1] !== 'saveq1') ids[m[1]] = 1; else ids['?'] = 1; } try { db.close(); } catch (e) {} fin({ ok: true, ids: ids }); };   /* ★r2: SAVEQ1 の控え（saveq1_<id>_…）も物語 id で数える。形の分からないキー → 全部止める */
-              g.onerror = function () { try { db.close(); } catch (e) {} fin({ ok: false }); };
-            } catch (e) { try { db.close(); } catch (e2) {} fin({ ok: false }); }
+              g.onerror = function () { try { db.close(); } catch (e) {} fin({ ok: false, why: 'idb-tx-error' }); };
+            } catch (e) { try { db.close(); } catch (e2) {} fin({ ok: false, why: 'idb-tx-error' }); }
           };
-        }, function () { fin({ ok: false }); });
-      } catch (e) { fin({ ok: false }); }
+        }, function () { fin({ ok: false, why: 'idb-unavailable' }); });
+      } catch (e) { fin({ ok: false, why: 'idb-unavailable' }); }
     });
   }
-  function idbWhy(id, ib) { if (!ib || ib.ok !== true) return 'draft-unknown'; if (ib.ids['?'] === 1) return 'draft-unknown'; return ib.ids[id] === 1 ? 'recovery-draft' : null; }
+  function idbWhy(id, ib) { if (!ib || ib.ok !== true) return (ib && ib.why) || 'idb-unavailable';   /* ★r3b: 理由コードを分ける（下書きを確かめられない＝消さない） */ if (ib.ids['?'] === 1) return 'draft-unknown'; return ib.ids[id] === 1 ? 'recovery-draft' : null; }
 
   /* ---- Web Locks（STORE1b lockCtx と同じ意味）---- */
   function lockHeld(id) {
@@ -570,7 +571,7 @@
                   if (mk2 !== mk1) return 'marker-changed';
                   var G = gw(); if (!G) return 'gateway-unavailable';
                   var runId = 'dc1-' + Date.now() + '-' + (++runSeq);
-                  ARM = { key: key, storyId: id, runId: runId };
+                  ARM = { key: key, storyId: id, runId: runId, intent: INTENT };
                   var r = null;
                   try { r = G.deleteExact({ key: key, slotId: id, intent: INTENT, planId: runId, path: 'DELCLEAN1' }); } catch (eG) { r = null; }
                   finally { ARM = null; }
@@ -594,6 +595,371 @@
     });
   }
 
+  /* =====================================================================
+   * ★r3（GPT #FUN1-40 Q2-a GO_WITH_FIXES・設計＋ローカル実装＋合成 QA まで。実削除は HOLD）
+   * 削除済み（この端末の DL2 シートでの明示的な削除）の物語に残った「残り」を、1 物語ずつ・段ごとに片づける:
+   *   段 body   本文 chr6_slot_<id>                       fix660 'deleted-body-clean'（名前だけ）
+   *   段 drafts fix781 の Recovery Draft（IndexedDB）     キー名 <id>_<世代>_<作った時刻> に完全一致し、時刻 ≤ 墓標の時刻 のものだけ delete(key)（値は読まない）
+   *   段 jr     送信の記録 v292Dfix402_f697p_<id>        fix660 'deleted-residue-clean'（名前だけ）
+   *   段 mk     同期の印   v292Dfix402_f781g_<id>        fix660 'deleted-residue-clean'（最後: 判定の証拠なので）
+   *   残すもの: 墓標の行・所有者の記録（iso2）・時刻の分からない下書き（形の違うキー・SAVEQ1 の saveq1_<id>_…）。
+   * 一覧: 専用の localStorage v292DfixDELCLEAN1RDIds（id の JSON 配列・最大 50）。ED の一覧（本文の未同期分）とは承認の範囲が違う
+   *   （下書き＝未送信の本文の写し・送信の記録・同期の印まで消す）ので分ける。片方の承認がもう片方へ広がらない・別々に消せる。
+   *   鍵なし・空 → 何もしない（'rd-list-empty'）。形が違う → 'rd-list-bad'。載っていない → 'not-in-rd-list'。
+   * 証拠の凍結（KEY FIX 1）: 最初に（Lock の中で）判定し、墓標の行・本文・f697p・f781g の指紋と、消す下書きのキー名の一覧を
+   *   進み具合の記録 v292DfixDELCLEAN1R3Run = { v, id, runId, at, ev, stage, done } に書いてから、段ごとに
+   *   「記録を書く（stage=その段）→ 消す → 記録を書く（done に足す）」。途中で止まった後の実行は、記録と凍結した証拠だけで判断する:
+   *     済んだ段のもの   → 無いこと（在れば 'evidence-reappeared'）
+   *     途中だった段     → 凍結したものと同じか、無いか（下書きは凍結した一覧の部分集合）。それ以外は 'evidence-changed'
+   *     まだの段         → 凍結したものと 1 文字も同じ（無い → 'evidence-missing'。「証拠が無い」を許可にしない）
+   *   墓標・所有者・一覧・Vault・痕跡（f911 / rescue / dl2conflict / fix750 / 計画 / 送信中）は毎回（各段の直前にも）確かめ直す。
+   *   ★r3b（GPT #FUN1-41 2）: サーバーの行（getstory: 200・同じ id・deleted===true・authority・locked でない・rev ≥ 墓標の rev）も、Lock の中で
+   *   最初に 1 回と、各段の直前に毎回確かめ直す。失敗・通信エラー（'server-404' / 'server-http-<n>' / 'server-unreachable' / 'server-live' / 'server-rev' ほか）
+   *   → その段に入らずに止める。進み具合の記録は残すので、次の実行がその段から続ける。
+   *   ★r3b（GPT #FUN1-41 1）: IndexedDB を確かめられない（無い・databases が無い・開けない・時間切れ・トランザクションの失敗）は「下書きが無い」ではない。
+   *   'idb-unavailable' / 'idb-open-error' / 'idb-timeout' / 'idb-tx-error' で残す（r1 / r2 の本文の片づけも同じ。以前の 'draft-unknown' を分けた）。記録の id 以外の物語には何もしない（別の id の記録が途中なら 'resume-other'）。
+   * kill: localStorage v292DfixDELCLEAN1R3Off='1'（r3 だけ）。全体の kill と RunOn の鍵も必要。QA: v292DfixDELCLEAN1R3QaStop で段の前後に止める。
+   * ===================================================================== */
+  var R3_OFF = 'v292DfixDELCLEAN1R3Off', RD_IDS = 'v292DfixDELCLEAN1RDIds', R3_REC = 'v292DfixDELCLEAN1R3Run', R3_QA = 'v292DfixDELCLEAN1R3QaStop', DR_INTENT = 'deleted-residue-clean';
+  var R3_STAGES = ['body', 'drafts', 'jr', 'mk'];
+  var R3_LOCAL = { DIRTY_INTENT: 1, DIRTY_LOCAL: 1, DIVERGED: 1, IN_FLIGHT: 1 };   /* 削除の時の印の状態（null も可）。BOOTSTRAP_HOLD / 読めない は残す */
+  var JR_STATES = { PREPARED_LOCAL: 1, ARMED_CAS: 1, HOLD_PARITY: 1, HOLD_CONFLICT: 1 };
+  function r3On() { return lsg(R3_OFF) !== '1'; }
+  function rdList() {
+    var raw = rawGet(RD_IDS); RD.metaReads++;
+    if (raw == null) return { ids: {}, n: 0, bad: false, list: [] };
+    var a = J(raw, undefined);
+    if (!isArr(a) || a.length > ED_MAX) return { ids: {}, n: 0, bad: true, list: [] };
+    var ids = {}, list = [];
+    for (var i = 0; i < a.length; i++) { if (typeof a[i] !== 'string' || !ED_ID_RE.test(a[i])) return { ids: {}, n: 0, bad: true, list: [] }; if (ids[a[i]] !== 1) { ids[a[i]] = 1; list.push(a[i]); } }
+    list.sort(); return { ids: ids, n: list.length, bad: false, list: list };
+  }
+  function fpv(v) { return v == null ? null : (String(v).length + ':' + h53(String(v))); }
+  function recRead() { var raw = rawGet(R3_REC); if (raw == null) return { rec: null }; var o = J(raw, null);
+    if (!o || typeof o !== 'object' || o.v !== 1 || typeof o.id !== 'string' || !ED_ID_RE.test(o.id) || !o.ev || !isArr(o.done)) return { bad: true }; return { rec: o }; }
+  function recWrite(o) { try { var G = gw(), n = G && G._native ? G._native() : null, str = JSON.stringify(o);
+    if (n && typeof n.set === 'function') n.set.call(root.localStorage, R3_REC, str); else root.localStorage.setItem(R3_REC, str);
+    return rawGet(R3_REC) === str; } catch (e) { return false; } }
+  function qaStop(tag) { return lsg(R3_QA) === tag; }
+  /* IndexedDB の下書きのキーだけ（値は読まない） */
+  function idbKeys() {
+    return new Promise(function (res) {
+      var done = false, fin = function (x) { if (!done) { done = true; res(x); } };
+      try {
+        var I = null; try { I = root.indexedDB; } catch (eI) { I = null; }
+        if (!I || typeof I.open !== 'function' || typeof I.databases !== 'function') return fin({ ok: false, why: 'idb-unavailable' });   /* ★r3b: 確かめられない ≠ 無い */
+        setTimeout(function () { fin({ ok: false, why: 'idb-timeout' }); }, IDB_MS);
+        I.databases().then(function (dbs) {
+          var has = false; for (var i = 0; i < (dbs || []).length; i++) if (dbs[i] && dbs[i].name === IDB_DB) has = true;
+          if (!has) return fin({ ok: true, keys: [] });
+          var rq = I.open(IDB_DB);
+          rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) {} fin({ ok: false, why: 'idb-open-error' }); };
+          rq.onerror = function () { fin({ ok: false, why: 'idb-open-error' }); }; rq.onblocked = function () { fin({ ok: false, why: 'idb-open-error' }); };
+          rq.onsuccess = function () { var db = rq.result;
+            try { if (!db.objectStoreNames.contains(IDB_STORE)) { db.close(); return fin({ ok: true, keys: [] }); }
+              var g = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).getAllKeys(); RD.idbKeyLists++;
+              g.onsuccess = function () { var ks = (g.result || []).map(String); try { db.close(); } catch (e) {} fin({ ok: true, keys: ks }); };
+              g.onerror = function () { try { db.close(); } catch (e) {} fin({ ok: false, why: 'idb-tx-error' }); };
+            } catch (e) { try { db.close(); } catch (e2) {} fin({ ok: false, why: 'idb-tx-error' }); } };
+        }, function () { fin({ ok: false, why: 'idb-unavailable' }); });
+      } catch (e) { fin({ ok: false, why: 'idb-unavailable' }); }
+    });
+  }
+  /* 決まったキーだけ delete(key)（1 キー 1 回）→ 読み直して消えたこと・ほかのキーの数が変わっていないことを確かめる */
+  function idbDelete(keys) {
+    return idbKeys().then(function (b) {
+      if (!b.ok) return { ok: false, why: b.why || 'idb-unavailable' };
+      var have = {}, i; for (i = 0; i < b.keys.length; i++) have[b.keys[i]] = 1;
+      var del = keys.filter(function (k) { return have[k] === 1; });
+      if (!del.length) return { ok: true, deleted: 0 };
+      return new Promise(function (res) {
+        try { var rq = root.indexedDB.open(IDB_DB);
+          rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) {} res({ ok: false, why: 'idb-open-error' }); };
+          rq.onerror = function () { res({ ok: false, why: 'idb-open-error' }); }; rq.onblocked = function () { res({ ok: false, why: 'idb-open-error' }); };
+          setTimeout(function () { res({ ok: false, why: 'idb-timeout' }); }, IDB_MS);   /* 2 回目の res は無視される */
+          rq.onsuccess = function () { var db = rq.result;
+            try { var tx = db.transaction(IDB_STORE, 'readwrite'), os = tx.objectStore(IDB_STORE);
+              for (var j = 0; j < del.length; j++) os['delete'](del[j]);
+              tx.oncomplete = function () { try { db.close(); } catch (e) {} res({ ok: true, deleted: del.length }); };
+              tx.onerror = tx.onabort = function () { try { db.close(); } catch (e) {} res({ ok: false, why: 'idb-tx-error' }); };
+            } catch (e) { try { db.close(); } catch (e2) {} res({ ok: false, why: 'idb-tx-error' }); } };
+        } catch (e) { res({ ok: false, why: 'idb-unavailable' }); }
+      }).then(function (r) {
+        if (!r.ok) return r;
+        return idbKeys().then(function (a) {
+          if (!a.ok) return { ok: false, why: a.why || 'idb-unavailable' };
+          var left = 0, set = {}; for (var x = 0; x < a.keys.length; x++) set[a.keys[x]] = 1;
+          for (var y = 0; y < del.length; y++) if (set[del[y]] === 1) left++;
+          if (left) return { ok: false, why: 'idb-not-deleted' };
+          if (a.keys.length !== b.keys.length - del.length) return { ok: false, why: 'idb-other-keys-changed', deleted: r.deleted };
+          return r;
+        });
+      });
+    });
+  }
+  /* その物語の下書きのキーを分ける（名前だけ） */
+  function draftSplit(id, keys, tombAt) {
+    var o = { clear: [], after: [], unclear: 0, saveq1: 0 }, re = new RegExp('^' + id + '_(\\d{1,9})_(\\d{10,16})$');
+    for (var i = 0; i < keys.length; i++) { var k = keys[i];
+      if (k.indexOf('saveq1_' + id + '_') === 0) { o.saveq1++; continue; }
+      if (k.indexOf(id + '_') !== 0) continue;
+      var m = re.exec(k); if (!m) { o.unclear++; continue; }
+      var at = +m[2]; if (!(at > 0) || at > tombAt) o.after.push(k); else o.clear.push(k); }
+    o.clear.sort(); return o;
+  }
+  /* 墓標（r3 の範囲）: 正規の確定削除の形・source dl2-delete・削除の時の印が null か R3_LOCAL */
+  function r3Tomb(id, row, now) {
+    var T = root.__v292Dfix579, v = null;
+    try { v = T.validate({ id: row.id, deleted: row.deleted, deleteOpId: row.deleteOpId, lifecycleVersion: row.lifecycleVersion }); } catch (e) { v = null; }
+    if (!v || v.ok !== true) return 'tomb-invalid';
+    var st = row.serverTombstone; if (st == null) return 'no-server-tombstone';
+    if (typeof st !== 'object' || isArr(st) || typeof st.rev !== 'number' || !isFinite(st.rev) || Math.floor(st.rev) !== st.rev || st.rev < 1 ||
+        (st.authority !== 'shadow' && st.authority !== 'canonical') || typeof st.at !== 'number' || !(st.at > 0) || st.at > now + FUTURE_SKEW_MS ||
+        typeof st.bodyPreserved !== 'boolean' || row.deletedAt !== st.at) return 'tomb-not-regular';
+    if (st.source !== 'dl2-delete' || String(row.deleteOpId) !== 'dl2_' + id + '_' + st.at) return 'not-explicit-delete';
+    if (st.localState != null && !(typeof st.localState === 'string' && R3_LOCAL[st.localState] === 1)) return 'tomb-local-state';
+    return null;
+  }
+  /* その時点の判定と証拠（同期。ib = idbKeys の答え）。{ why } か { why:null, ev } */
+  function r3Judge(id, cx, ib) {
+    id = String(id);
+    if (!ID_RE.test(id)) return { why: 'id-shape' };
+    if (PROTECT[id] === 1) return { why: 'protected' };
+    var rl = cx.rd; if (rl.bad) return { why: 'rd-list-bad' }; if (rl.ids[id] !== 1) return { why: rl.n ? 'not-in-rd-list' : 'rd-list-empty' };
+    var r = cx.rows[id]; if (!r || !r.tomb) return { why: 'no-tombstone' }; if (r.live) return { why: 'live-row' }; if (r.tomb !== 1) return { why: 'dup-tombstone' };
+    var kind = vaultKind(id, cx.keys);
+    if (kind !== 'normal') return { why: kind === 'vault' ? 'vault' : (kind === 'passcode' ? 'passcode' : 'vault-state-unknown') };   /* Vault は r3 で触らない */
+    var row = r.row, tw = r3Tomb(id, row, cx.now); if (tw) return { why: tw };
+    var st = row.serverTombstone;
+    if (cx.stampsBad) return { why: 'owner-record-unreadable' };
+    var sp = cx.stamps.s[id]; if (!sp || typeof sp !== 'object') return { why: 'owner-unknown' };
+    if (!(sp.c === cx.te && (sp.w == null || sp.w === cx.te))) return { why: 'owner-mismatch' };
+    var bk = 'chr6_slot_' + id, mkK = 'v292Dfix402_f781g_' + id, jrK = 'v292Dfix402_f697p_' + id;
+    var body = cx.keys[bk] === 1 ? rawGet(bk) : null;            /* Vault でない物語の本文（指紋だけを残す） */
+    if (body != null && st.bodyPreserved !== true) return { why: 'body-after-tomb' };
+    var mkRaw = cx.keys[mkK] === 1 ? readMeta(mkK) : null, jrRaw = cx.keys[jrK] === 1 ? readMeta(jrK) : null;
+    if (!ib || ib.ok !== true) return { why: (ib && ib.why) || 'idb-unavailable' };   /* ★r3b */
+    var ds = draftSplit(id, ib.keys, st.at);
+    if (body == null && mkRaw == null && jrRaw == null && !ds.clear.length && !ds.after.length) return { why: 'nothing-left' };   /* 片づけ済み（残すと決めた形の分からない下書きだけ）。HOLD ではない */
+    if (mkRaw != null) {
+      var mo = J(mkRaw, null);
+      if (!mo || typeof mo !== 'object' || isArr(mo) || mo.v !== 1 || typeof mo.state !== 'string') return { why: 'marker-unknown' };
+      if (String(mo.storyId) !== id) return { why: 'marker-id-mismatch' };
+      if (typeof mo.updatedAt !== 'number' || !isFinite(mo.updatedAt)) return { why: 'marker-unknown' };
+      if (mo.updatedAt > st.at) return { why: 'marker-after-tomb' };
+      if (mo.inFlightSave && !(typeof mo.inFlightSave.startedAt === 'number' && mo.inFlightSave.startedAt <= st.at)) return { why: 'in-flight-after-tomb' };
+      var want = (st.localState == null || st.localState === 'IN_FLIGHT') ? 'CLEAN' : st.localState;
+      if (mo.state !== want) return { why: 'unsynced' };
+    } else if (st.localState != null) return { why: 'marker-missing' };
+    if (jrRaw != null) {
+      var jo = J(jrRaw, null);
+      if (!jo || typeof jo !== 'object' || isArr(jo) || String(jo.storyId) !== id) return { why: 'journal-not-this-story' };
+      if (!(jo.cleared === true || JR_STATES[String(jo.state)] === 1)) return { why: 'journal-unknown' };
+      if (typeof jo.updatedAt !== 'number' || !isFinite(jo.updatedAt)) return { why: 'journal-time-unclear' };
+      if (jo.updatedAt > st.at) return { why: 'journal-after-tomb' };
+    }
+    if (ds.after.length) return { why: 'draft-after-tomb' };
+    if (cx.keys['v292Dfix402_f911_' + id] === 1) return { why: 'stash' };
+    if (cx.keys['v292Dfix945_rescue_' + id] === 1) return { why: 'rescue' };
+    if (cx.confBad) return { why: 'conflict-unreadable' }; if (cx.conf && own(cx.conf, id)) return { why: 'conflict' };
+    if (cx.matBad) return { why: 'mat-journal-unreadable' }; if (cx.mat && (String(cx.mat.storyId) === id || String(cx.mat.slotId) === id)) return { why: 'mat-journal' };
+    if (cx.pendBad) return { why: 'pending-unreadable' };
+    if (cx.pend) for (var p = 0; p < cx.pend.length; p++) { var q = cx.pend[p]; if (String(q.slotId) !== id && String(q.storyId || '') !== id) continue;
+      if (!(q.sdTerminal === true && (q.sdResolution === 'SERVER_TOMBSTONED_BY_DL2' || q.sdResolution === 'SERVER_TOMBSTONED_BY_LDR'))) return { why: 'delete-plan-open' }; }
+    var lo = row.lastOpenedAt ? Date.parse(row.lastOpenedAt) : 0; if (lo && cx.now - lo < RECENT_OPEN_MS && cx.now >= lo) return { why: 'recently-opened' };
+    try { var W = root.__v292Dfix697, s = (W && typeof W.status === 'function') ? W.status() : null; if (s && s.storyId != null && String(s.storyId) === id && s.inFlight) return { why: 'in-flight' }; } catch (e) { return { why: 'in-flight' }; }
+    /* r3 は「残り」がある物語だけ（削除の時に未同期・送信の記録・送信中・下書きのどれか）。CLEAN で残りの無い物語（hash 不一致など）は r1 / r2 の規則のまま */
+    var inflight = false; try { inflight = mkRaw != null && !!J(mkRaw, {}).inFlightSave; } catch (eI) { inflight = false; }
+    if (!(st.localState != null || jrRaw != null || ds.clear.length || inflight)) return { why: 'not-residue' };
+    var ev = { tag: cx.te, tomb: { rowH: h53(r.rowStr), rev: st.rev, at: st.at, deletedAt: row.deletedAt, opId: String(row.deleteOpId) },
+               body: fpv(body), bodyLen: body == null ? 0 : body.length, jr: fpv(jrRaw), mk: fpv(mkRaw), drafts: ds.clear, kept: { unclear: ds.unclear, saveq1: ds.saveq1 } };
+    body = null; mkRaw = null; jrRaw = null;
+    return { why: null, ev: ev };
+  }
+  function r3Stages(ev) { var s = []; if (ev.body) s.push('body'); if (ev.drafts.length) s.push('drafts'); if (ev.jr) s.push('jr'); if (ev.mk) s.push('mk'); return s; }
+  /* 途中から（記録あり）: 凍結した証拠と、いまの端末の状態を段ごとに突き合わせる。null = 続けてよい */
+  function r3Resume(id, cx, ib, rec) {
+    var ev = rec.ev, r = cx.rows[id];
+    if (!r || r.tomb !== 1 || r.live || h53(r.rowStr) !== ev.tomb.rowH) return 'tomb-changed';
+    var st = r.row.serverTombstone; if (!st || st.rev !== ev.tomb.rev || st.at !== ev.tomb.at || r.row.deletedAt !== ev.tomb.deletedAt) return 'tomb-changed';
+    if (cx.te !== ev.tag) return 'owner-changed';
+    var sp = cx.stamps && cx.stamps.s ? cx.stamps.s[id] : null; if (!sp || !(sp.c === cx.te && (sp.w == null || sp.w === cx.te))) return 'owner-changed';
+    if (!ib || ib.ok !== true) return (ib && ib.why) || 'idb-unavailable';   /* ★r3b */
+    var now = {
+      body: cx.keys['chr6_slot_' + id] === 1 ? fpv(rawGet('chr6_slot_' + id)) : null,
+      jr: cx.keys['v292Dfix402_f697p_' + id] === 1 ? fpv(readMeta('v292Dfix402_f697p_' + id)) : null,
+      mk: cx.keys['v292Dfix402_f781g_' + id] === 1 ? fpv(readMeta('v292Dfix402_f781g_' + id)) : null };
+    var ds = draftSplit(id, ib.keys, ev.tomb.at), frozen = {}, i; for (i = 0; i < ev.drafts.length; i++) frozen[ev.drafts[i]] = 1;
+    if (ds.after.length) return 'draft-after-tomb';
+    for (i = 0; i < ds.clear.length; i++) if (frozen[ds.clear[i]] !== 1) return 'draft-new';
+    var done = {}; for (i = 0; i < rec.done.length; i++) done[rec.done[i]] = 1;
+    var stages = ['body', 'jr', 'mk'];
+    for (i = 0; i < stages.length; i++) { var s = stages[i], fz = ev[s], cur = now[s];
+      if (fz == null) { if (cur != null) return 'evidence-appeared'; continue; }
+      if (done[s] === 1) { if (cur != null) return 'evidence-reappeared'; continue; }
+      if (rec.stage === s) { if (cur != null && cur !== fz) return 'evidence-changed'; continue; }
+      if (cur !== fz) return cur == null ? 'evidence-missing' : 'evidence-changed'; }
+    var present = {}; for (i = 0; i < ds.clear.length; i++) present[ds.clear[i]] = 1;
+    if (done.drafts === 1) { if (ds.clear.length) return 'evidence-reappeared'; }
+    else if (rec.stage !== 'drafts') { for (i = 0; i < ev.drafts.length; i++) if (present[ev.drafts[i]] !== 1) return 'evidence-missing'; }
+    /* 痕跡・一覧・Vault・最近開いた・送信中は、凍結の時と同じ規則でもう一度（印・記録・本文・下書きの判定は上の突き合わせで済み） */
+    var rl = cx.rd; if (rl.bad) return 'rd-list-bad'; if (rl.ids[id] !== 1) return 'not-in-rd-list';
+    if (vaultKind(id, cx.keys) !== 'normal') return 'vault-state-changed';
+    if (cx.keys['v292Dfix402_f911_' + id] === 1) return 'stash';
+    if (cx.keys['v292Dfix945_rescue_' + id] === 1) return 'rescue';
+    if (cx.confBad || (cx.conf && own(cx.conf, id))) return 'conflict';
+    if (cx.matBad || (cx.mat && (String(cx.mat.storyId) === id || String(cx.mat.slotId) === id))) return 'mat-journal';
+    if (cx.pendBad) return 'pending-unreadable';
+    if (cx.pend) for (var p = 0; p < cx.pend.length; p++) { var q = cx.pend[p]; if (String(q.slotId) !== id && String(q.storyId || '') !== id) continue;
+      if (!(q.sdTerminal === true && (q.sdResolution === 'SERVER_TOMBSTONED_BY_DL2' || q.sdResolution === 'SERVER_TOMBSTONED_BY_LDR'))) return 'delete-plan-open'; }
+    try { var W = root.__v292Dfix697, s2 = (W && typeof W.status === 'function') ? W.status() : null; if (s2 && s2.storyId != null && String(s2.storyId) === id && s2.inFlight) return 'in-flight'; } catch (e) { return 'in-flight'; }
+    return null;
+  }
+  function r3Server(id, rev) {
+    return getStory(id).then(function (r) {
+      if (!r || typeof r !== 'object') return 'server-unreachable';
+      if (r.status !== 200) return r.status === 404 ? 'server-404' : 'server-http-' + (+r.status || 0);
+      var j = r.j || {};
+      if (j.ok !== true) return 'server-not-ok'; if (j.id != null && String(j.id) !== id) return 'server-id-mismatch';
+      if (j.locked) return 'server-locked'; if (j.deleted !== true) return 'server-live';
+      if (j.authority !== 'shadow' && j.authority !== 'canonical') return 'server-authority';
+      if (typeof j.rev !== 'number' || j.rev < rev) return 'server-rev';
+      return null;
+    }, function () { return 'server-unreachable'; });
+  }
+  function r3Prepare() {
+    if (lsg(KILL) === '1' || !r3On()) return Promise.resolve({ global: 'off' });
+    return prepare().then(function (cx) { if (cx.global) return cx; cx.rd = rdList();
+      return idbKeys().then(function (ib) { cx.ibk = ib; return cx; }); });
+  }
+  function snapR3(a, te) { var c = snapshot(a, te); c.rd = rdList(); return c; }
+  /* dry-run（読むだけ）: 一覧の物語ごとにキーの種類の数・判定・途中の記録。ほかの削除済みの物語の残りは数だけ */
+  function r3DryRun() {
+    if (lsg(KILL) === '1' || !r3On()) return Promise.resolve({ v: VER, code: 'off' });
+    return r3Prepare().then(function (cx) {
+      var out = { v: VER, code: 'dry', rdList: null, record: null, stories: [], unlisted: { stories: 0, f697p: 0, f781g: 0, drafts: 0 }, global: cx.global || null };
+      if (cx.global) return out;
+      out.rdList = { n: cx.rd.n, bad: cx.rd.bad };
+      var rr = recRead(); out.record = rr.bad ? { bad: true } : (rr.rec ? { id: rr.rec.id, stage: rr.rec.stage, done: rr.rec.done } : null);
+      var ib = cx.ibk, tids = tombIds(cx);
+      tids.forEach(function (id) { if (cx.rd.ids[id] === 1) return; var n1 = cx.keys['v292Dfix402_f697p_' + id] === 1, n2 = cx.keys['v292Dfix402_f781g_' + id] === 1,
+        n3 = ib && ib.ok ? ib.keys.filter(function (k) { return k.indexOf(id + '_') === 0; }).length : 0;
+        if (n1 || n2 || n3) { out.unlisted.stories++; out.unlisted.f697p += n1 ? 1 : 0; out.unlisted.f781g += n2 ? 1 : 0; out.unlisted.drafts += n3; } });
+      var ids = cx.rd.list.slice(), i = 0;
+      function next() {
+        if (i >= ids.length) return Promise.resolve(out);
+        var id = ids[i++], r = cx.rows[id], tAt = r && r.row && r.row.serverTombstone && typeof r.row.serverTombstone.at === 'number' ? r.row.serverTombstone.at : 0;
+        var ds = draftSplit(id, (ib && ib.ok) ? ib.keys : [], tAt || 0);
+        var e = { id: id, kinds: { body: cx.keys['chr6_slot_' + id] === 1 ? 1 : 0, drafts: ds.clear.length, draftsAfterTomb: ds.after.length, draftsUnclear: ds.unclear, saveq1: ds.saveq1,
+                  f697p: cx.keys['v292Dfix402_f697p_' + id] === 1 ? 1 : 0, f781g: cx.keys['v292Dfix402_f781g_' + id] === 1 ? 1 : 0 }, verdict: null, stages: null };
+        if (rr.rec && rr.rec.id === id && rr.rec.stage !== 'done') { e.verdict = 'resume:' + rr.rec.stage; out.stories.push(e); return next(); }
+        var j = r3Judge(id, cx, ib);
+        if (j.why) { e.verdict = j.why; out.stories.push(e); return next(); }
+        e.stages = r3Stages(j.ev); if (!e.stages.length) { e.verdict = 'nothing-left'; out.stories.push(e); return next(); }
+        return lockHeld(id).then(function (h) { if (h !== false) { e.verdict = h === true ? 'open-in-tab' : 'locks-unavailable'; out.stories.push(e); return next(); }
+          return r3Server(id, j.ev.tomb.rev).then(function (sw) { e.verdict = sw || 'candidate'; out.stories.push(e); return next(); }); });
+      }
+      return next();
+    }, function () { return { v: VER, code: 'threw' }; });
+  }
+  /* 実行: 1 回に 1 物語。途中の記録があればその物語だけを続ける */
+  function r3RunOne(opt) {
+    opt = opt || {};
+    if (lsg(KILL) === '1' || !r3On()) return Promise.resolve({ v: VER, code: 'off' });
+    if (lsg(RUN_ON) !== '1') return Promise.resolve({ v: VER, code: 'not-enabled' });
+    if (busy) return Promise.resolve({ v: VER, code: 'busy' });
+    busy = true;
+    var out = { v: VER, code: null, id: null, stages: [], removed: { body: 0, drafts: 0, jr: 0, mk: 0 }, resumed: false, at: Date.now() };
+    function fin(c) { out.code = c; return out; }
+    return r3Prepare().then(function (cx) {
+      if (cx.global) return fin(cx.global);
+      var rr = recRead(); if (rr.bad) return fin('record-unreadable');
+      var pending = rr.rec && rr.rec.stage !== 'done' ? rr.rec : null;
+      if (pending && opt.id != null && String(opt.id) !== pending.id) return fin('resume-other');
+      var ids = pending ? [pending.id] : (opt.id != null ? [String(opt.id)] : cx.rd.list.slice()), i = 0, first = null;
+      if (!pending && cx.rd.bad) return fin('rd-list-bad');
+      if (!pending && !cx.rd.n) return fin('rd-list-empty');
+      function next() {
+        if (i >= ids.length) return fin(first && opt.id != null ? first : 'none');
+        var id = ids[i++];
+        if (!pending) { var j = r3Judge(id, cx, cx.ibk); if (j.why) { if (!first) first = j.why; return next(); } if (!r3Stages(j.ev).length) { if (!first) first = 'nothing-left'; return next(); } }
+        out.id = id; out.resumed = !!pending;
+        return r3Clean(id, cx, pending, out).then(fin);
+      }
+      return next();
+    }).then(function (x) { busy = false; last.r3 = { at: x.at, code: x.code, resumed: x.resumed, removed: x.removed }; return x; },
+            function () { busy = false; return fin('threw'); });
+  }
+  function r3Clean(id, cx0, pending, out) {
+    var a0 = cx0.a0;
+    return lockHeld(id).then(function (h) {
+      if (h !== false) return h === true ? 'open-in-tab' : 'locks-unavailable';
+      return withLock(OPEN_LOCK + id, function () {
+        return withLock(MAT_LOCK, function () {                    /* 2 つの Lock を最後まで持つ（段のあいだも） */
+          return who().then(function (a1) {
+            if (!a1 || a1 !== a0) return 'principal-changed';
+            var g1 = globalSync(); if (g1) return g1;
+            var te = ownerTag(a1); if (!te || te !== cx0.te) return 'owner-tag-mismatch';
+            return idbKeys().then(function (ib) {
+              var cx = snapR3(a1, te); if (!cx.ok) return cx.why;
+              var rec = null;
+              if (pending) { var w0 = r3Resume(id, cx, ib, pending); if (w0) return w0; rec = pending; }
+              else { var j = r3Judge(id, cx, ib); if (j.why) return j.why;
+                rec = { v: 1, id: id, runId: 'r3-' + Date.now() + '-' + (++runSeq), at: Date.now(), ev: j.ev, stage: null, done: [] }; }
+              return r3Server(id, rec.ev.tomb.rev).then(function (sw) {
+                if (sw) return sw;
+                return who().then(function (a2) {
+                  if (!a2 || a2 !== a0) return 'principal-changed';
+                  var stages = r3Stages(rec.ev).filter(function (s) { return rec.done.indexOf(s) < 0; }), k = 0;
+                  if (!pending) { rec.stage = stages.length ? stages[0] : 'done'; if (!recWrite(rec)) return 'record-write-failed'; }   /* 凍結した証拠を先に書く */
+                  function step() {
+                    if (k >= stages.length) { rec.stage = 'done'; if (!recWrite(rec)) return Promise.resolve('record-write-failed'); return Promise.resolve('cleaned'); }
+                    var s = stages[k++];
+                    return idbKeys().then(function (ib2) {
+                      var cx2 = snapR3(a2, te); if (!cx2.ok) return cx2.why;
+                      if (globalSync()) return globalSync();
+                      var wR = r3Resume(id, cx2, ib2, rec); if (wR) return wR;      /* 各段の直前: 凍結した証拠＋記録だけで確かめ直す */
+                      return r3Server(id, rec.ev.tomb.rev).then(function (sw2) {      /* ★r3b（GPT #FUN1-41 2）: 各段の直前にサーバーの行も確かめ直す（失敗・通信エラー → 止める・記録は残す＝再開できる） */
+                      if (sw2) return sw2;
+                      var g3 = globalSync(); if (g3) return g3;
+                      rec.stage = s; if (!recWrite(rec)) return 'record-write-failed';
+                      if (qaStop('before:' + s)) return 'qa-stop';
+                      return r3Do(id, s, rec, out).then(function (dw) {
+                        if (dw) return dw;
+                        rec.done.push(s); out.stages.push(s); if (!recWrite(rec)) return 'record-write-failed';
+                        if (qaStop('after:' + s)) return 'qa-stop';
+                        return step();
+                      });
+                      });
+                    });
+                  }
+                  return step();
+                });
+              });
+            });
+          });
+        }).then(function (m) { if (!m || m.granted !== true) return m && m.api === false ? 'locks-unavailable' : 'mat-lock-busy'; if (m.threw) return 'threw'; return m.value; });
+      }).then(function (x) { if (!x || x.granted !== true) return x && x.api === false ? 'locks-unavailable' : 'open-in-tab'; if (x.threw) return 'threw'; return x.value; });
+    });
+  }
+  function r3Do(id, s, rec, out) {
+    var G = gw(); if (!G) return Promise.resolve('gateway-unavailable');
+    if (s === 'drafts') {
+      var keys = rec.ev.drafts.slice();
+      if (qaStop('mid:drafts')) keys = keys.slice(0, 1);          /* QA: 途中で止まった（1 本だけ消えた）状態を作る */
+      return idbDelete(keys).then(function (r) { if (!r.ok) return r.why || 'idb-tx-error'; out.removed.drafts += r.deleted || 0; return qaStop('mid:drafts') ? 'qa-stop' : null; });
+    }
+    var key = s === 'body' ? 'chr6_slot_' + id : (s === 'jr' ? 'v292Dfix402_f697p_' : 'v292Dfix402_f781g_') + id, intent = s === 'body' ? INTENT : DR_INTENT;
+    if (!keyList().some(function (k) { return k === key; })) return Promise.resolve(null);   /* 途中だった段で、もう消えていた（凍結した証拠と突き合わせ済み） */
+    var runId = rec.runId + '-' + s, r = null;
+    ARM = { key: key, storyId: id, runId: runId, intent: intent };
+    try { r = G.deleteExact({ key: key, slotId: id, intent: intent, planId: runId, path: 'DELCLEAN1-r3' }); } catch (e) { r = null; } finally { ARM = null; }
+    if (!r || r.deleted !== true) return Promise.resolve('gate-refused:' + String(r && r.code || 'none'));
+    if (r.ok !== true) return Promise.resolve('gate-postcheck:' + String(r.code));
+    out.removed[s]++;
+    return Promise.resolve(null);
+  }
+
   root.__v292DfixDELCLEAN1 = {
     VER: VER, INTENT: INTENT, KILL: KILL, RUN_ON: RUN_ON,
     dryRun: dryRun,
@@ -603,8 +969,14 @@
       if (lsg(KILL) === '1') return Promise.resolve({ code: 'off' });
       return prepare().then(function (cx) { if (cx.global) return { code: 'global', why: cx.global };
         return judgeFull(String(id), cx, cx.ib, null).then(function (j) { return { code: j.why ? 'held' : (j.body ? 'candidate' : 'nothing-left'), why: j.why, kind: j.kind, approvedTag: !!j.approvedTag, explicitDirty: !!j.explicitDirty }; }); }); },
-    status: function () { return { v: VER, killed: lsg(KILL) === '1', enabled: lsg(RUN_ON) === '1', explicitDirtyOn: edOn(), edList: (function () { var e = edList(); return { n: e.n, bad: e.bad }; })(), busy: busy, reads: JSON.parse(JSON.stringify(RD)), last: JSON.parse(JSON.stringify(last)) }; },
+    status: function () { return { v: VER, r3On: r3On(), rdList: (function () { var e = rdList(); return { n: e.n, bad: e.bad }; })(), killed: lsg(KILL) === '1', enabled: lsg(RUN_ON) === '1', explicitDirtyOn: edOn(), edList: (function () { var e = edList(); return { n: e.n, bad: e.bad }; })(), busy: busy, reads: JSON.parse(JSON.stringify(RD)), last: JSON.parse(JSON.stringify(last)) }; },
     /* fix660 の 'deleted-body-clean' だけが呼ぶ（削除の 1 回のあいだだけ値を返す） */
-    _binding: function () { return ARM ? { key: ARM.key, storyId: ARM.storyId, runId: ARM.runId } : null; }
+    _binding: function () { return ARM ? { key: ARM.key, storyId: ARM.storyId, runId: ARM.runId, intent: ARM.intent } : null; },
+    /* ★r3 */
+    r3DryRun: r3DryRun, r3RunOne: r3RunOne,
+    r3Explain: function (id) { if (lsg(KILL) === '1' || !r3On()) return Promise.resolve({ code: 'off' });
+      return r3Prepare().then(function (cx) { if (cx.global) return { code: 'global', why: cx.global }; var j = r3Judge(String(id), cx, cx.ibk);
+        return { code: j.why ? 'held' : 'candidate', why: j.why, stages: j.ev ? r3Stages(j.ev) : null, drafts: j.ev ? j.ev.drafts.length : null, kept: j.ev ? j.ev.kept : null }; }); },
+    r3Record: function () { var r = recRead(); return r.bad ? { bad: true } : (r.rec ? { id: r.rec.id, stage: r.rec.stage, done: r.rec.done.slice() } : null); }
   };
 })(typeof window !== 'undefined' ? window : this);

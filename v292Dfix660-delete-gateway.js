@@ -315,10 +315,15 @@
      ・記録はメモリの ring だけ（localStorage の v292Dfix660_gclog へは書かない）。キー名の id は伏せる（Vault の物語の id を残さない）。
      ほかの intent の動きは 1 行も変わらない。kill は今までどおり v292Dfix660Off='1'（→ 'off'）。 */
   var DC_INTENT = 'deleted-body-clean', DC_KEY_RE = /^chr6_slot_([A-Za-z0-9]{1,80})$/;
+  /* ★DELCLEAN1 r3（GPT #FUN1-40 Q2-a）: intent 'deleted-residue-clean'。削除済みの物語の送信の記録 v292Dfix402_f697p_<id> と同期の印
+     v292Dfix402_f781g_<id> の 2 つの形だけを、上と同じ名前だけの手順で 1 本ずつ消す（値を読まない・ほかのキーに触らない・記録はメモリだけ）。
+     _binding() の intent も一致しなければならない。 */
+  var DR_INTENT = 'deleted-residue-clean', DR_KEY_RE = /^v292Dfix402_(f697p|f781g)_([A-Za-z0-9]{1,80})$/;
   var dcStats = { calls: 0, deleted: 0, refused: {} };
   function dcDelete(tok){
     dcStats.calls++;
-    var rec = { at: Date.now(), key: 'chr6_slot_<id>', planId: null, unitId: null, intent: DC_INTENT, bytes: null, family: 'chr6_slot_', slotId: null,
+    var isR = tok.intent === DR_INTENT, mR = isR ? DR_KEY_RE.exec(String(tok.key == null ? '' : tok.key)) : null;
+    var rec = { at: Date.now(), key: isR ? ('v292Dfix402_' + (mR ? mR[1] : '?') + '_<id>') : 'chr6_slot_<id>', planId: null, unitId: null, intent: isR ? DR_INTENT : DC_INTENT, bytes: null, family: isR ? 'v292Dfix402_' : 'chr6_slot_', slotId: null,
                 urgent: false, code: 'unknown', deleted: false, nameOnly: true };
     function out(code, deleted){
       rec.code = code; rec.deleted = !!deleted;
@@ -331,12 +336,13 @@
       if (inFlight) return out('reentrant', false);
       inFlight = true;
       try {
-        var key = String(tok.key == null ? '' : tok.key), m = DC_KEY_RE.exec(key);
+        var key = String(tok.key == null ? '' : tok.key), m0 = isR ? DR_KEY_RE.exec(key) : DC_KEY_RE.exec(key), m = m0 ? [m0[0], isR ? m0[2] : m0[1]] : null;
         if (!m || tok.slotId == null || String(tok.slotId) !== m[1]) return out('bad-key', false);
         if (tok.hash != null || tok.bytes != null || tok.value !== undefined || tok.expectedHash != null || tok.expectedBytes != null) return out('value-free-required', false);
         var D = null, b = null;
         try { D = window.__v292DfixDELCLEAN1; b = (D && typeof D._binding === 'function') ? D._binding() : null; } catch(e){ b = null; }
         if (!b || b.key !== key || b.storyId !== m[1] || !tok.planId || b.runId !== tok.planId) return out('not-armed', false);
+        if ((b.intent != null || isR) && b.intent !== tok.intent) return out('not-armed', false);   /* ★r3: 印の intent も一致（本文の印で記録を消させない） */
         if (snapshotInFlight()) return out('snapshot-in-flight', false);
         if (!nativeRemove || !nativeKey || !bypassesRewriters()) return out('policy-unavailable', false);
         var before = rawKeys();
@@ -353,7 +359,7 @@
     } catch(e){ inFlight = false; return out('error', false); }
   }
   function deleteExact(token, opts){
-    if (token && token.intent === DC_INTENT) return dcDelete(token);   /* ★DELCLEAN1: 名前だけの経路（下の 9 項目は値を読むので通さない） */
+    if (token && (token.intent === DC_INTENT || token.intent === DR_INTENT)) return dcDelete(token);   /* ★r3: 'deleted-residue-clean' も同じ名前だけの経路 */   /* ★DELCLEAN1: 名前だけの経路（下の 9 項目は値を読むので通さない） */
     opts = opts || {};
     var urgent = !!opts.urgent;
     var tok = token || {};
@@ -420,7 +426,7 @@
     try {
       if (off()){ res.code = 'off'; return res; }
       var tokens = Array.isArray(u.tokens) ? u.tokens.slice() : [];
-      for (var t0 = 0; t0 < tokens.length; t0++){ if (tokens[t0] && tokens[t0].intent === DC_INTENT){ res.code = 'dc-single-only'; return res; } }   /* ★DELCLEAN1: 1 本ずつ deleteExact だけ */
+      for (var t0 = 0; t0 < tokens.length; t0++){ if (tokens[t0] && (tokens[t0].intent === DC_INTENT || tokens[t0].intent === DR_INTENT)){ res.code = 'dc-single-only'; return res; } }   /* ★DELCLEAN1: 1 本ずつ deleteExact だけ */
       if (!tokens.length){ res.code = 'empty'; return res; }
       /* ① 全パーツを**先に**再検証する(途中まで消してから止まるのを避ける) */
       for (var i = 0; i < tokens.length; i++){
@@ -455,7 +461,7 @@
       policyVersion: POLICY_VERSION,
       logged: RING.length, persistPending: persistPending,
       migrationAllowlist: MIGRATION_ALLOWLIST.slice(),
-      dc: { intent: DC_INTENT, nameOnly: true, calls: dcStats.calls, deleted: dcStats.deleted, refused: JSON.parse(JSON.stringify(dcStats.refused)) }   /* ★DELCLEAN1 */
+      dc: { intent: DC_INTENT, residueIntent: DR_INTENT, nameOnly: true, calls: dcStats.calls, deleted: dcStats.deleted, refused: JSON.parse(JSON.stringify(dcStats.refused)) }   /* ★DELCLEAN1 */
     };
   }
   function selfTest(){
