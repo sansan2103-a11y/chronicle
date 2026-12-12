@@ -1,4 +1,4 @@
-/* ★PUNCTVIEW1（20261212-punct2・既定 OFF）— 長いプレイで刻み崩れた読点を「画面に出すときだけ」見せない。
+/* ★PUNCTVIEW1（20261212-punct2o・既定 OFF）— 長いプレイで刻み崩れた読点を「画面に出すときだけ」見せない。
  * 保存された本文・AI に送る本文・会話データは 1 字も変えない（S・localStorage・fetch には触れない。読むのは鍵 2 つだけ）。
  * 有効になる条件: kill の鍵 v292DfixPUNCTVIEW1Off='1' が無く、かつ
  *   (a) 端末の鍵 v292DfixPUNCTVIEW1On='1'、または
@@ -20,7 +20,7 @@
   'use strict';
   var G = window;
   if (G.__v292DfixPUNCTVIEW1) return;
-  var VER = 'punctview1-20261212-punct2', OWNER_GO = false, SENT = '', SPAN = '<span class="pv1c">、</span>';
+  var VER = 'punctview1-20261212-punct2o', OWNER_GO = false, SENT = '', SPAN = '<span class="pv1c">、</span>';
   var st = { ver: VER, ownerGo: OWNER_GO, renders: 0, turnsOn: 0, hidden: 0, verifyFail: 0, err: 0, cacheHit: 0, beats: 0, beatHidden: 0, ms: 0, lastSync: 0, flips: 0, lateRender: 0, lateTurns: 0, lateSkip: 0, lateBeats: 0, why: '' };
   function ls(k) { try { return G.localStorage.getItem(k); } catch (e) { return null; } }
   function rule() { var R = G.__punctRule; return (R && typeof R.plan === 'function') ? R : null; }

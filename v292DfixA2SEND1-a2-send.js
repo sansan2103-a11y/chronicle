@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261212-punct2';
+  var VER = 'a2send1-20261212-punct2o';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -75,7 +75,7 @@
   function smooth(text){ if (punctOff()) return text; var src = String(text || ''), d = 0;
     var out = src.split('\n').map(function(line){ var r = smoothLine(line, d); d = r.d; return r.s; }).join('\n');   /* 深さを行から行へ持ち越す */
     if (out !== src) st.smoothed++; return out; }
-  /* ★PUNCT2（20261212-punct2・既定 OFF）: 直近の本文の写しを、規則 B の代わりに強い規則（PUNCTR の送る写し用の段）で整える。
+  /* ★PUNCT2（20261212-punct2o・既定 OFF）: 直近の本文の写しを、規則 B の代わりに強い規則（PUNCTR の送る写し用の段）で整える。
      有効になる条件: kill v292DfixPUNCT2Off='1' が無く・PUNCT1 の kill（v292DfixPUNCT1Off）も無く・規則のファイルがあり、かつ
        (a) 端末の鍵 v292DfixPUNCT2On='1'、または (b) 下の定数 P2_OWNER_GO が true で Owner のアカウント（この部品の owner() と同じ判定）。
        P2_OWNER_GO は出荷 false。そもそもこの部品（A2SEND1）が有効な物語＝手直し版・Owner の送信にしか通らない。
@@ -83,7 +83,7 @@
      ・変えるのは直近の本文の読点だけ。役割の文・数値・控え（storySoFar は規則 B のまま）・入力行・読点以外の字は鍵なしと同じ。
      ・どの回を入れるか・頭を削る位置は、鍵なしのときの写し（規則 B）の長さで決める（鍵の有無で入る回が変わらない）。
      ・規則が無い・失敗・読点以外が変わった、のどれかなら規則 B の写しをそのまま使う（診断 p2fail）。保存された本文は変えない。 */
-  var P2_OWNER_GO = false;
+  var P2_OWNER_GO = true;
   function punct2On(){ try { if (ls('v292DfixPUNCT2Off') === '1' || punctOff()) return false; if (!(G.__punctRule && typeof G.__punctRule.plan === 'function')) return false;
       if (ls('v292DfixPUNCT2On') === '1') return true; return P2_OWNER_GO === true && owner(); } catch(e){ return false; } }
   function punct2Level(){ var v = ls('v292DfixPUNCT2Level'); return (v === 's45' || v === 's2') ? v : 's3'; }
