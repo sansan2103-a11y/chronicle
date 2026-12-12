@@ -29,12 +29,27 @@
  *   送る上限を 400 → 2000 コードポイントへ（切り方は同じ: 上限内の最後の文の終わり）。400 字以下の lore は送信が 1 バイトも変わらない。
  *   kill v292DfixLORE1CapOff='1' … 上限 400 に戻る（この版より前と送信がバイト一致）。
  *   外から呼ぶ capText(s)（MEM3 r10 の m3cap）は 400 のまま＝記憶の圧縮へ渡す範囲は変えない（送る範囲の内側のまま）。
+ * ■★LOREWAIT1（2026-12-12・既定 ON・kill v292DfixLOREWAIT1Off='1'・GPT #FUN1-60 GO_WITH_FIXES）
+ *   実測（本番 f66p1・Vault のあるアカウント）: Vault の答え（VAULTGATE2 の vault2status）は 15 秒で古くなり、誰かが聞いた時に初めて読み直しが始まる。
+ *   画面が裏・消灯などでタイマーが止まった後の最初の送信では、build の瞬間の答えが古く（V2_PENDING）、この部品は「隠した物語かもしれない」として
+ *   世界設定を足さなかった（約 0.1 秒後に答えが届くので 2 回目の送信には入る）。KN1 の【参考知識】・fix333 の回し順の記録の読み取りも同じ答えを使う。
+ *   直し: 送信の入口（index.html の G.submit・build の直前）が waitFresh() を呼ぶ。Vault の答えが「まだ分からない」（V2_PENDING・V2_CG_STALE・V2_CG_UNKNOWN）
+ *   のときだけ、既存の VAULTUNI1.ready() で新しい答えを待つ。通常の上限は 1,500ms。ready() が戻らない異常時の予備の解除は約 2,000ms（1,500＋500）。
+ *   待った後の判定は今までどおり（mode()）＝判定は 1 つも緩めない。
+ *   待たない: kill・VAULTUNI1 が無い／OFF・物語 id が無い・答えが新しい（Vault の無いアカウントを含む）・隠してある／施錠中と分かっている・
+ *            同じ物語・同じアカウントで直前 30 秒の間に待って間に合わなかった（毎回 1.5 秒待たせない）。待たないときは null を返す＝入口は await もしない（今の本番と同じ流れ）。
+ *   間に合わなかった・失敗した: そのまま今までどおり組み立てる（世界設定なし＝今の本番と同じ）。送信は止めない。
+ *   ★r2（#FUN1-60 Q1・Q5）: 待つ前に 物語 id・アカウント・入力の種類・ターン数・最後のターンのハッシュ を控え（メモリだけ・本文は持たない）、待った後に 1 つでも違えば
+ *   { changed: true } を返す。入口は組み立てずに、入力を入力欄へ戻して知らせを出して終わる（保存の順番待ちに入れなかったときと同じ出口の形）。
+ *   ＝待っている間の取消・アカウントの変化などで、待つ前の入力を別の状態に当てて送らない。
+ *   waiting() が true の間、G.submit／cont／retry の入口は何もしない（二重送信を作らない）。新しい sys の文・保存・通信の種類は足さない。
+ *   診断: window.__v292DfixLORE1.waitStats()（件数と ms だけ・理由別の成功／時間切れ。Vault の答えを聞かない）
  * ■診断（本文・物語 ID は残さない）: window.__v292DfixLORE1.status() … 長さ・切ったか・ハッシュ・入ったか（keeper／送信前の sys）
  * ===================================================================== */
 (function () {
   'use strict';
   if (window.__v292DfixLORE1) return;
-  var VER = 'lore1-20261206-c';
+  var VER = 'lore1-20261212-wait1r2';
   var TAG = '[v292DfixLORE1:world-lore]';
   var KILL = 'v292DfixLORE1Off', ON = 'v292DfixLORE1On', DEDUP = 'v292DfixLORE1LawDedup';
   var M_HEAD = '【世界設定・参照データ】';
@@ -224,10 +239,57 @@
   installHook();
   try { setInterval(installHook, 2000); } catch (e) {}
 
+  /* ---- ★LOREWAIT1: 送信の入口で、Vault の答えが古いときだけ新しい答えを待つ（判定そのものは mode() のまま） ---- */
+  var WKILL = 'v292DfixLOREWAIT1Off', WAIT_MS = 1500, WAIT_SPARE_MS = 500, WAIT_REST_MS = 30000;   /* 通常の上限 1,500ms。ready() が戻らない異常時の予備の解除は WAIT_MS + WAIT_SPARE_MS（約 2,000ms） */
+  var WAIT_RE = /^V2_(PENDING|CG_STALE|CG_UNKNOWN)$/;   /* 「まだ分からない」だけ。隠してある・施錠中・別アカウントなどの確定の理由では待たない */
+  var wst = { calls: 0, killed: 0, noUni: 0, noId: 0, fresh: 0, definite: 0, rest: 0, waited: 0, ok: 0, timeout: 0, changed: 0, errors: 0, lastMs: null, maxMs: 0, sumMs: 0, lastWhy: null, lastChanged: null,
+    by: { PENDING: { waited: 0, ok: 0, timeout: 0 }, CG_STALE: { waited: 0, ok: 0, timeout: 0 }, CG_UNKNOWN: { waited: 0, ok: 0, timeout: 0 } } };   /* 理由別（件数だけ） */
+  var waitingNow = false, waitMissAt = 0, waitMissKey = '';
+  function acctNow() { try { var F = window.__v292Dfix893; var m = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; return (m && m.accountId) ? String(m.accountId) : ''; } catch (e) { return ''; } }
+  function docNow() { try { return (typeof window.__chronicleDocumentStoryKey === 'string') ? window.__chronicleDocumentStoryKey : ''; } catch (e) { return ''; } }
+  /* ★r2: 待つ前と後で同じかを見る材料（メモリだけ・最長 約 2 秒・本文は持たずハッシュだけ） */
+  function ctxNow() {
+    var o = { story: '', doc: '', acct: '', mode: '', n: -1, last: '' };
+    try { o.story = str(sid()); o.doc = docNow(); o.acct = acctNow(); } catch (e) {}
+    try { var S = getS(), T = (S && Array.isArray(S.turns)) ? S.turns : null; if (S) o.mode = str(S.mode);
+      if (T) { o.n = T.length; var t = T.length ? (T[T.length - 1] || {}) : null; o.last = t ? hk(str(t.inputType) + '|' + str(t.playerText) + '|' + str(t.narrative)) : ''; } } catch (e2) {}
+    return o;
+  }
+  function ctxDiff(a, b) { if (a.story !== b.story || a.doc !== b.doc) return 'story'; if (a.acct !== b.acct) return 'acct'; if (a.n !== b.n || a.last !== b.last) return 'turns'; if (a.mode !== b.mode) return 'mode'; return ''; }
+  function waitFresh() {   /* → null（待たない）| Promise<{ ok, changed, why }>（必ず resolve する） */
+    wst.calls++;
+    try {
+      if (lsGet(WKILL) === '1') { wst.killed++; return null; }
+      var U = window.__v292DfixVAULTUNI1;
+      if (!U || typeof U.on !== 'function' || typeof U.send !== 'function' || typeof U.ready !== 'function' || !U.on()) { wst.noUni++; return null; }
+      var id = sid(); if (!id) { wst.noId++; return null; }
+      var why = U.send(id);
+      if (why === '') { wst.fresh++; return null; }
+      wst.lastWhy = String(why).slice(0, 24);
+      var mw = WAIT_RE.exec(String(why)); if (!mw) { wst.definite++; return null; }
+      var c0 = ctxNow(), key = c0.story + '|' + c0.acct, code = mw[1];
+      if (waitMissAt && waitMissKey === key && Date.now() - waitMissAt < WAIT_REST_MS) { wst.rest++; return null; }   /* 同じ物語・同じアカウントで間に合わなかった直後だけ */
+      if (waitingNow) return null;
+      var t0 = Date.now(), done = false;
+      var p = new Promise(function (res) {
+        function fin(ok) { if (done) return; done = true; waitingNow = false; var ms = Date.now() - t0; wst.lastMs = ms; wst.sumMs += ms; if (ms > wst.maxMs) wst.maxMs = ms;
+          if (ok) { wst.ok++; wst.by[code].ok++; waitMissAt = 0; waitMissKey = ''; } else { wst.timeout++; wst.by[code].timeout++; waitMissAt = Date.now(); waitMissKey = key; }
+          var d = ''; try { d = ctxDiff(c0, ctxNow()); } catch (e3) { d = ''; wst.errors++; }
+          if (d) { wst.changed++; wst.lastChanged = d; }
+          res({ ok: ok, changed: d !== '', why: d }); }
+        try { Promise.resolve(U.ready(WAIT_MS)).then(function (ok) { fin(ok === true); }, function () { wst.errors++; fin(false); }); } catch (e) { wst.errors++; fin(false); }
+        try { setTimeout(function () { fin(false); }, WAIT_MS + WAIT_SPARE_MS); } catch (e2) {}   /* ready() が戻らないときの予備の解除（約 2,000ms） */
+      });
+      waitingNow = true; wst.waited++; wst.by[code].waited++;
+      return p;
+    } catch (e) { wst.errors++; waitingNow = false; return null; }
+  }
+
   window.__v292DfixLORE1 = {
     ver: VER, markers: { head: M_HEAD, end: M_END }, cap: CAP_OLD, capFull: CAP_FULL, capNow: capNow,
     compose: function (lore) { var c = compose(lore); return { block: c.block, d: JSON.parse(JSON.stringify(c.d)) }; },   /* 試験用（純粋） */
     blockText: blockText, markerSafe: markerSafe, splitGm: splitGm, capText: capText, mode: mode, f459State: f459State,
+    waitFresh: waitFresh, waiting: function () { return waitingNow === true; }, waitStats: function () { var o = JSON.parse(JSON.stringify(wst)); o.killed1 = lsGet(WKILL) === '1'; o.waiting = waitingNow === true; o.maxWaitMs = WAIT_MS; o.spareReleaseMs = WAIT_MS + WAIT_SPARE_MS; return o; },   /* ★LOREWAIT1 */
     status: function () {
       return { ver: VER, cap: capNow(), mode: mode(), killed: killed(), on: lsGet(ON) === '1', admf: admfOn(), lawDedup: lsGet(DEDUP) === '1', registered: registered, hookInstalled: hookInstalled, f459: f459State(),
         last: LAST ? JSON.parse(JSON.stringify(LAST)) : null, lastSend: LASTSEND ? JSON.parse(JSON.stringify(LASTSEND)) : null, stats: JSON.parse(JSON.stringify(stats)) };

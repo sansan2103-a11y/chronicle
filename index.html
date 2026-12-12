@@ -365,7 +365,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261212-f66p1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261212-lorewait1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -2810,6 +2810,7 @@ const G = {
     var _e65aId = 0;   /* ★E65-A: このターンの送信の予算の印（finally で閉じる） */
     var _pp797 = null, _done797 = false, _a797 = null;   /* ★E65-D r3（laneE65AD・Local）: fix797 が parse の前に棄却を決めたターンの採った書き直しの plan／fix797 を呼んだ印／中断の印 */
     if (S.inFlight) return;
+    try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('submit'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     /* ★fix546(2026-07-25・おしん裁定「直るまで遊べなくてもいい」): 直前のターンが保存できていない間は
        新しいターンを作らせない。ここは G.submit の入口で、ボタン・Enterキー・他fix(fix138/v274/v261)からの
@@ -2858,6 +2859,7 @@ const G = {
       /* ★fix748 D2(C10): Planner.build の _userExtensions から
          features.js userExt → clearPending（chr6_pending_dice_）が同期で走る。
          ダイス1回の消費は再構成できない = Class D。network より前・lock の外に network なし。 */
+      { let _lwP = null; try { const _lw = window.__v292DfixLORE1; if (_lw && typeof _lw.waitFresh === 'function') _lwP = _lw.waitFresh(); } catch(_lwe){ _lwP = null; } if (_lwP) { let _lwR = null; try { _lwR = await _lwP; } catch(_lwe2){ _lwR = null; } if (_lwR && _lwR.changed === true) { const _lwM = '送信の準備中に物語の状態が変わったため、送信を取りやめました。もう一度お試しください。'; try { if (inputEl && text && !inputEl.value.trim()) inputEl.value = text; } catch(_lwe3){} try { UI.setStatus(_lwM, true); } catch(_lwe4){} try { showToast(_lwM, true); } catch(_lwe5){} return; } } }   /* ★LOREWAIT1（kill v292DfixLOREWAIT1Off='1'）: Vault の答えが古いときだけ、組み立ての前に新しい答えを待つ（通常の上限 1.5 秒）。待たないときは null＝await もしない。間に合わなければ今までどおり組み立てる。r2: 待っている間に物語・アカウント・ターン・入力の種類が変わっていたら、組み立てずに入力を戻して終わる（_dadmHold と同じ出口の形） */
       const _b748 = await this._dadmRun('TURN_BUILD', () => { const _z1 = window.__v292DfixSCENE1; try { if (_z1 && _z1.begin) _z1.begin(S.mode, text); } catch(_z1e){} try { return Planner.build(S.mode, text); } finally { try { if (_z1 && _z1.end) _z1.end(); } catch(_z1f){} } });   /* ★SCENE1 c: 組み立ての間だけ入力の種類を知らせる（OFF は何もしない） */
       if (!_b748.ran) { this._dadmHold(_b748, inputEl, text); return; }
       const { sys, user } = _b748.result;
@@ -3290,6 +3292,7 @@ const G = {
 
   async cont() {
     if (S.inFlight || S.turns.length === 0) return;
+    try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('cont'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     document.getElementById('inp').value = '続きを自然に進めてください。';
     const prev = S.mode; this.setMode('STORY');
@@ -3310,6 +3313,7 @@ const G = {
   },
   async retry() {
     if (S.inFlight) return;
+    try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     /* ★RETRYKEEP1（既定 ON・2026-11-30 から全端末。kill v292DfixRETRYKEEP1Off='1'。部品なし・kill なら従来と同じ流れ）:
        前の「生成し直す」で消したターンがまだ確定していない（生成が止まった）ときに、もう一度押されても、さらに 1 つ前のターンまで消さない。
        同じ入力でもう一度送るだけにする（生成・確認の途中なら何もしない）。 */
@@ -5089,7 +5093,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- ★SETUI1 (laneSETUI1・Owner 2026-11-07 iPhone 実機): 設定画面の下の固定フッターを「保存／閉じる」の 1 行だけにし、🎲 の塊は🌍世界タブの先頭へ、リセットと利用規約の行は⚙システムタブへ移す（要素の移動だけ・通信 0・保存 0・id/onclick/確認画面は不変）。電話幅は画面いっぱい（100dvh）。kill: localStorage v292DfixSETUI1Off=1 -->
 <script src="v292DfixSETUI1-settings-layout.js?cb=20261108-bundle93-g"></script>
 <script src="v292DfixKN1-knowledge-canary.js?cb=20261123-vaultuni1off"></script><!-- ★93-j KN1 (GPT #127-RO ②): Knowledge の Owner 限定 CANARY。管理者画面の鍵 kn1（Worker v46.39・CANARY）が ON のときだけ、入力文に当たった参考知識カード（最大 2 枚）を Planner.build の user 側の末尾へ（sys には足さない）。いちばん外側に包むため最後に読む。kill: localStorage v292DfixKN1Off=1 -->
-<script src="v292DfixLORE1-world-lore.js?cb=20261206-lorecap1"></script><!-- ★LORE1 (GPT #127-RQ ② 案 A): 世界観メモ（scene.lore）を keeper prio1 の【世界設定・参照データ】として毎ターン sys へ（上限 400 コードポイント・文の終わりで切る・GM 専用部分を外す・保存原文は変えない）。既定は影モード（組み立てて診断だけ・送信は 93-k と同じ）。ON は管理者画面の鍵 lore1（Worker v46.40・READY・行なし=OFF）または端末の v292DfixLORE1On='1'。kill: v292DfixLORE1Off='1'。fix459 の MARKERS に見出しを登録（?cb 更新）。Planner.build は包まない -->
+<script src="v292DfixLORE1-world-lore.js?cb=20261212-lorewait1"></script><!-- ★LORE1 (GPT #127-RQ ② 案 A): 世界観メモ（scene.lore）を keeper prio1 の【世界設定・参照データ】として毎ターン sys へ（上限 400 コードポイント・文の終わりで切る・GM 専用部分を外す・保存原文は変えない）。既定は影モード（組み立てて診断だけ・送信は 93-k と同じ）。ON は管理者画面の鍵 lore1（Worker v46.40・READY・行なし=OFF）または端末の v292DfixLORE1On='1'。kill: v292DfixLORE1Off='1'。fix459 の MARKERS に見出しを登録（?cb 更新）。Planner.build は包まない -->
 <script src="v292DfixREAD1-scene-consistency.js?cb=20261110-read1a"></script><!-- ★READ1 (GPT #127-RY ①): keeper prio1 の【場面の一貫性】＋【話者】末尾の 1 文。既定は影。ON=端末 v292DfixREAD1On=1 / 管理者画面の鍵 read1。kill v292DfixREAD1Off=1 -->
 <script src="v292DfixUI2-readability.js?cb=20261111-ui2b"></script>
 <script src="v292DfixUI3-polish.js?cb=20261112-ui3a"></script>
