@@ -195,6 +195,72 @@
   // stable across re-renders. In-memory cache; new story (turns cleared) = fresh.
   var NC_AVATARS = Object.create(null);   // name -> pollinations url
   var NC_NARR = '';                       // all-turns narrative, set by repair()
+  /* ★F66P（会話ログ組み立ての重さ・2026-12-11・kill localStorage v292Dfix66POff='1' → 前の動き。切替は次の repair／見回りから）:
+     長い物語ほど 2 乗で重くなっていた所だけを、結果を変えずに速くする（作るカード・順番・属性・文字は同じ）。
+     ①ncAppearance を「名前＋本文」ごとに覚える（カード 1 枚ごとに全本文を読み直していた）
+     ②全本文の「」の最初の位置を 1 回の走査で表にする（カード 1 枚ごとに全本文を indexOf していた）
+     ③ターンの前処理済み本文を 1 回の repair の中で使い回す
+     ④添え書きの「同じ台詞の何番目か」を前から数え上げる表で引く・本文の分割を 1 回にする
+     ⑤足すカードをまとめて 1 回で入れる（1 枚ずつ入れると、ページ全体を見張る他の部品が 1 枚ごとに全画像を見直していた） */
+  var F66P = { on: true };
+  function f66pRefresh(){ try { F66P.on = localStorage.getItem('v292Dfix66POff') !== '1'; } catch(e){ F66P.on = false; } return F66P.on; }   // 読めないときは元の計算（GPT #FUN1-51）
+  f66pRefresh();
+  function f66pQuoteIndex(narr){   // narr.indexOf('「' + text + '」') と同じ値を返す表（「」を含む text は indexOf のまま）
+    var map = new Map(), re = /「([^「」]*)」/g, r;
+    narr = String(narr || '');
+    while ((r = re.exec(narr)) !== null){ if (!map.has(r[1])) map.set(r[1], r.index); }
+    return function(text){
+      text = String(text);
+      if (text.indexOf('「') >= 0 || text.indexOf('」') >= 0) return narr.indexOf('「' + text + '」');
+      var v = map.get(text); return v === undefined ? -1 : v;
+    };
+  }
+  function f66pTwice(hay, needle){   // hay.split(needle).length > 2 と同じ（needle は空でない）
+    var a = hay.indexOf(needle); if (a < 0) return false;
+    return hay.indexOf(needle, a + needle.length) >= 0;
+  }
+  var NCAP = { narr: null, map: null };
+  /* ★F66P ⑦（QA で発見・2026-12-12）: 元のコードは処理が遅かったので、カードを足した後のどこかで fix295 の位置の復元が
+     「枠の大きさが決まった後」に走ることが多く、（偶然）最下部へ届いていた。F66P で速くなると、その前に処理が終わり、
+     (a) 足した瞬間に会話ログが隠れている（高さ 0：UI1 が空の会話ログを畳んでいる等）と上端に残る、
+     (b) 足した直後に会話ログの枠の高さが変わる（下の欄が後から出る等・実測 479→424px）と最下部から少し離れたまま残る、が起きた。
+     カードを実際に足した repair の後 3 秒だけ、会話ログの枠の大きさが変わったら（ResizeObserver）、利用者が最新を追っている
+     （fix222 の __convPinned が true で、かつ fix295 の記録が最下部。どちらかを確かめられないときは動かさない）ときに限り最下部へ寄せる。
+     書き込みは fix222 の門を通る。読み返し中・3 秒を過ぎた後は何もしない。何も足さない repair・見回りは監視を始めも延ばしもしない。
+     kill は F66P と同じ v292Dfix66POff（kill 後の最初の repair／見回りで見張りも止める）。 */
+  var F66PF = { until: 0, ro: null, el: null, snapped: 0, timer: null, poll: false, starts: 0 };
+  /* 利用者が最新を追っていると fix222・fix295 の両方から確かめられるときだけ true（CONVGRP1 r2 の following() と同じ条件）。
+     どちらかが無い・読めない・true でないときは動かさない（GPT #FUN1-59）。 */
+  function f66pFollowing(){
+    try {
+      var p = window.__v292ConvStability && typeof window.__v292ConvStability.peek === 'function' ? window.__v292ConvStability.peek() : null;
+      return window.__convPinned === true && !!p && p.atBottom === true;
+    } catch(e){ return false; }
+  }
+  function f66pFollowStop(){ try { if (F66PF.ro) F66PF.ro.disconnect(); } catch(e){} try { clearTimeout(F66PF.timer); } catch(e){} F66PF.ro = null; F66PF.el = null; F66PF.timer = null; F66PF.poll = false; F66PF.until = 0; }
+  function f66pFollowCheck(stream){
+    try {
+      if (!F66P.on || Date.now() > F66PF.until || !stream.isConnected){ f66pFollowStop(); return; }
+      if (!(stream.clientHeight > 0 && stream.scrollHeight > 0)) return;
+      if (!f66pFollowing()) return;
+      if (stream.scrollHeight - stream.scrollTop - stream.clientHeight > 4){ stream.scrollTop = stream.scrollHeight; F66PF.snapped++; }
+    } catch(e){}
+  }
+  function f66pFollow(stream){   /* 呼ぶのは「カードを実際に足した repair」だけ（added > 0）。何も足さない repair・見回りは監視を始めも延ばしもしない */
+    if (!stream || !F66P.on) return;
+    F66PF.starts++;
+    try { clearTimeout(F66PF.timer); } catch(e){}
+    var __same = (F66PF.el === stream && (F66PF.ro || F66PF.poll));
+    if (!__same) f66pFollowStop();
+    F66PF.until = Date.now() + 3000;
+    if (!__same){
+      F66PF.el = stream;
+      try { if (typeof ResizeObserver === 'function'){ F66PF.ro = new ResizeObserver(function(){ f66pFollowCheck(stream); }); F66PF.ro.observe(stream); } } catch(e){ F66PF.ro = null; }
+      if (!F66PF.ro){ F66PF.poll = true; var n = 0; (function poll(){ if (!F66PF.poll || F66PF.el !== stream || Date.now() > F66PF.until) return; f66pFollowCheck(stream); if (++n < 30) setTimeout(poll, 100); })(); }   /* ResizeObserver の無い端末 */
+    }
+    F66PF.timer = setTimeout(f66pFollowStop, 3100);
+  }
+  try { window.__v292Dfix66P = { status: function(){ return { on: F66P.on, following: !!(F66PF.ro || F66PF.poll), msLeft: F66PF.until ? Math.max(0, F66PF.until - Date.now()) : 0, starts: F66PF.starts, snapped: F66PF.snapped }; } }; } catch(e){}
   function ncHash(s){
     var h = 0; s = String(s || '');
     for (var i = 0; i < s.length; i++){ h = ((h << 5) - h + s.charCodeAt(i)) | 0; }
@@ -213,6 +279,13 @@
   // when no sentences mention the name. This isolates the entity's own description from
   // adjacent characters/scenery.
   function ncAppearance(name, narr){
+    if (!F66P.on || !name || !narr) return ncAppearance0(name, narr);
+    if (NCAP.narr !== narr){ NCAP.narr = narr; NCAP.map = new Map(); } else NCAP.narr = narr;   // 同じ中身なら表をそのまま使う（次から同じ文字列として速く比べる）
+    var k = String(name);
+    if (NCAP.map.has(k)) return NCAP.map.get(k);
+    var v = ncAppearance0(name, narr); NCAP.map.set(k, v); return v;
+  }
+  function ncAppearance0(name, narr){
     if (!name || !narr) return '';
     var src = String(narr).replace(/<[^>]+>/g, ' ').replace(/[「『〝][^」』〟]*[」』〟]/g, ' ');
     // v292Dfix151: try name-bearing sentences first
@@ -470,7 +543,15 @@
   //   会話ログのカード表示名は (心) が剥がれて "X" になるため名前では判定できない。よって
   //   narrative 側で (心) 話者に紐づくテキスト集合を作り、カードのテキストが一致したら除去する。
   //   括弧は半角(心)/全角（心）両対応。
+  var IMT = { key: null, set: null };   // ★F66P: 同じ本文なら前回の結果を使う（呼び手は読むだけ）
   function innerMonologueTexts(rawConcat){
+    if (F66P.on && rawConcat && typeof rawConcat === 'string'){
+      if (IMT.key === rawConcat){ IMT.key = rawConcat; return IMT.set; }
+      var s0 = innerMonologueTexts0(rawConcat); IMT.key = rawConcat; IMT.set = s0; return s0;
+    }
+    return innerMonologueTexts0(rawConcat);
+  }
+  function innerMonologueTexts0(rawConcat){
     var set = Object.create(null);
     if (!rawConcat) return set;
     try {
@@ -786,10 +867,22 @@
   // 全カードに beat を後付け（base レンダラー由来も fix66 追記分も一律に処理）。
   // data-beat-checked で再処理を防ぐ（selfHeal 2s ループでの flicker/重複を回避）。
   function lp1cOn(){ try { return localStorage.getItem('v292DfixLP1cOff') !== '1'; } catch(e){ return false; } }
-  function enhanceBeats(stream, allNarr){
+  function enhanceBeats(stream, allNarr, pending){   // pending: ★F66P ⑤ まだ入れていない新しいカード（DocumentFragment）。入れた後の並びと同じ順で扱う
     if (!stream || !allNarr) return;
     try {
       var cards = stream.querySelectorAll('.v292-dlg-card');
+      if (pending && pending.firstChild){ cards = Array.prototype.slice.call(cards).concat(Array.prototype.slice.call(pending.querySelectorAll('.v292-dlg-card'))); }
+      /* ★F66P ④: 本文の分割は 1 回だけ。「前のカードのうち同じ台詞が何枚あるか」は、前から 1 度だけ数え上げる表で引く
+         （.dlg-text の文字と data-t66 はこのループの中で変わらないので、前のカードを毎回数え直すのと同じ数になる）。 */
+      var _p4 = F66P.on, _segsAll = null, _pfUpTo = 0, _pfByX = new Map(), _pfByT = new Map();
+      var _pfAdvance = function(upTo){
+        while (_pfUpTo < upTo){
+          var _cq = cards[_pfUpTo++], _tq = _cq.querySelector('.dlg-text'); if (!_tq) continue;
+          var _xq = (_tq.textContent || '').trim(), _aq = _cq.getAttribute('data-t66');
+          _pfByX.set(_xq, (_pfByX.get(_xq) || 0) + 1);
+          if (_aq != null){ var _mq = _pfByT.get(_aq); if (!_mq){ _mq = new Map(); _pfByT.set(_aq, _mq); } _mq.set(_xq, (_mq.get(_xq) || 0) + 1); }
+        }
+      };
       for (var i = 0; i < cards.length; i++){
         var c = cards[i];
         if (c.getAttribute('data-beat-checked')) continue;
@@ -814,16 +907,17 @@
         if (!tx) continue;
         /* ★LP1c（kill v292DfixLP1cOff）: 元のターンが分かるカードは、そのターンの本文だけから添え書きを探す（別のターンの同じ台詞の動作を付けない）。
            見つからなければ添え書きなし。元のターンが分からないカードは今までどおり。 */
-        var _ti = c.getAttribute('data-t66'), _segs = lp1cOn() && _ti != null && /^\d+$/.test(_ti) && allNarr.indexOf('\u0001') >= 0 ? allNarr.split('\u0001') : null;
+        var _ti = c.getAttribute('data-t66'), _segs = lp1cOn() && _ti != null && /^\d+$/.test(_ti) && allNarr.indexOf('\u0001') >= 0 ? (_p4 ? (_segsAll || (_segsAll = allNarr.split('\u0001'))) : allNarr.split('\u0001')) : null;
         var beat;
         if (_segs){
           var _seg = _segs[parseInt(_ti, 10) + 1] || '', _nthT = 0;
-          for (var _q = 0; _q < i; _q++){ if (cards[_q].getAttribute('data-t66') !== _ti) continue; var _t2 = cards[_q].querySelector('.dlg-text'); if (_t2 && (_t2.textContent || '').trim() === tx) _nthT++; }
+          if (_p4){ _pfAdvance(i); var _mt = _pfByT.get(_ti); _nthT = (_mt && _mt.get(tx)) || 0; }
+          else for (var _q = 0; _q < i; _q++){ if (cards[_q].getAttribute('data-t66') !== _ti) continue; var _t2 = cards[_q].querySelector('.dlg-text'); if (_t2 && (_t2.textContent || '').trim() === tx) _nthT++; }
           beat = _seg ? findBeat(_seg, nm, tx, _nthT) : '';
-        } else if (lp1cOn() && _ti == null && allNarr.split(tx).length > 2) {
+        } else if (lp1cOn() && _ti == null && (_p4 ? f66pTwice(allNarr, tx) : allNarr.split(tx).length > 2)) {
           beat = '';   /* ★LP1c r2（GPT 裁定）: 元のターンが分からず、同じ台詞が本文に 2 回以上ある → 別のターンの動作を付けるより、添え書きなし */
         } else {
-        var _nth = 0; if (!sp1Off()){ for (var _p = 0; _p < i; _p++){ var _t = cards[_p].querySelector('.dlg-text'); if (_t && (_t.textContent || '').trim() === tx) _nth++; } }   // SP1-A: 同文カードの序数
+        var _nth = 0; if (!sp1Off()){ if (_p4){ _pfAdvance(i); _nth = _pfByX.get(tx) || 0; } else for (var _p = 0; _p < i; _p++){ var _t = cards[_p].querySelector('.dlg-text'); if (_t && (_t.textContent || '').trim() === tx) _nth++; } }   // SP1-A: 同文カードの序数
         beat = findBeat(allNarr, nm, tx, _nth);
         }
         /* ★CAPDUP1（2026-12-06・kill v292DfixCAPDUP1Off='1'）: すぐ前のカード（同じターン）と同じ添え書きは、2 枚目には付けない。
@@ -1176,10 +1270,10 @@
 
   // v292Dfix125: heuristic-path quality (used when the LLM extraction isn't cached).
   // (a) a quote that's an onomatopoeia/sound ("カサッ" + という音/物音/声) is NOT speech.
-  function isOnomatopoeiaQuote(pre, text){
+  function isOnomatopoeiaQuote(pre, text, qi){   // qi: ★F66P の表（pre と同じ本文から作ったもの・無ければ従来の indexOf）
     if (!text) return false;
     try {
-      var i = pre.indexOf('「' + text + '」');
+      var i = qi ? qi(text) : pre.indexOf('「' + text + '」');
       if (i >= 0){
         var after = pre.slice(i + text.length + 2, i + text.length + 16);
         if (/^という[^。]{0,8}(?:音|物音|声|響き|轟き|悲鳴|うなり|軋み)/.test(after)) return true;
@@ -1396,6 +1490,8 @@
   // ---------- main: render-hook repair ----------
   function repair(){
     try {
+      var __p66 = f66pRefresh();   // ★F66P
+      if (!__p66) f66pFollowStop();   // kill になったら、設置済みの見張り（⑦）も止める
       // v292Dfix101: clean any escape-leak (\n / <say>) from the right narrative panel
       sanitizeRightPanel();
       var stream = document.getElementById('dialogue-stream');
@@ -1465,10 +1561,11 @@
       // render hooks may have injected (additive repair never removed them).
       // Citations like 「X」という事実 are not dialogue and must not stay in the log.
       try {
-        var __allNarr = '', __beatNarr = '';
+        var __allNarr = '', __beatNarr = '', __preArr = __p66 ? [] : null, __qi = null;
         for (var __ti = 0; __ti < turns.length; __ti++){
-          if (turns[__ti]){ var __pn = preprocessNarrative(turns[__ti].narrative); __allNarr += '\n' + __pn; __beatNarr += '\n' + '\u0001' + __pn; }   // BEAT1: 添え書き用はターン境目に印
+          if (turns[__ti]){ var __pn = preprocessNarrative(turns[__ti].narrative); __allNarr += '\n' + __pn; __beatNarr += '\n' + '\u0001' + __pn; if (__preArr) __preArr[__ti] = __pn; }   // BEAT1: 添え書き用はターン境目に印
         }
+        if (__p66) __qi = f66pQuoteIndex(__allNarr);   // ★F66P ②
         var __innerSet = innerMonologueTexts(rawNarrConcat(turns));   // v292Dfix158
         var __cards = stream.querySelectorAll('.v292-dlg-card');
         for (var __ci = 0; __ci < __cards.length; __ci++){
@@ -1518,14 +1615,14 @@
           if (nsq1Off()) __nsq = __ct && isNonSpeechQuote(__allNarr, __ct);
           else {   /* ★NSQ1 r2: 元のターンが分かるカードは、そのターンの本文で「全部が引用語の形か」を見て、強い話者の根拠があれば残す。分からないカードは今までどおり */
             var __t66 = __c.getAttribute('data-t66'), __tt = (__t66 != null && __t66 !== '' && turns[+__t66]) ? turns[+__t66] : null;
-            __nsq = __ct && (__tt ? (nsq1Cited(preprocessNarrative(__tt.narrative), __ct) && !nsq1StrongByText(__tt, __ct)) : isNonSpeechQuote(__allNarr, __ct));
+            __nsq = __ct && (__tt ? (nsq1Cited((__preArr && typeof __preArr[+__t66] === 'string') ? __preArr[+__t66] : preprocessNarrative(__tt.narrative), __ct) && !nsq1StrongByText(__tt, __ct)) : isNonSpeechQuote(__allNarr, __ct));   // ★F66P ③
           }
           if (__nsq && __c.parentNode){
             __c.parentNode.removeChild(__c);
             continue;
           }
           // v292Dfix125: drop onomatopoeia/sound cards ("カサッ"→という鈍い音) — not speech.
-          if (__ct && isOnomatopoeiaQuote(__allNarr, __ct) && __c.parentNode){
+          if (__ct && isOnomatopoeiaQuote(__allNarr, __ct, __qi) && __c.parentNode){
             __c.parentNode.removeChild(__c);
             continue;
           }
@@ -1535,6 +1632,8 @@
       // non-cast entity's appearance for auto-generated avatars.
       try { if (typeof __allNarr === 'string') NC_NARR = __allNarr; } catch(__ne){}
       var added = 0;
+      var __frag = __p66 ? document.createDocumentFragment() : null, __fragDone = false;   // ★F66P ⑤
+      try {
       for (var i = 0; i < turns.length; i++){
         var t = turns[i];
         if (!t) continue;
@@ -1565,10 +1664,10 @@
           //   fix128 regression detectorと衝突せずスクロールも安定。
           if (looksStateDescriptionCard(String(d.text || ''))) continue;
       // v292Dfix257c: 足す側ゲート再適用(fix257コミット不発の修理)。消す側line1204と同関数・同引数で判定統一
-      if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''))) continue;
+      if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''), __qi)) continue;
       /* ★NSQ1（2026-12-06・Owner の実プレイで、本文中の引用語（「X」という言葉を …）が ??? のカードになった・kill v292DfixNSQ1Off='1' → 前の動き）:
          台詞でない引用は、足す側でも作らない（消す側と同じ判定 nsq1Cited ＋ 強い話者の根拠があれば残す）。 */
-      if (!nsq1Off() && nsq1Cited(preprocessNarrative(t.narrative), String(d.text || '')) && !(typeof d._ci === 'number' && strongTag922(t, d._ci))) continue;
+      if (!nsq1Off() && nsq1Cited((__preArr && typeof __preArr[i] === 'string') ? __preArr[i] : preprocessNarrative(t.narrative), String(d.text || '')) && !(typeof d._ci === 'number' && strongTag922(t, d._ci))) continue;   // ★F66P ③
           // v292Dfix110: clean the doubled-name glitch for display + dedup key.
           var sp = cleanSpeakerName(d.speaker);
           if (sayPartOn && typeof d._ci === 'number' && d._ci > 0){
@@ -1585,21 +1684,26 @@
           var card = buildCard(sp, d.text, isHeroFlag);
           if (typeof d._ci === 'number' && window.__v292DfixEDIT01 && typeof window.__v292DfixEDIT01.enabled === 'function' && window.__v292DfixEDIT01.enabled()){ try { card.setAttribute('data-ti', String(i)); card.setAttribute('data-ci', String(d._ci)); if (window.__v292DfixEDIT01 && typeof window.__v292DfixEDIT01.decorate === 'function') window.__v292DfixEDIT01.decorate(card); } catch(_e01){} }   /* EDIT-01: ✕ 手動削除の宛先(ターン番号/_convSays 添字)。kill: v292DfixEdit01Off */
           try { card.setAttribute('data-t66', String(i)); } catch(eT66){}   /* ★LP1c: 元のターン（添え書きをそのターンの本文から取る） */
-          stream.appendChild(card);
+          (__frag || stream).appendChild(card);
           existing[k] = true; if (lp1bOn) lp1bHave[k] = (lp1bHave[k] || 0) + 1;
           added++;
         }
       }
+      __fragDone = true;
+      } finally { if (__frag && !__fragDone && __frag.firstChild) stream.appendChild(__frag); }   // ★F66P ⑤: 途中で例外になっても、作ったカードは今までどおり入れる
       // v292Dfix91: 全カードに地の文 beat を後付け（__allNarr は上で構築済みを再利用）。
+      //   ★F66P ⑤: 新しいカードの添え書きは、入れる前（まだ画面の外）に付けてから、まとめて 1 回で入れる（並び・中身は入れた後に付けるのと同じ）。
       try {
-        if (typeof __allNarr === 'string' && __allNarr) enhanceBeats(stream, (beat1Off() || typeof __beatNarr !== 'string') ? __allNarr : __beatNarr);   // BEAT1 (kill: v292DfixBEAT1Off)
+        if (typeof __allNarr === 'string' && __allNarr) enhanceBeats(stream, (beat1Off() || typeof __beatNarr !== 'string') ? __allNarr : __beatNarr, __frag);   // BEAT1 (kill: v292DfixBEAT1Off)
       } catch(__be){}
+      if (__frag && __frag.firstChild) stream.appendChild(__frag);
       // v292Dfix102: upgrade any stale / cold-start "?" avatars on every repair.
       try { upgradeMissingAvatars(stream); } catch(__ua){}
       // v292Dfix104: queue LLM dialogue extraction for any uncached turns (async).
       try { bSchedule(turns, castNameList()); } catch(__bse){}
       if (added > 0){
         stream.scrollTop = stream.scrollHeight;
+        try { if (__p66 && added > 0) f66pFollow(stream); } catch(eF7){}   // ★F66P ⑦（added＝この repair で実際に入れたカードの枚数。増やすのは appendChild の直後の 1 か所だけ）
         try { console.log(TAG, 'repaired', added, 'dialogue cards'); } catch(_){}
       }
       return added;
@@ -1798,6 +1902,8 @@
         try { var am = anonymousTexts(rawN); for (var amk in am){ anonAll[amk] = true; } } catch(_){}
       }
       var __innerSet2 = innerMonologueTexts(rawNarrConcat(turns));   // v292Dfix158
+      var __qi2 = f66pRefresh() ? f66pQuoteIndex(allNarr) : null;   // ★F66P ②
+      if (!F66P.on) f66pFollowStop();   // kill になったら、設置済みの見張り（⑦）も止める
       var cards = stream.querySelectorAll('.v292-dlg-card');
       for (var c = 0; c < cards.length; c++){
         var __c = cards[c];
@@ -1816,7 +1922,7 @@
           continue;
         }
         // onomatopoeia/sound card → drop
-        if (isOnomatopoeiaQuote(allNarr, __t)){
+        if (isOnomatopoeiaQuote(allNarr, __t, __qi2)){
           if (__c.parentNode) __c.parentNode.removeChild(__c);
           continue;
         }
