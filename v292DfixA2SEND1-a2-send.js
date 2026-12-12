@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261212-punct2o';
+  var VER = 'a2send1-20261212-punctdiag1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -87,6 +87,11 @@
   function punct2On(){ try { if (ls('v292DfixPUNCT2Off') === '1' || punctOff()) return false; if (!(G.__punctRule && typeof G.__punctRule.plan === 'function')) return false;
       if (ls('v292DfixPUNCT2On') === '1') return true; return P2_OWNER_GO === true && owner(); } catch(e){ return false; } }
   function punct2Level(){ var v = ls('v292DfixPUNCT2Level'); return (v === 's45' || v === 's2') ? v : 's3'; }
+  /* ★PUNCTDIAG1: Owner のアカウントの送信ごとに、数字だけの診断を sessionStorage（このタブだけ・端末の保存場所の空きは使わない）へ 1 件上書きする。
+     HOME の ?census=1 が 1 行で読む（iPhone には console が無いので、写し 1 枚で確かめるため）。本文・物語の id・題名は書かない。送る中身・保存・同期には触れない。
+     a2＝この送信が手直し版（A2SEND1）を通ったか／on＝PUNCT2 が有効だったか／rule＝規則のファイルが読めているか。kill v292DfixPUNCTDIAG1Off='1' */
+  function diag(a2){ try { if (ls('v292DfixPUNCTDIAG1Off') === '1' || !owner()) return; st.dn = (st.dn || 0) + 1;
+      G.sessionStorage.setItem('v292DfixPUNCT2Diag', JSON.stringify({ v: 1, at: Date.now(), ver: VER, a2: a2 ? 1 : 0, on: (a2 && punct2On()) ? 1 : 0, rule: (G.__punctRule && typeof G.__punctRule.plan === 'function') ? 1 : 0, lv: punct2Level(), sends: st.dn, p2: st.p2 || 0, removed: st.p2removed || 0, fail: st.p2fail || 0, bfail: st.fail || 0 })); } catch(e){} }
   function smooth2(src, fallback){ try { src = String(src || ''); var R = G.__punctRule, lv = punct2Level(), p = R.plan(src, { level: lv === 's45' ? 'send' : lv }), out = R.apply(src, p.idx);
       if (out.replace(/、/g, '') !== src.replace(/、/g, '')) { st.p2fail = (st.p2fail || 0) + 1; return fallback; }
       if (out !== src) { st.p2 = (st.p2 || 0) + 1; st.p2removed = (st.p2removed || 0) + p.idx.length; } return out; } catch(e){ st.p2fail = (st.p2fail || 0) + 1; return fallback; } }
@@ -174,12 +179,14 @@
   if (typeof of === 'function'){
     G.fetch = function(u, o){
       var main = false; try { main = isMain(o); } catch(e){}
-      if (!main || !active()) return of.apply(this, arguments);
+      if (!main) return of.apply(this, arguments);
+      if (!active()) { diag(0); return of.apply(this, arguments); }
       st.active++;
       var b; try { b = build(o.body); }
       catch(e){ st.fail++; st.last = { t: Date.now(), ok: false, why: String(e && e.message || e).slice(0, 80) }; try { console.warn('[A2SEND1] build failed:', st.last.why); } catch(_){}
         var err = new Error('A2SEND1_BUILD_FAILED: ' + st.last.why); err.a2send = true; return Promise.reject(err); }
       st.built++; st.last = { t: Date.now(), ok: true, info: b.info };
+      diag(1);
       var o2 = {}; for (var k in o) o2[k] = o[k]; o2.body = b.body;
       /* 送ってから返事が来るまで、同じ物語・同じ Owner・同じ印のままか（#FUN1-24 Q1）。変わっていたら返事を使わない */
       var k0 = docKey(), a0 = acct();
