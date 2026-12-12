@@ -10,7 +10,8 @@
  *   見出しを付けず直前のまとまりに含める。同じターンがもう一度後ろに出てきたら（fix620 repairPast の後の末尾など）見出しを出さず、
  *   そのカードだけ TURNNO1 の「Nターン目」を残す（data-cg1dup）。
  * ■最下部: 見出しで高さが変わった・札で列の高さが変わったとき、書き込みの前に最下部（60px 以内）にいて、fix222 の __convPinned が false でなければ最下部へそろえる。
- *   開いた直後・組み直しの最初の送りは既存の fix66 / fix295 / fix222 に任せる（位置以外を根拠にそろえない・GPT #FUN1-52 Q3）。
+ *   開いた直後・組み直しの最初の送りは既存の fix66 / fix295 / fix222 に任せる（見出しが無いことは根拠にしない・GPT #FUN1-52 Q3）。
+ *   r2（出荷後）: 書く前に「利用者が最新を追っている」（fix222 の追従フラグ true かつ fix295 の記録が最下部＝どちらも既存の状態）ときも、位置に関係なくそろえる。
  *   書き込みは stream.scrollTop = scrollHeight の 1 つだけ＝fix222 の門を通る（読み返し中は門が拒む）。
  * ■しないこと: localStorage / sessionStorage / IndexedDB / S.turns / セーブへ書かない（読むのは kill だけ）。AI・sys・送信・アイコンに触れない。className は触らない。
  * ■kill: localStorage v292DfixCONVGRP1Off='1'（読み込み時＝何もしない／動作中＝2 秒以内に属性・style を外して止まる）
@@ -66,6 +67,9 @@
   }
   function hidden(card){ return card.style.display === 'none' || card.hidden; }
   function nearBottom(s){ return (s.scrollHeight - s.scrollTop - s.clientHeight) <= 60; }
+  /* 利用者が最新を追っている（既存の状態だけを読む）: fix222 の追従フラグが true で、かつ fix295 が記録した「利用者の最後の位置」が最下部。
+     利用者が自分でスクロールすると fix222 / fix295 のどちらかが必ず外れるので、これが両方 true のまま最下部から離れているのは、利用者でなく後から出た要素などで隙間が開いたとき（r2・出荷後の冷えた読み込みの件） */
+  function following(){ try { var p = window.__v292ConvStability && typeof window.__v292ConvStability.peek === 'function' ? window.__v292ConvStability.peek() : null; return window.__convPinned === true && !!p && p.atBottom === true; } catch(e){ return false; } }
   function repin(s){ if (window.__convPinned !== false && !nearBottom(s)){ s.scrollTop = s.scrollHeight; ST.repins++; } }   /* fix222 の門を通る唯一の書き込み */
 
   /* ---------- 見出し（属性だけ） ---------- */
@@ -110,7 +114,7 @@
           if (cardsNow[h].getBoundingClientRect().top - 20 < top) show = ti + 1;
         }
       }
-      var was = nearBottom(s), w0 = ST.writes;
+      var was = nearBottom(s) || following(), w0 = ST.writes;
       setAttr(sub, 'data-cg1read', show);
       if (ST.writes !== w0 && was) repin(s);
     } catch(e){}
@@ -126,11 +130,13 @@
     var t0 = performance.now();
     try {
       ST.runs++; putCss();
-      var wasBottom = nearBottom(stream), w0 = ST.writes;
+      var wasBottom = nearBottom(stream) || following(), w0 = ST.writes;
       setAttr(stream, 'data-cg1', 'head');
       mark(stream, nTurns());
       attach(stream);
-      /* 見出しで高さが変わった＋書き込みの前に最下部にいた → 最下部をそろえる（開いた直後の最下部への送りは fix66 / fix295 / fix222 に任せる・GPT #FUN1-52 Q3） */
+      /* 見出しで高さが変わった＋書き込みの前に最下部にいた（または利用者が最新を追っていた＝following）→ 最下部をそろえる。
+         r2: 後から出た要素で 60px を超える隙間が開いたまま見出しを書くと、上のカードの高さが変わりスクロールアンカーの scroll が起き、
+         fix222 の scroll 見張りが追従を外して戻らなくなる（実測で再現）。書く前に追っていたならそろえる。見出しがまだ無いことは根拠にしない（GPT #FUN1-52 Q3） */
       if (ST.writes !== w0 && wasBottom) repin(stream);
       onScroll();
     } catch(e){ ST.err = String(e && e.message || e).slice(0, 120); }
