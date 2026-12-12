@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261211f';
+  var VER = 'a2send1-20261212-punct2';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -75,6 +75,25 @@
   function smooth(text){ if (punctOff()) return text; var src = String(text || ''), d = 0;
     var out = src.split('\n').map(function(line){ var r = smoothLine(line, d); d = r.d; return r.s; }).join('\n');   /* 深さを行から行へ持ち越す */
     if (out !== src) st.smoothed++; return out; }
+  /* ★PUNCT2（20261212-punct2・既定 OFF）: 直近の本文の写しを、規則 B の代わりに強い規則（PUNCTR の送る写し用の段）で整える。
+     有効になる条件: kill v292DfixPUNCT2Off='1' が無く・PUNCT1 の kill（v292DfixPUNCT1Off）も無く・規則のファイルがあり、かつ
+       (a) 端末の鍵 v292DfixPUNCT2On='1'、または (b) 下の定数 P2_OWNER_GO が true で Owner のアカウント（この部品の owner() と同じ判定）。
+       P2_OWNER_GO は出荷 false。そもそもこの部品（A2SEND1）が有効な物語＝手直し版・Owner の送信にしか通らない。
+     段（端末の鍵 v292DfixPUNCT2Level）: 's3'（既定・地の文 約 3／100 字・「」の中も同じ決まり）／'s45'（約 4.5・「」の中は文節の途中と刻みだけ）／'s2'（約 2）。ほかの値は 's3'。
+     ・変えるのは直近の本文の読点だけ。役割の文・数値・控え（storySoFar は規則 B のまま）・入力行・読点以外の字は鍵なしと同じ。
+     ・どの回を入れるか・頭を削る位置は、鍵なしのときの写し（規則 B）の長さで決める（鍵の有無で入る回が変わらない）。
+     ・規則が無い・失敗・読点以外が変わった、のどれかなら規則 B の写しをそのまま使う（診断 p2fail）。保存された本文は変えない。 */
+  var P2_OWNER_GO = false;
+  function punct2On(){ try { if (ls('v292DfixPUNCT2Off') === '1' || punctOff()) return false; if (!(G.__punctRule && typeof G.__punctRule.plan === 'function')) return false;
+      if (ls('v292DfixPUNCT2On') === '1') return true; return P2_OWNER_GO === true && owner(); } catch(e){ return false; } }
+  function punct2Level(){ var v = ls('v292DfixPUNCT2Level'); return (v === 's45' || v === 's2') ? v : 's3'; }
+  function smooth2(src, fallback){ try { src = String(src || ''); var R = G.__punctRule, lv = punct2Level(), p = R.plan(src, { level: lv === 's45' ? 'send' : lv }), out = R.apply(src, p.idx);
+      if (out.replace(/、/g, '') !== src.replace(/、/g, '')) { st.p2fail = (st.p2fail || 0) + 1; return fallback; }
+      if (out !== src) { st.p2 = (st.p2 || 0) + 1; st.p2removed = (st.p2removed || 0) + p.idx.length; } return out; } catch(e){ st.p2fail = (st.p2fail || 0) + 1; return fallback; } }
+  /* 鍵なしの写しで頭を削ったブロック（bBase）と同じ範囲を、強い規則の本文（nar2）から切り出す（読点以外の字数で合わせる） */
+  function tailLike(bBase, il0, nar2){ var head = (il0 ? il0 + '\n\n' : '') + '……', tailB = bBase.slice(head.length, bBase.length - 2), k = tailB.replace(/、/g, '').length, i = nar2.length, n = 0;
+    while (i > 0 && n < k){ i--; if (nar2.charAt(i) !== '、') n++; }
+    var t2 = nar2.slice(i); if (n !== k || t2.replace(/、/g, '') !== tailB.replace(/、/g, '')) return bBase; return head + t2 + '\n\n'; }
   function inLine(kind, input){ input = String(input || '').replace(/^\s+|\s+$/g, ''); if (!input) return ''; if (/^続きを自然に進めてください/.test(input)) return '';
     if (kind === 'DO') return '> あなたは' + input + (/[。！？!?]$/.test(input) ? '' : '。');
     if (kind === 'SAY') return '> あなたは言う。「' + input.replace(/^「|」$/g, '') + '」';
@@ -129,11 +148,12 @@
        送る写しの中だけ頭を削って末尾を残す（保存された本文は変えない・#FUN1-24 Q3） */
     var blocks = [], total = 0, from = turns.length;
     function tailTo(il0, nar, cap){ var room = cap - (il0 ? il0.length + 2 : 0) - 4; return (il0 ? il0 + '\n\n' : '') + '……' + nar.slice(nar.length - Math.max(room, 0)) + '\n\n'; }
-    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText), nar = smooth(untag(t.narrative)), b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n';
-      if (!blocks.length){ var cap0 = RECENT_BUDGET - (i > 0 ? PREV_RES : 0); if (b.length > cap0){ b = tailTo(il0, nar, cap0); st.trimmed++; } }
-      else if (blocks.length === 1){ if (total + b.length > RECENT_BUDGET){ b = tailTo(il0, nar, RECENT_BUDGET - total); st.trimmed++; blocks.unshift(b); total += b.length; from = i; break; } }
+    var p2 = punct2On();   /* ★PUNCT2: 長さの計算（b・total）は鍵なしと同じ写しで行い、入れる文字だけ b2 にする。無効なら b2 === b */
+    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText), u0 = untag(t.narrative), nar = smooth(u0), nar2 = p2 ? smooth2(u0, nar) : nar, b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n', b2 = p2 ? (il0 ? il0 + '\n\n' : '') + nar2 + '\n\n' : b;
+      if (!blocks.length){ var cap0 = RECENT_BUDGET - (i > 0 ? PREV_RES : 0); if (b.length > cap0){ b = tailTo(il0, nar, cap0); b2 = p2 ? tailLike(b, il0, nar2) : b; st.trimmed++; } }
+      else if (blocks.length === 1){ if (total + b.length > RECENT_BUDGET){ b = tailTo(il0, nar, RECENT_BUDGET - total); b2 = p2 ? tailLike(b, il0, nar2) : b; st.trimmed++; blocks.unshift(b2); total += b.length; from = i; break; } }
       else if (total + b.length > RECENT_BUDGET) break;
-      blocks.unshift(b); total += b.length; from = i; }
+      blocks.unshift(b2); total += b.length; from = i; }
     var hist = blocks.join(''), older = '';
     if (from > 0 && uo){   /* 入りきらない古い回: 今の送信の控え（earlierFacts の該当する回の行と storySoFar） */
       var items = (uo.earlierFacts && Array.isArray(uo.earlierFacts.items)) ? uo.earlierFacts.items : [];
@@ -171,5 +191,6 @@
     };
   }
   G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
+    punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
     punct: { line: smoothLine, smooth: smooth, untag: untag, consts: function(){ return { PC: JSON.parse(JSON.stringify(PC)), PART: PART, NEXT_END: NEXT_END, SEG_END: SEG_END, rule: 'B' }; } } };   /* ★A2READ1: 規則は 1 つ（smoothLine）。smooth は PUNCT1 そのもの（kill v292DfixPUNCT1Off を見る） */
 })();

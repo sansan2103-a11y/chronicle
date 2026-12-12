@@ -930,7 +930,9 @@
         if (beat){
           var bd = document.createElement('div');
           bd.className = 'dlg-beat';
-          bd.textContent = beat;
+          /* ★PUNCTVIEW1（既定 OFF）: 有効なときだけ、添え書きの刻みの読点を隠す包みを作る（textContent は beat と同じ）。無効・失敗時は今までどおり */
+          var _pv1 = null; try { _pv1 = window.__v292DfixPUNCTVIEW1; } catch(_e){}
+          if (!(_pv1 && typeof _pv1.fillBeat === 'function' && _pv1.fillBeat(bd, beat, c.getAttribute('data-t66')) === true)) bd.textContent = beat;
           bodyEl.appendChild(bd);
         }
       }
