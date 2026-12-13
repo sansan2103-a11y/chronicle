@@ -22,6 +22,7 @@
   if (window.__v292DfixCONVGRP1) return;
   var KEY = 'v292DfixCONVGRP1Off', STYLE_ID = 'v292DfixCONVGRP1-style';
   function off(){ try { return localStorage.getItem(KEY) === '1'; } catch(e){ return false; } }
+  function headOff(){ try { return localStorage.getItem('v292DfixCONVHEAD1Off') === '1'; } catch(e){ return false; } }   /* ★CONVHEAD1 の kill（札の決め方だけ前に戻す） */
   var ST = { off: false, runs: 0, writes: 0, groups: 0, cards: 0, unknown: 0, dups: 0, repins: 0, lastMs: 0, maxMs: 0, stopped: false, err: null };
   window.__v292DfixCONVGRP1 = { status: function(){ var o = {}; for (var k in ST) o[k] = ST[k]; o.off = off(); return o; }, refresh: function(){ return run(); } };
   if (off()){ ST.off = true; ST.stopped = true; return; }
@@ -107,6 +108,13 @@
       var show = null, n = cardsNow.length;
       if (n){
         var top = s.getBoundingClientRect().top, lo = 0, hi = n - 1, f = -1, nT = nTurns();
+        /* ★CONVHEAD1（2026-12-13・iPhone 80→81 ターンで「TURN 80 を表示中」のままカードは 81 の件・kill localStorage v292DfixCONVHEAD1Off='1' → 前の動き）:
+           最下部（60px 以内）または最新を追っている（following）ときは、いちばん上に数 px 残った前のターンのカードではなく、
+           いちばん下の（＝最新の）カードのターンで決める。そのターンの見出しが画面内に見えていれば札は出さない（見出し行が見えている）。
+           読み返し中（最下部から離れて追従も外れている）は今までどおり「いちばん上のカード」で決める。 */
+        if (!headOff() && (nearBottom(s) || following())){
+          for (var e = n - 1; e >= 0 && n - e <= 64; e--){ if (!hidden(cardsNow[e]) && turnOf(cardsNow[e], nT) != null){ f = e; break; } }
+        } else
         while (lo <= hi){ var m = (lo + hi) >> 1; if (cardsNow[m].getBoundingClientRect().bottom > top + 4){ f = m; hi = m - 1; } else lo = m + 1; }
         var ti = f >= 0 ? turnOf(cardsNow[f], nT) : null;
         if (ti != null){   /* そのターンの見出しが上に隠れているときだけ */
