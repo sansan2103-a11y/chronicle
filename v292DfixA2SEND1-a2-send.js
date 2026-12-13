@@ -27,12 +27,16 @@
   function killed(){ return ls('v292DfixA2SEND1Off') === '1'; }
   function getS(){ try { return typeof G.__chronicleGetState === 'function' ? G.__chronicleGetState('a2send') : null; } catch(e){ return null; } }
   function storyFlag(S){ try { return !!(S && S.scene && S.scene.a2send === 1); } catch(e){ return false; } }
+  /* ★A2ALL1（2026-12-13・Owner「すでにある物語も変えていいよ・気にしない」）: Owner のアカウントでは、印（scene.a2send）の無い既存の物語も手直し版で送る。
+     保存（scene）は書き換えない＝送信のたびの判定だけ。kill localStorage v292DfixA2ALL1Off='1' → 印のある物語だけ（前の動き）。 */
+  function allOn(){ return ls('v292DfixA2ALL1Off') !== '1'; }
+  function flagOrAll(S){ return storyFlag(S) || (allOn() && !!(S && S.scene)); }
   /* Owner の判定は OWNERON1.owner()（{on, why} を返す）と、同じ答えのアカウント ID（fix893 /auth/me）。ID が取れなければ無効（#FUN1-25 Q1） */
   function acct(){ try { var O = G.__v292DfixOWNERON1, r = (O && typeof O.owner === 'function') ? O.owner() : null; if (!r || r.on !== true) return null;
     var F = G.__v292Dfix893, me = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; var a = me && me.accountId != null ? String(me.accountId) : '';
     return (a && me.entitlement === 'owner' && me.status === 'active') ? a : null; } catch(e){ return null; } }
   function owner(){ return acct() !== null; }
-  function active(quiet){ if (killed()) return false; var S = getS(); if (!storyFlag(S)) return false; if (!docKey()) return false; if (!owner()) { if (quiet !== true) st.inactiveOwner++; return false; } return true; }   /* quiet=true: A2READ1 の判定（送信の診断 inactiveOwner を数えない） */
+  function active(quiet){ if (killed()) return false; var S = getS(); if (!flagOrAll(S)) return false; if (!docKey()) return false; if (!owner()) { if (quiet !== true) st.inactiveOwner++; return false; } return true; }   /* quiet=true: A2READ1 の判定（送信の診断 inactiveOwner を数えない） */
 
   var KEEP = ['【この場面の種', '【世界の掟】', '【呼称の固定】',
               '【各キャラの永続状態', '【関係】', '【NPC間の関係】', '【記憶', '【要約】', '【過去に語られたこと'];
@@ -191,7 +195,7 @@
       /* 送ってから返事が来るまで、同じ物語・同じ Owner・同じ印のままか（#FUN1-24 Q1）。変わっていたら返事を使わない */
       var k0 = docKey(), a0 = acct();
       return of.call(this, u, o2).then(function(r){
-        var ok = docKey() === k0 && a0 !== null && acct() === a0 && storyFlag(getS()) && !killed();
+        var ok = docKey() === k0 && a0 !== null && acct() === a0 && flagOrAll(getS()) && !killed();
         if (ok) return r;
         st.ctxChanged++; st.last = { t: Date.now(), ok: false, why: 'context-changed' };
         var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; });

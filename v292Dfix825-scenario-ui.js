@@ -878,6 +878,7 @@
       return !!(m && m.accountId != null && String(m.accountId) !== '' && m.status === 'active' && m.entitlement === 'owner');
     } catch(e){ return false; }
   }
+  function a2DefaultOn(){ try { return localStorage.getItem('v292DfixA2DEFAULT1Off') !== '1'; } catch(e){ return true; } }
   function a2Sheet(onPick){
     overlay('<h3>文章の書き方</h3><div>「手直し版」は試験中の書き方です。地の文を読みやすい語りにして、記録は自動で付けます（このアカウントだけ）。始めたあとで切り替えはできません。</div>'
           + '<div class="sc-acts"><button class="sc-btn" data-sc-a2="0">いつもの</button>'
@@ -1047,7 +1048,10 @@
       }
     }
     var a2v = false;   /* ★A2SEND1 */
-    if (a2Ask()){
+    /* ★A2DEFAULT1（2026-12-13・Owner「全部手直し版でいいよ」・GPT #FUN1-78 Q4）: Owner のアカウントでは、新しく始める物語を聞かずに手直し版（A2）で始める。
+       既存の物語は変えない（scene.a2send は始めるときだけ入る）。kill localStorage v292DfixA2DEFAULT1Off='1' → 前の動き（毎回「文章の書き方」を聞く）。 */
+    if (a2Ask() && a2DefaultOn()){ a2v = true; S.a2Pick = null; }
+    else if (a2Ask()){
       var a2p = S.a2Pick;
       if (!a2p || a2p.sid !== S.scenarioId || Date.now() - a2p.t > 120000){
         var _oa = {}; for (var _ka in opts) _oa[_ka] = opts[_ka];
