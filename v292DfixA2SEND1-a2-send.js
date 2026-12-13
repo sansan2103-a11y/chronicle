@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261214-a2rw1';
+  var VER = 'a2send1-20261214-a2stale1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -198,6 +198,64 @@
   function t0On(){ return ls('v292DfixA2T0IN1Off') !== '1'; }
   var T0_RE = /^物語の幕開け。([\s\S]{1,60})の景色と空気を遠景から描き、ゆっくり[\s\S]{1,40}のいる場面へズームインする[（(]冒頭から[\s\S]{1,40}を出さなくてよい[）)](?:\n?台詞は最初の一言から必ず[\s\S]{0,40}で書く。)?$/;
   function t0Loc(t){ try { if (!t || t.inputType !== 'STORY') return null; var m = T0_RE.exec(String(t.playerText || '').replace(/^\s+|\s+$/g, '')); return m ? m[1] : null; } catch(e){ return null; } }
+  /* ★A2STALE1（2026-12-14・GPT #FUN1-89 Q1 GO_WITH_FIXES・既定 ON・kill localStorage v292DfixA2STALE1Off='1'＝前の動き〔古い本能も送る〕）
+     手直し版（A2）の記録係は 本能 を書かない（LEAN1 fillOne が足すのは からだ・こころ・傷・続き・手・服 だけ）。それでも fix77 の保存に残った本能が、
+     状態の行（fix192 の【各キャラの現在の状態】）として毎ターン「今の様子」のように届いていた（A2STATE）。→ A2 の送信の写しの中だけ、
+     A2 で更新されていない本能の項目（「本能:値」）を状態の行から外す。保存（states77・S.turns）・ほかの項目（からだ・こころ・傷・目的・関係・未解決）・恒常的な人物設定（cast）は変えない。
+     ・判定（値の出どころ・新しい保存はしない）: 保存の本能を書けるのは、本文の AI の <state 本能=…> を fix77 が受け取ったときだけ（記録係は書かない・プレイヤーが本能を書く操作は無い・
+       ほかは fix277／IDSPLIT2／fix325／同期による写し）。このページで fix77 がその人の本能を受け取ったターン（STATEQ1.fieldTurn）が、
+       (a) 無い → A2 の記録係が書いた記録も、この画面で書かれた記録も無い＝外す
+       (b) ある・そのターンの本文の送信が従来の送り方だけ（このページのメモリで記録） → 従来の AI が書いた値＝外す
+       (c) ある・それ以外（そのターンが A2・または送り方が分からない） → 今の物語の A2 で明示的に書かれた値として残す
+     ・判定できないときは外さない: STATEQ1 の fieldTurn が無い・SREP1 が止まっている（受け取りの記録が見えない）／保存の人物が見つからない／
+       行の中の「本能:値」が保存の値と完全に一致する所がちょうど 1 つでない（fix277 の 124 字の切り詰め・別の部品の書き換えなど）／外すと行に何も残らない。
+     ・主人公の本能は fix192（A1）が元から載せない。目的・関係・未解決は一律には外さない（#FUN1-89 Q1）。 */
+  function staleOn(){ return ls('v292DfixA2STALE1Off') !== '1'; }
+  st.stale = { lines: 0, removed: 0, keptFresh: 0, keptUndet: 0, keptNoMatch: 0, keptEmpty: 0 };
+  var sendMode = {};   /* { 物語の鍵: { ターン数: 'a2' | 'lg' | 'both' } } このページのメモリだけ（保存・送信しない） */
+  function noteSend(a2){ try { var k = docKey(), n = rwTurns(); if (!k || n < 0) return; var m = sendMode[k] || (sendMode[k] = {}), v = a2 ? 'a2' : 'lg'; m[n] = (m[n] && m[n] !== v) ? 'both' : v; } catch(e){} }
+  function clean223(v){ v = String(v == null ? '' : v); v = v.replace(/^[\s　]*<\/?[^>\s:：]{1,12}[:：]?\s*/, ''); v = v.replace(/[<>]/g, ''); return v.replace(/\s+/g, ' ').trim(); }   /* fix192 clean223 と同じ */
+  var GRP = /^（\d+ ターン前の様子・今も同じとは限らない）/;
+  /* 1 行から「本能:hv」の項目を外す。外せなければ null（呼び手は行をそのまま残す） */
+  function stripHo(rest, hv){
+    var seg = '本能:' + hv, SEP = ' ／ ', hits = [], i = -1;
+    while ((i = rest.indexOf(seg, i + 1)) >= 0){
+      var after = rest.slice(i + seg.length); if (after !== '' && after.indexOf(SEP) !== 0) continue;
+      var before = rest.slice(0, i), g = /（\d+ ターン前の様子・今も同じとは限らない）$/.exec(before), pre = g ? before.slice(0, before.length - g[0].length) : before;
+      if (pre !== '' && pre.slice(-SEP.length) !== SEP) continue;
+      hits.push({ i: i, g: g ? g[0] : '', pre: pre, after: after });
+    }
+    if (hits.length !== 1) return null;
+    var h = hits[0], nx = h.after.indexOf(SEP) === 0 ? h.after.slice(SEP.length) : '';
+    var out;
+    if (h.g && nx && !GRP.test(nx)) out = h.pre + h.g + nx;                         /* 古さの印の付いた組の先頭 → 印を次の項目へ */
+    else if (h.pre) out = h.pre.slice(0, h.pre.length - SEP.length) + (nx ? SEP + nx : '');
+    else out = nx;
+    return out;
+  }
+  function staleStrip(stSec){
+    if (!staleOn() || !stSec) return stSec;
+    var Q = G.__v292DfixSTATEQ1, store = null;
+    try { var X = G.__v292Dfix850x; if (X && typeof X.realStore === 'function') store = X.realStore(); } catch(e){}
+    if (!store) store = G.__v292Dfix77Store;
+    var undet = !Q || typeof Q.fieldTurn !== 'function' || (typeof Q.offSREP1 === 'function' && Q.offSREP1()) || !store;
+    var k = docKey(), sm = sendMode[k] || {}, changed = false;
+    var lines = String(stSec).split('\n').map(function(l, idx){
+      if (idx === 0) return l; var m = /^・([^｜\n]{1,24})｜([\s\S]*)$/.exec(l); if (!m || m[2].indexOf('本能:') < 0) return l;
+      st.stale.lines++;
+      if (undet){ st.stale.keptUndet++; return l; }
+      var e = store[m[1]]; if (!e || typeof e !== 'object'){ st.stale.keptUndet++; return l; }
+      var raw = e.honno || e['本能']; if (!raw){ st.stale.keptUndet++; return l; }
+      var ft = null; try { ft = Q.fieldTurn(m[1], '本能'); } catch(e2){ st.stale.keptUndet++; return l; }
+      if (typeof ft === 'number' && sm[ft] !== 'lg'){ st.stale.keptFresh++; return l; }   /* (c) */
+      var hv = clean223(raw); try { if (typeof Q.st4Fix === 'function') hv = Q.st4Fix(hv); } catch(e3){}
+      if (!hv){ st.stale.keptNoMatch++; return l; }
+      var r = stripHo(m[2], hv);
+      if (r === null){ st.stale.keptNoMatch++; return l; }
+      if (!r.replace(/[\s　]+/g, '')){ st.stale.keptEmpty++; return l; }
+      st.stale.removed++; changed = true; return '・' + m[1] + '｜' + r; });
+    return changed ? lines.join('\n') : stSec;
+  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -205,6 +263,7 @@
     var uo = null; try { uo = JSON.parse(js); } catch(e){ uo = null; }
     var sec = { attr: '', tone: '', stSec: '', keep: [], seen: [], kn: [] };
     sections(sys, sec); sections(uTail, sec);
+    if (sec.stSec) sec.stSec = staleStrip(sec.stSec);   /* ★A2STALE1: A2 の写しの中だけ・外すものが無ければ同じ文字列 */
     if (!sec.attr){ var mw = /【whoに使う名前】[^\n]*?書く：([^。\n]+)。/.exec(sys); if (mw) sec.attr = '【キャラ属性】\n' + mw[1].split('／').map(function(n){ return '・' + n.replace(/^\s+|\s+$/g, ''); }).join('\n'); }
     var castTxt = '', sceneTxt = '', hero = '', names = [], seen = {};
     if (uo && uo.cast){ var c = uo.cast, pr = c.protagonist || c.hero || null; if (pr && pr.name) hero = String(pr.name); if (pr){ castTxt += '主人公（あなた）' + (pr.name ? '・' + pr.name : '') + ': ' + flat(pr, 1) + '\n'; }
@@ -256,8 +315,8 @@
     G.fetch = function(u, o){
       var main = false; try { main = isMain(o); } catch(e){}
       if (!main) return of.apply(this, arguments);
-      if (!active()) { diag(0); return of.apply(this, arguments); }
-      st.active++;
+      if (!active()) { noteSend(false); diag(0); return of.apply(this, arguments); }   /* ★A2STALE1: 送り方の記録はメモリだけ（送る中身は変えない） */
+      st.active++; noteSend(true);
       var rwx = null; try { if (rwOn()){ var raw0 = rwRaw(o.body), k1 = docKey(), n1 = rwTurns(); st.rw.seen++; rwx = rwDetect(raw0, o, k1, n1); if (rwx.length) st.rw.carried++; rwRemember(raw0, k1, n1); } } catch(_rw){ rwx = null; }   /* ★A2RW1: 失敗したら拾わない（前の動き） */
       var b; try { b = build(o.body, rwx); }
       catch(e){ st.fail++; st.last = { t: Date.now(), ok: false, why: String(e && e.message || e).slice(0, 80) }; try { console.warn('[A2SEND1] build failed:', st.last.why); } catch(_){}
@@ -288,7 +347,7 @@
   try { G.addEventListener('load', function(){ frontInstall(); }); } catch(e){}
   G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
     rw: { on: rwOn, detect: rwDetect, templates: function(){ return RW_T.map(function(x){ return x.k; }).concat(RW_R.map(function(x){ return x.k; })); } },
-    t0: { on: t0On, loc: t0Loc }, front: { on: frontOn, install: frontInstall },
+    t0: { on: t0On, loc: t0Loc }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
     punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
     punct: { line: smoothLine, smooth: smooth, untag: untag, consts: function(){ return { PC: JSON.parse(JSON.stringify(PC)), PART: PART, NEXT_END: NEXT_END, SEG_END: SEG_END, rule: 'B' }; } } };   /* ★A2READ1: 規則は 1 つ（smoothLine）。smooth は PUNCT1 そのもの（kill v292DfixPUNCT1Off を見る） */
 })();
