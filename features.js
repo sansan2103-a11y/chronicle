@@ -3025,8 +3025,39 @@
     var TAG = '[v292Dfix159:metastrip]';
     var LABELS = /[（(]\s*(?:身体|頭|心|からだ|こころ|本能|声|思考|感情|内心|状態)\s*[）)]\s*/g;
     var LEAD_META = /^\s*[（(][^）)]*?(?:この物語は|プレイヤーが入力した|として位置付け|という(?:不可解な)?(?:時間軸の)?展開|を踏まえた展開)[\s\S]*?[）)]\s*/;
+    /* ★INNERFORM1（fix623・2026-12-14・GPT #FUN1-83 Q2・既定 ON・kill v292DfixINNERFORM1Off='1'＝前の動き）:
+       独白の印「名前(心)」を構造ラベルと取り違えて消していた（名前(心)「…」・<say who="名前(心)">…）。消えると独白が普通の台詞のカードになる。
+       ・fix159: 人名の文字の直後に付いて、すぐ後ろに「・who の閉じ・say の印が来る (心) だけは消さない。行頭・句読点の後ろ・単独の（身体）（心）等の見出しは従来どおり消す。
+       ・会話ログの収穫（index.html）・記録係の包み（LEAN1）: 同じ判定の独白はカードにしない／包まない。本文には「名前(心)「…」」の形で主体と内容が残る（表示は fix158・INNER1 が会話ログから外す）。
+       判定はこの 1 か所（下の endsMark・whoMark）を 3 か所が共有する。保存項目は増やさない。 */
+    var IF623 = (function(){
+      var NM = /[^\s　「」『』<>()（）。、，,．.！？!?…‥"'：:【】\uE000-\uE00F]/;   /* 人名の側に来うる文字（空白・括弧・句読点・保護形の印は除く） */
+      var st = { keep: 0, skipSay: 0, skipBare: 0, wrapSkip: 0, fbDrop: 0, narrWho: 0 };
+      function on(){ try { return localStorage.getItem('v292DfixINNERFORM1Off') !== '1'; } catch(e){ return true; } }
+      function endsMark(pre){ var m = /([\s\S])[（(]\s*心\s*[）)][ \t　]*$/.exec(String(pre == null ? '' : pre).slice(-40)); return !!(m && NM.test(m[1])); }   /* 台詞・say の直前が 名前(心) */
+      function whoMark(w){ var m = /([\s\S])[（(]\s*心\s*[）)]\s*$/.exec(String(w == null ? '' : w)); return !!(m && NM.test(m[1])); }   /* who="名前(心)" */
+      function keepLabel(m0, off, whole){
+        if (!on() || !/^[（(]\s*心\s*[）)]/.test(m0) || !(off > 0) || !NM.test(whole.charAt(off - 1))) return false;
+        var nx = whole.slice(off + m0.length), pv = whole.slice(Math.max(0, off - 40), off);
+        if (/^「/.test(nx) || /^(?:<say\b|\uE000)/.test(nx)) return true;                       /* 名前(心)「…」・名前(心)<say …>（記録係の包みの後） */
+        if (/^\uE001/.test(nx) && /\uE000[^\uE001\uE002]*$/.test(pv)) return true;              /* fix61 の保護形の who */
+        if (/^"/.test(nx) && /\bwho\s*=\s*"[^"<>]*$/.test(pv)) return true;                      /* <say who="名前(心)"> */
+        return false;
+      }
+      function monoTexts(t){   /* 予備の収穫（fix276・genConvLog）用: 本文の独白の台詞の集合（位置で判定した上で文字で引く） */
+        var set = Object.create(null); t = String(t == null ? '' : t);
+        try { var re = /<say\b[^>]*?\bwho\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/say>|「([^「」]{1,400})」/g, m;
+          while ((m = re.exec(t))) { var pre = t.slice(Math.max(0, m.index - 40), m.index), q = (m[1] != null) ? ((whoMark(m[1]) || endsMark(pre)) ? m[2] : null) : (endsMark(pre) ? m[3] : null); if (q != null) { var k = key(q); if (k) set[k] = 1; } } } catch(e){}
+        return set;
+      }
+      function key(q){ return String(q == null ? '' : q).replace(/<[^>]*>/g, '').replace(/[\s　「」『』]/g, ''); }
+      function dropMono(list, t){ if (!on() || !Array.isArray(list) || !list.length) return list; var set = monoTexts(t); if (!Object.keys(set).length) return list; var out = list.filter(function(c){ return !(c && set[key(c.say)]); }); st.fbDrop += list.length - out.length; return out; }
+      function note(k){ try { st[k] = (st[k] || 0) + 1; } catch(e){} }
+      return { on: on, endsMark: endsMark, whoMark: whoMark, keepLabel: keepLabel, monoTexts: monoTexts, dropMono: dropMono, note: note, stats: function(){ return JSON.parse(JSON.stringify(st)); }, ver: 'innerform1-20261214' };
+    })();
+    try { window.__v292DfixINNERFORM1 = IF623; } catch(_if623){}
     function stripLine(s){
-      s = String(s).replace(LABELS, '');           // 構造ラベル除去
+      s = String(s).replace(LABELS, function(m0, off, whole){ try { if (IF623.keepLabel(m0, off, whole)) { IF623.note('keep'); return m0; } } catch(_k623){} return ''; });   // 構造ラベル除去（★INNERFORM1: 独白の印 名前(心) は残す）
       s = s.replace(LEAD_META, '');                 // 行頭メタ前置き括弧を除去
       return s.trim();
     }

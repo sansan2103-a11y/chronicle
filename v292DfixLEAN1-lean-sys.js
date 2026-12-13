@@ -779,6 +779,7 @@
                 if (A2) { try { var ls9 = cW.lastIndexOf('\n', bq[q9].s - 1) + 1, le9 = cW.indexOf('\n', bq[q9].e); if (le9 < 0) le9 = cW.length;
                   if (!cW.slice(ls9, bq[q9].s).trim() && !cW.slice(bq[q9].e, le9).trim()) { cW = cW.slice(0, bq[q9].s) + '<say who="???">' + bq[q9].q + '</say>' + cW.slice(bq[q9].e); nW++; a2s.unk++; a2L.u = (a2L.u || 0) + 1; } } catch(_u){} }
                 continue; }
+              try { var if9 = G.__v292DfixINNERFORM1; if (if9 && if9.on() && if9.endsMark(cW.slice(Math.max(0, bq[q9].s - 40), bq[q9].s))) { if9.note('wrapSkip'); continue; } } catch(_if9){}   /* ★INNERFORM1（fix623・kill v292DfixINNERFORM1Off）: 名前(心)「…」の独白は say で包まない（本文の形のまま・会話ログのカードにしない） */
               try { var st9 = Object.keys(G.__v292Dfix77Store || {}).filter(function(k){ return k !== who9 && k.split(/[ 　]+/).indexOf(who9) >= 0; }); if (st9.length === 1) who9 = st9[0]; } catch(_){}
               /* q2（実機 Q1: 未登録の老人の台詞 5 枚が、この回の本文に出ていない別の未登録の人「宮下 誠」の札になった）: 名前の表（登録）・この回の印・この回の本文に出る名前だけ。前の回の記録にあるだけの名前は使わない */
               if (!(names.indexOf(who9) >= 0 || sayWho[who9] || bodyTxt.indexOf(who9) >= 0 || who9.split(/[ 　]+/).some(function(pp){ return pp.length >= 2 && bodyTxt.indexOf(pp) >= 0; }))) { sp1.bad++; continue; }
