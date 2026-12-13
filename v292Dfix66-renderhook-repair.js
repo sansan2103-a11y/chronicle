@@ -1559,6 +1559,7 @@
         } catch(eP){ return null; }
       };
       var spSkip = Object.create(null);
+      var inner1On = false; try { inner1On = localStorage.getItem('v292DfixINNER1Off') !== '1'; } catch(eIn1){ inner1On = false; }   /* ★INNER1 */
       // v292Dfix89: fix66 runs last, so remove non-speech cards that EARLIER
       // render hooks may have injected (additive repair never removed them).
       // Citations like 「X」という事実 are not dialogue and must not stay in the log.
@@ -1665,6 +1666,10 @@
           //   =repair内 extractFromTurn ループ)でカード化をスキップする。DOM除去でなく未生成なので
           //   fix128 regression detectorと衝突せずスクロールも安定。
           if (looksStateDescriptionCard(String(d.text || ''))) continue;
+          /* ★INNER1（2026-12-13・kill localStorage v292DfixINNER1Off='1' → 前の動き）: 内心の独白（本文の X(心)「…」）と同じ台詞が _convSays にもあると、
+             ここで足し、上の消す処理と sweepConvLogCards（fix158）が消す、を 1.2 秒ごとに繰り返していた（会話ログのカードが出たり消えたり）。
+             足す側でも fix158 と同じ判定で足さない（「会話ログには出さない」に統一）。 */
+          if (inner1On && __innerSet && __innerSet[String(d.text || '').trim()]) continue;
       // v292Dfix257c: 足す側ゲート再適用(fix257コミット不発の修理)。消す側line1204と同関数・同引数で判定統一
       if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''), __qi)) continue;
       /* ★NSQ1（2026-12-06・Owner の実プレイで、本文中の引用語（「X」という言葉を …）が ??? のカードになった・kill v292DfixNSQ1Off='1' → 前の動き）:

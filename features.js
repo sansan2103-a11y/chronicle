@@ -5828,7 +5828,7 @@
   }
 
   // narrative (string | array) を全部走査して { text: speaker } map を返す
-  function buildCorrectionMap(narrative, names){
+  function buildCorrectionMap(narrative, names, ambOut){   /* ★SAMELINE1: ambOut（任意）に、同じ台詞を別の人が言っている台詞を入れる */
     var srcs = [];
     if (typeof narrative === 'string') srcs.push(narrative);
     else if (Array.isArray(narrative)) {
@@ -5843,6 +5843,7 @@
       var matches = extractToParticleAttributions(srcs[k], names);
       for (var j = 0; j < matches.length; j++){
         if (matches[j].text && matches[j].speaker){
+          if (ambOut && Object.prototype.hasOwnProperty.call(map, matches[j].text) && map[matches[j].text] !== matches[j].speaker) ambOut[matches[j].text] = 1;
           map[matches[j].text] = matches[j].speaker;
         }
       }
@@ -5862,12 +5863,20 @@
 
     // 全 turn の narrative から global correction map を構築
     var globalMap = {};
+    /* ★SAMELINE1（2026-12-13・kill localStorage v292DfixSAMELINE1Off='1' → 前の動き）: 同じ短い台詞（「そうだね」「……」「うん」）を
+       2 人が言うと、台詞の文字だけで引く表が後に書かれた人で上書きされ、もう 1 人のカードの名前を書き換えていた（fix66 がそれを「足りない」と見て 1 枚足す）。
+       カードのターン（data-t66 → data-ti）が分かればそのターンの本文の表で引き、同じ範囲で別の人も同じ台詞を言っていれば直さない。 */
+    var sl1 = false; try { sl1 = localStorage.getItem('v292DfixSAMELINE1Off') !== '1'; } catch(_sl){ sl1 = false; }
+    var perTurn = sl1 ? [] : null, ambTurn = sl1 ? [] : null, ambAll = sl1 ? {} : null;
     for (var ti = 0; ti < st.turns.length; ti++){
       var t = st.turns[ti];
       if (!t || !t.narrative) continue;
-      var tm = buildCorrectionMap(t.narrative, ci.names);
+      var tAmb = sl1 ? {} : null;
+      var tm = buildCorrectionMap(t.narrative, ci.names, tAmb);
+      if (sl1){ perTurn[ti] = tm; ambTurn[ti] = tAmb; for (var ak in tAmb) ambAll[ak] = 1; }
       for (var key in tm){
         if (Object.prototype.hasOwnProperty.call(tm, key)){
+          if (sl1 && Object.prototype.hasOwnProperty.call(globalMap, key) && globalMap[key] !== tm[key]) ambAll[key] = 1;
           globalMap[key] = tm[key];
         }
       }
@@ -5883,6 +5892,12 @@
       var text = (textEl.textContent || '').trim();
       var currentSpeaker = (nameEl.textContent || '').trim();
       var correctSpeaker = globalMap[text];
+      if (sl1){   /* ★SAMELINE1 */
+        var cti = card.getAttribute('data-t66'); if (cti == null || cti === '') cti = card.getAttribute('data-ti');
+        cti = (cti != null && /^\d+$/.test(cti)) ? +cti : -1;
+        if (cti >= 0 && perTurn[cti] && Object.prototype.hasOwnProperty.call(perTurn[cti], text)) correctSpeaker = ambTurn[cti][text] ? null : perTurn[cti][text];
+        else if (ambAll[text]) correctSpeaker = null;
+      }
       if (!correctSpeaker || currentSpeaker === correctSpeaker) continue;
       try { var _sfl1 = window.__v292DfixSFL1; if (_sfl1 && typeof _sfl1.protectsCard === 'function' && _sfl1.protectsCard(card, currentSpeaker, text)) continue; } catch(_sfl1e){}   /* ★SFL-01: 人手で直した話者のカードは表示層でも書き換えない（保存済みの有効な訂正が無いカードでは従来どおり（flag の ON/OFF/kill と無関係・止めるキーは無い・r4）） */
 
