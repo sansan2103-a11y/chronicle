@@ -385,7 +385,7 @@
 
   function makeRetryInit(init, why){
     try {
-      var body = JSON.parse(init.body);
+      var body = JSON.parse(init.body), note = '';
       body.temperature = 0.7;
       body.top_p = 0.9;
       body.frequency_penalty = 0.5;   // 0.7は固有名詞揺れ→話者帰属への副作用(監査指摘5)
@@ -393,14 +393,19 @@
       if (body.messages && body.messages[0] && body.messages[0].role === 'system'
           && typeof body.messages[0].content === 'string'
           && body.messages[0].content.indexOf('【再生成】') < 0){
-        body.messages[0].content += (why === 'structural')   /* ★fix482s: 構造異常の取り直し文言（崩壊時の文言は従来のまま） */
+        note = (why === 'structural')   /* ★fix482s: 構造異常の取り直し文言（崩壊時の文言は従来のまま） */
           ? '\n【再生成】直前の出力は途中で切れていたか、内部の記法が混じっていた。物語の本文だけを最後の文まで書き切り、そのあとに決まったタグを置く。'
           : '\n【再生成】直前の出力は同じ語の機械的な繰り返しで壊れていた。同じ語や同じ言い回しを続けて繰り返さず、普通の文章で書き直す。';
+        body.messages[0].content += note;
       }
       var init2 = {};
       for (var k in init){ if (Object.prototype.hasOwnProperty.call(init, k)) init2[k] = init[k]; }
       init2.body = JSON.stringify(body);
       init2.__f482Retry = true;   // 非送信プロパティ(JSON bodyには入れない=重大4)
+      /* ★A2RW1（2026-12-14・GPT #FUN1-86 Q1）: 足した【再生成】の文を、送らない印としても持たせる（JSON body には入れない）。
+         手直し版（A2SEND1）は system を組み直し、途中の部品（fix459）がこの文を消すことがあるので、A2 はこの印から文を拾って user の最後に 1 段だけ残す。
+         body・送信の回数・採否は変えない。kill: localStorage v292DfixA2RW1Off='1' のときは印を付けない（前と同じ init）。 */
+      try { if (note && localStorage.getItem('v292DfixA2RW1Off') !== '1') init2.__f482Note = note; } catch(_n){}
       return init2;
     } catch(e){ return null; }
   }

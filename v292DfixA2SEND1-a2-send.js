@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261212-punctdiag1';
+  var VER = 'a2send1-20261214-a2rw1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -129,7 +129,76 @@
       if (!on) for (var i = 0; i < KEEP.length; i++){ if (hd.indexOf(KEEP[i]) === 0){ on = true; break; } }
       if (on && p.replace(/^【[^】\n]{1,90}】/, '').trim() && out.seen.indexOf(hd) < 0){ out.keep.push(p); out.seen.push(hd); out.kn.push(hd.slice(0, 14)); } });
   }
-  function build(body){
+  /* ★A2RW1（2026-12-14・GPT #FUN1-86 Q1 GO_WITH_FIXES・既定 ON・kill localStorage v292DfixA2RW1Off='1'＝前の動き〔書き直しの指示は A2 で落ちる〕）
+     手直し版（A2）の送信では、━━━ より後ろ（uTail）と system の指示は KEEP の見出ししか残らないので、既存の部品が付けた書き直し・再生成の指示が AI に届いていなかった
+     （A2AUDIT: 書き直しの送信が 1 回目とバイト一致）。既存の部品が作った 3 種類の指示だけを拾い、A2 の user の最後（「> 入力」の直後）に 1 段だけ残す。
+     ・対象: 【重要・書き直し】（index.html の fix216/235・fix643・fix797）、【行動裁定・書き直し】（fix333）、system の【再生成】（fix482）。
+     ・本文・履歴・プレイヤー入力の中の偽の見出しは拾わない。判定は「位置」と「文の形」の両方:
+       (位置) user: 同じ物語・同じターン数の直前の A2 の送信（このページのメモリだけ・保存しない）の user が、今の user の先頭とバイト一致し、
+              その後ろに付け足された部分（delta）だけを見る。本文・履歴・入力は 1 回目の user の中にあるので delta に入らない。
+              system（fix482）: 生成側の印 init.__f482Retry と、同じ user の直前の送信（同じ回の送り直し）があるときだけ。文は fix482 が送らない印 init.__f482Note に残したもの
+              （A2 の実測: 途中の fix459 が system を組み直して【再生成】の文を消す）。印の文が無いときは、system から文を 1 つ取り除くと直前の送信とバイト一致するときだけ。
+       (文の形) delta 全体が、作った部品の文の形（下の RW_T）に完全に一致するときだけ（前後に 1 字でも余計な字があれば拾わない）。
+     ・生成側の印: fix482 だけ印（__f482Retry は既存・__f482Note を今回追加）。fix333・fix797 は保護ファイルで変えられず、fix216/235・fix643 も同じ「user の後ろに足す」形なので、
+       user 側は印ではなく上の「位置（1 回目の user との差分）」で決める。
+     ・通常の送信（delta が無い）は 1 バイトも変わらない。送信の回数・採否は変えない。
+     ・書き直しの結果の再判定: fix333（validateAll）・fix643（judgeRescue）・fix482（better）・fix797（採用の関門）は元から再判定している。fix216/235 は 40 字超だけ。
+       A2 で fix216/235 の再判定を足すと、記録係が書き直しの本文で状態を書いた後に 1 回目の本文へ戻り、本文と状態が食い違う（合成の箱で実測）ので入れない（未解決）。
+     ・A2 は本文だけを書かせるので、タグの書き方に触れる部分だけ外す（fix797 の「<state> タグも本文に合わせて出力してください。」、fix482 構造の「、そのあとに決まったタグを置く」）。 */
+  function rwOn(){ return ls('v292DfixA2RW1Off') !== '1'; }
+  var RW_T = [
+    { k: '216', re: /^\n\n【重要・書き直し】直前のあなたの出力は(?:前ターンの内容のほぼ再掲だった。)?(?:短すぎた\(数文で切り上げていた\)。最低でも8文以上で場面を最後まで描き切ること。)?同じ場面・同じ文を繰り返さず、時間と状況を必ず前へ進めて、新しい出来事・発見・反応を描くこと。$/ },
+    { k: '643', re: /^\n\n【重要・書き直し】直前の生成は文章として崩れていた（異常コード: [A-Za-z0-9_:.\- ,]{1,200}）。前の出力は参照せず、同じ場面をはじめから普通の日本語で書き直すこと。同じ語句や同じ文を連続で繰り返さない。助詞を省略しない。1文を長くしすぎず、読点で区切って読める文章にすること。$/ },
+    { k: '797', re: /^\n\n【重要・書き直し】直前の本文で「[\s\S]{0,60}」と描写した直後に「[\s\S]{0,60}」が続いています。制約と矛盾する行動・発話の結果だけを制約に合う形（失敗・部分達成・中断・別の手段）へ書き直し、出来事の前後・人物の性格・意図・文体・他の登場人物は変えないでください。<state> タグも本文に合わせて出力してください。$/,
+      a2: function(x){ return x.replace(/<state> タグも本文に合わせて出力してください。$/, ''); } },
+    { k: '333', re: /^\n\n【行動裁定・書き直し】直前の描写は身体状態と矛盾していた（[^\n]{1,1200}）。\n(?:【身体状態・正史\(絶対に覆らない\)】[\s\S]{0,3000})?\nこれらの人物について身体的に不可能な成功を描かず、実際に可能な結果だけで同じ場面を描き直せ。他の人物や場面の流れ・緊張は保ってよい。$/ }
+  ];
+  var RW_R = [   /* fix482 makeRetryInit の 2 つの文（先頭の改行ごと・この形のときだけ） */
+    { k: '482s', t: '\n【再生成】直前の出力は途中で切れていたか、内部の記法が混じっていた。物語の本文だけを最後の文まで書き切り、そのあとに決まったタグを置く。',
+      a2: '【再生成】直前の出力は途中で切れていたか、内部の記法が混じっていた。物語の本文だけを最後の文まで書き切る。' },
+    { k: '482d', t: '\n【再生成】直前の出力は同じ語の機械的な繰り返しで壊れていた。同じ語や同じ言い回しを続けて繰り返さず、普通の文章で書き直す。' }
+  ];
+  var RW_MAX = 4, RW_TTL = 15 * 60 * 1000;
+  var rwHist = [];   /* { k: 物語の鍵, n: ターン数, u: 受け取った user, s: 受け取った system, t } このページのメモリだけ（保存・送信しない） */
+  st.rw = { seen: 0, carried: 0, miss: 0, by: {} };
+  function rwTurns(){ try { var S = getS(); return (S && S.turns) ? S.turns.length : -1; } catch(e){ return -1; } }
+  function rwRaw(body){ var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = ''; ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; }); return { s: sys, u: usr }; }
+  /* 拾った指示（A2 の形に整えた文）の配列。無ければ []。o: fetch の init（生成側の印 __f482Retry を見る） */
+  function rwDetect(raw, o, k, n){
+    var out = [], now = Date.now();
+    var hs = rwHist.filter(function(e){ return e.k === k && e.n === n && (now - e.t) < RW_TTL; });
+    if (!hs.length) return out;
+    /* user: 先頭がバイト一致する直前の送信のうち、いちばん長いもの（同じ文の送り直し〔fix80・fix482〕は飛ばす） */
+    var best = null; hs.forEach(function(e){ if (raw.u.length > e.u.length && raw.u.lastIndexOf(e.u, 0) === 0 && (!best || e.u.length > best.u.length)) best = e; });
+    if (best){ var d = raw.u.slice(best.u.length), hit = null;
+      for (var i = 0; i < RW_T.length; i++){ if (d.length <= 6000 && RW_T[i].re.test(d)){ hit = RW_T[i]; break; } }
+      if (hit){ var x = d.replace(/^\n+/, ''); if (hit.a2) x = hit.a2(x); out.push(x.replace(/\s+$/, '')); st.rw.by[hit.k] = (st.rw.by[hit.k] || 0) + 1; }
+      else st.rw.miss++; }
+    /* system（fix482）: 生成側の印 init.__f482Retry があり、同じ user の直前の送信（同じ回の送り直し）があるときだけ。文は、
+       ① 印 init.__f482Note（fix482 が足した文そのもの・送らない項目）が 2 つの文のどちらかと完全一致し、system が直前と同じか、その文を 1 つ取り除くと直前と同じ、
+       ② 印の文が無いときは、system からその文を 1 つ取り除くと直前の送信の system とバイト一致する、のどちらか。
+       （途中の部品 fix459 が system を組み直してこの文を消すことがあるので ① を先に見る。system にもともと同じ文がある〔偽〕ときは fix482 が足さず印も付かない） */
+    if (o && o.__f482Retry === true){ var same = hs.filter(function(e){ return e.u === raw.u; }), got = null;
+      if (same.length){
+        var nt = (typeof o.__f482Note === 'string') ? o.__f482Note : null;
+        for (var r = 0; r < RW_R.length && !got; r++){ var R = RW_R[r], at = raw.s.lastIndexOf(R.t), rest = at >= 0 ? raw.s.slice(0, at) + raw.s.slice(at + R.t.length) : null;
+          if (nt !== null){ if (nt === R.t && same.some(function(e){ return e.s === raw.s || (rest !== null && e.s === rest); })) got = R; }
+          else if (rest !== null && same.some(function(e){ return e.s === rest; })) got = R; }
+      }
+      if (got){ out.push(got.a2 || got.t.replace(/^\n+/, '')); st.rw.by[got.k] = (st.rw.by[got.k] || 0) + 1; } else st.rw.miss++; }
+    return out;
+  }
+  function rwRemember(raw, k, n){ var now = Date.now(); rwHist = rwHist.filter(function(e){ return e.k === k && (now - e.t) < RW_TTL && !(e.u === raw.u && e.s === raw.s); });
+    rwHist.push({ k: k, n: n, u: raw.u, s: raw.s, t: now }); if (rwHist.length > RW_MAX) rwHist = rwHist.slice(-RW_MAX); }
+  /* ★A2T0IN1（2026-12-14・GPT #FUN1-86 Q3 候補 6 GO_WITH_FIXES・既定 ON・kill localStorage v292DfixA2T0IN1Off='1'＝前の動き）
+     直近の本文の写しで、0 ターン目の内部の演出の文（G.startScene が入れる「物語の幕開け。…ズームインする（…）」と OPENTAG1 の <say> の 1 行）を
+     「> 入力」の行として写さない（プレイヤーの入力ではなく、AI への書き方の指示とタグの指示なので）。
+     保つもの: 0 ターン目の本文（そのまま）と、場面の始まりの場所（文の中の場所が【物語の出発点】に無いときだけ「物語の始まりの場所: …」の 1 行を足す）。
+     外すもの: 遠景・ズームインの書き方の指示、冒頭に主人公を出さなくてよいという指示、<say> の書き方。プレイヤーが自分で書いた 0 ターン目の入力（この形でないもの）はそのまま。 */
+  function t0On(){ return ls('v292DfixA2T0IN1Off') !== '1'; }
+  var T0_RE = /^物語の幕開け。([\s\S]{1,60})の景色と空気を遠景から描き、ゆっくり[\s\S]{1,40}のいる場面へズームインする[（(]冒頭から[\s\S]{1,40}を出さなくてよい[）)](?:\n?台詞は最初の一言から必ず[\s\S]{0,40}で書く。)?$/;
+  function t0Loc(t){ try { if (!t || t.inputType !== 'STORY') return null; var m = T0_RE.exec(String(t.playerText || '').replace(/^\s+|\s+$/g, '')); return m ? m[1] : null; } catch(e){ return null; } }
+  function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
     var cut = usr.indexOf('\n\n━━━'), js = cut >= 0 ? usr.slice(0, cut) : usr, uTail = cut >= 0 ? usr.slice(cut) : '';
@@ -158,7 +227,8 @@
     var blocks = [], total = 0, from = turns.length;
     function tailTo(il0, nar, cap){ var room = cap - (il0 ? il0.length + 2 : 0) - 4; return (il0 ? il0 + '\n\n' : '') + '……' + nar.slice(nar.length - Math.max(room, 0)) + '\n\n'; }
     var p2 = punct2On();   /* ★PUNCT2: 長さの計算（b・total）は鍵なしと同じ写しで行い、入れる文字だけ b2 にする。無効なら b2 === b */
-    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText), u0 = untag(t.narrative), nar = smooth(u0), nar2 = p2 ? smooth2(u0, nar) : nar, b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n', b2 = p2 ? (il0 ? il0 + '\n\n' : '') + nar2 + '\n\n' : b;
+    var t0loc = null;
+    for (var i = turns.length - 1; i >= 0; i--){ var t = turns[i] || {}, il0 = inLine(t.inputType, t.playerText); if (i === 0 && il0 && t0On()){ var l0 = t0Loc(t); if (l0 !== null){ il0 = ''; t0loc = l0; st.t0in = (st.t0in || 0) + 1; } } var u0 = untag(t.narrative), nar = smooth(u0), nar2 = p2 ? smooth2(u0, nar) : nar, b = (il0 ? il0 + '\n\n' : '') + nar + '\n\n', b2 = p2 ? (il0 ? il0 + '\n\n' : '') + nar2 + '\n\n' : b;
       if (!blocks.length){ var cap0 = RECENT_BUDGET - (i > 0 ? PREV_RES : 0); if (b.length > cap0){ b = tailTo(il0, nar, cap0); b2 = p2 ? tailLike(b, il0, nar2) : b; st.trimmed++; } }
       else if (blocks.length === 1){ if (total + b.length > RECENT_BUDGET){ b = tailTo(il0, nar, RECENT_BUDGET - total); b2 = p2 ? tailLike(b, il0, nar2) : b; st.trimmed++; blocks.unshift(b2); total += b.length; from = i; break; } }
       else if (total + b.length > RECENT_BUDGET) break;
@@ -171,13 +241,15 @@
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = String(cur.text || ''), il = inLine(kind, inp); if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
+    if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
     var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
     var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
       + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
-      + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。');
+      + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。')
+      + ((rwx && rwx.length) ? '\n\n' + rwx.join('\n') : '');   /* ★A2RW1: 拾った指示を「> 入力」の直後に 1 段だけ（無ければ 1 バイトも足さない） */
     j.messages = [{ role: 'system', content: SYS }, { role: 'user', content: USR }];
     j.temperature = 0.7; j.frequency_penalty = 0; j.presence_penalty = 0; j.max_tokens = 900; j.stop = ['\n> '];
-    return { body: JSON.stringify(j), info: { kind: kind || (turns.length ? 'CONT' : 'OPEN'), turns: turns.length, recentFrom: from, recentChars: total, olderLines: older ? older.split('\n').length - 3 : 0, sysLen: SYS.length, usrLen: USR.length, kept: sec.kn, st: sec.stSec ? sec.stSec.split('\n').length - 1 : 0 } };
+    return { body: JSON.stringify(j), info: { kind: kind || (turns.length ? 'CONT' : 'OPEN'), turns: turns.length, recentFrom: from, recentChars: total, olderLines: older ? older.split('\n').length - 3 : 0, sysLen: SYS.length, usrLen: USR.length, kept: sec.kn, st: sec.stSec ? sec.stSec.split('\n').length - 1 : 0, rw: (rwx && rwx.length) ? rwx.length : 0, t0: t0loc !== null ? 1 : 0 } };
   }
   var of = G.fetch;
   if (typeof of === 'function'){
@@ -186,7 +258,8 @@
       if (!main) return of.apply(this, arguments);
       if (!active()) { diag(0); return of.apply(this, arguments); }
       st.active++;
-      var b; try { b = build(o.body); }
+      var rwx = null; try { if (rwOn()){ var raw0 = rwRaw(o.body), k1 = docKey(), n1 = rwTurns(); st.rw.seen++; rwx = rwDetect(raw0, o, k1, n1); if (rwx.length) st.rw.carried++; rwRemember(raw0, k1, n1); } } catch(_rw){ rwx = null; }   /* ★A2RW1: 失敗したら拾わない（前の動き） */
+      var b; try { b = build(o.body, rwx); }
       catch(e){ st.fail++; st.last = { t: Date.now(), ok: false, why: String(e && e.message || e).slice(0, 80) }; try { console.warn('[A2SEND1] build failed:', st.last.why); } catch(_){}
         var err = new Error('A2SEND1_BUILD_FAILED: ' + st.last.why); err.a2send = true; return Promise.reject(err); }
       st.built++; st.last = { t: Date.now(), ok: true, info: b.info };
@@ -201,7 +274,21 @@
         var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; });
     };
   }
+  /* ★A2FRONT1（2026-12-14・GPT #FUN1-86 Q3 候補 4 GO・既定 ON・kill localStorage v292DfixA2FRONT1Off='1'＝前の動き。A2RW1 の kill とは別）
+     fix333 は Api.call の境界で「【この一手で前面に出す人物】」を system に足し、そのとき前面化の順番（lastBeatTurn・__pool・回し順の記録 v292Dfix333Rot2）を進める。
+     A2 の送信はこの行を残さない（AI に届かない）のに、順番だけが進んでいた。→ A2 が有効な送信では、fix333 の前面化の候補の受け口
+     （fgStates333 が呼ぶ NPRES の fgRestrict）が空の候補を返す＝selectForeground が最初の行で null を返し、順番・記録・前面化の行のどれも動かない。
+     fix333（保護ファイル）は変えない。従来の送り方（A2 でない）・kill では元の fgRestrict をそのまま呼ぶ（1 バイトも同じ）。身体状態・正史と書き直し（validateAll）は候補に関係しないので変わらない。 */
+  function frontOn(){ return ls('v292DfixA2FRONT1Off') !== '1'; }
+  st.front = { installed: 0, skipped: 0 };
+  function frontInstall(){ try { var N = G.__v292DfixNPRES; if (!N || typeof N.fgRestrict !== 'function') return false; if (N.fgRestrict.__a2front1) return true;
+      var orig = N.fgRestrict, w = function(states, text){ try { if (frontOn() && active(true)){ st.front.skipped++; return {}; } } catch(e){} return orig.apply(this, arguments); };
+      w.__a2front1 = true; N.fgRestrict = w; st.front.installed++; return true; } catch(e){ return false; } }
+  (function frontPoll(n){ if (frontInstall() || n > 60) return; setTimeout(function(){ frontPoll(n + 1); }, 500); })(0);
+  try { G.addEventListener('load', function(){ frontInstall(); }); } catch(e){}
   G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
+    rw: { on: rwOn, detect: rwDetect, templates: function(){ return RW_T.map(function(x){ return x.k; }).concat(RW_R.map(function(x){ return x.k; })); } },
+    t0: { on: t0On, loc: t0Loc }, front: { on: frontOn, install: frontInstall },
     punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
     punct: { line: smoothLine, smooth: smooth, untag: untag, consts: function(){ return { PC: JSON.parse(JSON.stringify(PC)), PART: PART, NEXT_END: NEXT_END, SEG_END: SEG_END, rule: 'B' }; } } };   /* ★A2READ1: 規則は 1 つ（smoothLine）。smooth は PUNCT1 そのもの（kill v292DfixPUNCT1Off を見る） */
 })();
