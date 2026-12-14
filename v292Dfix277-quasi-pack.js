@@ -1431,6 +1431,24 @@
     try { if (window.__v292NewEngine && typeof window.__v292NewEngine.engineOn === 'function') return !!window.__v292NewEngine.engineOn(); } catch(e){}
     try { var S = getS(); if (S && S.cfg && S.cfg.engineMode != null) return +S.cfg.engineMode === 1; return localStorage.getItem('v292EngineMode') === '1'; } catch(e){ return false; }
   }
+  /* ★ALIASST1: build の前の統合を許すか（kill・新エンジン・準登録・Vault の関門） */
+  var alst1 = { pre: 0, skip: 0, why: '' };
+  function alst1Ok(){
+    try {
+      if (localStorage.getItem('v292DfixALIASST1Off') === '1') { alst1.why = 'kill'; alst1.skip++; return false; }
+      if (!engineOn() || offQ()) { alst1.why = 'engine-or-quasi-off'; alst1.skip++; return false; }
+      var k = window.__chronicleDocumentStoryKey, q = new URL(location.href).searchParams.get('story'), d = null;
+      if (typeof k === 'string' && k) { if (k === 'chr6') d = 'default'; else if (k.indexOf('chr6_slot_') === 0) d = k.slice(10); else { alst1.why = 'no-id'; alst1.skip++; return false; } }
+      if (q != null && !/^[A-Za-z0-9_-]{1,80}$/.test(q)) { alst1.why = 'no-id'; alst1.skip++; return false; }
+      if (d && q && d !== q) { alst1.why = 'no-id'; alst1.skip++; return false; }
+      var id = d || q || null; if (!id) { alst1.why = 'no-id'; alst1.skip++; return false; }
+      var V = window.__v292DfixVAULTGATE2;
+      if (!V || typeof V.hidden !== 'function' || V.killed === true) { alst1.why = 'no-gate'; alst1.skip++; return false; }
+      if (V.hidden(id) !== false) { alst1.why = 'vault-or-unknown'; alst1.skip++; return false; }
+      alst1.why = ''; return true;
+    } catch(e){ alst1.why = 'threw'; alst1.skip++; return false; }
+  }
+  try { window.__v292DfixALIASST1 = { stats: function(){ return { pre: alst1.pre, skip: alst1.skip, why: alst1.why }; }, ok: function(){ return alst1Ok(); } }; } catch(e){}
   function installBuild(){
     try {
       var P = window.Planner || (typeof Planner !== 'undefined' ? Planner : null);
@@ -1438,6 +1456,11 @@
       if (P.build.__v292Dfix277b2) return true;
       var inner = P.build.bind(P);
       var wrapped = function(mode, text){
+        /* ★ALIASST1（2026-12-14・GPT #96 Q4・kill v292DfixALIASST1Off='1'）: 別名の状態の統合（mergeAliasStates）を、状態の行を組み立てる inner の「前」にも 1 回行う。
+           これまでは inner の後だけだったので、前のターンに記録係が別名（改名前の名前）で書いた状態は、その回の【各キャラの現在の状態】に入らず、正名の行が 1 ターン古い値のまま届いていた。
+           統合のやり方（aliasMap・fix540・新しい側を優先）と inner の後の統合は変えない。前で統合した分は後の統合では動かない（二重に足さない）。保存は統合で動いたときだけ・従来と同じ 1 回。
+           隠していない物語と確定したときだけ動く（Vault・分からない・部品が無い・物語 id が決まらない・例外 → 前で統合しない＝従来どおり）。 */
+        try { if (alst1Ok()) { alst1.pre++; mergeAliasStates(); } } catch(_pm){}
         var r = inner(mode, text);
         try {
           if (r && typeof r.sys === 'string' && engineOn() && !offQ()){
