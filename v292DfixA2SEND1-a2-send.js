@@ -36,7 +36,37 @@
     var F = G.__v292Dfix893, me = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; var a = me && me.accountId != null ? String(me.accountId) : '';
     return (a && me.entitlement === 'owner' && me.status === 'active') ? a : null; } catch(e){ return null; } }
   function owner(){ return acct() !== null; }
-  function active(quiet){ if (killed()) return false; var S = getS(); if (!flagOrAll(S)) return false; if (!docKey()) return false; if (!owner()) { if (quiet !== true) st.inactiveOwner++; return false; } return true; }   /* quiet=true: A2READ1 の判定（送信の診断 inactiveOwner を数えない） */
+  /* ★A2ALL2 v3（試作・GPT #97 Q1・#98 Q2・#99 Q1）: 管理者の鍵 a2all1・herofree1 の判定。
+     値の出どころ（Worker の accountFlagsSrc）: row = アカウントの行 / global = 通常の全体の値（行の無い人の既定）/ stop = 全体停止 / scope = 範囲の外 / kvfail = 読めない。
+     明示の OFF: a2all1 は row か stop の 0（global の 0 は「beta へ広げない既定」で Owner は止めない）。herofree1 は row・global・stop の 0。
+     明示の ON: row か global の 1。未設定（鍵が無い）→ どちらでもない。scope・kvfail・答えが無い → 前に受け取った明示の OFF を使う（再び有効にしない）。
+     前の明示の OFF はアカウントごとに端末に覚える: localStorage v292DfixA2ALL2Mem = {"by":{アカウント:{"a2all1":"off",…}}}（そのアカウントの答えが届いて OFF でなくなったら消す・最大 8 アカウント）。
+     端末の鍵（v292DfixA2ALL2Off・ADMF1Off）では管理者の OFF を迂回できない（fix893 の写しを直接読む）。A2ALL2Off は beta へ広げる分だけを止める。 */
+  var MEMK = 'v292DfixA2ALL2Mem', MEM_MAX = 8;   /* {"by":{アカウント:{"a2all1":"off",…}}}・アカウントは最大 8 つ（古いものから外す） */
+  function memAll(){ try { var o = JSON.parse(ls(MEMK) || 'null'); return (o && o.by && typeof o.by === 'object') ? o : { by: {} }; } catch(e){ return { by: {} }; } }
+  function memGet(a){ var o = memAll(), r = o.by[a]; return (r && typeof r === 'object') ? r : {}; }
+  function memSet(a, key, v){ try { if (!a) return; var o = memAll(), r = o.by[a] || {}; if (v === 'off') r[key] = 'off'; else delete r[key];
+      delete o.by[a]; if (Object.keys(r).length) o.by[a] = r;   /* 書いたアカウントを最後へ（新しい順） */
+      var ks = Object.keys(o.by); while (ks.length > MEM_MAX) { delete o.by[ks.shift()]; }
+      var t = Object.keys(o.by).length ? JSON.stringify(o) : null; if (t === ls(MEMK)) return; if (t) G.localStorage.setItem(MEMK, t); else G.localStorage.removeItem(MEMK); } catch(e){} }
+  function whoAmI(){ try { var F = G.__v292Dfix893, me = F && typeof F.serverMe === 'function' ? F.serverMe() : null; if (me && me.accountId != null) return String(me.accountId);
+      var m = JSON.parse(ls('v292Dfix837_sess') || 'null'); return (m && m.acct) ? String(m.acct) : ''; } catch(e){ return ''; } }
+  function admin(key){ /* → { v: 'off' | 'on' | null, live: 答えが届いているか } */
+    var id = whoAmI(), fromMem = (id && memGet(id)[key] === 'off') ? 'off' : null;
+    try { var F = G.__v292Dfix893; if (!F || typeof F.flagsSnap !== 'function' || typeof F.serverMe !== 'function') return { v: fromMem, live: false };
+      var snap = F.flagsSnap(), me = F.serverMe(), a = me && me.accountId != null ? String(me.accountId) : '';
+      if (!snap || !a || snap.acct !== a || snap.st !== 'ok' || !snap.flags) return { v: fromMem, live: false };
+      var v = snap.flags[key], s = snap.src ? snap.src[key] : null;
+      if (v !== 0 && v !== 1){ memSet(a, key, null); return { v: null, live: true }; }   /* 未設定（鍵が無い）→ 覚えた OFF も消す */
+      if (s === 'scope' || s === 'kvfail' || !s) return { v: fromMem, live: true };     /* 管理者の決定ではない → 前の明示の OFF を使う */
+      var offSrc = key === 'a2all1' ? (s === 'row' || s === 'stop') : (s === 'row' || s === 'global' || s === 'stop');
+      if (v === 0 && offSrc){ memSet(a, key, 'off'); return { v: 'off', live: true }; }
+      memSet(a, key, null); return { v: v === 1 ? 'on' : null, live: true }; } catch(e){ return { v: fromMem, live: false }; } }
+  function a2acct(){ try { var f = admin('a2all1'); if (f.v === 'off') return null; var a = acct(); if (a !== null) return a;
+      if (f.v !== 'on' || !f.live || ls('v292DfixA2ALL2Off') === '1') return null; var O = G.__v292DfixOWNERON1, r = (O && typeof O.member === 'function') ? O.member() : null; if (!r || r.on !== true) return null;
+      var F = G.__v292Dfix893, me = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; var id = me && me.accountId != null ? String(me.accountId) : '';
+      return (id && me.status === 'active' && me.entitlement === 'beta') ? id : null; } catch(e){ return null; } }
+  function active(quiet){ if (killed()) return false; var S = getS(); if (!flagOrAll(S)) return false; if (!docKey()) return false; if (a2acct() === null) { if (quiet !== true) st.inactiveOwner++; return false; } return true; }   /* quiet=true: A2READ1 の判定（送信の診断 inactiveOwner を数えない） */
 
   var KEEP = ['【この場面の種', '【世界の掟】', '【呼称の固定】',
               '【各キャラの永続状態', '【関係】', '【NPC間の関係】', '【記憶', '【要約】', '【過去に語られたこと'];
@@ -116,7 +146,7 @@
      (2) A2 の写しの【世界の掟】から「主人公に勝手に破らせない。」の 1 文だけ外す（fix444 本体・A2 でない送信は変えない）。
      (3) HEROVOICE1 の出口（モード A の lockFilter）が主人公の描写を消さない（HEROVOICE1 がこの hfActive() を聞く）。
      A2 でない送信・kill のときは 1 バイトも変えない。 */
-  function hfOn(){ return ls('v292DfixHEROFREE1Off') !== '1'; }
+  function hfOn(){ if (ls('v292DfixHEROFREE1Off') === '1') return false; return admin('herofree1').v !== 'off'; }   /* ★A2ALL2 */
   var HF_L1 = '・人物の反応は、本人が受けた衝撃の大きさと、その人物らしさに応じて描く。強い衝撃には、思わず声や身体に出る反応も自然に描く（主人公を含む）。叫ぶことも、声を失う・固まることも、人物と状況に任せる。\n';
   var HF_L2 = '・主人公の反応・台詞・行動も、場面に合わせて自由に書いてよい。入力に書かれた行動は、そのとおり試みたこととして反映する（成功するかどうかは場面しだい）。';
   var HF_GUARD = '主人公に勝手に破らせない。';
@@ -318,7 +348,7 @@
   function f333Covered(fr){ return fr.targets.every(function(nm){ for (var i = 0; i < fr.people.length; i++){ if (fr.people[i].n === nm) return fr.people[i].p.indexOf('拘束されている') >= 0 || fr.people[i].p.indexOf('両手とも使えない') >= 0; } return false; }); }
   var rawSeq = 0, rawIn = null;   /* 直前の SCENE1.begin の入力（このページのメモリだけ・保存・送信しない） */
   function rawHook(){ try { var Z = G.__v292DfixSCENE1; if (!Z || typeof Z.begin !== 'function') return false; if (Z.begin.__a2raw) return true; var ob = Z.begin;
-      var w = function(m, t){ try { rawSeq++; rawIn = { seq: rawSeq, k: docKey(), a: acct(), n: rwTurns(), m: String(m == null ? '' : m).toUpperCase(), t: String(t == null ? '' : t), at: Date.now() }; } catch(e){ rawIn = null; } return ob.apply(this, arguments); };
+      var w = function(m, t){ try { rawSeq++; rawIn = { seq: rawSeq, k: docKey(), a: a2acct(), n: rwTurns(), m: String(m == null ? '' : m).toUpperCase(), t: String(t == null ? '' : t), at: Date.now() }; } catch(e){ rawIn = null; } return ob.apply(this, arguments); };
       w.__a2raw = true; Z.begin = w; return true; } catch(e){ return false; } }
   (function rawPoll(n){ if (rawHook() || n > 60) return; setTimeout(function(){ rawPoll(n + 1); }, 500); })(0);
   try { G.addEventListener('load', function(){ rawHook(); }); } catch(e){}
@@ -331,7 +361,7 @@
     var fr = f333Parse(inp); if (!fr){ st.f333.keptParse++; return inp; }
     if (!f333Covered(fr)){ st.f333.keptInjury++; return inp; }   /* 案 a: 負傷だけの人がいれば枠を残す */
     var out = fr.q;
-    if (fr.q.length >= 160){ var R = rawIn, a = acct();
+    if (fr.q.length >= 160){ var R = rawIn, a = a2acct();
       var ok = !!(R && R.seq === rawSeq && R.k && R.k === docKey() && a !== null && R.a === a && R.n === n && R.m === String(kind || '').toUpperCase() && (Date.now() - R.at) < RAW_TTL && R.t.length >= 160 && R.t.slice(0, 160) === fr.q);
       if (!ok){ st.f333.keptLong++; return inp; }
       out = R.t; st.f333.raw++; }
@@ -418,9 +448,9 @@
       diag(1);
       var o2 = {}; for (var k in o) o2[k] = o[k]; o2.body = b.body;
       /* 送ってから返事が来るまで、同じ物語・同じ Owner・同じ印のままか（#FUN1-24 Q1）。変わっていたら返事を使わない */
-      var k0 = docKey(), a0 = acct();
+      var k0 = docKey(), a0 = a2acct();
       return of.call(this, u, o2).then(function(r){
-        var ok = docKey() === k0 && a0 !== null && acct() === a0 && flagOrAll(getS()) && !killed();
+        var ok = docKey() === k0 && a0 !== null && a2acct() === a0 && flagOrAll(getS()) && !killed();
         if (ok) return r;
         st.ctxChanged++; st.last = { t: Date.now(), ok: false, why: 'context-changed' };
         var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; });
@@ -438,7 +468,7 @@
       w.__a2front1 = true; N.fgRestrict = w; st.front.installed++; return true; } catch(e){ return false; } }
   (function frontPoll(n){ if (frontInstall() || n > 60) return; setTimeout(function(){ frontPoll(n + 1); }, 500); })(0);
   try { G.addEventListener('load', function(){ frontInstall(); }); } catch(e){}
-  G.__v292DfixA2SEND1 = { ver: VER, active: active, herofree: { on: hfOn, active: hfActive, lines: function(){ return [HF_L1, HF_L2]; } }, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
+  G.__v292DfixA2SEND1 = { ver: VER, active: active, a2acct: a2acct, herofree: { on: hfOn, active: hfActive, lines: function(){ return [HF_L1, HF_L2]; } }, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
     rw: { on: rwOn, detect: rwDetect, templates: function(){ return RW_T.map(function(x){ return x.k; }).concat(RW_R.map(function(x){ return x.k; })); } },
     t0: { on: t0On, loc: t0Loc }, f333: { on: f333On, parse: f333Parse, input: f333In, hooked: function(){ var Z = G.__v292DfixSCENE1; return !!(Z && Z.begin && Z.begin.__a2raw); } }, castApp: { on: castAppOn }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
     punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
