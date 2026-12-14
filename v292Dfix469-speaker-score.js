@@ -680,13 +680,47 @@
     try {
       var mm = t && t._convSayMeta;
       if (Array.isArray(mm) && mm.length === ((t._convSays || []).length)){
-        var m = mm[i]; return !!(m && TG_PROTECT[m.sourceKind]);
+        var m = mm[i]; if (m && TG_PROTECT[m.sourceKind]) return true;
+        /* ★TGALIAS1（2026-12-14・GPT #94 1・kill v292DfixTGALIAS1Off='1'）: 明示のタグの名前が別名で、収穫の段で正名へ付け替えられたカード（say-tag-renamed）も、
+           その別名がこの物語の中で「いまの話者ただ 1 人」のものと確かめられたときだけ、明示のタグと同じに守る（flip／drop／toneFix の対象外）。
+           例: 登録人物「灯里」（説明に 別名: 少女）の <say who="少女">…</say> が「灯里」へ付け替えられ、次の段落の「ガロの叫び声が続いた」で ガロ へ倒されていた。
+           同じ別名を 2 人以上が持つ・別名が別の登録名そのもの・別名台帳が別の人へ向けている、のどれかなら守らない（従来どおり）。 */
+        if (m && m.sourceKind === 'say-tag-renamed' && _tgAliasOnly(m.sourceWhoRaw, c && c.who)) { _stats.tagGuardedAlias = (_stats.tagGuardedAlias || 0) + 1; return true; }
+        return false;
       }
       var p6 = window.__v292Dfix606;
       if (p6 && typeof p6.classifyCard === 'function'){
         var r = p6.classifyCard(t, c, i, { hero: heroName || '' });
         return !!(r && TG_PROTECT[r.source]);
       }
+    } catch(e){}
+    return false;
+  }
+
+  /* ★TGALIAS1: raw（タグに書かれた名前）が who（いまの話者）ただ 1 人の別名か。完全一致だけで見る（部分一致・読み・空白の違いは数えない）。
+     持ち主の候補 = 登録人物（主人公を含む）の説明の「別名: …」の行に raw がある人 ＋ fix277 の準登録の別名台帳で raw を持つ人 ＋ aliasFix(raw) の行き先。
+     raw がだれかの登録名そのもの（空白の違いを含む）なら守らない。候補がちょうど who 1 人のときだけ true。 */
+  function _tgAliasOnly(raw, who){
+    try {
+      if (localStorage.getItem('v292DfixTGALIAS1Off') === '1') return false;
+      raw = String(raw == null ? '' : raw).trim(); who = String(who == null ? '' : who).trim();
+      if (!raw || !who || raw === who || /^[?？]+$/.test(raw)) return false;
+      var S = window.__chronicleGetState ? window.__chronicleGetState('fix469tg') : null;
+      if (!S || !S.cast) return false;
+      var people = []; if (S.cast.hero && S.cast.hero.name) people.push(S.cast.hero); (S.cast.npcs || []).forEach(function(n){ if (n && n.name) people.push(n); });
+      var key = function(x){ return String(x == null ? '' : x).normalize('NFKC').replace(/[\s\u3000\u00A0\u200B-\u200D\uFEFF・･]+/g, ''); };
+      var rk = key(raw), own = {};
+      for (var a = 0; a < people.length; a++){
+        var pn = String(people[a].name).trim();
+        if (key(pn) === rk) return false;                                   /* 別名がだれかの登録名そのもの＝競合 */
+        var dm = String(people[a].desc || people[a].description || '').match(/(?:^|\n)[\s\u3000]*別名[:：]([^\n]+)/);
+        if (dm && dm[1].split(/[、,，・\/／]/).some(function(x){ return String(x).trim() === raw; })) own[pn] = 1;
+      }
+      try { var QP = window.__v292QuasiPack, qs = (QP && typeof QP.store === 'function') ? (QP.store() || {}) : {};
+        Object.keys(qs).forEach(function(n){ var al = (qs[n] && qs[n].ali) || []; if (n !== raw && al.indexOf(raw) >= 0) own[String(n).trim()] = 1; }); } catch(_q){}
+      try { if (typeof window.__v292AliasFix === 'function'){ var af = window.__v292AliasFix(raw); if (af && af !== raw) own[String(af).trim()] = 1; } } catch(_f){}
+      var ks = Object.keys(own);
+      return ks.length === 1 && ks[0] === who;
     } catch(e){}
     return false;
   }
