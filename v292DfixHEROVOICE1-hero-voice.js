@@ -30,7 +30,7 @@
   'use strict';
   var G = (typeof window !== 'undefined') ? window : globalThis;
   if (G.__v292DfixHEROVOICE1) return;
-  var VER = 'herovoice1-20261127-hva1', TAG = '[v292DfixHEROVOICE1]';
+  var VER = 'herovoice1-20261214-herofree1', TAG = '[v292DfixHEROVOICE1]';
   var KILL = 'v292DfixHEROVOICE1Off', FORCE = 'v292DfixHEROVOICE1Force', KPFX = 'v292DfixHEROVOICE1:';
 
   /* ---------------- モード（enum） ---------------- */
@@ -203,6 +203,8 @@
   function lockFilter(narr, o) {
     try {
       o = o || {}; var m = o.mode, hero = o.hero; if (!Array.isArray(narr) || !hero || (m !== 'A' && m !== 'B')) return narr;
+      /* ★HEROFREE1: 手直し版（A2）が効いている物語・モード A では主人公の描写を消さない（SAY の回の主人公の攻撃の文も残す）。kill v292DfixHEROFREE1Off='1'＝前の動き */
+      if (m === 'A' && hfFree()) { st.lockFree = (st.lockFree || 0) + 1; return narr; }
       var others = (o.npcs || []).filter(function (n) { return n && n !== hero; });
       var fpm = typeof o.heroDesc === 'string' ? o.heroDesc.match(/一人称は「([^」]{1,4})」/) : null; var fp = fpm ? fpm[1] : '';
       var inText = (o.inputText != null) ? String(o.inputText) : ((LASTIN && LASTIN.hero === hero) ? LASTIN.text : '');
@@ -233,6 +235,7 @@
       return out;
     } catch (e) { st.err++; return narr; }
   }
+  function hfFree() { try { var A = G.__v292DfixA2SEND1, h = A && A.herofree; return !!(h && typeof h.active === 'function' && h.active() === true); } catch (e) { return false; } }
   function lockMode() { return mode(); }
 
   /* ---------------- (3) fetch 境界 ---------------- */

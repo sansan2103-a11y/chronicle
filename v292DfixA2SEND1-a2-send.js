@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261214-a2fix1';
+  var VER = 'a2send1-20261214-herofree1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -107,14 +107,29 @@
     if (kind === 'DO') return '> あなたは' + input + (/[。！？!?]$/.test(input) ? '' : '。');
     if (kind === 'SAY') return '> あなたは言う。「' + input.replace(/^「|」$/g, '') + '」';
     if (kind === 'STORY') return '> ' + input; return ''; }
+  /* ★HEROFREE1（2026-12-14・GPT #96 Q1 条件付き GO・Owner「主人公に無理に制限はかけなくていい。AI Dungeon くらい自由でいい」）
+     アカウントで絞らない（Owner「全アカウントで ON」）。効くのは手直し版（A2）の送信だけで、A2 が有効なのは今は Owner のアカウントだけ（A2SEND1 の active()）。
+     既定 ON・kill localStorage v292DfixHEROFREE1Off='1'＝次の送信から前の動き（送信バイト一致）。
+     管理者画面で止める口（ADMF1 の鍵 'herofree1'）は Worker の鍵の許可一覧（CHR_ACCT_FLAG_KEYS ほか）に足す変更が要るため、この版には入れない（Worker は別裁定）。
+     (1) role の「入力にない主人公の重大な行動・決断は書かず…」と叫びの行（骨折・裂傷・深い斬撃の最初の一瞬だけ…それ以外には当てない）を、原則 2 文へ置き換える。
+         並びは元の 2 行の位置のまま: 1 文目（反応の原則）は「重大な行動」の行の位置、2 文目（主人公の自由と入力の反映）は叫びの行の位置。
+     (2) A2 の写しの【世界の掟】から「主人公に勝手に破らせない。」の 1 文だけ外す（fix444 本体・A2 でない送信は変えない）。
+     (3) HEROVOICE1 の出口（モード A の lockFilter）が主人公の描写を消さない（HEROVOICE1 がこの hfActive() を聞く）。
+     A2 でない送信・kill のときは 1 バイトも変えない。 */
+  function hfOn(){ return ls('v292DfixHEROFREE1Off') !== '1'; }
+  var HF_L1 = '・人物の反応は、本人が受けた衝撃の大きさと、その人物らしさに応じて描く。強い衝撃には、思わず声や身体に出る反応も自然に描く（主人公を含む）。叫ぶことも、声を失う・固まることも、人物と状況に任せる。\n';
+  var HF_L2 = '・主人公の反応・台詞・行動も、場面に合わせて自由に書いてよい。入力に書かれた行動は、そのとおり試みたこととして反映する（成功するかどうかは場面しだい）。';
+  var HF_GUARD = '主人公に勝手に破らせない。';
+  st.hf = { role: 0, guard: 0 };
+  function hfActive(){ try { return hfOn() && active(true); } catch(e){ return false; } }
   function role(hero){ var hn = hero ? ('（' + hero + '）') : '';
     return 'あなたはテキストアドベンチャーの語り手です。プレイヤーが操作する主人公' + hn + 'を「あなた」と呼び、二人称の小説の文章で、物語の続きを書きます。\n'
       + '・「> 」で始まる行はプレイヤーの入力です。その結果と、世界や人物の反応を書いてください。入力が無いときは、そのまま続きを書いてください。\n'
-      + '・入力にない主人公の重大な行動・決断は書かず、プレイヤーに残してください。\n'
+      + (hfOn() ? HF_L1 : '・入力にない主人公の重大な行動・決断は書かず、プレイヤーに残してください。\n')
       + '・一度に書くのは400字前後。区切りのよいところで止めてください。\n'
       + '・書くのは物語の本文だけです。見出し・タグ・箇条書き・解説は書きません。\n'
       + (punctOff() ? '' : '・読点は意味の切れ目にだけ打ちます。単語の途中や助詞の前では区切りません。\n')
-      + '・骨が折れる・肉を裂かれる・深く斬られるほどの強い痛みを受けた人物は、その最初の一瞬だけ、抑えきれない叫びを「」の台詞に音のまま書きます（こらえる性格の人物は唸りや短い声）。それ以外の場面には当てません。'; }
+      + (hfOn() ? HF_L2 : '・骨が折れる・肉を裂かれる・深く斬られるほどの強い痛みを受けた人物は、その最初の一瞬だけ、抑えきれない叫びを「」の台詞に音のまま書きます（こらえる性格の人物は唸りや短い声）。それ以外の場面には当てません。'); }
   /* 見出しで分けて、残す見出しだけ拾う（タグの書き方に触れる文は落とす） */
   function sections(text, out){
     var parts = String(text || '').split(/\n+(?=【[^】\n]{1,90}】)/), inW = false, inK = false;
@@ -127,6 +142,7 @@
       if (hd.indexOf('【世界設定・参照データ】') === 0) inW = true; if (inW) on = true; if (hd.indexOf('【世界設定ここまで】') === 0){ inW = false; on = true; }
       if (hd.indexOf('【参考知識') === 0 && hd.indexOf('【参考知識ここまで】') !== 0) inK = true; if (inK) on = true; if (hd.indexOf('【参考知識ここまで】') === 0){ inK = false; on = true; }
       if (!on) for (var i = 0; i < KEEP.length; i++){ if (hd.indexOf(KEEP[i]) === 0){ on = true; break; } }
+      if (on && hd.indexOf('【世界の掟】') === 0 && hfOn() && p.indexOf(HF_GUARD) >= 0){ p = p.split(HF_GUARD).join('').replace(/[ \t]+$/gm, '').replace(/\s+$/, ''); st.hf.guard++; }   /* ★HEROFREE1 (2) */
       if (on && p.replace(/^【[^】\n]{1,90}】/, '').trim() && out.seen.indexOf(hd) < 0){ out.keep.push(p); out.seen.push(hd); out.kn.push(hd.slice(0, 14)); } });
   }
   /* ★A2RW1（2026-12-14・GPT #FUN1-86 Q1 GO_WITH_FIXES・既定 ON・kill localStorage v292DfixA2RW1Off='1'＝前の動き〔書き直しの指示は A2 で落ちる〕）
@@ -374,6 +390,7 @@
     }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
+    if (hfOn()) st.hf.role++;
     var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
     var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
       + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
@@ -418,7 +435,7 @@
       w.__a2front1 = true; N.fgRestrict = w; st.front.installed++; return true; } catch(e){ return false; } }
   (function frontPoll(n){ if (frontInstall() || n > 60) return; setTimeout(function(){ frontPoll(n + 1); }, 500); })(0);
   try { G.addEventListener('load', function(){ frontInstall(); }); } catch(e){}
-  G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
+  G.__v292DfixA2SEND1 = { ver: VER, active: active, herofree: { on: hfOn, active: hfActive, lines: function(){ return [HF_L1, HF_L2]; } }, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
     rw: { on: rwOn, detect: rwDetect, templates: function(){ return RW_T.map(function(x){ return x.k; }).concat(RW_R.map(function(x){ return x.k; })); } },
     t0: { on: t0On, loc: t0Loc }, f333: { on: f333On, parse: f333Parse, input: f333In, hooked: function(){ var Z = G.__v292DfixSCENE1; return !!(Z && Z.begin && Z.begin.__a2raw); } }, castApp: { on: castAppOn }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
     punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
