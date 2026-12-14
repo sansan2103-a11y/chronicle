@@ -213,12 +213,12 @@
     /* 所有格（Xの）と目的語（Xを）の言及は行為者の印にしない */
     /* 「XとYの…」（並列の所有格。例: 女将と主人公の間）の X も所有格として扱う */
     var possCoord = function(h){
-      if (sent.charAt(h.at + h.n.length) !== 'と') return false;
-      var nx = h.at + h.n.length + 1;
-      for (var q = 0; q < hits.length; q++){ var g = hits[q]; if (g.at === nx && sent.charAt(g.at + g.n.length) === 'の') return true; }
+      if (sent.charAt(h.at + (h.l || h.n.length)) !== 'と') return false;
+      var nx = h.at + (h.l || h.n.length) + 1;
+      for (var q = 0; q < hits.length; q++){ var g = hits[q]; if (g.at === nx && sent.charAt(g.at + (g.l || g.n.length)) === 'の') return true; }
       return false;
     };
-    var actorHits = hits.filter(function(h){ var c = sent.charAt(h.at + h.n.length); return c !== 'の' && c !== 'を' && !possCoord(h); });
+    var actorHits = hits.filter(function(h){ var c = sent.charAt(h.at + (h.l || h.n.length)); return c !== 'の' && c !== 'を' && !possCoord(h); });
     if (!actorHits.length) actorHits = hits.slice();          /* 所有格だけの文 = 従来どおり */
     for (var j = 0; j < actorHits.length; j++){
       var start = (j === 0) ? hits[0].at : actorHits[j].at;   /* 文頭（最初の名前より前）は従来どおり誰にも渡さない */
@@ -250,13 +250,15 @@
   function f333bOn(){ return ls('v292DfixF333aOff') !== '1' && ls('v292DfixF333bOff') !== '1'; }
   var _f333bStat = { carryAbstain: 0, possessorPush: 0, agentCut: 0, relRejected: 0, nearKept: 0 };
   var B_TOK1 = /宙に吊|宙づり|宙吊り|締め上げ|吊り上げ|吊ら|縛ら|絡め取ら|押さえ込ま|押さえつけ|羽交い締め|組み伏せ|引き倒|身動きが取れ|拘束|出血|骨折|刺さ|裂け|抉|損傷|負傷|折れ|潰れ|火傷/;
-  function bPossessorInjury(sent, names, push){
+  function bPossessorInjury(sent, names, push, aliases){
     /* e) Yの部位 … けがの語（同じ節・別の人物なし） */
     var BW = '体|身体|からだ|腕|手|足|脚|首|頭|胴|腰|肩|指|背|胸|腹|膝|顔|肌|皮膚|骨|肋骨|肋|歯|爪|耳|目|鼻|口|唇|額|頬|喉|腿|太腿|脛|踵|拳|掌|肘|脇|内臓|関節|鎖骨|爪先|足先|指先|手首|足首|首筋|手足|背中|脇腹|全身|半身|上半身|下半身';
     var INJ = '出血|骨折|刺さ|裂け|抉|損傷|負傷|折れ|潰れ|火傷';
-    for (var i = 0; i < names.length; i++){
-      var y = names[i]; if (!y) continue;
-      var re = new RegExp(y.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 'の((?:右|左|両|片)?(?:' + BW + '))(?:には|にも|から|は|が|に|も|の)([^、。を]{0,12}?)(' + INJ + ')([ぁ-ん]{0,8})', 'g'), m;
+    var spell = names.map(function(n){ return { s: n, n: n }; });
+    (aliases || []).forEach(function(al){ spell.push({ s: al.a, n: al.n, al: true }); });   /* ★F414FIX1 5-D: 姓だけ・名だけの「Xの部位」も持ち主（登録名で渡す） */
+    for (var i = 0; i < spell.length; i++){
+      var y = spell[i].n, ys = spell[i].s; if (!y || !ys) continue;
+      var re = new RegExp((spell[i].al ? '(?<![一-龥々])' : '') + ys.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 'の((?:右|左|両|片)?(?:' + BW + '))(?:には|にも|から|は|が|に|も|の)([^、。を]{0,12}?)(' + INJ + ')([ぁ-ん]{0,8})', 'g'), m;
       while ((m = re.exec(sent))){
         var mid = m[2], bad = false;
         for (var j = 0; j < names.length; j++){ if (names[j] && mid.indexOf(names[j]) >= 0){ bad = true; break; } }
@@ -265,9 +267,57 @@
       }
     }
   }
+  /* ★F414FIX1 5-D（2026-12-14・GPT #FUN1-91 R4・kill: localStorage v292DfixF850NAMEOff='1' で従来と同じ・毎回評価）:
+     実測（A2-RESTRAIN1 K1・判定 P6 C7）: 本文は「久我」（姓だけ）と書くのに、照合は登録名「久我 宗一郎」の全体だけ。
+       「久我の体重が…」「折れた足を浮かせたまま、彼は片足で跳ぶ…」が名前の無い文として直前の「あなた」から引き継がれ、
+       主人公（支える側）に「走行不可・移動は支え必要」が付いた。
+     ①空白・「・」で区切られた登録名の一部（姓だけ・名だけ）も、その人の名前として照合する。一意に決まるとき（ほかの人の名前の一部・全体と同じでない）だけ。
+       漢字に続く・漢字が続く位置は数えない（久我山 等）。1 字の部分は、後ろが助詞・敬称のときだけ（「遥か」は数えない）。
+     ②「彼・彼女」を含む名前の無い文は、主人公へ引き継がない（直前の行為者が主人公なら誰にも渡さない）。
+       「あなた」の印がある文でも、「あなたは／が／も」か「あなたの＋体の部位」が無ければ主人公にしない（彼は…あなたの方へ差し出した）。 */
+  function nameOn850(){ return ls('v292DfixF850NAMEOff') !== '1'; }
+  var PRON850 = /彼(?!方|岸|我|是|此)/;
+  var NM_KANJI = /[一-龥々〆ヵヶ]/;
+  var NM_TAIL1 = /^(?:さん|ちゃん|くん|君|様|殿|先輩|が|は|の|に|を|も|と|へ|や|、|。|！|？|…|―|\s|　|$)/;
+  function aliasTable850(names){
+    var cnt = {}, own = {}, full = {};
+    names.forEach(function(n){ if (n) full[n] = 1; });
+    names.forEach(function(n){
+      if (!n) return;
+      var ps = String(n).split(/[\s　・･]+/).filter(function(x){ return !!x; });
+      if (ps.length < 2) return;
+      var seenP = {};
+      ps.forEach(function(x){ if (seenP[x]) return; seenP[x] = 1; cnt[x] = (cnt[x] || 0) + 1; own[x] = n; });
+    });
+    var out = [];
+    Object.keys(cnt).forEach(function(x){
+      if (cnt[x] !== 1 || full[x]) return;
+      var dup = false; names.forEach(function(n){ if (n && n !== own[x] && String(n).indexOf(x) >= 0) dup = true; });   /* ほかの人の名前に含まれる部分は使わない */
+      if (!dup) out.push({ a: x, n: own[x] });
+    });
+    return out;
+  }
+  function aliasHits850(sent, aliases, hits){
+    aliases.forEach(function(al){
+      var at = sent.indexOf(al.a);
+      while (at >= 0){
+        var e = at + al.a.length, pv = at > 0 ? sent.charAt(at - 1) : '', nx = sent.charAt(e);
+        var ok = !(pv && NM_KANJI.test(pv)) && !(nx && NM_KANJI.test(nx));
+        if (ok && al.a.length === 1 && !NM_TAIL1.test(sent.slice(e))) ok = false;
+        if (ok) for (var i = 0; i < hits.length; i++){ var h = hits[i], he = h.at + (h.l || h.n.length); if (at < he && e > h.at){ ok = false; break; } }   /* 登録名の全体と重なる所は数えない */
+        if (ok) hits.push({ at: at, n: al.n, l: al.a.length });
+        at = sent.indexOf(al.a, e);
+      }
+    });
+  }
+  function heroOwnsPron850(sent, src){
+    var mk = (src === 'player') ? '(?:あなた|主人公|自分)' : '(?:あなた|主人公)';
+    return new RegExp(mk + '(?:は|が|も)|' + mk + 'の(?:右|左|両|片)?(?:' + A_BODYW + ')').test(sent);
+  }
   function attributeH(text, hero, others, push, src){
     var names = [hero].concat(others);
     var useB = f333bOn();
+    var nm5d = nameOn850(), aliases = nm5d ? aliasTable850(names) : [];   /* ★F414FIX1 5-D */
     str(text).split(/\n+/).forEach(function(para){
       var actor = null, seenB = {};
       para.split('。').map(function(x){ return x.trim(); }).filter(function(x){ return !!x; }).forEach(function(sent){
@@ -277,9 +327,12 @@
           at = sent.indexOf(n);
           while (at >= 0){ hits.push({ at: at, n: n }); at = sent.indexOf(n, at + n.length); }
         }
+        if (nm5d && aliases.length) aliasHits850(sent, aliases, hits);   /* ★F414FIX1 5-D ① */
         if (!hits.length){
           var mark = (src === 'player') ? HERO_MARK_P929 : HERO_MARK_N929;
-          if (mark.test(sent)){ push(hero, sent); actor = hero; if (useB) seenB[hero] = 1; return; }
+          var pron = nm5d && PRON850.test(sent);   /* ★F414FIX1 5-D ② */
+          if (mark.test(sent) && (!pron || heroOwnsPron850(sent, src))){ push(hero, sent); actor = hero; if (useB) seenB[hero] = 1; return; }
+          if (pron && actor === hero){ actor = null; return; }   /* 「彼・彼女」の文は主人公へ引き継がない（safe miss） */
           if (src === 'narr' && actor){
             /* ★F333b d): 拘束・けがの語を含む文は、段落にそれまで出た人物が 1 人だけのときだけ引き継ぐ */
             if (useB && B_TOK1.test(sent) && Object.keys(seenB).length > 1){ _f333bStat.carryAbstain++; return; }
@@ -287,7 +340,7 @@
           }
           return;                                   /* actor 不明 = safe miss */
         }
-        if (useB){ hits.forEach(function(h){ seenB[h.n] = 1; }); bPossessorInjury(sent, names, push); }
+        if (useB){ hits.forEach(function(h){ seenB[h.n] = 1; }); bPossessorInjury(sent, names, push, aliases); }
         hits.sort(function(x, y){ return x.at - y.at; });
         if (!off934()){
           attrFrag934(sent, hits, push);
@@ -445,11 +498,18 @@
     return out;
   }
   /* pre の終わり 10 字以内に、別の人物の「Yの／Yが／Yは／Yも」があるか（Yの隣・Yの前 などの場所は除く） */
+  /* ★F414FIX1 5-D: F333a の持ち主の判定も、姓だけ・名だけの呼び方を同じ人として扱う（shadowOfA の間だけ。kill v292DfixF850NAMEOff で従来どおり）。
+     実測: 「久我は右腕を骨折して…」の主語「久我」が本人と読まれず 'object' として骨折の語が外れた（登録名に空白がある人は、全体で書かれても主語は「宗一郎」しか取れない）。 */
+  var _al850 = null;   /* { 登録名: [姓・名 …] }（shadowOfA の中だけ） */
+  function al850(n){ return (_al850 && n && _al850[n]) || []; }
+  function selfName850(noun, owner){ if (!owner || !noun) return false; if (noun.indexOf(owner) === 0) return true; var a = al850(owner); for (var i = 0; i < a.length; i++){ if (noun === a[i]) return true; } return false; }
+  function lastAl850(t, a){ var k = t.lastIndexOf(a); while (k >= 0){ var pv = k > 0 ? t.charAt(k - 1) : '', nx = t.charAt(k + a.length); if (!(pv && NM_KANJI.test(pv)) && !(nx && NM_KANJI.test(nx)) && (a.length > 1 || NM_TAIL1.test(t.slice(k + 1)))) return k; k = k > 0 ? t.lastIndexOf(a, k - 1) : -1; } return -1; }
   function aOtherNear(pre, owner, names, withWo, bPred){
     var best = null;
-    for (var i = 0; i < names.length; i++){ var n = names[i]; if (!n) continue; var k = pre.lastIndexOf(n); if (k >= 0 && (!best || k > best.at)) best = { n: n, at: k }; }
+    for (var i = 0; i < names.length; i++){ var n = names[i]; if (!n) continue; var k = pre.lastIndexOf(n); if (k >= 0 && (!best || k > best.at)) best = { n: n, at: k };
+      var al = al850(n); for (var j = 0; j < al.length; j++){ var ka = lastAl850(pre, al[j]); if (ka >= 0 && (!best || ka > best.at)) best = { n: n, at: ka, l: al[j].length }; } }
     if (!best || best.n === owner) return false;
-    var after = pre.slice(best.at + best.n.length);
+    var after = pre.slice(best.at + (best.l || best.n.length));
     if (after.length > 11) return false;
     var c = after.charAt(0);
     if (c === 'の'){
@@ -463,11 +523,11 @@
   }
   function aIsSelfNoun(noun, owner){
     if (!noun) return false;
-    if (owner && noun.indexOf(owner) === 0) return true;
+    if (selfName850(noun, owner)) return true;   /* ★F414FIX1 5-D（別名が無ければ従来と同じ） */
     return A_SELF.test(noun) || A_BODY.test(noun);
   }
   function aOtherName(noun, owner, names){
-    for (var i = 0; i < names.length; i++){ var n = names[i]; if (n && n !== owner && noun.indexOf(n) === 0) return n; }
+    for (var i = 0; i < names.length; i++){ var n = names[i]; if (n && n !== owner && (noun.indexOf(n) === 0 || al850(n).indexOf(noun) >= 0)) return n; }
     return null;
   }
   function aSubject(pre){
@@ -498,7 +558,7 @@
     /* 動詞を重ねて他人を修飾する形（負傷して倒れている剛／縛られて震える美羽） */
     if (voice !== 'active'){
       for (var ni = 0; ni < names.length; ni++){ var nm = names[ni]; if (!nm || nm === owner) continue;
-        var k2 = tail.indexOf(nm); if (k2 < 1 || k2 > 13) continue;
+        var k2 = tail.indexOf(nm); al850(nm).forEach(function(a){ var q = tail.indexOf(a); if (q >= 1 && (k2 < 1 || q < k2)) k2 = q; }); if (k2 < 1 || k2 > 13) continue;
         var mid = tail.slice(0, k2); if (/[、。がはをに]/.test(mid)) continue;
         if (/[たる]$/.test(mid)) return 'other'; }
     }
@@ -508,7 +568,7 @@
       var noun = (tail.slice(am[0].length).match(/^[一-龥々ァ-ヶーA-Za-z]{1,8}/) || [''])[0];
       var viaNo = (am[1] === '' && am[2] === 'の');
       /* ★F333b c): 能動の語が体の語を修飾（吊り上げる腕・締め上げる手）= その腕は加える側のもの */
-      if (voice === 'active' && !viaNo && A_BODY.test(noun) && f333bOn() && !(owner && (pre.indexOf(owner + 'の') >= 0 || pre.indexOf(owner + 'を') >= 0)) && !/自分(?:の|を)|己(?:の|を)/.test(pre)){ _f333bStat.agentCut++; return 'agent'; }
+      if (voice === 'active' && !viaNo && A_BODY.test(noun) && f333bOn() && !(owner && [owner].concat(al850(owner)).some(function(o){ return pre.indexOf(o + 'の') >= 0 || pre.indexOf(o + 'を') >= 0; })) && !/自分(?:の|を)|己(?:の|を)/.test(pre)){ _f333bStat.agentCut++; return 'agent'; }
       if (aIsSelfNoun(noun, owner) || A_STATE_NOUN.test(noun)) return null;
       if (aOtherName(noun, owner, names)) return 'other';
       if (viaNo && nounTok){ return A_PERSON.test(noun) ? 'other' : null; }   /* 拘束の痛み・出血の量 = 本人のこと */
@@ -523,8 +583,8 @@
       if (f333bOn()){
         /* ★F333b c): 主語が本人の能動 = 本人は加える側（目的語が本人＝名前・自分 のときだけ残す） */
         var bsj = aSubject(pre);
-        if (bsj && (bsj === owner || (owner && bsj.indexOf(owner) === 0) || A_SELF.test(bsj))
-            && !(obj && ((owner && obj.indexOf(owner) === 0) || /^(自分|己)/.test(obj)))){ _f333bStat.agentCut++; return 'agent'; }
+        if (bsj && (bsj === owner || selfName850(bsj, owner) || A_SELF.test(bsj))
+            && !(obj && (selfName850(obj, owner) || /^(自分|己)/.test(obj)))){ _f333bStat.agentCut++; return 'agent'; }
       }
       if (!obj) return null;                       /* 相手が書かれていない能動 = 判断しない（残す） */
       if (aIsSelfNoun(obj, owner)) return null;    /* 蓮を／首を 締め上げる */
@@ -548,7 +608,7 @@
         /* ★F333b b): 未遂（放しかけ）と、本人が主語の「手を離した／目を離した」は解放ではない */
         if (/^(?:かけ|かか)/.test(tail)){ _f333bStat.relRejected++; return false; }
         var bs = (tok === 'ほどい') ? null : aSubject(pre);    /* 本人が縄をほどいた は解放のまま */
-        if (bs && (bs === owner || (owner && bs.indexOf(owner) === 0) || A_SELF.test(bs))){ _f333bStat.relRejected++; return false; }
+        if (bs && (bs === owner || selfName850(bs, owner) || A_SELF.test(bs))){ _f333bStat.relRejected++; return false; }
       }
       var obj = aObject(pre);
       if (tok === 'ほどい') return !obj || aIsSelfNoun(obj, owner) || A_BOND.test(obj);
@@ -608,6 +668,9 @@
     var src = store || {};
     var names = [heroName()].concat(otherNames());
     Object.keys(overlay || {}).forEach(function(n){ if (names.indexOf(n) < 0) names.push(n); });
+    _al850 = null;   /* ★F414FIX1 5-D */
+    if (nameOn850()){ var alT = aliasTable850(names); if (alT.length){ _al850 = {}; alT.forEach(function(x){ (_al850[x.n] = _al850[x.n] || []).push(x.a); }); } }
+    try {
     function clean(n, sTxt, oTxt){
       var rs = aClean(sTxt, n, names), ro = (oTxt != null) ? aClean(oTxt, n, names) : null;
       var sCut = -1, oCut = -1;
@@ -638,6 +701,7 @@
     }
     _f333aLast = log;
     return { out: out, changed: changed };
+    } finally { _al850 = null; }
   }
 
   /* ---- ラップ順の保証 ------------------------------------------------

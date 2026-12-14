@@ -217,13 +217,19 @@
   function scanPart(clause, reSrc, cb){
     var re = new RegExp(reSrc, 'g'), m;
     while ((m = re.exec(clause))){
-      var side = m[1] || '', word = m[2], part = side + word;
+      var side = (reSrc === ARM_RE5B) ? String(m[1] || '').replace(/(側の|の)$/, '') : (m[1] || ''), word = m[2], part = side + word;   /* ★F414FIX1 5-B: 「右の」→「右」 */
       var ctx = localCtxComma(clause, m.index, m[0].length);
       cb(part, ctx, m.index);   /* ★FRZ1: 3 番目に位置（従来の cb は無視＝挙動同じ） */
       if (re.lastIndex === m.index) re.lastIndex++;   // ゼロ幅ループ回避
     }
   }
   var ARM_RE = '(左|右|両)?(腕|手首|手|拳|肘)';
+  /* ★F414FIX1 5-B（2026-12-14・GPT #FUN1-91 R4・kill: localStorage v292DfixF414SIDEOff='1' で従来と同じ・毎回評価）:
+     規則 A の部位の前に「左の・右側の・両の」「前・上・二の」を許し、出力の部位名に左右と「前腕・手のひら」を残す。
+     実測（A2-RESTRAIN1 の判定 P2/P5 C1）: 傷「左前腕の骨折」で、左右と「前」が落ちて「腕使用不可」（両腕に読める）。
+     出力は「左前腕使用不可」「両手のひらの細かい作業が乱れる」（「の」「側の」は名前から落とす）。左右の無い同じ部位の同じ制約は、左右のある方だけ残す。 */
+  function sideOn(){ try { return localStorage.getItem('v292DfixF414SIDEOff') !== '1'; } catch(e){ return true; } }
+  var ARM_RE5B = '((?:左|右|両)(?:の|側の)?)?((?:前|上|二の)?腕|手首|手のひら|手の平|掌|手|拳|肘)';
   var LEG_RE = '(左|右|両)?(太もも|ふくらはぎ|足首|脚|足|膝)';
   /* ★CONS2（2026-11-16・SMOKE9 E1・kill: localStorage v292DfixEYE1Off='1'／v292DfixLEG1Off='1' で従来と同じ・毎回評価）:
      EYE1: 規則 D（視覚）の「目」は、語の頭か「の・が・は・も・で・、・両・片・右・左・涙」の後のときだけ数える。E1-OFF T2: fix850 が T1 本文「天井の木目がぼやけて映る」を
@@ -254,33 +260,37 @@
     var mindText    = keepClauses(kokoro + '。' + karada).join('。'); // こころ系
     var cons = [], seen = {};
     function add(rank, text){ if (seen[text]) return; seen[text] = 1; cons.push({ rank: rank, text: text }); }
+    var f5b = sideOn(), armAdds = [], hitNow = false, partHit = [];   /* ★F414FIX1: 5-B の左右つきの部位／5-A の「部位の規則が当たった節」 */
+    function addP(rank, text){ hitNow = true; add(rank, text); }      /* 規則 A・B・D・E の追加（5-A の判定に使う。add と同じ動き） */
+    function addArm(rank, part, suffix){ var side = (/^(左|右|両)/.exec(part) || [''])[0]; armAdds.push({ rank: rank, side: side, base: part.slice(side.length), text: part + suffix }); addP(rank, part + suffix); }
     var frz = !offFRZ1();   /* ★FRZ1 */
     var kizuLeg = frz && keepClauses(kizu).some(function(c){ return new RegExp(legRE()).test(c) && !LIGHT.test(c); });   /* ★LEG1 */
     function physFRZ1(t){ return INJ_FRZ1.test(t) || PHYS_FRZ1.test(t); }
 
-    bodyClauses.forEach(function(cl){
+    bodyClauses.forEach(function(cl, ci){
+      hitNow = false;   /* ★F414FIX1 5-A */
       // ---- A: 腕/手 → 不能=使用不可 / 裂傷=細かい作業が乱れる(G-1/G-2 部位ローカル) ----
-      scanPart(cl, ARM_RE, function(part, ctx, at){
+      scanPart(cl, f5b ? ARM_RE5B : ARM_RE, function(part, ctx, at){   /* ★F414FIX1 5-B */
         if (frz && otherOwnerFRZ1(cl, at, name)) return;   /* ★FRZ1: 「Xの腕」は X のもの */
-        if (DISABLE.test(ctx)){ if (!(arm2On() && !DIS_NOFREEZE_A2.test(ctx) && !INJ_FRZ1.test(bodyClauses.join('。')) && !keepClauses(kizu).join('').trim())) add(1, part + '使用不可'); }   /* ★ARM2: 「動かない」だけ・負傷の語なし・傷の欄も空 → 作らない */
-        else if (WOUND.test(ctx) && !LIGHT.test(ctx)) add(1.5, part + 'の細かい作業が乱れる');
+        if (DISABLE.test(ctx)){ if (!(arm2On() && !DIS_NOFREEZE_A2.test(ctx) && !INJ_FRZ1.test(bodyClauses.join('。')) && !keepClauses(kizu).join('').trim())) addArm(1, part, '使用不可'); }   /* ★ARM2: 「動かない」だけ・負傷の語なし・傷の欄も空 → 作らない */
+        else if (WOUND.test(ctx) && !LIGHT.test(ctx)) addArm(1.5, part, 'の細かい作業が乱れる');
       });
       // ---- B: 脚/足/膝 → 明示不能=走行不可 / 裂傷=移動が鈍い ----
       if (/(立てな|歩けな|荷重(が|に|)(かけ|できな|耐え))/.test(cl)){
-        if (!frz || physFRZ1(cl) || kizuLeg || /荷重/.test(cl)) add(2, '走行不可・移動は支え必要');
-        else if (FREEZE_FRZ1.test(cl)) add(6, t6F1());   /* ★FRZ1: 腰が抜けて立てない＝恐怖 ／ ★FEAR1 C: 平易な文言 */
+        if (!frz || physFRZ1(cl) || kizuLeg || /荷重/.test(cl)) addP(2, '走行不可・移動は支え必要');
+        else if (FREEZE_FRZ1.test(cl)) addP(6, t6F1());   /* ★FRZ1: 腰が抜けて立てない＝恐怖 ／ ★FEAR1 C: 平易な文言 */
       }
       scanPart(cl, legRE(), function(part, ctx, at){   /* ★LEG1 */
         if (frz){   /* ★FRZ1: 走行不可はけががあるときだけ */
           if (otherOwnerFRZ1(cl, at, name)) return;
           var hard = /(折れ|骨折|潰れ|切断|貫通)/.test(ctx), spr = SPRAIN_FRZ1.test(ctx);
-          if (hard || (spr && !MILD_FRZ1.test(ctx)) || (DISABLE.test(ctx) && (physFRZ1(ctx) || kizuLeg))) add(2, '走行不可・移動は支え必要');
-          else if (((WOUND.test(ctx) || (leg1On() && CUT_L1.test(ctx.slice(Math.max(0, ctx.indexOf(part)))) && SEV_L2.test(bodyClauses.join('。')) && !LIGHT_L2.test(ctx))) && !LIGHT.test(ctx)) || spr) add(2.5, '移動が鈍い');   /* ★LEG1（r2: 重さの手がかりがあり浅い傷でないときだけ） */
-          else if (DISABLE.test(ctx) && FREEZE_FRZ1.test(cl)) add(6, t6F1());   /* ★FEAR1 C */
+          if (hard || (spr && !MILD_FRZ1.test(ctx)) || (DISABLE.test(ctx) && (physFRZ1(ctx) || kizuLeg))) addP(2, '走行不可・移動は支え必要');
+          else if (((WOUND.test(ctx) || (leg1On() && CUT_L1.test(ctx.slice(Math.max(0, ctx.indexOf(part)))) && SEV_L2.test(bodyClauses.join('。')) && !LIGHT_L2.test(ctx))) && !LIGHT.test(ctx)) || spr) addP(2.5, '移動が鈍い');   /* ★LEG1（r2: 重さの手がかりがあり浅い傷でないときだけ） */
+          else if (DISABLE.test(ctx) && FREEZE_FRZ1.test(cl)) addP(6, t6F1());   /* ★FEAR1 C */
           return;
         }
-        if (DISABLE.test(ctx) || /(折れ|骨折|潰れ|切断|貫通)/.test(ctx)) add(2, '走行不可・移動は支え必要');
-        else if (WOUND.test(ctx) && !LIGHT.test(ctx)) add(2.5, '移動が鈍い');
+        if (DISABLE.test(ctx) || /(折れ|骨折|潰れ|切断|貫通)/.test(ctx)) addP(2, '走行不可・移動は支え必要');
+        else if (WOUND.test(ctx) && !LIGHT.test(ctx)) addP(2.5, '移動が鈍い');
       });
       // ---- C: 出血(継続/重症) → 長い行動で意識が揺らぐ(部位非依存・節内でOK) ----
       if (/(大量|多量|止まらな)[^。]{0,6}出血|出血[^。]{0,8}(止まらな|止まって(い|)ない|続い|続く|ひど|激し)|血だまり|失血|大量出血/.test(cl)){
@@ -288,14 +298,21 @@
       }
       // ---- D: 視覚 → 距離感・精密動作の低下 ----
       if (eye1On() ? EYE_D1.test(cl) : /(目|眼|視界)[^。]{0,8}(失|見えな|潰|塞が|血で|かすん|ぼやけ|霞ん)/.test(cl)){   /* ★EYE1 */
-        add(4, '距離感・精密動作の低下');
+        addP(4, '距離感・精密動作の低下');
       }
       // ---- E: 発話(喉/首/肺/胸の重損) → 長い台詞不可。手首/足首の「首」は除外 ----
       var hasNeck = /(喉|肺|胸)/.test(cl) || /(?:^|[^手足])首/.test(cl);
       if (hasNeck && /(潰|貫|裂傷|絞ま|塞が)/.test(cl) && !/(小さ|浅)/.test(cl)){
-        add(5, '長い台詞不可(短い発話のみ)');
+        addP(5, '長い台詞不可(短い発話のみ)');
       }
+      partHit[ci] = hitNow;   /* ★F414FIX1 5-A: この節は部位の規則（A・B・D・E）が当たった */
     });
+    if (f5b && armAdds.length){   /* ★F414FIX1 5-B: 左右のある同じ部位・同じ重さがあれば、左右の無い方を外す（からだ「手のひらの皮が裂け」＋傷「両の手のひらの裂傷」） */
+      armAdds.forEach(function(e){
+        if (e.side || !armAdds.some(function(f){ return f.side && f.base === e.base && f.rank === e.rank; })) return;
+        for (var k = cons.length - 1; k >= 0; k--){ if (cons[k].text === e.text){ cons.splice(k, 1); delete seen[e.text]; } }
+      });
+    }
     // ---- F: こころ由来 → 即応・機転は出ない(型B/C) ----
     var st3 = !offST3();   /* ★STATE3 */
     if (st3 ? ruleF_ST3(kokoro, karada) : /(解離|現実感が(薄|な)|頭が真っ白|凍りつ|固ま|震えが止ま|身がすく)/.test(mindText)){
@@ -305,14 +322,34 @@
     //   重傷(重傷・深手・深い傷・骨折・出血・意識朦朧 等)→ 動作1行+発話1行まで(短い発話のみ・鋭い戦術判断なし)。
     //   強い恐怖(恐怖・怯え・パニック 等)→ 1行。既存の3件/人・ブロック上限は不変。
     if (!widenOff()){
-      var serious = bodyClauses.some(function(cl){
-        return /(重傷|重体|致命|瀕死|深手|深い傷|深く(刺|切|斬|えぐ|抉|裂)|骨折|出血|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/.test(cl) &&
-               !LIGHT.test(cl) && !/(少量|わずか|微量|滲|にじ)/.test(cl) &&
-               !/(治|癒|完治|回復|止ま|塞が|(て|で)(い)?ない|なかった|無い)/.test(cl.replace(/止まらな(い|く)/g, ''));
+      /* ★F414FIX1 5-A（2026-12-14・GPT #FUN1-91 R4・kill は既存の v292Dfix414WidenOff='1'＝widen 全体を止める）:
+           widen は、部位の規則（A・B・D・E）が当たらなかった節にだけ使う（部位の分かる傷は部位の規則が正しく扱う）。
+           意識の低下・重体・瀕死の語は全身のことなので、部位の規則が当たった節でも数える。
+           「長い台詞不可」は、喉・首・胸・肺のけが（同じ読点の区切りにけがの語）か、意識の語があるときだけ。
+           実測（A2-RESTRAIN1 の判定 31 件のうち 24 件）: 掌の切り傷・前腕の骨折に「動きは小さく遅い」「長い台詞不可」。
+         ★F414FIX1 5-C（kill: localStorage v292DfixF414BLEEDOff='1' で従来の語）:
+           裸の「出血」は重傷の語にしない（重い出血＝大量・止まらない 等は既存の規則 C）。ただし喉・首・胸・肺・腹のけがの出血は残す。
+           除外の語に「少し・軽く」を足す。 */
+      var bleedOn = (function(){ try { return localStorage.getItem('v292DfixF414BLEEDOff') !== '1'; } catch(e){ return true; } })();
+      var SER_W = bleedOn ? /(重傷|重体|致命|瀕死|深手|深い傷|深く(刺|切|斬|えぐ|抉|裂)|骨折|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/
+                          : /(重傷|重体|致命|瀕死|深手|深い傷|深く(刺|切|斬|えぐ|抉|裂)|骨折|出血|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/;
+      var EXC_W = bleedOn ? /(少量|わずか|微量|滲|にじ|少し|軽く)/ : /(少量|わずか|微量|滲|にじ)/;
+      var WHOLE_W = /(重体|瀕死|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/;
+      var CONSC_W = /(意識|朦朧|もうろう|気が遠|気を失|失神)/;
+      var vitalInj = function(cl, re){ return String(cl).split(/[、，]/).some(function(sg){ return re.test(sg) && (INJ_FRZ1.test(sg) || /(切|裂|斬|刺|撃|貫|潰|抉|えぐ|絞)/.test(sg)); }); };   /* 同じ読点の区切りに部位とけがの語 */
+      var TALKP_W = /(喉|肺|胸|(?:^|[^手足])首)/, VITALP_W = /(喉|肺|胸|腹|(?:^|[^手足])首)/;
+      var serious = false, talk = false;
+      bodyClauses.forEach(function(cl, ci){
+        var trig = SER_W.test(cl) || (bleedOn && /出血/.test(cl) && vitalInj(cl, VITALP_W));
+        if (!(trig && !LIGHT.test(cl) && !EXC_W.test(cl) &&
+              !/(治|癒|完治|回復|止ま|塞が|(て|で)(い)?ない|なかった|無い)/.test(cl.replace(/止まらな(い|く)/g, '')))) return;
+        if (partHit[ci] && !WHOLE_W.test(cl)) return;   /* 5-A: 部位の規則が扱った節 */
+        serious = true;
+        if (vitalInj(cl, TALKP_W) || CONSC_W.test(cl)) talk = true;
       });
       if (serious){
         add(3.5, '動きは小さく遅い(激しい連続行動は不可)');
-        add(5, '長い台詞不可(短い発話のみ)');
+        if (talk) add(5, '長い台詞不可(短い発話のみ)');
       }
       var fearSrc = mindText;   /* ★STATE3 1c: 古い こころ・からだ は使わない／抑えた・軽い恐怖の言い方は外す */
       if (st3){ var koS = staleF_ST3(name, entry, 'ko') ? '' : kokoro, kaS = staleF_ST3(name, entry, 'ka') ? '' : karada; fearSrc = fearText_ST3(keepClauses(koS + '。' + kaS).join('。')); }
