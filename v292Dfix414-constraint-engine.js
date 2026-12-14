@@ -187,13 +187,25 @@
   }
 
   // 文→逆接節に割り、回復節を除いた「残る節」の配列(G-3)。
+  /* ★F414FIX1b（GPT #93 Q3・kill は v292DfixF414BLEEDOff='1'＝従来どおり回復の節を丸ごと外す）:
+     回復の節（「右手の傷は治った、腹を深く刺された」）を丸ごと外すと、同じ節の別の部位の重傷まで消えた。
+     読点で区切り、回復の区切りがすべて部位を書いていて、それと違う部位を書いた区切りだけを残す（部位の無い回復＝同じ傷かもしれない→従来どおり全部外す）。 */
+  function f1bOn(){ try { return localStorage.getItem('v292DfixF414BLEEDOff') !== '1'; } catch(e){ return true; } }
+  function partsF1b(sg){ return String(sg).match(/(?:左|右|両)?(?:手のひら|手の平|掌|手首|足首|前腕|脇腹|手|腕|足|脚|膝|腿|脛|指|胸|腹|喉|首|頭|額|顔|目|背中|背|肩|腰)/g) || []; }
   function keepClauses(rawText){
     var kept = [];
     splitSentences(rawText).forEach(function(sent){
       splitClauses(sent).forEach(function(cl){
         cl = String(cl || '').trim();
         if (!cl) return;
-        if (isRecoveryClause(cl)) return;
+        if (isRecoveryClause(cl)){
+          if (!f1bOn()) return;
+          var sub = cl.split(/[、，]/).map(function(x){ return x.trim(); }).filter(function(x){ return !!x; });
+          var isR = sub.map(isRecoveryClause), rp = [];
+          for (var q = 0; q < sub.length; q++){ if (!isR[q]) continue; var pq = partsF1b(sub[q]); if (!pq.length) return; rp = rp.concat(pq); }
+          sub.forEach(function(sg, q){ if (isR[q]) return; var pi = partsF1b(sg); if (pi.length && !pi.some(function(x){ return rp.indexOf(x) >= 0; })) kept.push(sg); });
+          return;
+        }
         kept.push(cl);
       });
     });
@@ -333,16 +345,37 @@
       var bleedOn = (function(){ try { return localStorage.getItem('v292DfixF414BLEEDOff') !== '1'; } catch(e){ return true; } })();
       var SER_W = bleedOn ? /(重傷|重体|致命|瀕死|深手|深い傷|深く(刺|切|斬|えぐ|抉|裂)|骨折|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/
                           : /(重傷|重体|致命|瀕死|深手|深い傷|深く(刺|切|斬|えぐ|抉|裂)|骨折|出血|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/;
-      var EXC_W = bleedOn ? /(少量|わずか|微量|滲|にじ|少し|軽く)/ : /(少量|わずか|微量|滲|にじ)/;
+      /* ★F414FIX1b（2026-12-14・GPT #FUN1-92・kill は同じ v292DfixF414BLEEDOff='1'＝5-C ごと F414FIX1 の kill 時と同じ）:
+           重要部位（喉・首・胸・肺・腹）の判定のけがの語を、貫く・深い傷の語に絞る（刺・撃・貫・切り裂・裂け・裂傷・斬・抉・潰・絞・深）。
+           同じ読点の区切りに 軽・浅・小さ・かすり・擦り があれば数えない。打撲・傷・出血の語だけでは数えない。除外の語に「軽い・軽め」。
+           実測（node vm）: 「胸から出血」「胸に打撲・出血」「胸に軽い切り傷・出血」で 遅い＋台詞不可、「腹から出血」で 遅い が付いていた。 */
+      var EXC_W = bleedOn ? /(少量|わずか|微量|滲|にじ|少し|軽く|軽い|軽め)/ : /(少量|わずか|微量|滲|にじ)/;
       var WHOLE_W = /(重体|瀕死|意識[がは]?(朦朧|もうろう|遠の|混濁|薄)|朦朧|もうろう)/;
       var CONSC_W = /(意識|朦朧|もうろう|気が遠|気を失|失神)/;
-      var vitalInj = function(cl, re){ return String(cl).split(/[、，]/).some(function(sg){ return re.test(sg) && (INJ_FRZ1.test(sg) || /(切|裂|斬|刺|撃|貫|潰|抉|えぐ|絞)/.test(sg)); }); };   /* 同じ読点の区切りに部位とけがの語 */
+      var vitalInj = bleedOn
+        ? function(cl, re){ return String(cl).split(/[、，・]/).some(function(sg){ return re.test(sg) && /(刺|撃|貫|切り裂|裂か|裂け|裂傷|斬|抉|えぐ|潰|絞|深)/.test(sg) && !/(軽|浅|小さ|かすり|掠り|擦り)/.test(sg); }); }   /* ★F414FIX1b（区切りは 、，・） */
+        : function(cl, re){ return String(cl).split(/[、，]/).some(function(sg){ return re.test(sg) && (INJ_FRZ1.test(sg) || /(切|裂|斬|刺|撃|貫|潰|抉|えぐ|絞)/.test(sg)); }); };   /* F414FIX1（kill 時）: 同じ読点の区切りに部位とけがの語 */
       var TALKP_W = /(喉|肺|胸|(?:^|[^手足])首)/, VITALP_W = /(喉|肺|胸|腹|(?:^|[^手足])首)/;
       var serious = false, talk = false;
       bodyClauses.forEach(function(cl, ci){
-        var trig = SER_W.test(cl) || (bleedOn && /出血/.test(cl) && vitalInj(cl, VITALP_W));
-        if (!(trig && !LIGHT.test(cl) && !EXC_W.test(cl) &&
-              !/(治|癒|完治|回復|止ま|塞が|(て|で)(い)?ない|なかった|無い)/.test(cl.replace(/止まらな(い|く)/g, '')))) return;
+        var RECOV_W = /(治|癒|完治|回復|止ま|塞が|(て|で)(い)?ない|なかった|無い)/;
+        var trig, recov = RECOV_W.test(cl.replace(/止まらな(い|く)/g, ''));
+        if (bleedOn){   /* ★F414FIX1b: 判定は 、，・ の区切りごと。軽い・少し 等の除外はその区切りだけ（「胸に軽い切り傷、腹を深く刺された」の深い刺し傷を消さない）。
+                           回復の語は、その区切りと、部位が書かれていないか同じ部位の区切りだけを打ち消す（「右手の傷は治った、腹を深く刺された」の腹は残す）。
+                           出血は、その区切り自体が重要部位の深い傷か、部位の書かれていない出血が同じ節の重要部位の深い傷に続くときだけ（「胸に傷、指から出血」は結ばない）。 */
+          var segs = String(cl).split(/[、，・]/), segOK = function(sg){ return !LIGHT.test(sg) && !EXC_W.test(sg); };
+          var partsOf = partsF1b;
+          var rec = segs.map(function(sg){ return RECOV_W.test(sg.replace(/止まらな(い|く)/g, '')); });
+          var cancel = function(i){ if (rec[i]) return true; var pi = partsOf(segs[i]);
+            return segs.some(function(sg, j){ if (j === i || !rec[j]) return false; var pj = partsOf(sg); return !pj.length || pj.some(function(x){ return pi.indexOf(x) >= 0; }); }); };
+          var vSeg = function(sg){ return vitalInj(sg, VITALP_W); };
+          trig = segs.some(function(sg, i){ return SER_W.test(sg) && segOK(sg) && !cancel(i); }) ||
+                 segs.some(function(sg, i){ return /出血/.test(sg) && segOK(sg) && !cancel(i) && (vSeg(sg) || (!partsOf(sg).length && segs.some(vSeg))); });
+          if (!trig) return;
+        } else {
+          trig = SER_W.test(cl);
+          if (!(trig && !LIGHT.test(cl) && !EXC_W.test(cl) && !recov)) return;
+        }
         if (partHit[ci] && !WHOLE_W.test(cl)) return;   /* 5-A: 部位の規則が扱った節 */
         serious = true;
         if (vitalInj(cl, TALKP_W) || CONSC_W.test(cl)) talk = true;
