@@ -643,7 +643,15 @@
     if (P2 && np.length > 1 && segs.length && /[、，,]/.test(String(nw))) {   /* ★LEAN1PART: 実 AI の記録係は 1 つの値に「左前腕の骨折、右腕の古い傷からの出血」のように読点で複数の傷を書く（従来は部位が 2 つで丸ごと捨てていた）→ 読点で分けて 1 つずつ取り込む */
       var ps = String(nw).split(/[、，,]/).map(function(x){ return x.trim(); }).filter(Boolean);
       if (ps.length > 1 && ps.length <= 4) { var cur = String(old || ''), how = null; a2s.kSplit = (a2s.kSplit || 0) + 1;
-        ps.forEach(function(pc){ var r9 = a2Merge(cur, pc); if (r9) { cur = r9.v; how = (how === 'rep' || r9.how === 'rep') ? 'rep' : 'app'; } });
+        /* ★LEAN1FIX2（GPT #93 Q1・#95 Q1・kill は同じ v292DfixLEAN1PARTOff）: けがの語の無い区切り（「足を引きずっている」「指が動かない」「添え木で固定」＝補足）は別の傷にしない。
+           直前の傷の区切りにつないで 1 つの傷の文として残す（先頭の補足は次の傷へ）。取り込みの判定は傷の区切りだけで行い、足す・置き換える文には補足ごと書く（60 字を超えるなら補足を外す）。 */
+        var grp = [], pend = [];
+        ps.forEach(function(pc){ if (a2Tier(pc) || a2Kinds(pc).length) { grp.push({ h: pc, t: pend.concat([pc]) }); pend = []; } else if (grp.length) grp[grp.length - 1].t.push(pc); else pend.push(pc); });
+        if (pend.length) a2s.kSupp = (a2s.kSupp || 0) + pend.length;
+        grp.forEach(function(g){ var r9 = a2Merge(cur, g.h); if (!r9) return; var full = g.t.join('、'), v9 = r9.v;
+          if (full !== g.h) { var sg = v9.split('／'), ix = r9.how === 'app' ? sg.length - 1 : sg.lastIndexOf(g.h);
+            if (ix >= 0 && sg[ix] === g.h) { sg[ix] = full; var w9 = sg.join('／'); if (w9.length <= 60) { v9 = w9; a2s.kSuppKeep = (a2s.kSuppKeep || 0) + 1; } } }
+          cur = v9; how = (how === 'rep' || r9.how === 'rep') ? 'rep' : 'app'; });
         return how ? { v: cur, how: how } : null; } }
     if (!segs.length || np.length !== 1) return null;                  /* 新しい傷の部位が分からない・部位が 2 つ以上書かれている → 何もしない */
     var hit = -1, n2 = 0;
@@ -892,6 +900,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix1', recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix2', recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: function(v){ return partOn() ? a2PartsP(v) : a2Parts(v); }, partOn: partOn, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes }, recpres: { on: recpresOn, stats: function(){ return rp1; }, present: recPresent } };
 })();
