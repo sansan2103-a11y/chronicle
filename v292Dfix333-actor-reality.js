@@ -83,6 +83,25 @@
   function repairInstruction(states, violations){
     return '【行動裁定・書き直し】直前の描写は身体状態と矛盾していた（'+violations.join('；')+'）。\n' + authorityBlock(states) + '\nこれらの人物について身体的に不可能な成功を描かず、実際に可能な結果だけで同じ場面を描き直せ。他の人物や場面の流れ・緊張は保ってよい。';
   }
+  /* ★ROLE1A（20261214-role1a・GPT #FUN1-93 Q5・#94 条件付き GO・負傷の枝だけ・kill: localStorage v292Dfix333RoleOff='1'＝従来と同じ判定）:
+     従来は「負傷の人の名前」と「強い語」が同じ入力にあるだけで当たり、名前が主人公の行為の相手（手当て・抱き起こす 等）でも【行動裁定】の枠が付いた。
+     負傷だけの枝（拘束・両手不可の枝は変えない）で、名前のどの出現も「相手・持ち主・場所」の形（直後が を／に／の／へ／から／より／まで／で）のときだけ、その人を対象から外す。
+     使役・依頼（〜させる・もらう・頼む・〜てほしい・〜てくれ・〜ように）、受け身（〜に…される・〜の…に…される）、言葉で命じた相手（〜に…言う・叫ぶ）、「〜の左手が」の形、は・が・も・呼びかけ・と・や・続く語・判定できない形は、従来どおり（枠を付ける側）。
+     診断は件数だけ（人物名は持たない）: window.__v292Dfix333api.role1() */
+  function roleOff(){ try{ return localStorage.getItem('v292Dfix333RoleOff')==='1'; }catch(e){ return true; } }
+  var ROLE1={ checked:0, skipped:0 };
+  function objectOnly(text, nm){ try{
+    var t=String(text||''), e=String(nm).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), re=new RegExp(e+'(?:さん|ちゃん|くん|君|様|殿)?','g'), m, any=false;
+    while((m=re.exec(t))){ any=true; var r=t.slice(m.index+m[0].length);
+      if(/^[をに][^。！？!?」』]{0,24}?(?:させ|らせ|かせ|わせ|たせ|なせ|ばせ|ませ|がせ|もらう|もらっ|もらえ|もらお|頼|命じ|指示|任せ|お願い)/.test(r)) return false;   /* 使役・依頼＝その人が行為者 */
+      if(/^[をにの][^。！？!?」』]{0,30}?(?:[てで](?:ほしい|欲しい|ほし|くれ|くださ|下さ|もら|ちょうだい|頂戴|いただ|頂)|ように|よう(?:に)?(?:頼|言|命|求|伝|願))/.test(r)) return false;   /* r2（GPT #96 Q2）: 〜てほしい・〜てくれ・〜てもらう・〜ように＝その人に行動を求める入力は従来どおり */
+      if(/^(?:の[^をにへで。、！？!?」』]{1,8}?)?に[^。！？!?」』]{0,24}?(?:され|られ|[かがさたなばまらわ]れ(?:る|た|て|そう))/.test(r)) return false;   /* 受け身＝その人（の持ち物）が行為者 */
+      if(/^に[^。！？!?」』]{0,24}?(?:言|叫|告げ|怒鳴|囁|呼びかけ|命|指示|頼|促|合図|伝え|話)/.test(r)) return false;   /* 言葉で命じた相手 */
+      if(/^の[^をにへで。、！？!?」』]{1,8}?[がは]/.test(r)) return false;   /* 「リオの左手が」＝その人の体が主語 */
+      if(/^(?:を|に|の|へ|から|より|まで|で(?!は|も))/.test(r)) continue;   /* 相手・持ち主・場所 */
+      return false; }
+    return any; }catch(e2){ return false; } }
+  function role1Skip(text, nm){ if(roleOff()) return false; ROLE1.checked++; if(objectOnly(text, nm)){ ROLE1.skipped++; return true; } return false; }
   function inputAssertsImpossible(text, states){
     if(!text) return null;
     var verbs=/(引きちぎ|引き千切|振り切|脱出|完全に|一瞬で|貫く|貫いて|精密|正確に[^。]{0,4}(投|突|貫|狙)|両手で[^。]{0,6}(構|投|握)|新たな(武器|短刀|刃)|二本目|無視して|意に介さ|難なく|たやすく)/;
@@ -90,8 +109,8 @@
     var hit=[];
     Object.keys(states).forEach(function(nm){ var a=states[nm]; if(text.indexOf(nm)<0) return;
       if((a.restrained||a.freeHands===0) && verbs.test(text)) hit.push(nm);
-      else if(a.injured && injuryVerbs.test(text) && verbs.test(text)) hit.push(nm);
-      else if(a.injured && a.freeHands<2 && injuryVerbs.test(text)) hit.push(nm);
+      else if(a.injured && injuryVerbs.test(text) && verbs.test(text)){ if(!role1Skip(text, nm)) hit.push(nm); }   /* ★ROLE1A */
+      else if(a.injured && a.freeHands<2 && injuryVerbs.test(text)){ if(!role1Skip(text, nm)) hit.push(nm); }   /* ★ROLE1A */
     });
     return hit.length?hit:null;
   }
@@ -430,6 +449,6 @@
       return {total:arr.length, byScene:by};
     }catch(e){ return {err:e.message}; }
   }
-  window.__v292Dfix333api={ nameHit:nameHit, rel4Aug:rel4Aug, rel4:function(){ return { on: rel4On(), added: REL4.added, last: REL4.last, calls: REL4.calls, noText: REL4.noText, names: REL4.names, notSeen: REL4.notSeen||0 }; }, fgIso:function(){ return { on: fgIsoOn(), sid: fgSid()==='_'?'_':'(id)', hidden: fgHidden(fgSid()) }; }, compileActorStates:compileActorStates, validateAll:validateAll, authorityBlock:authorityBlock, foregroundBlock:foregroundBlock, selectForeground:selectForeground, analyzeEnsemble:analyzeEnsemble, classifyScene:classifyScene, qualStats:qualStats, mode:mode, _pending:function(){return pending;}, cp1Hook:'fg333-r6' };   /* ★bundle43-a r2 (GPT #127-LA §3): 受け口 fgStates333 を持つ版の印（CP1 はこれが無い fix333 と組み合わさると CP1 全体を OFF） */
+  window.__v292Dfix333api={ role1:function(){ return { on: !roleOff(), checked: ROLE1.checked, skipped: ROLE1.skipped }; }, objectOnly:objectOnly, nameHit:nameHit, rel4Aug:rel4Aug, rel4:function(){ return { on: rel4On(), added: REL4.added, last: REL4.last, calls: REL4.calls, noText: REL4.noText, names: REL4.names, notSeen: REL4.notSeen||0 }; }, fgIso:function(){ return { on: fgIsoOn(), sid: fgSid()==='_'?'_':'(id)', hidden: fgHidden(fgSid()) }; }, compileActorStates:compileActorStates, validateAll:validateAll, authorityBlock:authorityBlock, foregroundBlock:foregroundBlock, selectForeground:selectForeground, analyzeEnsemble:analyzeEnsemble, classifyScene:classifyScene, qualStats:qualStats, mode:mode, _pending:function(){return pending;}, cp1Hook:'fg333-r6' };   /* ★bundle43-a r2 (GPT #127-LA §3): 受け口 fgStates333 を持つ版の印（CP1 はこれが無い fix333 と組み合わさると CP1 全体を OFF） */
   try{ console.log(TAG,'loaded (v2/fix333h); mode=',mode()); }catch(e){}
 })();
