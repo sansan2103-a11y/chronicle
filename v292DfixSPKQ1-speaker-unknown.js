@@ -22,7 +22,7 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixSPKQ1) return;
-  var VER = 'spkq1-20261206-r5-opn1';
+  var VER = 'spkq1-20261214-crowd1';
   var ST = { turns: 0, unknown: 0, sfx: 0, flip: 0, guard: 0, kept: {}, why: {}, errors: 0 };
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function on() { return lsg('v292DfixSPKQ1Off') !== '1'; }
@@ -146,6 +146,7 @@
       var post1Subj = post1 ? h.firstSubject(post1, toks) : null;
       var post1IsX = !!(post1Subj && h.isFormOf(post1Subj, xf));
       if (post1IsX && new RegExp(SAYING).test(post1)) { out('keep', 'P5-x-saying-after'); continue; }
+      if (h.crowdA2 && h.crowdA2() && h.crowdCue(pre, castForms) && !h.crowdBlocked(post, castForms)) { out('unknown', 'C6-crowd-before'); continue; }   /* ★CROWD1（A2 だけ・kill v292DfixCROWD1Off）: 直前の文が群衆の声で、X の発話の根拠も直後の話者の節も無い → ??? */
       /* C1 台詞の中で X を呼んでいる・他人として指している */
       var hit = null;
       for (a = 0; a < xf.length && !hit; a++) {

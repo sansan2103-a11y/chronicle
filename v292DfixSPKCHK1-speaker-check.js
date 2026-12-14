@@ -28,7 +28,7 @@
 (function (root) {
   'use strict';
   if (!root || root.__v292DfixSPKCHK1) return;
-  var VER = 'spkchk1-20261122-r1';
+  var VER = 'spkchk1-20261214-crowd1';
   var ST = { turns: 0, flipped: 0, kept: {}, errors: 0, guard: 0 };
   function lsg(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function on() { return lsg('v292DfixSPKCHK1Off') !== '1'; }   /* 20261123: 全員 既定 ON（実 AI 10 本で誤った付け替え 0）。止めるのは kill v292DfixSPKCHK1Off='1' */
@@ -151,6 +151,30 @@
   /* =====================================================================
      analyze: 純関数。返り値 [{ci, act:'flip'|'keep', why, from, to}]
      ===================================================================== */
+  /* ★CROWD1（2026-12-14・GPT #97 Q2・手直し版〔A2〕の物語だけ・既定 ON・kill v292DfixCROWD1Off='1'）:
+     台詞の直前の 1 文が「名前の無い集まりの声」（観客・群衆・野次馬・何人か・誰か … が 叫ぶ・怒鳴る・野次・どよめく／歓声・怒号が…）で、
+     その文に登録人物の名前（1 字の名前は 直前が漢字でない・直後が助詞や敬称 の形）が無いとき true。打ち消し・終わり（叫ばなかった・野次が止んだ・静まった）は数えない。
+     台詞の直後に「と／って」の話者の節があるとき・登録人物の発話や声が直後にあるときは使わない（crowdBlocked）。 */
+  var CROWD_N = '(?:観客席|観客|観衆|群衆|聴衆|野次馬|見物人|見物客|客席|人垣|人だかり|人波|人々|周囲の(?:者|人|客)たち?|周りの(?:者|人|客)たち?|誰か|何人か|何人も|数人|幾人か|あちこち|方々|場内|会場|スタンド)';
+  var CROWD_V = '(?:叫|怒鳴|喚|わめ|囃|はや|野次|ヤジ|騒|ざわ|どよめ|沸|歓声|怒号|口々|声を(?:上げ|あげ|張|荒)|笑い声|口笛|指笛)';
+  var CROWD_RE = new RegExp(CROWD_N + '[^。「」]{0,24}?' + CROWD_V, 'g');
+  var CROWD_NOISE = /(?:^|[、。])[^。、「」]{0,8}?(?:歓声|怒号|野次|ヤジ|どよめき|ざわめき|罵声|喝采)(?:が|は|も)/g;
+  var CROWD_NEG = /^[^。、「」]{0,10}?(?:ない|なかっ|なく|ず(?:に|、|。|$)|ぬ|ません|止[みむまめん]|や[みむまめん]|静ま|収ま|おさま|消え|途絶え|絶え|引い|引[きく]|やめ|止め|かき消)/;
+  function crowdOn() { return lsg('v292DfixCROWD1Off') !== '1'; }
+  function crowdA2() { if (!crowdOn()) return false; try { var A = root.__v292DfixA2SEND1; return !!(A && typeof A.active === 'function' && A.active()); } catch (e) { return false; } }
+  function nameIn(t, f) { if (!f) return false; if (f.length >= 2) return t.indexOf(f) >= 0; return new RegExp('(?:^|[^一-鿿々])' + esc(f) + PART_AFTER).test(t); }
+  function crowdCue(sentence, castForms) {
+    var t = String(sentence || '').replace(/^[\s　]+/, ''); if (!t) return false;
+    if ((castForms || []).some(function (f) { return nameIn(t, f); })) return false;   /* 登録人物の名前が出る文は合図にしない */
+    var hit = false;
+    [CROWD_RE, CROWD_NOISE].forEach(function (re) { var m; re.lastIndex = 0; while (!hit && (m = re.exec(t))) { if (!CROWD_NEG.test(t.slice(m.index + m[0].length))) hit = true; if (m[0].length === 0) re.lastIndex++; } });
+    return hit;
+  }
+  function crowdBlocked(post, castForms) {   /* 直後に話者の節（「…」と X が／って）・登録人物の発話や声があれば、群衆の合図は使わない */
+    var p = String(post || '').replace(/^[\s　]+/, ''), p1 = sentencesOf(p)[0] || '';
+    if (/^(?:と|って)/.test(p)) return true;
+    return (castForms || []).some(function (f) { return f && (speechBy(p1, f) || voiceOf(p, f)); });
+  }
   function analyze(narr, cards, meta, cast, hero) {
     var res = [];
     narr = String(narr || ''); cards = Array.isArray(cards) ? cards : []; cast = (cast || []).filter(Boolean);
@@ -199,9 +223,11 @@
       /* 台詞のすぐ後ろの「…と Y が言った」は直前の主語（P3）より強い。P1・P2 があればそれでも触らない */
       var trailY = null;
       if (!pro && postSents.length && /^[とって]/.test(postSents[0])) for (var ty = 0; ty < others.length && !trailY; ty++) if (speechBy(postSents[0], others[ty])) trailY = others[ty];
-      if (!pro && !trailY && preSubj && isFormOf(preSubj, xf)) pro = 'P3-x-subject-before';
+      var crowd1 = crowdA2() && crowdCue(pre, castForms) && !crowdBlocked(post, castForms);   /* ★CROWD1 */
+      if (!pro && !trailY && preSubj && isFormOf(preSubj, xf) && !crowd1) pro = 'P3-x-subject-before';   /* ★CROWD1: 直前の文が群衆の声なら、その前の X の主語は数えない */
       if (pro) { keep(pro); continue; }
       var xAfter = !!(post1Subj && isFormOf(post1Subj, xf));
+      if (crowd1 && !trailY) { res.push({ ci: ci, act: 'flip', why: 'S5-crowd-before', from: X, to: '???' }); continue; }   /* ★CROWD1: A2 の記録係の札が登録人物でも、直前が群衆の声で X の発話の根拠が無ければ ??? */
 
       /* X ではない根拠 */
       var ev = null, to = null, w1why = null;
@@ -322,6 +348,6 @@
   (function w() { w.n = (w.n || 0) + 1; if (wireSfl()) return; if (w.n > 120) return; setTimeout(w, 500); })();
 
   root.__v292DfixSPKCHK1 = { ver: VER, on: on, analyze: analyze, applyTurn: applyTurn, guards: guards, formsOf: formsOf, labelsIn: labelsIn,
-    _h: { quotesOf: quotesOf, sentencesOf: sentencesOf, allForms: allForms, isFormOf: isFormOf, speechBy: speechBy, voiceOf: voiceOf, firstSubject: firstSubject, coSubjects: coSubjects, selfIntro: selfIntro, thirdPerson: thirdPerson, stripInner: stripInner, loose: loose, nrm: nrm, esc: esc },   /* SPKQ1 が同じ部品を使う（読むだけ） */
+    _h: { crowdA2: crowdA2, crowdCue: crowdCue, crowdBlocked: crowdBlocked, quotesOf: quotesOf, sentencesOf: sentencesOf, allForms: allForms, isFormOf: isFormOf, speechBy: speechBy, voiceOf: voiceOf, firstSubject: firstSubject, coSubjects: coSubjects, selfIntro: selfIntro, thirdPerson: thirdPerson, stripInner: stripInner, loose: loose, nrm: nrm, esc: esc },   /* SPKQ1 が同じ部品を使う（読むだけ） */
     stats: function () { return JSON.parse(JSON.stringify({ ver: VER, on: on(), turns: ST.turns, flipped: ST.flipped, kept: ST.kept, guard: ST.guard, errors: ST.errors })); } };
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
