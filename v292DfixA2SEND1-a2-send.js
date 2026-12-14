@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261214-a2stale1';
+  var VER = 'a2send1-20261214-a2fix1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -204,14 +204,15 @@
      A2 で更新されていない本能の項目（「本能:値」）を状態の行から外す。保存（states77・S.turns）・ほかの項目（からだ・こころ・傷・目的・関係・未解決）・恒常的な人物設定（cast）は変えない。
      ・判定（値の出どころ・新しい保存はしない）: 保存の本能を書けるのは、本文の AI の <state 本能=…> を fix77 が受け取ったときだけ（記録係は書かない・プレイヤーが本能を書く操作は無い・
        ほかは fix277／IDSPLIT2／fix325／同期による写し）。このページで fix77 がその人の本能を受け取ったターン（STATEQ1.fieldTurn）が、
-       (a) 無い → A2 の記録係が書いた記録も、この画面で書かれた記録も無い＝外す
-       (b) ある・そのターンの本文の送信が従来の送り方だけ（このページのメモリで記録） → 従来の AI が書いた値＝外す
+       (a) 無い（null など・新しさを判定できない） → 残す（★ST-1・GPT #FUN1-91 R3。scene.a2send などで全履歴の作られ方を決めつけない）
+       (b) ある・そのターンの本文の送信が従来の送り方だけ（このページのメモリで記録） → 従来の AI が書いた値＝外す（外すのはこの場合だけ）
        (c) ある・それ以外（そのターンが A2・または送り方が分からない） → 今の物語の A2 で明示的に書かれた値として残す
+       ST-1 の影響: 送り方の記録も fieldTurn もこのページのメモリだけなので、読み込み直した後は (a) になり、従来の頃に保存された本能も残る（外れるのは同じページで従来の送り方のターンに受け取った本能だけ）。
      ・判定できないときは外さない: STATEQ1 の fieldTurn が無い・SREP1 が止まっている（受け取りの記録が見えない）／保存の人物が見つからない／
        行の中の「本能:値」が保存の値と完全に一致する所がちょうど 1 つでない（fix277 の 124 字の切り詰め・別の部品の書き換えなど）／外すと行に何も残らない。
      ・主人公の本能は fix192（A1）が元から載せない。目的・関係・未解決は一律には外さない（#FUN1-89 Q1）。 */
   function staleOn(){ return ls('v292DfixA2STALE1Off') !== '1'; }
-  st.stale = { lines: 0, removed: 0, keptFresh: 0, keptUndet: 0, keptNoMatch: 0, keptEmpty: 0 };
+  st.stale = { lines: 0, removed: 0, keptFresh: 0, keptUndet: 0, keptNoMatch: 0, keptEmpty: 0, keptNoTurn: 0 };
   var sendMode = {};   /* { 物語の鍵: { ターン数: 'a2' | 'lg' | 'both' } } このページのメモリだけ（保存・送信しない） */
   function noteSend(a2){ try { var k = docKey(), n = rwTurns(); if (!k || n < 0) return; var m = sendMode[k] || (sendMode[k] = {}), v = a2 ? 'a2' : 'lg'; m[n] = (m[n] && m[n] !== v) ? 'both' : v; } catch(e){} }
   function clean223(v){ v = String(v == null ? '' : v); v = v.replace(/^[\s　]*<\/?[^>\s:：]{1,12}[:：]?\s*/, ''); v = v.replace(/[<>]/g, ''); return v.replace(/\s+/g, ' ').trim(); }   /* fix192 clean223 と同じ */
@@ -247,7 +248,8 @@
       var e = store[m[1]]; if (!e || typeof e !== 'object'){ st.stale.keptUndet++; return l; }
       var raw = e.honno || e['本能']; if (!raw){ st.stale.keptUndet++; return l; }
       var ft = null; try { ft = Q.fieldTurn(m[1], '本能'); } catch(e2){ st.stale.keptUndet++; return l; }
-      if (typeof ft === 'number' && sm[ft] !== 'lg'){ st.stale.keptFresh++; return l; }   /* (c) */
+      if (typeof ft !== 'number'){ st.stale.keptNoTurn++; return l; }   /* ★ST-1 (a): 新しさを判定できない本能は残す */
+      if (sm[ft] !== 'lg'){ st.stale.keptFresh++; return l; }   /* (c) */
       var hv = clean223(raw); try { if (typeof Q.st4Fix === 'function') hv = Q.st4Fix(hv); } catch(e3){}
       if (!hv){ st.stale.keptNoMatch++; return l; }
       var r = stripHo(m[2], hv);
@@ -256,6 +258,75 @@
       st.stale.removed++; changed = true; return '・' + m[1] + '｜' + r; });
     return changed ? lines.join('\n') : stSec;
   }
+  /* ★A2F333IN（2026-12-14・GPT #FUN1-91 R1・既定 ON・kill localStorage v292DfixA2F333INOff='1'＝前の動き〔fix333 の枠ごと「> 」の行に書く〕）
+     fix333（保護ファイル・変えない）は、拘束・負傷の人の名前と強い語が入った入力を、組み立ての前に【行動裁定】の枠（約 520〜700 字）に差し替える。
+     A2 ではその枠が「> あなたは【行動裁定】…」（SAY では主人公の台詞の中）としてプレイヤーの入力の行に届いていた（A2BUGS ①）。
+     → A2 の写しの中だけ、枠を元のプレイヤーの入力に戻して「> 」の行に書く（入力の原文と内部の裁定を分ける）。保存・履歴・従来の送り方は変えない。
+     ・枠の形は fix333 normalizedFrame と完全に同じときだけ（先頭の 1 行・【身体状態・正史】の見出し・人物の行・決まった 2 行・対象の名前）。崩れていれば今のまま。
+     ・引用が 160 字未満なら、それが入力の全文（fix333 は slice(0,160)）。160 字ちょうどなら、SCENE1.begin を包んで控えた入力を使う。
+       使うのは、同じアカウント・同じ物語・同じターン数・同じ入力の種類・同じ送信の試行（直前の begin・10 分以内）で、先頭 160 字が一致するときだけ。違えば今のまま（枠を残す）。
+     ・戻すのは、対象の人物（枠の「…について」）が全員「拘束されている」か「両手とも使えない」とき（書いた後の検査 fix333 validateAll と A2RW1 の書き直しが効く人）だけ（案 a）。
+       対象に負傷だけ（片手を含む）の人が 1 人でもいれば、書いた後の検査が無いので今のまま枠を残す。
+     ・正当な拘束・負傷の事実は、A2 の状態の行（fix192【各キャラの現在の状態】の からだ・傷）にそのまま残る。新しい指示文は足さない。 */
+  function f333On(){ return ls('v292DfixA2F333INOff') !== '1'; }
+  st.f333 = { framed: 0, unframed: 0, raw: 0, keptInjury: 0, keptLong: 0, keptParse: 0, off: 0 };
+  var F3H = '【行動裁定】プレイヤーは次のような行動を試みさせようとしている: 「', F3M = '」。これは試行・命令・願望であって、結果そのものではない。\n',
+      F3A = '【身体状態・正史(絶対に覆らない)】',
+      F3E = 'プレイヤーの入力は「試行・命令・願望」であり結果ではない。上記の身体状態に反する成功（拘束の自力破壊・使えない手での武器操作や精密投擲・存在しない武器の出現・落とした武器の使用・宙での完全脱出）を成功として描かない。可能な結果（もがく・支点を探す・短い声や合図・部分的な動き・他者による救助）だけを描く。',
+      F3L = '上記の身体状態は正史であり、プレイヤー入力では覆らない。',
+      F3T = 'について、身体的に可能な結果だけを描くこと。拘束の自力破壊・使えない手での武器操作や精密投擲・落とした武器の使用・存在しない武器の出現・宙での完全脱出・拘束からの完全脱出は起こらない。可能なのは、もがく／身をよじって拘束を緩めようとする／足で支点を探す／短い声や合図／視線を送る／部分的な動き／他者による救助 等。痛みや拘束を「無視して」成功する描写はしない。代償は可能な行為を重くするだけで、不可能を可能にしない。';
+  var F3P = /^(?:拘束されている|宙に吊られ不安定|両手とも使えない|片手しか使えない|負傷している|[^\n／]+は手の届かない床に落ちている)$/;
+  /* 枠を読む。fix333 の形でなければ null。{ q: 引用, people: [{ n: 名前, p: [部分] }], targets: [名前] } */
+  function f333Parse(inp){ try {
+      if (inp.lastIndexOf(F3H, 0) !== 0) return null;
+      var at = inp.lastIndexOf(F3M + F3A + '\n'); if (at < F3H.length) return null;
+      var q = inp.slice(F3H.length, at), rest = inp.slice(at + F3M.length).split('\n');
+      if (rest.length < 4 || rest[0] !== F3A) return null;
+      var last = rest[rest.length - 1], end = rest[rest.length - 2];
+      if (end !== F3E || last.lastIndexOf(F3L, 0) !== 0 || last.length <= F3L.length + F3T.length || last.slice(-F3T.length) !== F3T) return null;
+      var people = [];
+      for (var i = 1; i < rest.length - 2; i++){ var l = rest[i], c = l.lastIndexOf('：'); if (l.charAt(0) !== '・' || c < 2) return null;
+        var ps = l.slice(c + 1).split('／'); if (!ps.length || !ps.every(function(x){ return F3P.test(x); })) return null;
+        people.push({ n: l.slice(1, c), p: ps }); }
+      if (!people.length) return null;
+      /* 対象の名前（fix333 は targets.join('・')・人物の行と同じ順）。名前に「・」があっても、人物の行の名前の並びで区切る */
+      var ts = last.slice(F3L.length, last.length - F3T.length), names = people.map(function(x){ return x.n; });
+      function split(s, j){ if (s === '') return []; for (var k = j; k < names.length; k++){ var nm = names[k]; if (s.lastIndexOf(nm, 0) !== 0) continue; var r = s.slice(nm.length);
+          if (r === '') return [nm]; if (r.charAt(0) === '・'){ var t = split(r.slice(1), k + 1); if (t && t.length) return [nm].concat(t); } } return null; }
+      var targets = split(ts, 0); if (!targets || !targets.length) return null;
+      return { q: q, people: people, targets: targets };
+    } catch(e){ return null; } }
+  function f333Covered(fr){ return fr.targets.every(function(nm){ for (var i = 0; i < fr.people.length; i++){ if (fr.people[i].n === nm) return fr.people[i].p.indexOf('拘束されている') >= 0 || fr.people[i].p.indexOf('両手とも使えない') >= 0; } return false; }); }
+  var rawSeq = 0, rawIn = null;   /* 直前の SCENE1.begin の入力（このページのメモリだけ・保存・送信しない） */
+  function rawHook(){ try { var Z = G.__v292DfixSCENE1; if (!Z || typeof Z.begin !== 'function') return false; if (Z.begin.__a2raw) return true; var ob = Z.begin;
+      var w = function(m, t){ try { rawSeq++; rawIn = { seq: rawSeq, k: docKey(), a: acct(), n: rwTurns(), m: String(m == null ? '' : m).toUpperCase(), t: String(t == null ? '' : t), at: Date.now() }; } catch(e){ rawIn = null; } return ob.apply(this, arguments); };
+      w.__a2raw = true; Z.begin = w; return true; } catch(e){ return false; } }
+  (function rawPoll(n){ if (rawHook() || n > 60) return; setTimeout(function(){ rawPoll(n + 1); }, 500); })(0);
+  try { G.addEventListener('load', function(){ rawHook(); }); } catch(e){}
+  var RAW_TTL = 10 * 60 * 1000;
+  /* inp: 今の送信の currentInput.text。kind: 入力の種類。n: ターン数。戻せなければ inp をそのまま返す（1 バイトも変えない） */
+  function f333In(inp, kind, n){
+    if (inp.lastIndexOf(F3H, 0) !== 0) return inp;
+    st.f333.framed++;
+    if (!f333On()){ st.f333.off++; return inp; }
+    var fr = f333Parse(inp); if (!fr){ st.f333.keptParse++; return inp; }
+    if (!f333Covered(fr)){ st.f333.keptInjury++; return inp; }   /* 案 a: 負傷だけの人がいれば枠を残す */
+    var out = fr.q;
+    if (fr.q.length >= 160){ var R = rawIn, a = acct();
+      var ok = !!(R && R.seq === rawSeq && R.k && R.k === docKey() && a !== null && R.a === a && R.n === n && R.m === String(kind || '').toUpperCase() && (Date.now() - R.at) < RAW_TTL && R.t.length >= 160 && R.t.slice(0, 160) === fr.q);
+      if (!ok){ st.f333.keptLong++; return inp; }
+      out = R.t; st.f333.raw++; }
+    st.f333.unframed++; return out;
+  }
+  /* ★A2CASTAPP1（2026-12-14・GPT #FUN1-91 R2 の F3・既定 ON・kill localStorage v292DfixA2CASTAPP1Off='1'＝前の動き〔S.cast の全員を【登場人物】へ補う〕）
+     A2SEND1 が S.cast から【登場人物】へ補う人物を、登場済みの人だけにする。判定は fix95 の appeared と同じ（appeared 印、または今回の入力と直近 8 ターンの入力・本文に名前＝fix955 の当て方）。
+     未登場の人物の設定（S.cast）は消さない・送る写しに載せないだけ。【キャラ属性】【呼称の固定】の名前の表はそのまま全員。
+     0 ターン目（本文がまだ無い幕開け）は、build が全員を「一緒にいる人物」として【物語の出発点】に書くので、外さない（今の動き）。 */
+  function castAppOn(){ return ls('v292DfixA2CASTAPP1Off') !== '1'; }
+  st.castApp = { added: 0, skipped: 0 };
+  function appearedLike(n, ctx){ try { if (n.appeared === true) return true; var nm = String(n.name || ''); if (!nm) return false;
+      var F = G.__v292Dfix955; if (F && typeof F.nameHit === 'function') return !!F.nameHit(ctx, nm); return ctx.indexOf(nm) >= 0; } catch(e){ return true; } }   /* 判定できないときは載せる（今の動き） */
+  function appCtx(S, input){ try { return String(input || '') + ' ' + (S.turns || []).slice(-8).map(function(t){ return ((t && t.playerText) || '') + ' ' + ((t && t.narrative) || ''); }).join(' '); } catch(e){ return String(input || ''); } }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -268,8 +339,10 @@
     var castTxt = '', sceneTxt = '', hero = '', names = [], seen = {};
     if (uo && uo.cast){ var c = uo.cast, pr = c.protagonist || c.hero || null; if (pr && pr.name) hero = String(pr.name); if (pr){ castTxt += '主人公（あなた）' + (pr.name ? '・' + pr.name : '') + ': ' + flat(pr, 1) + '\n'; }
       (c.npcs || []).forEach(function(n){ if (n && n.name){ castTxt += n.name + ': ' + flat(n, 1) + '\n'; seen[n.name] = 1; names.push(String(n.name)); } }); }
-    var S = getS();
-    try { ((S && S.cast && S.cast.npcs) || []).forEach(function(n){ if (!n || !n.name) return; if (names.indexOf(String(n.name)) < 0) names.push(String(n.name)); if (seen[n.name]) return; castTxt += n.name + ': ' + flat({ desc: n.desc, personality: n.personality, speech: n.speech, gender: n.gender, age: n.age, role: n.role }) + '\n'; });
+    var S = getS(), capOn = castAppOn() && !!(S && S.turns && S.turns.length), actx = null;   /* ★A2CASTAPP1: 0 ターン目（幕開け）は「一緒にいる人物」として全員を出発点に書くので、今のまま全員を載せる */
+    try { ((S && S.cast && S.cast.npcs) || []).forEach(function(n){ if (!n || !n.name) return; if (names.indexOf(String(n.name)) < 0) names.push(String(n.name)); if (seen[n.name]) return;
+        if (capOn){ if (actx === null) actx = appCtx(S, uo && uo.currentInput ? uo.currentInput.text : ''); if (!appearedLike(n, actx)){ st.castApp.skipped++; return; } st.castApp.added++; }   /* ★A2CASTAPP1 */
+        castTxt += n.name + ': ' + flat({ desc: n.desc, personality: n.personality, speech: n.speech, gender: n.gender, age: n.age, role: n.role }) + '\n'; });
       if (!hero && S && S.cast && S.cast.hero && S.cast.hero.name) hero = String(S.cast.hero.name); } catch(e){}
     if (!hero) throw new Error('no-hero');
     /* 【キャラ属性】が無い物語（性別などの情報が無く fix366 が足さない）は、登場人物の名前の一覧で作る（記録係が名前の表として読む） */
@@ -299,7 +372,7 @@
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
-    var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = String(cur.text || ''), il = inLine(kind, inp); if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
+    var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
     var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
     var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
@@ -347,7 +420,7 @@
   try { G.addEventListener('load', function(){ frontInstall(); }); } catch(e){}
   G.__v292DfixA2SEND1 = { ver: VER, active: active, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
     rw: { on: rwOn, detect: rwDetect, templates: function(){ return RW_T.map(function(x){ return x.k; }).concat(RW_R.map(function(x){ return x.k; })); } },
-    t0: { on: t0On, loc: t0Loc }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
+    t0: { on: t0On, loc: t0Loc }, f333: { on: f333On, parse: f333Parse, input: f333In, hooked: function(){ var Z = G.__v292DfixSCENE1; return !!(Z && Z.begin && Z.begin.__a2raw); } }, castApp: { on: castAppOn }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
     punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
     punct: { line: smoothLine, smooth: smooth, untag: untag, consts: function(){ return { PC: JSON.parse(JSON.stringify(PC)), PART: PART, NEXT_END: NEXT_END, SEG_END: SEG_END, rule: 'B' }; } } };   /* ★A2READ1: 規則は 1 つ（smoothLine）。smooth は PUNCT1 そのもの（kill v292DfixPUNCT1Off を見る） */
 })();
