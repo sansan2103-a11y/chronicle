@@ -44,6 +44,13 @@
     B: { label: '控えめに喋る', note: '主人公の台詞は主にあなたが入力する。短い声や呟き、痛み・驚きの反応はAIが書くことがある' },
     C: { label: '入力したときだけ', note: '主人公の台詞はあなたが入力したときだけ。AIは表情や動作で描く' }
   };
+  /* ★HVTEXT1（試作・2026-12-14・Owner「台詞が気に入らなければ編集で直せる」・GPT #97）: 手直し版（A2）で HEROFREE1 が効いている物語では、説明文を A2 の中身に合わせる。
+     A2 でない物語は今の説明のまま（今の送信の中身がそうなので）。kill localStorage v292DfixHVTEXT1Off='1'＝前の説明と前の動き。 */
+  function hvtOn() { return ls('v292DfixHVTEXT1Off') !== '1'; }
+  var NOTE_A2 = { A: '主人公の台詞・反応・行動も AI が自由に書く。気に入らなければ編集で直せる',
+                  B: '主人公の台詞は短い声やひと言までに控える。行動や気持ちの描写は AI が自由に書く',
+                  C: MODES.C.note };
+  function noteOf(k) { try { if (hvtOn() && hfFree() && NOTE_A2[k]) return NOTE_A2[k]; } catch (e) {} return MODES[k].note; }
   function valid(m) { return typeof m === 'string' && Object.prototype.hasOwnProperty.call(MODES, m); }
 
   function ls(k) { try { return G.localStorage.getItem(k); } catch (e) { return null; } }
@@ -205,6 +212,7 @@
       o = o || {}; var m = o.mode, hero = o.hero; if (!Array.isArray(narr) || !hero || (m !== 'A' && m !== 'B')) return narr;
       /* ★HEROFREE1: 手直し版（A2）が効いている物語・モード A では主人公の描写を消さない（SAY の回の主人公の攻撃の文も残す）。kill v292DfixHEROFREE1Off='1'＝前の動き */
       if (m === 'A' && hfFree()) { st.lockFree = (st.lockFree || 0) + 1; return narr; }
+      var b2 = (m === 'B' && hvtOn() && hfFree());   /* ★HVTEXT1: A2 の「控えめに喋る」＝台詞の量だけ。行動の文と文ごとの削除はしない */
       var others = (o.npcs || []).filter(function (n) { return n && n !== hero; });
       var fpm = typeof o.heroDesc === 'string' ? o.heroDesc.match(/一人称は「([^」]{1,4})」/) : null; var fp = fpm ? fpm[1] : '';
       var inText = (o.inputText != null) ? String(o.inputText) : ((LASTIN && LASTIN.hero === hero) ? LASTIN.text : '');
@@ -213,7 +221,7 @@
       var out = narr.map(function (s) {
         if (typeof s !== 'string') return s;
         var t = s;
-        if (o.inputType === 'SAY' && rx.test(t)) {
+        if (!b2 && o.inputType === 'SAY' && rx.test(t)) {
           t = sents(t).filter(function (r) { var x = t.slice(r[0], r[1]); return !(rx.test(x) && !fromInput(x, inText)); }).map(function (r) { return t.slice(r[0], r[1]); }).join('');
           if (t !== s) stats.act++;
         }
@@ -224,7 +232,7 @@
             stats.dropped++; if (h.kind === 'say') dropSay.push(h); else dropAt.push(h.at);
           });
           if (dropSay.length) { dropSay.sort(function (a, b) { return b.at - a.at; }).forEach(function (h) { t = t.slice(0, h.at) + t.slice(h.end); }); }
-          if (dropAt.length) {
+          if (dropAt.length && !b2) {
             var hq2 = heroQuotes(t, hero, fp, others).filter(function (h) { return h.kind !== 'say' && !fromInput(h.q, inText) && !isReaction(h.q, others) && !(o.inputType !== 'SAY' && SPEAK_IN.test(inText)); }).map(function (h) { return h.at; });
             t = sents(t).filter(function (r) { return !hq2.some(function (q) { return q >= r[0] && q < r[1]; }); }).map(function (r) { return t.slice(r[0], r[1]); }).join('');
           }
@@ -285,7 +293,7 @@
      「⚙ 設定 → 詳細設定」：見出しと select を 1 行に、下に 3 つのモードの一行説明（今のモードを明るく）。 */
   function mkWrap(id, inSettings) {
     var w = document.createElement('span'); w.id = id; w.className = 'hv1-wrap' + (inSettings ? ' v880-knob' : '');
-    w.title = ORDER.map(function (k) { return MODES[k].label + '：' + MODES[k].note; }).join('\n') + '\n（この物語だけの設定です。この端末に保存され、次のターンから変わります）';
+    w.title = ORDER.map(function (k) { return MODES[k].label + '：' + noteOf(k); }).join('\n') + '\n（この物語だけの設定です。この端末に保存され、次のターンから変わります）';
     var sel = mkSelect(id);
     sel.addEventListener('change', function () { if (setMode(sel.value)) { syncAll(); flash(w); } else syncAll(); });
     var note = document.createElement('span'); note.className = 'hv1-note';
@@ -294,7 +302,7 @@
       var lab = document.createElement('span'); lab.textContent = '🗣 ' + LABEL;
       row.appendChild(lab); row.appendChild(sel); w.appendChild(row);
       var ul = document.createElement('ul'); ul.className = 'hv1-list';
-      ORDER.forEach(function (k) { var li = document.createElement('li'); li.setAttribute('data-hv1-mode', k); li.textContent = MODES[k].label + '：' + MODES[k].note; ul.appendChild(li); });
+      ORDER.forEach(function (k) { var li = document.createElement('li'); li.setAttribute('data-hv1-mode', k); li.textContent = MODES[k].label + '：' + noteOf(k); ul.appendChild(li); });
       w.appendChild(ul); w.appendChild(note);
     } else {
       var cap = document.createElement('span'); cap.className = 'hv1-cap'; cap.textContent = '🗣 ' + LABEL;
@@ -302,7 +310,7 @@
     }
     return w;
   }
-  function flash(w) { try { var n = w.querySelector('.hv1-note'); if (!n) return; n.setAttribute('data-hv1-flash', '1'); n.textContent = (w.id === 'hv1-set' ? '' : MODES[mode()].note) + '（次のターンから変わります）'; clearTimeout(n.__t); n.__t = setTimeout(function () { try { n.removeAttribute('data-hv1-flash'); syncAll(); } catch (e) {} }, 5000); } catch (e) {} }
+  function flash(w) { try { var n = w.querySelector('.hv1-note'); if (!n) return; n.setAttribute('data-hv1-flash', '1'); n.textContent = (w.id === 'hv1-set' ? '' : noteOf(mode())) + '（次のターンから変わります）'; clearTimeout(n.__t); n.__t = setTimeout(function () { try { n.removeAttribute('data-hv1-flash'); syncAll(); } catch (e) {} }, 5000); } catch (e) {} }
   function syncAll() {
     var m = mode(), forced = valid(ls(FORCE));
     ['hv1-adj', 'hv1-set'].forEach(function (id) {
@@ -310,7 +318,7 @@
       if (sel && document.activeElement !== sel && sel.value !== m) sel.value = m;
       if (sel) sel.disabled = forced;
       var lis = w.querySelectorAll('li[data-hv1-mode]'); for (var i = 0; i < lis.length; i++) { var on = lis[i].getAttribute('data-hv1-mode') === m; if (lis[i].classList.contains('hv1-on') !== on) lis[i].classList.toggle('hv1-on', on); }
-      if (n && !n.getAttribute('data-hv1-flash')) { var t = (id === 'hv1-set' ? '' : MODES[m].note) + (forced ? '（試験用の上書き中）' : ''); if (n.textContent !== t) n.textContent = t; }
+      if (n && !n.getAttribute('data-hv1-flash')) { var t = (id === 'hv1-set' ? '' : noteOf(m)) + (forced ? '（試験用の上書き中）' : ''); if (n.textContent !== t) n.textContent = t; }
     });
   }
   function place() {
@@ -331,7 +339,7 @@
   try { if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot(); } } catch (e) {}
 
   G.__v292DfixHEROVOICE1 = {
-    VER: VER, MODES: MODES, ORDER: ORDER, mode: mode, setMode: setMode, lockMode: lockMode, lockFilter: lockFilter,
+    VER: VER, MODES: MODES, ORDER: ORDER, mode: mode, setMode: setMode, lockMode: lockMode, lockFilter: lockFilter, noteOf: noteOf,
     rewriteSys: rewriteSys, rewriteBody: rewriteBody, _setLastInput: function (x) { LASTIN = x || null; }, isReaction: isReaction, heroQuotes: heroQuotes, NEW: NEW,
     OLD: { S417: S417, SAG: SAG, SAGS: SAGS, SAGSB: SAGSB, SMONO: SMONO, SCONT: SCONT, SCONTL: SCONTL },
     status: function () { var o = JSON.parse(JSON.stringify(st)); o.ver = VER; o.mode = mode(); o.killed = killed(); o.forced = valid(ls(FORCE)) ? ls(FORCE) : null; o.hasStoryKey = !!storyKey(); return o; }
