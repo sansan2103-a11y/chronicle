@@ -606,6 +606,30 @@
   function a2Parts(v){ var out = [], m; A2_PART.lastIndex = 0; while ((m = A2_PART.exec(String(v || '')))) out.push({ side: m[1] || '', part: m[2] }); return out; }
   /* 2 つの部位の関係: 2＝同じ（部位の語が同じで、左右が両方あって一致・または両方とも無い）／1＝同じかどうか分からない（部位の語は同じだが、片方だけ左右が無い）／0＝別 */
   function a2PartRel(x, y){ if (x.part !== y.part) return 0; if (x.side === y.side) return 2; if (!x.side || !y.side) return 1; return 0; }
+  /* ★LEAN1PART（試作・GPT #FUN1-91 R5-1・kill v292DfixLEAN1PARTOff='1'＝上の従来の読み方に戻る）
+     (1) 部位の表を足す: 前腕・二の腕／上腕・手のひら／掌・手の甲・足の裏・足の甲・脛／すね・腿・踵／かかと。言い換えは 1 つの名前にそろえる（掌→手のひら 等）。
+     (2) 左右を「右の」「右前腕」「左側の」の形でも読む。「右足の脛」のように 大きい部位＋の＋中の部位 は、中の部位に左右を引き継ぐ。
+     (3) 大きい部位と、その中の部位（腕⊃前腕・二の腕、手⊃手のひら・手の甲、足⊃足の裏・足の甲・踵）が重なっても、それだけでは同じ傷としない（重さでも決めない・GPT #FUN1-92）。左右がはっきり違えば別の部位。
+         重なる部位で、新しい傷の種類（骨折・裂傷・打撲 など。出血・腫れ・あざ・「傷」だけは種類に数えない）が、重なる記録の傷の種類に全部含まれるとき・種類が書かれていないときだけ、言い換えとみて何もしない。それ以外は足す（消さない）。
+     (4) 記録の傷に、表に無い部位のもの（読めないもの）があっても、その傷は別の部位として扱う＝以後の傷の更新を止めない（R-2 固まり）。
+     保存の形・既存の傷の文字・回復の扱い（R5-2 HOLD）は変えない。 */
+  function partOn(){ return ls('v292DfixLEAN1PARTOff') !== '1'; }
+  var A2_PART2 = /(?:(左|右|両)(?:側)?の?)?(足首|手首|足の裏|足裏|足の甲|手のひら|手の平|てのひら|掌|手の甲|太もも|太腿|ふともも|腿|ふくらはぎ|二の腕|上腕|前腕|肋骨|鎖骨|背骨|背中|脇腹|頭|額|顔|頬|顎|首|肩|胸|腹|腰|背|腕|肘|手|指|拳|脛|すね|脚|膝|踵|かかと|足|目|耳|鼻|唇|口)/g;
+  var A2_NORM = { '掌': '手のひら', '手の平': '手のひら', 'てのひら': '手のひら', '足裏': '足の裏', '太腿': '太もも', 'ふともも': '太もも', '腿': '太もも', '上腕': '二の腕', 'すね': '脛', 'かかと': '踵' };
+  var A2_PARENT = { '前腕': '腕', '二の腕': '腕', '手のひら': '手', '手の甲': '手', '足の裏': '足', '足の甲': '足', '踵': '足' };
+  var A2_WRAP = { '腕': 1, '手': 1, '足': 1, '脚': 1 };
+  function a2PartsP(v){ var t = String(v || ''), raw = [], m; A2_PART2.lastIndex = 0;
+    while ((m = A2_PART2.exec(t))) raw.push({ side: m[1] || '', part: A2_NORM[m[2]] || m[2], s: m.index, e: m.index + m[0].length });
+    var out = [];
+    for (var i = 0; i < raw.length; i++) { var x = raw[i], y = raw[i + 1];
+      if (y && A2_WRAP[x.part] && !A2_WRAP[y.part] && t.slice(x.e, y.s) === 'の' && (!y.side || !x.side || y.side === x.side)) { out.push({ side: x.side || y.side, part: y.part }); i++; continue; }   /* 右足の脛 → 右・脛 */
+      out.push({ side: x.side, part: x.part }); }
+    return out; }
+  function a2PartRelP(x, y){ var same = x.part === y.part, over = !same && (A2_PARENT[x.part] === y.part || A2_PARENT[y.part] === x.part);
+    if (!same && !over) return 0; if (x.side && y.side && x.side !== y.side) return 0; if (over) return 4; return x.side === y.side ? 2 : 1; }   /* 4＝大きい部位と中の部位が重なる */
+  var A2_KIND = /(骨折|折れ|ひび|脱臼|捻挫|ねんざ|打撲|打ち身|裂傷|切り傷|切創|刺し傷|刺創|擦り傷|擦過傷|擦りむ|火傷|やけど|熱傷|噛み傷|咬傷|噛まれ|銃創|撃たれ|切断)/g;
+  var A2_KNORM = { '折れ': '骨折', 'ねんざ': '捻挫', '打ち身': '打撲', '切創': '切り傷', '刺創': '刺し傷', '擦過傷': '擦り傷', '擦りむ': '擦り傷', 'やけど': '火傷', '熱傷': '火傷', '咬傷': '噛み傷', '噛まれ': '噛み傷', '撃たれ': '銃創' };
+  function a2Kinds(v){ var out = [], m; A2_KIND.lastIndex = 0; while ((m = A2_KIND.exec(String(v || '')))) { var k = A2_KNORM[m[1]] || m[1]; if (out.indexOf(k) < 0) out.push(k); } return out; }
   /* 種類の重さ（3＝骨・関節・欠損・貫通／2＝開いた傷・出血・熱傷・靱帯／1＝打ち身・腫れ・擦り傷）。どれにも当たらなければ 0（分からない）。 */
   function a2Tier(v){ v = String(v || '');
     if (/骨折|折れ|骨(?:が|を|の)?(?:ずれ|外れ|見え|露出|突き出|飛び出)|砕|脱臼|切断|千切れ|ちぎれ|潰れ|貫|(?:ありえない|あらぬ|不自然な|おかしな|変な|逆の?)方向|変形|ねじ切/.test(v)) return 3;
@@ -614,12 +638,19 @@
     return 0; }
   /* 記録にある傷 old と、読み取りの新しい傷 nw から、書き込む値を決める。null＝何もしない（old のまま）。 */
   function a2Merge(old, nw){
-    var segs = String(old || '').split('／').map(function(x){ return x.trim(); }).filter(Boolean), np = a2Parts(nw), nt = a2Tier(nw);
+    var P2 = partOn(), PA = P2 ? a2PartsP : a2Parts, PR = P2 ? a2PartRelP : a2PartRel;   /* ★LEAN1PART */
+    var segs = String(old || '').split('／').map(function(x){ return x.trim(); }).filter(Boolean), np = PA(nw), nt = a2Tier(nw);
+    if (P2 && np.length > 1 && segs.length && /[、，,]/.test(String(nw))) {   /* ★LEAN1PART: 実 AI の記録係は 1 つの値に「左前腕の骨折、右腕の古い傷からの出血」のように読点で複数の傷を書く（従来は部位が 2 つで丸ごと捨てていた）→ 読点で分けて 1 つずつ取り込む */
+      var ps = String(nw).split(/[、，,]/).map(function(x){ return x.trim(); }).filter(Boolean);
+      if (ps.length > 1 && ps.length <= 4) { var cur = String(old || ''), how = null; a2s.kSplit = (a2s.kSplit || 0) + 1;
+        ps.forEach(function(pc){ var r9 = a2Merge(cur, pc); if (r9) { cur = r9.v; how = (how === 'rep' || r9.how === 'rep') ? 'rep' : 'app'; } });
+        return how ? { v: cur, how: how } : null; } }
     if (!segs.length || np.length !== 1) return null;                  /* 新しい傷の部位が分からない・部位が 2 つ以上書かれている → 何もしない */
     var hit = -1, n2 = 0;
-    for (var i = 0; i < segs.length; i++) { var sp = a2Parts(segs[i]);
-      if (!sp.length) return null;                                      /* 記録の傷に部位の分からないものがある → 何もしない */
-      var rel = 0; sp.forEach(function(x){ rel = Math.max(rel, a2PartRel(x, np[0])); });
+    var ovK = null;   /* ★LEAN1PART: 大きい部位／中の部位で重なる記録の傷の種類（重ならなければ null） */
+    for (var i = 0; i < segs.length; i++) { var sp = PA(segs[i]);
+      if (!sp.length) { if (P2) { a2s.kUnkPart = (a2s.kUnkPart || 0) + 1; continue; } return null; }   /* 記録の傷に部位の分からないものがある → 従来は何もしない（固まる）。★LEAN1PART: その傷は別の部位として扱い、先へ進む */
+      var rel = 0; sp.forEach(function(x){ var r0 = PR(x, np[0]); if (r0 === 4) { ovK = (ovK || []).concat(a2Kinds(segs[i])); r0 = 0; } rel = Math.max(rel, r0); });
       if (rel === 1) { a2s.kAmb++; return null; }                      /* 左右が片方だけ分からない → 同じ部位とも別の部位とも言えないので何もしない（数える） */
       if (rel === 2) { if (sp.length !== 1) return null; hit = i; n2++; }   /* 記録の側に部位が 2 つ以上ある傷は置き換えない */
     }
@@ -627,6 +658,7 @@
     if (hit >= 0) { var ot = a2Tier(segs[hit]);
       if (nt > 0 && (ot === 0 || nt > ot)) { segs[hit] = nw; var r = segs.join('／'); return r.length <= 60 ? { v: r, how: 'rep' } : null; }   /* 同じ部位で、新しい傷の種類がはっきりしていて、記録の傷より重い・記録の傷の種類が分からない（例「足首のねじれ」→「足首の骨折」）→ その部位だけ置き換え（r3） */
       return null; }                                                    /* 同じ部位・重いと言えない → 何もしない */
+    if (ovK) { var nk = a2Kinds(nw); if (!nk.length || nk.every(function(k){ return ovK.indexOf(k) >= 0; })) { a2s.kOvl = (a2s.kOvl || 0) + 1; return null; } }   /* ★LEAN1PART: 重なる部位で、種類が同じ（言い換え）・種類が無い → 何もしない。種類が違えば下で足す */
     if (segs.length >= 3) return null;
     var r2 = segs.concat([nw]).join('／'); return r2.length <= 60 ? { v: r2, how: 'app' } : null;   /* 別の部位 → 足す */
   }
@@ -689,6 +721,32 @@
     t = t.replace(/^[ \t　]*[（(]\s*(?:以下、?)?本文(?:の)?(?:続き|つづき)[^）)\n]{0,12}[）)][ \t　]*$/gm, '');
     return t;
   }
+  /* ★RECPRES1（試作・GPT #FUN1-91 R2 F1・kill v292DfixRECPRES1Off='1'）: 記録係に渡す「この場面にいる人の名前」から、確定した不在の人を外す。
+     不在＝状態の行が「別の場所にいる」で始まる／行に「この場にはいない」がある／名前に「（現在の場面にはいない）」が付いている／PLACE1 の absentNames() が返す。
+     ただし、この回の本文（印の名前を含む）にその人の名前（フルネームか 2 字以上の姓・名）が出ていれば外さない（再登場・遠くにいる人の描写）。主人公は外さない。所在不明（印の無い人）は外さない。
+     名前の表（whoに使う名前）は変えない。不在の人がいなければ、送る文は従来と 1 バイトも変わらない。
+     ガード（既定 OFF・鍵 v292DfixRECPRES1GuardOn='1'・GPT #FUN1-92: 正当な再登場・遠くの描写の更新を落としうるため）: 外した人について記録係が書いてきた行（からだ・こころ・傷 など）は取り込まない（本文に名前が出ていない不在の人の更新＝誤り）。 */
+  var rp1 = { seen: 0, abs: 0, kept: 0, drop: 0, last: null };
+  function recpresOn(){ return ls('v292DfixRECPRES1Off') !== '1'; }
+  function recPresent(prev, bodyTxt, sayWho){
+    var re = /^・([^｜\n]{1,24})｜([^\n\r\u2028\u2029]*)/gm, items = [], ab = [], out = [], gone = {}, m;
+    while ((m = re.exec(prev))) items.push({ nm: m[1], rest: m[2] });
+    var base = items.map(function(x){ return '・' + x.nm; });
+    if (!recpresOn()) return { list: base, gone: gone };
+    try {
+      rp1.seen++;
+      try { var P = G.__v292DfixPLACE1, S0 = typeof G.__chronicleGetState === 'function' ? G.__chronicleGetState('recpres1') : null; if (P && typeof P.absentNames === 'function' && S0) ab = P.absentNames(S0, null) || []; } catch(_a){ ab = []; }
+      var hero = cont2Hero(), body = String(bodyTxt || ''), n0 = 0;
+      var named = function(nm){ if ((sayWho && sayWho[nm]) || body.indexOf(nm) >= 0) return true; return nm.split(/[ 　]+/).some(function(pp){ return pp.length >= 2 && pp !== nm && body.indexOf(pp) >= 0; }); };
+      items.forEach(function(x){ var mk = /（現在の場面にはいない）/.test(x.nm), nm = x.nm.replace(/（現在の場面にはいない）/g, '').trim();
+        var why = mk ? 'cp1' : (/^別の場所にいる/.test(x.rest) ? 'npresC' : (/この場にはいない/.test(x.rest) ? 'npresB' : (ab.indexOf(nm) >= 0 ? 'place1' : '')));
+        if (!why || !nm || nm === hero) { out.push('・' + x.nm); return; }
+        if (named(nm)) { rp1.kept++; out.push('・' + x.nm); return; }   /* この回の本文に出ている＝外さない */
+        gone[nm] = why; n0++; });
+      rp1.abs += n0; rp1.last = { abs: n0, why: Object.keys(gone).map(function(k){ return gone[k]; }) };
+      return { list: n0 ? out : base, gone: gone };
+    } catch(e){ return { list: base, gone: {} }; }
+  }
   function fillOne(self, u, o, reqBody, resp){
     var a2Fb = null;   /* ★A2REC1 r4: 読み取りが失敗したときの手当て（A2 の物語で、印の無い台詞があるときだけ入る） */
     return resp.clone().text().then(function(txt){
@@ -713,7 +771,8 @@
       /* r2（実機 fill1: 30 ターンで補完 7 回のうち 4 回が本文に無い内容。うち 2 回は参考に渡した前の状態の写し、2 回は本能の作文）→ 前の状態は渡さない。名前の表だけ渡す。 */
       /* r4: 「名前の表に無い」で判定する（実機 fill3: 宮下 誠は入力の文として system に出ていたため「登録済み」と誤って扱われ、読み取りの対象に入らなかった） */
       var extra = Object.keys(sayWho).filter(function(n){ return names.indexOf(n) < 0; });   /* 登録されていないが、この回に話した人（名前のある新しい人） */
-      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? WOUND_SYS + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(c.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bq.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bq.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(c.replace(/<[^>]+>/g, ''), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + (prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) || []).join('\n') : '') },
+      var rpr = prev ? recPresent(prev, c.replace(/<[^>]+>/g, ''), sayWho) : { list: [], gone: {} };   /* ★RECPRES1 */
+      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? WOUND_SYS + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(c.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bq.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bq.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(c.replace(/<[^>]+>/g, ''), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
                          { role: 'user', content: '本文:\n' + (function(){
                            /* r5: 台詞の印を消すと、誰が話したかが本文から消える（実機 fill3 r4: 宮下 誠は say の印で 2 回話したのに、読み取りに 1 行も出なかった。地の文では姓や役割でしか呼ばれない）。
                               印は「名前「台詞」」の形に直して渡す。<react> と <state> の行は渡さない。 */
@@ -733,6 +792,7 @@
             try { var stn = Object.keys(G.__v292Dfix77Store || {}).filter(function(k){ return k !== w[1] && k.split(/[ 　]+/).indexOf(w[1]) >= 0; }); if (stn.length === 1) w[1] = stn[0]; } catch(_){}
             if (A2 && /^(?:あなた|主人公|プレイヤー)$/.test(w[1])) { var hn2 = cont2Hero(); if (!hn2) { a2s.youDrop++; return ''; } w[1] = hn2; a2s.youMap++; }   /* ★A2REC1 r3: A2 の本文は二人称なので、読み取りが主人公を「あなた」と書くことがある（実機 run28）。登録名に直す・名前が分からなければ捨てる＝別の人物として保存しない */
             if (sys.indexOf(w[1]) < 0 && !sayWho[w[1]] && !(G.__v292Dfix77Store && G.__v292Dfix77Store[w[1]])) return ''; var hv2 = have[w[1]] || {};
+            if (rpr.gone[w[1]] && ls('v292DfixRECPRES1GuardOn') === '1') { rp1.drop++; return ''; }   /* ★RECPRES1 ガード: 外した不在の人の行は取り込まない */
             /* r2: 姓だけ・名だけの短い形は足さない（実機: 「宮下」の行が「宮下 誠」と別の項目に入り、一度も送られなかった） */
             try { var esc = w[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); if (new RegExp(esc + '[ 　][一-龠々ぁ-んァ-ヶー]').test(sys) || new RegExp('[一-龠々ぁ-んァ-ヶー][ 　]' + esc + '(?![一-龠々ぁ-んァ-ヶー])').test(sys)) return ''; } catch(_){}
             var out = '<state who="' + w[1] + '"', n = 0;
@@ -832,6 +892,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261205-recur1', recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
-    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: a2Parts, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes } };
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix1', recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: function(v){ return partOn() ? a2PartsP(v) : a2Parts(v); }, partOn: partOn, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes }, recpres: { on: recpresOn, stats: function(){ return rp1; }, present: recPresent } };
 })();
