@@ -416,6 +416,20 @@
           if (m) return m[0] + '（未確認）';
           return __f487nh(handle) ? '\uFF08\u6B63\u4F53\u4E0D\u660E\u306E\u5B58\u5728\uFF09' : '\uFF08\u6B63\u4F53\u4E0D\u660E\u306E\u4EBA\u7269\uFF09';
         }
+        function __clreg1Same(core){   /* ★CLREG1: 同じ人物だと確かめられる登録 NPC の項目がちょうど 1 つで、競合が無いか */
+          var key = function(x){ return String(x == null ? '' : x).normalize('NFKC').replace(/[\s\u3000\u00A0\u200B-\u200D\uFEFF・･]+/g, ''); };
+          var ck = key(core); if (!ck) return false;
+          var aliasHas = function(d){ var am = String(d || '').match(/(^|\n)[\s\u3000]*別名[:：]([^\n]+)/); return !!(am && am[2].split(/[、,，・\/／]/).some(function(x){ return String(x).trim() === core; })); };
+          var h = st.cast && st.cast.hero;
+          if (h && h.name && (key(h.name) === ck || aliasHas(h.desc))) return false;           /* 主人公と競合 */
+          var hits = 0, conflict = false;
+          ((st.cast && st.cast.npcs) || []).forEach(function(n){ if (!n || !n.name) return; var nm = String(n.name).trim(), d = String(n.desc || '');
+            var sameName = key(nm) === ck, auto = false;
+            if (sameName){ auto = nm === core && /^[\s\u3000]*（登場した未登録キャラ）/.test(d); try { var P = window.__v292Dfix641; if (!auto && nm === core && P && typeof P.why === 'function'){ var w9 = P.why(nm); if (w9 && typeof w9 === 'object' && !Object.prototype.hasOwnProperty.call(w9, 'pending')) auto = true; } } catch(_p){} }
+            if (sameName && !auto) conflict = true;                                            /* 印の無い登録人物の名前と同じ＝競合 */
+            if ((sameName && auto) || aliasHas(d)) hits++; });                                 /* 項目ごとに数える（同じ名前の項目は別々に数える） */
+          return !conflict && hits === 1;
+        }
         var __f487have = {};
         out.story.forEach(function(s){ if(s&&s.name) __f487have[s.name]=1; });
         var __f487recent = turns.slice(-8);
@@ -438,6 +452,14 @@
             if (__f487gen(__h)){ var __core = __coreOf(__label); if (__core && __specific[__core] && Object.keys(__specific).length === 1) continue; }  // ★fix487f: 具体候補が1つの時だけ畳む(複数=別人の恐れ→畳まない)
             /* ★CAST1S（2026-12-11・GPT #FUN1-37 Q1・影モード）: 仮の行を既にある未登録の行へ畳むとしたらどうなるかを記録するだけ（表示・保存・人物 ID は変えない）。kill v292DfixCAST1SOff='1' */
             try { if (__f487gen(__h) && window.__v292DfixCAST1S && typeof window.__v292DfixCAST1S.observe === 'function') window.__v292DfixCAST1S.observe({ label: __label, rawWho: __h, turn: __t, si: __si, gidx: __gidx, rows: out.story.slice(), turns: turns }); } catch(eC1s){}
+            /* ★CLREG1（2026-12-14・GPT #94 2・#96 Q4・kill v292DfixCLREG1Off='1'）: 仮の行の呼び名が、登録済みの人物と「同じ人物だと確かめられる」ときだけ、仮の行を出さない（登録済みの行へまとめる）。
+               呼び名が登録名と同じというだけでは隠さない。確かめ方（どちらも完全一致）:
+                 (a) 登録 NPC の説明の「別名: …」の行に、呼び名がある（改名で前の名前が残っている）
+                 (b) 名前が呼び名と同じ登録 NPC が、自動登録の印を持つ（説明が「（登場した未登録キャラ）」で始まる、または fix641 の昇格の記録〔promotions〕がある。fix641.why の pending だけの答えは数えない）
+               当てはまる登録 NPC が「項目として」ちょうど 1 つのときだけ隠す（同じ名前の項目が 2 つあれば 2 と数える）。
+               次のときは競合として隠さない: 主人公の名前・別名が呼び名と同じ／印の無い登録人物の名前が呼び名と同じ（空白の違いを含む）／当てはまる項目が 2 つ以上。
+               会話ログの「???」・記録・保存・自動登録・アイコンは変えない（表示だけ）。 */
+            try { if (localStorage.getItem('v292DfixCLREG1Off') !== '1') { var __core1 = __coreOf(__label); if (__core1 && __clreg1Same(__core1)) continue; } } catch(eCr1){}
             if (__f487have[__label]) continue;
             if (__nws2Dup(__label)) continue;
             __f487have[__label] = 1;
