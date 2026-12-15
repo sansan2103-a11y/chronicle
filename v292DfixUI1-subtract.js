@@ -26,7 +26,7 @@
   function lsg(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   if (lsg('v292DfixUI1Off') === '1') { window.__v292DfixUI1 = { off: true, status: function(){ return { off: true }; } }; return; }
   var SUB = { mig: lsg('v292DfixUI1MigOff') !== '1', dlg: lsg('v292DfixUI1DlgOff') !== '1', aux: lsg('v292DfixUI1AuxOff') !== '1', label: lsg('v292DfixUI1LabelOff') !== '1' };
-  var VERSION = 'v292DfixUI1-20261024-r2';
+  var VERSION = 'v292DfixUI1-20261215-logsize1';
   var st = { version: VERSION, sub: SUB, ticks: 0, mig: { owner: null, placed: false, hiddenOnPlay: 0, rule: 'owner|beta,active,!anon' }, dlg: { collapsed: null, auto: null, manual: null, toggles: 0 }, aux: { moved: {}, more: false }, label: { applied: 0, released: 0 } };
   function $(id){ try { return document.getElementById(id); } catch(e){ return null; } }
   function getS(){ try { return window.__chronicleGetState ? window.__chronicleGetState('ui1') : null; } catch(e){ return null; } }
@@ -102,6 +102,179 @@
   var manual = null;   /* { collapsed: bool, key: 'E'|'N' } — 空/非空が変わったら手動の選択は外す */
   function dlgEls(){ var col = $('dialogue-col'); var stream = $('dialogue-stream'); var hdr = col ? col.querySelector('.col-hdr') : null; return { col: col, stream: stream, hdr: hdr }; }
   function countSays(stream){ try { var n = stream.querySelectorAll('.v292-dlg-card').length; if (n) return n; return String(stream.textContent || '').trim() ? 1 : 0; } catch(e){ return 0; } }
+  // LOGSIZE1: 本文と会話の境界。既存の開閉を優先し、調整した比率だけを端末に記憶。
+  function addLogGrip(e) {
+    var wrap = $('content-cols'), narr = $('narrative-col'), story = $('story');
+    if (!wrap || !narr || !story || $('logsize1') || lsg('v292DfixLOGSIZE1Off') === '1' ||
+        !window.PointerEvent || !window.ResizeObserver) return;
+    var log = e.col, stream = e.stream, grip = document.createElement('div');
+    var style = document.createElement('style');
+    style.textContent = [
+      '#content-cols.logsize1-host{position:relative}',
+      'html body:not(.ui1-dlg-collapsed) #content-cols.logsize1-sized #dialogue-col{flex:0 0 var(--logsize1)!important;min-width:0!important;min-height:0!important;max-height:none!important;box-sizing:border-box}',
+      'html body:not(.ui1-dlg-collapsed) #content-cols.logsize1-sized #narrative-col{flex:1 1 0px!important;min-width:0!important;min-height:0!important;max-height:none!important}',
+      '#content-cols #logsize1{position:absolute;z-index:7;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:row-resize;width:100px!important;height:28px;border-radius:8px;transform:translate(-50%,-50%)}',
+      '#content-cols #logsize1[aria-orientation="vertical"]{cursor:col-resize;width:28px!important;height:100px}',
+      '@media(pointer:fine){#content-cols #logsize1[aria-orientation="vertical"]{width:12px!important}}',
+      '#logsize1::before{content:"";width:52px;height:5px;border-radius:5px;background:#998fbe;box-shadow:0 0 0 2px var(--s1,#151523)}',
+      '#logsize1[aria-orientation="vertical"]::before{width:5px;height:52px}',
+      '#logsize1:hover::before,#logsize1:focus-visible::before,#logsize1.drag::before{background:var(--gold,#f6c479)}',
+      'body.ui1-dlg-collapsed #content-cols #logsize1,#content-cols #logsize1[hidden]{display:none!important}'
+    ].join('\n');
+    document.head.appendChild(style);
+    grip.id = 'logsize1'; grip.tabIndex = 0; grip.hidden = true;
+    grip.setAttribute('role','separator');
+    grip.setAttribute('aria-controls','dialogue-col narrative-col');
+    grip.setAttribute('aria-label','会話ログの大きさ');
+    grip.title = 'ドラッグか矢印で調整、ダブルタップかEnterで標準に戻す';
+    wrap.classList.add('logsize1-host');
+    wrap.appendChild(grip);
+    var dim, drag, tap, frame = 0;
+    function key(axis){ return 'ui.logsize1.' + axis; }
+    function read(axis){
+      var n = Number(lsg(key(axis)));
+      return n > 0 && n < 1 ? n : null;
+    }
+    var ratios = { x:read('x'), y:read('y') };
+    function remember(value){
+      ratios[dim.axis] = value;
+      try {
+        if (value == null) localStorage.removeItem(key(dim.axis));
+        else localStorage.setItem(key(dim.axis), String(value));
+      } catch (_) {}
+    }
+    function measure(){
+      if (document.body.classList.contains('ui1-dlg-collapsed')) return null;
+      var a = log.getBoundingClientRect(), b = narr.getBoundingClientRect();
+      var y = getComputedStyle(wrap).flexDirection.indexOf('column') === 0;
+      var size = y ? a.height : a.width, total = size + (y ? b.height : b.width);
+      var min = y ? 112 : 260, max = total - (y ? 138 : 300);
+      if (!a.width || !b.width || !a.height || !b.height || max <= min) return null;
+      return {axis:y?'y':'x', y:y, total:total, min:min, max:max, size:size,
+              sign:(y ? a.top < b.top : a.left < b.left) ? 1 : -1};
+    }
+    function percent(px){ return Math.round(100*px/dim.total); }
+    function place(){
+      var a = log.getBoundingClientRect(), b = narr.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      var x = (a.left+a.right)/2, y = (a.top+a.bottom)/2;
+      if (dim.y) y = (dim.sign < 0 ? a.top+b.bottom : a.bottom+b.top)/2;
+      else x = (dim.sign < 0 ? a.left+b.right : a.right+b.left)/2;
+      grip.style.left = (x-w.left-wrap.clientLeft)+'px';
+      grip.style.top = (y-w.top-wrap.clientTop)+'px';
+      dim.size = dim.y ? a.height : a.width;
+      grip.setAttribute('aria-orientation',dim.y?'horizontal':'vertical');
+      grip.setAttribute('aria-valuemin',percent(Math.min(dim.size,dim.min)));
+      grip.setAttribute('aria-valuemax',percent(Math.max(dim.size,dim.max)));
+      grip.setAttribute('aria-valuenow',percent(dim.size));
+      grip.setAttribute('aria-valuetext','会話ログ '+percent(dim.size)+'%');
+      grip.hidden = false;
+    }
+    // 横幅を変えると改行が変わる。見えていた文字に追従し、本文には印を挿入しない。
+    function anchor(){
+      if (dim.y) return null;
+      try {
+        var b = story.getBoundingClientRect(), x = b.left + 36, y = b.top + 20, r;
+        if (document.caretPositionFromPoint) {
+          var pos = document.caretPositionFromPoint(x,y);
+          if (!pos) return null;
+          r = document.createRange(); r.setStart(pos.offsetNode,pos.offset); r.collapse(true);
+        } else if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x,y);
+        if (r && r.startContainer.nodeType === 3 && story.contains(r.startContainer))
+          return {range:r, node:r.startContainer, top:r.getBoundingClientRect().top};
+      } catch (_) {}
+      return null;
+    }
+    function snapshot(){
+      return {top:story.scrollTop, mark:anchor(), log:stream.scrollTop,
+              tail:stream.scrollHeight-stream.clientHeight-stream.scrollTop < 5 && window.__convPinned !== false};
+    }
+    function clearSize(){
+      wrap.classList.remove('logsize1-sized');
+      wrap.style.removeProperty('--logsize1');
+    }
+    function apply(px, before){
+      if (px == null) clearSize();
+      else {
+        px = Math.max(dim.min,Math.min(dim.max,px));
+        wrap.style.setProperty('--logsize1',Math.round(px)+'px');
+        wrap.classList.add('logsize1-sized');
+      }
+      place();
+      if (!before) return;
+      var m = before.mark;
+      if (m && m.range.startContainer === m.node && story.contains(m.node) && m.range.getBoundingClientRect().height > 0)
+        story.scrollTop += m.range.getBoundingClientRect().top - m.top;
+      else if (story.scrollTop !== before.top) story.scrollTop = before.top;
+      stream.scrollTop = before.tail ? stream.scrollHeight : before.log;
+    }
+    function layout(){
+      var next = measure();
+      if (drag && (!next || next.axis !== dim.axis || Math.abs(next.total-dim.total)>1)) stop(false);
+      dim = next;
+      if (!dim) { grip.hidden = true; clearSize(); tap = null; return; }
+      if (drag) return;
+      var ratio = ratios[dim.axis];
+      if (ratio == null && !wrap.classList.contains('logsize1-sized')) place();
+      else apply(ratio == null ? null : ratio*dim.total, snapshot());
+    }
+    function render(){
+      frame = 0;
+      if (drag && drag.moved) apply(drag.start+dim.sign*drag.delta,drag.before);
+    }
+    function stop(commit){
+      if (!drag) return;
+      cancelAnimationFrame(frame); frame = 0;
+      var d = drag;
+      if (d.moved && commit) { render(); remember(dim.size/dim.total); }
+      else if (d.moved) apply(ratios[dim.axis] == null ? null : ratios[dim.axis]*dim.total,d.before);
+      drag = null; grip.classList.remove('drag');
+      if (grip.hasPointerCapture(d.id)) grip.releasePointerCapture(d.id);
+      if (!commit || d.moved) { tap=null; return; }
+      var now = Date.now();
+      if (tap && now-tap.time < 400 && Math.abs(tap.x-d.x)<22 && Math.abs(tap.y-d.y)<22){
+        tap=null; remember(null); apply(null,d.before);
+      } else tap={time:now,x:d.x,y:d.y};
+    }
+    grip.addEventListener('pointerdown',function(ev){
+      if (drag || ev.isPrimary === false || ev.button !== 0) return;
+      dim = measure(); if (!dim) return;
+      try { grip.setPointerCapture(ev.pointerId); } catch (_) { return; }
+      ev.preventDefault();
+      drag = {id:ev.pointerId,x:ev.clientX,y:ev.clientY,start:dim.size,before:snapshot()};
+      grip.classList.add('drag');
+    });
+    function move(ev){
+      if (!drag || ev.pointerId !== drag.id) return;
+      drag.delta = dim.y ? ev.clientY-drag.y : ev.clientX-drag.x;
+      if (Math.abs(drag.delta)>3) drag.moved = true;
+      if (drag.moved && !frame) frame = requestAnimationFrame(render);
+    }
+    grip.addEventListener('pointermove',move);
+    grip.addEventListener('pointerup',function(ev){
+      if (drag && ev.pointerId === drag.id) { move(ev); stop(true); }
+    });
+    function abort(ev){ if (drag && (ev.pointerId == null || drag.id === ev.pointerId)) stop(false); }
+    grip.addEventListener('pointercancel',abort);
+    grip.addEventListener('lostpointercapture',abort);
+    window.addEventListener('blur',abort);
+    grip.addEventListener('keydown',function(ev){
+      if (!dim || drag || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      var step = ev.shiftKey ? 48 : 16, px;
+      if (ev.key === 'Enter' || ev.key === 'Home') px = null;
+      else if (ev.key === (dim.y?'ArrowUp':'ArrowLeft')) px = dim.size-step*dim.sign;
+      else if (ev.key === (dim.y?'ArrowDown':'ArrowRight')) px = dim.size+step*dim.sign;
+      else return;
+      ev.preventDefault(); ev.stopPropagation(); tap = null;
+      apply(px,snapshot()); remember(px == null ? null : dim.size/dim.total);
+    });
+    new ResizeObserver(layout).observe(wrap);
+    new MutationObserver(function(changes){
+      if (changes.some(function(c){ return c.oldValue !== c.target.getAttribute('aria-expanded'); })) layout();
+    }).observe($('ui1-dlg-toggle'),{attributes:true,attributeOldValue:true,attributeFilter:['aria-expanded']});
+    layout();
+  }
+
+
   function sweepDlg(){
     var e = dlgEls(); if (!e.col || !e.stream || !e.hdr) return;
     var S = getS(); var turns = (S && Array.isArray(S.turns)) ? S.turns.length : null;
@@ -121,6 +294,7 @@
     var label = collapsed ? ('▸ 開く' + (says ? '（' + says + '件）' : '（まだ発言はありません）')) : '▾ たたむ';
     if (b.textContent !== label) b.textContent = label;
     b.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    if (!$('logsize1')) addLogGrip(e);
     b.title = collapsed ? '会話ログを開く' : '会話ログをたたんで本文を広くする';
   }
 
