@@ -71,25 +71,156 @@
     return true;
   }
 
-  // (2) renderAll 後の最下部再アサート(再描画前に底に居た時だけ・読み返し中は触らない)
+  // READPOS1: 本文欄だけ。位置は画面内の要素に対して測る。物語の本文・保存項目は保持しない。
+  var painted = new WeakMap(), pending = null, placed = null;
+  function readOff(){
+    try { return localStorage.getItem('v292DfixREADPOS1Off') === '1'; } catch(e){ return false; }
+  }
+  function disabled(){ return off() || readOff(); }
+  function remember(node, turn){
+    if (node && turn && typeof turn === 'object') painted.set(node, turn);
+  }
+  function y(node, box){ return node.getBoundingClientRect().top - box.getBoundingClientRect().top; }
+  function visible(nodes, edge){
+    var a = 0, b = nodes.length;
+    while (a < b){
+      var mid = (a+b) >>> 1;
+      if (nodes[mid].getBoundingClientRect().bottom <= edge) a = mid+1;
+      else b = mid;
+    }
+    return a;
+  }
+  function before(box, append){
+    if (!box || !box.clientHeight || disabled()) return null;
+    var top = rawTop(box), gap = box.scrollHeight - box.clientHeight - top;
+    var auto = placed && placed.node === box.lastElementChild && Math.abs(top-placed.top) < 2;
+    if (gap <= 4 || (auto && (append || placed.bottom))) return { follow:true };
+    if (auto) return { reopen:painted.get(placed.node) };
+    var turns = box.getElementsByClassName('turn');
+    if (!turns.length) return { follow:true };
+    var edge = box.getBoundingClientRect().top;
+    var row = turns[visible(turns, edge)];
+    if (!row || !painted.has(row)) return null;
+    var items = row.querySelectorAll('.player-line, .narr-block p, .edit-btn');
+    var n = visible(items, edge);
+    return { idx:row.dataset.idx, turn:painted.get(row), n:n, offset:y(items[n] || row, box) };
+  }
+  function align(box, node, offset, follow){
+    if (disabled()) return;
+    // カードや行番号が遅れて付くことがある。短時間だけサイズ変化を追い、操作開始時には即座に解除。
+    var row = node && node.closest('.turn'), observer, timer, late, frame, expected;
+    function apply(){
+      var end = box.scrollHeight - box.clientHeight;
+      var target = node ? rawTop(box)+y(node,box)-offset : end;
+      proto.set.call(box, Math.max(0, Math.min(target, end)));
+      expected = rawTop(box);
+      if (follow) placed = { node:box.lastElementChild, top:expected, bottom:!node };
+    }
+    function cancel(){
+      if (pending === cancel) pending = null;
+      if (observer) observer.disconnect();
+      clearTimeout(timer);
+      clearTimeout(late);
+      cancelAnimationFrame(frame);
+    }
+    function adjust(){
+      if (pending !== cancel || disabled() || !box.isConnected || (node && !box.contains(node))) return cancel();
+      // ブラウザ自身が末尾で丸めた分だけ許容。別の位置へ移動済みなら追わない。
+      if (Math.abs(rawTop(box)-Math.min(expected,box.scrollHeight-box.clientHeight)) > 2) return cancel();
+      apply();
+    }
+    apply();
+    pending = cancel;
+    frame = requestAnimationFrame(adjust);
+    late = setTimeout(adjust, 150);
+    timer = setTimeout(function(){ adjust(); cancel(); }, 700);
+    if (typeof ResizeObserver === 'function'){
+      observer = new ResizeObserver(adjust);
+      observer.observe(box);
+      if (row) observer.observe(row);
+      if (box.lastElementChild && box.lastElementChild !== row) observer.observe(box.lastElementChild);
+    }
+  }
+  function finish(box, pos, append){
+    if (!pos || disabled()) return;
+    if (pos.follow || pos.reopen){
+      var row = box.lastElementChild;
+      if (!append && (!pos.reopen || pos.reopen !== painted.get(row))){
+        if (!off()) align(box, null, 0, true);
+        return;
+      }
+      var block = row && row.querySelector('.narr-block');
+      if (!block || !row.classList.contains('turn')) return;
+      // 上に入力を最大約2行残す。短い返事では scrollHeight の限界で自然に末尾に収まる。
+      align(box, block, Math.min(68, box.clientHeight * 0.22), true);
+      return;
+    }
+    if (!/^\d+$/.test(pos.idx)) return;
+    var same = box.querySelector('.turn[data-idx="'+pos.idx+'"]');
+    if (!same || painted.get(same) !== pos.turn) {
+      if (!off()) align(box, null, 0, true);
+      return;
+    }
+    var items = same.querySelectorAll('.player-line, .narr-block p, .edit-btn');
+    align(box, items[pos.n] || same, pos.offset, false);
+  }
   function wrapRenderAll(){
     try {
       var UIo = (0,eval)('typeof UI!=="undefined"?UI:null') || window.UI;
-      if (!UIo || typeof UIo.renderAll !== 'function' || UIo.renderAll.__v326) return false;
-      var orig = UIo.renderAll.bind(UIo);
-      UIo.renderAll = function(){
-        var story = document.getElementById('story');
-        var wasBottom = story ? (story.scrollHeight - rawTop(story) - story.clientHeight) < 80 : true;
-        var r = orig.apply(this, arguments);
-        if (!off() && story && wasBottom){
-          try { requestAnimationFrame(function(){ try { proto.set.call(story, story.scrollHeight); } catch(e){} }); } catch(e){}
-        }
-        return r;
+      if (!UIo || typeof UIo.renderAll !== 'function' || UIo.renderAll.__v326 ||
+          typeof UIo.renderTurn !== 'function' || typeof UIo.appendTurn !== 'function') return false;
+      var render = UIo.renderTurn;
+      UIo.renderTurn = function(turn){
+        var node = render.apply(this, arguments);
+        remember(node, turn);
+        return node;
       };
-      UIo.renderAll.__v326 = true;
+      var initial = document.getElementById('story');
+      if (initial && typeof S !== 'undefined' && Array.isArray(S.turns))
+        initial.querySelectorAll('.turn').forEach(function(node){ remember(node, S.turns[node.dataset.idx]); });
+      function userMove(){ placed = null; if (pending) pending(); }
+      if (initial) ['pointerdown','wheel','touchstart'].forEach(function(name){
+        initial.addEventListener(name, userMove, { passive:true });
+      });
+      document.addEventListener('keydown', function(e){
+        if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key) &&
+            !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) userMove();
+      }, true);
+      function wrap(method, append){
+        var orig = UIo[method];
+        UIo[method] = function(){
+          var story = document.getElementById('story'), pos = null, wasBottom = false;
+          if (pending) pending();
+          try {
+            wasBottom = story && story.scrollHeight - rawTop(story) - story.clientHeight < 80;
+            pos = before(story, append);
+          } catch(e){}
+          placed = null;
+          var r = orig.apply(this, arguments);
+          try {
+            if (story) finish(story, pos, append);
+            // 従来の fix326 の保険。読み返し中に末尾へ再移動しない。
+            if (!append && !off() && wasBottom && !pos){
+              var frame = requestAnimationFrame(function(){
+                if (pending !== cancel) return;
+                pending = null;
+                if (off()) return;
+                try { proto.set.call(story,story.scrollHeight); } catch(e){}
+              });
+              function cancel(){ cancelAnimationFrame(frame); pending = null; }
+              pending = cancel;
+            }
+          } catch(e){}
+          return r;
+        };
+        UIo[method].__v326 = true;
+      }
+      wrap('renderAll', false);
+      wrap('appendTurn', true);
       return true;
     } catch(e){ return false; }
   }
+
 
   (function poll(){ poll._n=(poll._n||0)+1; var a=armDiag(), b=wrapRenderAll(); if (a && b) { try{console.log(TAG,'armed');}catch(_){ } return; } if (poll._n>80) return; setTimeout(poll, 400); })();
 
