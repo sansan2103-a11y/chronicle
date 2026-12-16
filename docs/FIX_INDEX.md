@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**PAIRPOSE1**　直前の地の文が二人の屋内位置・姿勢各一文のときもDIALOGPAIR1の元タグ照合を適用。v292DfixPairPose1Off=1で停止。
+
 **SAYCHAIN1**　手動の話者訂正を先に確保し、残りの字数で別の回のDIALOGPAIR1・PAIRPAUSE1も照合する。v292DfixSayChain1Off=1で停止。
 
 **WHOREVOKE1**　過去の行為者を照合する際、直後の報告確認で明確に否定されていれば両方の原文を控えに添える。否定や留保の疑いが残るときは元の回だけの補完を見送る。v292DfixWhoRevoke1Off=1で停止。

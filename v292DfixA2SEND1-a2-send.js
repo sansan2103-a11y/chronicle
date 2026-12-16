@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-saychain1';
+  var VER = 'a2send1-20261217-pairpose1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1277,8 +1277,18 @@
       // 地の文で二人が対で登場し、直前の行動から話者を別に特定できないケースに限定。
       var pair=pre.indexOf(names[0]+'と'+names[1])>=0 ? names[0]+'と'+names[1] : names[1]+'と'+names[0];
       var pos=pre.indexOf(pair);
-      if (pos<0 || (pos && !/[。\n　、でに]/.test(pre.charAt(pos-1))) || !/^[はが]/.test(pre.slice(pos+pair.length)) ||
-          pre.split(names[0]).length!==2 || pre.split(names[1]).length!==2 ||
+      // PAIRPOSE1: 所在と姿勢が一人一文ずつ。立ち位置から話者を推測せず、照合済みの元タグだけを使う。
+      if (pos<0 && ls('v292DfixPairPose1Off')!=='1'){
+        var poses=pre.trim().split(/。\s*/);
+        var placed=function(line,n){
+          return line.indexOf(n)===0 &&
+            /^[はが](?:窓際|窓辺|壁際|隅|床|畳|椅子|いす|イス|ベンチ|ソファー?|(?:机|テーブル|作業台|棚|扉|ドア|仏壇|ベッド|窓|壁|カウンター|椅子|部屋)の(?:前|横|隣|脇|そば|近く|下|隅))に(?:座って|立って|しゃがんで|腰を下ろして)(?:いる|いた)$/.test(line.slice(n.length));
+        };
+        if (poses.length!==3 || poses[2]!=='' ||
+            !((placed(poses[0],names[0]) && placed(poses[1],names[1])) ||
+              (placed(poses[0],names[1]) && placed(poses[1],names[0])))) return hist;
+      } else if (pos<0 || (pos && !/[。\n　、でに]/.test(pre.charAt(pos-1))) || !/^[はが]/.test(pre.slice(pos+pair.length))) return hist;
+      if (pre.split(names[0]).length!==2 || pre.split(names[1]).length!==2 ||
           /[「」『』“”"｢｣＂‘’]|沈黙|無言|黙|意識|眠|気絶|メモ|録音|再生|放送|読み上げ/.test(lines.map(function(x){return x.slice(1,-1);}).join('\n'))) return hist;
       if (names[0].indexOf(names[1])>=0 || names[1].indexOf(names[0])>=0 ||
           F.canon(names[0])===F.canon(names[1]) || F.sayKey(lines[0])===F.sayKey(lines[1]) ||
