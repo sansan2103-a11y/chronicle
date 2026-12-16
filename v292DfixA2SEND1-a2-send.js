@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-inputend1';
+  var VER = 'a2send1-20261216-saygap1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -411,6 +411,74 @@
       return out;
     } catch(e){ return lines; }
   }
+  /* SAYGAP1: 約束の直後に続いた同じ相手宛の発言を、抜けた入力が他に
+     観察だけなら、控えの元の順に1件だけ戻す。現在の合意とは判定しない。 */
+  function followupLine(lines, turns, from, uo, S, hist){
+    if (!lines.length || ls('v292DfixSAYGAP1Off') === '1' ||
+        ls('v292DfixINPUTEND1Off') === '1' || ls('v292DfixFACTS1Off') === '1' ||
+        ls('v292DfixFACTS2Off') === '1') return lines;
+    try {
+      var room = Math.min(100, 600 - lines.join('').length);
+      if (room < 14 || !Array.isArray(turns) || from < 2 || from >= turns.length) return lines;
+      var by = Object.create(null), prev = 0, anchor = 0, addr = '', j;
+      for (j = 0; j < lines.length; j++){
+        var m = /^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if (!m || +m[1] <= prev || +m[1] > from) return lines;
+        prev = +m[1]; by[prev] = j;
+        var a = /^・\d+ターン目・発言「([一-龠々ぁ-んァ-ヶー]{2,12})、[^「」\n]*約束[^「」\n]*」/.exec(lines[j]);
+        if (a) { anchor = prev; addr = a[1]; }
+      }
+      if (!anchor || from - anchor > 240 || anchor >= from || !uo.cast || !S.cast ||
+          !uo.currentInput || !/^(SAY|DO)$/.test(uo.currentInput.type)) return lines;
+      function unique(ns){ return Array.isArray(ns) && ns.filter(function(n){
+        return n && typeof n.name === 'string' && n.name.indexOf(addr) >= 0;
+      }).length === 1 && ns.some(function(n){ return n && n.name === addr; }); }
+      if (!unique(S.cast.npcs) || !unique(uo.cast.npcs) || !S.cast.hero ||
+          String(S.cast.hero.name || '').indexOf(addr) >= 0 || hist.indexOf(addr) < 0) return lines;
+      function topics(s){
+        var terms = s.match(/[一-龠々]{2,}|[ァ-ヶー]{3,}/g) || [];
+        return terms
+          .filter(function(x){ return !/^(?:約束|昨日|今日|明日|明後日|今夜|昨夜|今朝|今度|今週|来週|毎日|時間|午前|午後|一緒|自分|本当|予定|大丈夫|絶対|一番)$/.test(x); });
+      }
+      var hero = S.cast.hero.name, pr = uo.cast.protagonist || uo.cast.hero;
+      if (!pr || pr.name !== hero || typeof hero !== 'string' || !/^[一-龠々ぁ-んァ-ヶーA-Za-z]{1,16}$/.test(hero)) return lines;
+      var actor = 'あなた（' + hero + '）の';
+      var add = '', at = 0, keys = [];
+      for (var k = anchor; k <= from; k++){
+        var t = turns[k - 1], i = by[k];
+        if (!t || typeof t.playerText !== 'string' || t.playerText.length > 160) return lines;
+        var text = t.playerText.replace(/\s+/g, ' ').trim(), kind = t.inputType;
+        if (!text || /[<>{}「」【】\x00-\x1f\x7f\u2028\u2029]|━━━|――――/.test(t.playerText)) return lines;
+        if (i !== undefined){
+          var label = kind === 'SAY' ? '発言' : kind === 'DO' ? '行動' : '';
+          if (!label || lines[i].indexOf('・' + k + 'ターン目・' + label + '「' + text + '」') !== 0) return lines;
+          if (k === anchor) keys = topics(text.slice(addr.length + 1));
+          if (!add) at = i + 1;
+          continue;
+        }
+        if (kind === 'DO' && /^(?:様子を見る|見守る|周囲を見回す|見回す|黙って見ている|話を聞く|耳を澄ます)。?$/.test(text)) continue;
+        if (add || k - anchor > 4 || kind !== 'SAY' || text.indexOf(addr + '、') !== 0 ||
+            text.length <= addr.length + 1 || /…$/.test(text)) return lines;
+        /* 動作だけでは選ばない。同じ文の連続した手掛かりを順に照合し、
+           「文化祭の司会」のようなまとまりを別々の話題から拾わない。 */
+        var phrase = keys.join('の');
+        var linked = keys.length > 1 && turns[anchor - 1].playerText.indexOf(phrase) >= 0;
+        if (!keys.length || !text.slice(addr.length + 1).split(/[。！？!?]/).some(function(sentence){
+          if (linked && sentence.indexOf(phrase) < 0) return false;
+          var next = topics(sentence);
+          return next.some(function(_, i){
+            return keys.every(function(x, j){ return next[i + j] === x; });
+          });
+        })) return lines;
+        add = '・' + k + 'ターン目・その後の' + actor + '発言「' + text + '」';
+        if (add.length + actor.length + 1 > room || hist.indexOf(text) >= 0 || lines.join('').indexOf(text) >= 0) return lines;
+      }
+      if (!add) return lines;
+      var out = lines.slice();
+      out[by[anchor]] = out[by[anchor]].replace('ターン目・発言「', 'ターン目・' + actor + '発言「');
+      out.splice(at, 0, add); return out;
+    } catch(e){ return lines; }
+  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -454,6 +522,7 @@
       var items = (uo.earlierFacts && Array.isArray(uo.earlierFacts.items)) ? uo.earlierFacts.items : [];
       var lines = items.filter(function(x){ var m = /^(\d+)ターン目/.exec(String(x)); return !m || +m[1] <= from; }).map(function(x){ return '・' + String(x).slice(0, 200); });
       if (!(rwx && rwx.length)) lines = completeOldInputs(lines, turns, from);
+      if (!(rwx && rwx.length)) lines = followupLine(lines, turns, from, uo, S, hist);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
