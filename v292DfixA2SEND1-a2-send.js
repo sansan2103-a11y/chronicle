@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-watchbeat1';
+  var VER = 'a2send1-20261217-longcheck1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -567,18 +567,40 @@
     } catch(e){}
     return lines;
   }
+  // LONGCHECK1: 長編の照合は質問が合った時だけ。履歴を途中で切ると過去の訂正を見落とすため、
+  // 100万字（200回×本文と入力の計5000字）を超えたら補足ごと見送る。
+  function canCheckHistory(turns){
+    if (turns.length<=200) return true;
+    if (turns.length>2000 || ls('v292DfixLongCheck1Off')==='1') return false;
+    var budget=1000000;
+    for (var i=0;i<turns.length;i++){
+      var t=turns[i];
+      if (!t || typeof t.narrative!=='string' || typeof t.playerText!=='string') return false;
+      budget-=t.narrative.length+t.playerText.length;
+      if (budget<0) return false;
+    }
+    return true;
+  }
+  function longSourceUnclear(turns,t){
+    if (turns.length<=200) return false;
+    if (t._edited || t._rv || t._sflCorrections) return true;
+    if (!t.plan || t.plan.narrative==null) return false;
+    var p=t.plan.narrative;
+    return !Array.isArray(p) || p.length>200 || p.some(function(x){return typeof x!=='string' || x.length>4500;}) ||
+      p.join('\n').trim()!==t.narrative.trim();
+  }
   /* HEARDPLEDGE1: 本人に当時の約束を尋ねた場合だけ。同席の明記がある
      過去の地の文を元の回へ戻す。現在の義務や履行状況は作らない。 */
   function heardPledge(lines,u,S,turns,from,hist,hero){
     try{
       var cur=u.currentInput||{}, cast=u.cast, saved=S.cast;
       if (cur.type!=='SAY' || typeof cur.text!=='string' || cur.text.length>60 ||
-          !from || turns.length>200 || !lines.length || !hero || !saved || !saved.hero || saved.hero.name!==hero ||
+          !from || !lines.length || !hero || !saved || !saved.hero || saved.hero.name!==hero ||
           !cast || !(cast.protagonist||cast.hero) || (cast.protagonist||cast.hero).name!==hero ||
           ls('v292DfixHeardPledge1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
           ls('v292DfixFACTS2Off')==='1') return lines;
       var ask=/^([一-龠々ぁ-んァ-ヶー]{2,12})、(?:誰|だれ)と(?:何|なに)を?約束した(?:んだっけ|っけ|の|んですか|のか覚えてる)?[？?]$/.exec(cur.text);
-      if (!ask) return lines;
+      if (!ask || !canCheckHistory(turns)) return lines;
       function named(n){
         if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 ||
             /^(?:あなた|主人公|先生|みんな|彼女|彼氏|あの人|自分|不明|全員|誰か|あの子|女の子|男の子|少女|少年|店主|店員)$/.test(n)) return false;
@@ -632,7 +654,7 @@
         if (!raw || risk(text) || /約束/.test(pt)) return lines;
         if (at>=0 && (doubtful(text) || t.inputType!=='DO' || (t._convSays && t._convSays.length) || /[「」『』]/.test(text))) return lines;
         if (raw.indexOf('約束')<0) continue;
-        if (at>=0 || i>=from || raw.length>240 || t.inputType!=='DO' ||
+        if (at>=0 || i>=from || longSourceUnclear(turns,t) || raw.length>240 || t.inputType!=='DO' ||
             !/^(?:(?:静かに|黙って|そっと|少し離れて)?(?:二人の|ふたりの)?(?:様子を見る|話を聞く|会話を聞く)|耳を澄ます|二人を見守る)。?$/.test(pt)) return lines;
         var a=/^(?:(?:今朝|その朝|その日|あの日|その夜)、)?(([一-龠々ぁ-んァ-ヶー]{2,12})は([一-龠々ぁ-んァ-ヶー]{2,12})に「([一-龠々ぁ-んァ-ヶー０-９0-9]{4,48}(?:届ける|返す|渡す|持っていく|持って行く|会う|待つ|迎えに行く)。?)」と約束した。)\s*(あなたも(?:隣|そば|その場|すぐ横)で(?:聞いていた|聞いた|聞いている)。)/.exec(raw);
         if (!a || a[2]!==who || a[3]===who || !named(a[3]) || !quiet(raw.slice(a[0].length).trim(),a[4]) ||
@@ -667,11 +689,11 @@
   function keepReply(lines, u, S, turns, from, hist, hero){
     try {
       var cur=u.currentInput||{}, q=cur.text;
-      if (!from || !lines.length || turns.length>200 || cur.type!=='SAY' || typeof q!=='string' ||
+      if (!from || !lines.length || cur.type!=='SAY' || typeof q!=='string' ||
           q.length>90 || ls('v292DfixReplyKeep1Off')==='1' || ls('v292DfixReplyPair1Off')==='1' ||
           ls('v292DfixFACTS1Off')==='1' || ls('v292DfixFACTS2Off')==='1') return lines;
       var a=/^([一-龠々ぁ-んァ-ヶー]{2,12})、([一-龠々ぁ-んァ-ヶー]{2,20}?)(?:の件|の話)?、(?:結局)?(?:どうする(?:の|んだっけ)?|どうなった(?:の|っけ)?|受けてくれたっけ|引き受けたっけ|覚えてる|返事は)[？?]$/.exec(q);
-      if (!a || /^(?:さっき|あの時|今度|例|この前)の/.test(a[2])) return lines;
+      if (!a || !canCheckHistory(turns) || /^(?:さっき|あの時|今度|例|この前)の/.test(a[2])) return lines;
       var start=a[1]+'、'+a[2]+'を', hit=0, text='', raw='';
       for (var i=0;i<turns.length;i++){
         var t=turns[i];
@@ -880,7 +902,7 @@
         if(revised(both)|| (link(both) && (k<from || /[「」]|(?:言っ|伝え|聞い|予定|ことに|はず|代わ|受け|引き継|頼|約|担|決|必要|でき|禁止|ては|では|ていい)/.test(both)))) return lines;
       }
       if (shift){
-        if (turns.length>200 || summary.split(shift.word+'先').join('').indexOf(shift.word)>=0) return lines;
+        if (!canCheckHistory(turns) || summary.split(shift.word+'先').join('').indexOf(shift.word)>=0) return lines;
         for(var h=0;h<turns.length;h++){
           if (h===shift.k || h===pick.n-1) continue;
           var z2=turns[h];
@@ -1067,7 +1089,7 @@
     try {
       var c=u.currentInput||{}, q=c.text, last=lines.length-1;
       if (c.type!=='SAY' || typeof q!=='string' || q.length>48 || !from || last<0 ||
-          !Array.isArray(turns) || turns.length>200 || !hero || !S.cast || !S.cast.hero ||
+          !Array.isArray(turns) || !hero || !S.cast || !S.cast.hero ||
           S.cast.hero.name!==hero || !u.cast || !(u.cast.protagonist||u.cast.hero) ||
           (u.cast.protagonist||u.cast.hero).name!==hero ||
           ls('v292DfixPastWho1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
@@ -1081,7 +1103,7 @@
         ask=ask.replace(/二人のうち、?/,'');
       }
       var m=/^(?:(?:誰|どっち)が([一-龠々ぁ-んァ-ヶー]{3,24}(?:た|だ))|([一-龠々ぁ-んァ-ヶー、]{3,24}(?:た|だ))のは(?:誰|どっち))(?:の|っけ|だっけ)?[？?]$/.exec(ask);
-      if (!m) return lines;
+      if (!m || !canCheckHistory(turns)) return lines;
       var topic=m[1]||m[2], key=(topic.match(/[一-龠々]{2,}|[ァ-ヶー]{3,}|[一-龠々][をがにで][一-龠々]/)||[])[0];
       if (!key || /[、誰]|どっち|拒否|拒ん|否定|断っ|失敗|つもり|ふり|できな|なかっ/.test(topic) || /^(?:自分|今日|昨日|本人|本当|最初|最後|今度|一緒|二人|理由|今回|前回)$/.test(key) ||
           hist.indexOf(key)>=0 || (u.storySoFar||'').indexOf(key)>=0) return lines;
@@ -1115,7 +1137,7 @@
         var body=t.narrative, ctx=t.playerText+'\n'+body;
         if (pos>=0 && (!body.trim() || competing(ctx) || doubt(ctx) || t._edited || t._rv || t._sflCorrections)) return lines;
         if (body.indexOf(key)<0) continue;
-        if (pos>=0 || i>=from || from-i>20 || t.inputType!=='DO' || t._edited || t._rv ||
+        if (pos>=0 || i>=from || longSourceUnclear(turns,t) || from-i>20 || t.inputType!=='DO' || t._edited || t._rv ||
             t._sflCorrections || (t._convSays && t._convSays.length) || (t._convSayMeta && t._convSayMeta.length) ||
             !/^[一-龠々ぁ-んァ-ヶー、。　 \n]{1,279}。$/.test(body) || doubt(ctx) ||
             !/^[一-龠々ぁ-んァ-ヶー、。]{2,48}$/.test(t.playerText) ||
@@ -1218,7 +1240,7 @@
           ls('v292DfixHandResult1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
           ls('v292DfixFACTS2Off')==='1') return lines;
       var a=/^([一-龠々ぁ-んァ-ヶー]{2,12})、(?:あのとき|あの時|あの時の|この前|この前の|さっき|さっきの)、?(封筒|手紙|合鍵|鍵束|切符|伝票|写真|招待状|鍵|カメラ|鞄|指輪|花束|財布|時計|チケット|ハンカチ|ノート|傘|書類|小包)(?:を|は|、)?受け取った(?:っけ|の|んだっけ)?[？?]$/.exec(q);
-      if (!a || !Array.isArray(turns) || turns.length>200 || from>turns.length) return lines;
+      if (!a || !Array.isArray(turns) || !canCheckHistory(turns) || from>turns.length) return lines;
       var n=a[1], obj=a[2], input=n+'に'+obj+'を渡す';
       if (/^(?:あなた|主人公|不明|誰か|自分|みんな|全員|あの人|あの子|彼女|店員|店主|先生)$/.test(n) ||
           hero.indexOf(n)>=0 || n.indexOf(hero)>=0 || n.indexOf(obj)>=0 ||
@@ -1245,7 +1267,7 @@
         var raw=t.narrative.trim(), pt=t.playerText.trim(), txt=pt+'\n'+raw;
         if (t.inputType==='DO' && (pt===input || pt===input+'。')){
           // 後から覆る冒頭の一文を拾わない。採るのは回の最後の独立した一文のみ。
-          if (pick!==-1 || i>=from || t._edited || t._rv || t._sflCorrections ||
+          if (pick!==-1 || i>=from || longSourceUnclear(turns,t) || t._edited || t._rv || t._sflCorrections ||
               (t._convSays && t._convSays.length)) return lines;
           var end=raw.lastIndexOf('\n');
           if (end>=0){
