@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-whorevoke1';
+  var VER = 'a2send1-20261216-saychain1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1423,6 +1423,12 @@
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
     if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
+      // SAYCHAIN1: 手動訂正を先に確保し、別の回の二人の発言も既存の照合と残り字数の範囲で残す。
+      if (hist!==beforeManual && ls('v292DfixSayChain1Off')!=='1'){
+        var withManual=hist, usedManual=total+hist.length-beforeManual.length;
+        hist=dialogPair(withManual,blocks,turns,S,uo,hero,usedManual);
+        if (hist===withManual) hist=pairPause(withManual,blocks,turns,S,uo,hero,usedManual);
+      }
       if (hist===beforeManual) hist=dialogPair(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=lastBeat(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=pairPause(hist,blocks,turns,S,uo,hero,total);
