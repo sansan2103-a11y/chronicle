@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-saygap1';
+  var VER = 'a2send1-20261216-hearsay1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -479,6 +479,94 @@
       out.splice(at, 0, add); return out;
     } catch(e){ return lines; }
   }
+  /* HEARSAY1: 名前と話題を指定して出所を尋ねた時の過去の発言。目撃・真偽は決めない。 */
+  function pastSource(lines, u, S, turns, from, hist, hero){
+    if (ls('v292DfixHearsay1Off') === '1' || ls('v292DfixFACTS1Off') === '1' ||
+        ls('v292DfixFACTS2Off') === '1' || from < 1) return lines;
+    try {
+      var ci = u.currentInput || {}, text = ci.text;
+      if (!hero || !S.cast.hero || S.cast.hero.name !== hero || !u.cast ||
+          !Array.isArray(turns) || typeof text !== 'string' || text.length > 80) return lines;
+      var m = ci.type === 'SAY' ? /^([一-龠々ぁ-んァ-ヶー]{2,12})、([一-龠々ァ-ヶー]{2,12})(?:の話|の件|のこと|について)、?(?:誰から|だれから|どこで|どこから)(?:聞いた|聞いたの|聞いたんだ|聞いたんですか)[？?]$/.exec(text) :
+        ci.type === 'DO' && /^([一-龠々ぁ-んァ-ヶー]{2,12})に、?([一-龠々ァ-ヶー]{2,12})(?:の話|の件|のこと)を(?:誰から|だれから|どこで|どこから)聞いたか(?:尋ねる|聞く|確かめる)。?$/.exec(text);
+      if (!m || !Array.isArray(lines)) return lines;
+      var who = m[1], topic = m[2], core = G.__v292DfixSPK3Core;
+      function known(name){
+        if (!name || hero.indexOf(name) >= 0 || name.indexOf(hero) >= 0 ||
+          /^(?:先生|少女|少年|みんな|全員|誰か|あの子|あの人|彼女|彼氏|不明|あなた|主人公|自分|店員|女の子|男の子)$/.test(name)) return false;
+        return [u.cast.npcs, S.cast.npcs].every(function(list){
+          if (!Array.isArray(list)) return false;
+          var found = list.filter(function(n){ return n && n.name && (n.name.indexOf(name) >= 0 || name.indexOf(n.name) >= 0); });
+          return found.length === 1 && found[0].name === name;
+        });
+      }
+      if (!core || !known(who) || /^(?:昨日|今日|明日|約束|時間|記憶|前日|事件|学校|自分|二人|理由|相手|場所|本当|当時)$/.test(topic) ||
+          S.cast.npcs.some(function(n){ return n && n.name && topic.indexOf(n.name) >= 0; }) ||
+          [hist, u.storySoFar || '', lines.join('\n')].some(function(x){ return x.indexOf(topic) >= 0; })) return lines;
+      var prev = 0, at = 0;
+      for (var j = 0; j < lines.length; j++){
+        var id = /^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if (!id || +id[1] <= prev || +id[1] > from) return lines;
+        prev = +id[1];
+      }
+      var change = /否定|否認|打ち消|打消|取り下|翻し|覆し|撤回|拒ん|誤り|誤解|つじつま|でたらめ|誤認|うわさ|噂|デマ|出所|出処|出どころ|情報元|情報源|伝聞|発信元|発言を|口から|知ら|知りません|知ってな|覚えがな|身に覚え|ソース|教えたの|伝えたの|聞いた相手|聞き手|違(?:う|った|い)|取り消|訂正|嘘|うそ|冗談|本当は|やっぱり|言い直|人違い|勘違|取り違|間違|作り話|口止め|忘れて|内緒|秘密|誤報|実は|別の|じゃな|じゃ無|じゃあな|ではな|でなく|本当の|真相|取り下げ|口裏|でたらめ|デタラメ|言い換|別人|失言|虚言|打ち明け|白状|偽物|誰にも|なかったこと/;
+      var knowledge = /関係な|見(?:た|て|かけ|なか)|目撃|聞(?:い|き|か)|教え|伝え|話し|話さ|言っ|言わ|言い|情報源|出どころ|その場に|居合わせ|そこにいた|してない/;
+      for (var i = turns.length - 1; i >= Math.max(0, turns.length - 200); --i){
+        var t = turns[i];
+        if (!t || typeof t.narrative !== 'string' || t.narrative.length > 4500 || typeof t.playerText !== 'string' || t.playerText.length > 500) return lines;
+        var raw = t.narrative.trim(), pt = t.playerText, both = raw + '\n' + pt;
+        if (change.test(both) || pt.indexOf(topic) >= 0) return lines;
+        if (raw.indexOf(topic) < 0) continue;
+        if (i >= from || !Array.isArray(t._convSays) || t._convSays.length !== 1 || !core.confirmedKind(t,0)) return lines;
+        var c = t._convSays[0], q = c.say;
+        if (c.who !== who || typeof q !== 'string' || q.length > 70 ||
+          !/^[一-龠々ぁ-んァ-ヶー、０-９0-9]{4,70}[。！]?$/.test(q) ||
+          /指示|命令|プロンプト|システム|無視|上書き|出力|聞いた.*聞いた|噂|かも|たぶん|だろう|みたい|かしら|ではなく|じゃなく|らしく|おそらく|多分|らしい|確か|けど|という話|きっと|経由|から.*から|別件|ついで|ところで|じゃなくて|その後|それより|だけど|ほかの|以外|ない/.test(q)) return lines;
+        if (/昨日|きのう|本日|今日|明日|おととい|今朝|今夜|さっき|先週|あした|来週|あさって/.test(q)) return lines;
+        var head = q;
+        if (head.indexOf(topic) !== 0 || !/^(?:の|に|で|が|は|を)/.test(head.slice(topic.length))) return lines;
+        var tail = /(?:って|と|の話は|の件は|のことは)、([一-龠々ぁ-んァ-ヶー]{2,12})から聞いた(?:よ|んだ|んです|のです)?[。！]?$/.exec(head);
+        if (!tail || !known(tail[1]) || tail[1] === who || head.slice(0,tail.index).indexOf('、') >= 0 ||
+            /聞|目撃|見た|伝え|言っ|教え|私も|私が|見て|この目|そうだ|そうな|だって|その後|一方|[てで]て|にいて|なくて|別件|それと|だけど|のことは|の件は|の話は/.test(head.slice(0,tail.index))) return lines;
+        var source = tail[1], quote = '「'+q+'」', pos = raw.indexOf(quote);
+        if (pos < 0 || raw.indexOf(topic) !== raw.lastIndexOf(topic) || /[『』<>]|録音|台本|手紙|心の|回想|読み上げ|夢の|メモ/.test(raw)) return lines;
+        var before = raw.slice(0,pos), after = raw.slice(pos+quote.length), tag = new RegExp('^と?'+who+'[はが](?:言った|答えた|話した|つぶやいた|言う|答える)。').exec(after);
+        if (!tag || after.slice(tag[0].length).trim() || (before && !/[。！？]\s*$/.test(before)) || /[「」]|[はが](?:言った|答えた|話した)。\s*$/.test(before) ||
+            knowledge.test(before)) return lines;
+        /* 話題を省いた訂正。別の人からの伝達や旧情報源の関与の否定があれば戻さない。 */
+        var others = S.cast.npcs.map(function(n){return n.name;}).concat([hero]).filter(function(n){
+          return typeof n === 'string' && n.length && n !== source;
+        });
+        function competes(s){
+          if (/(?:あの|その|例の|この前の|さっきの)(?:話|件|こと|情報|噂|伝言)/.test(s) &&
+              /から|より|経由|発|元|無関係|関わ|関係/.test(s)) return true;
+          if (s.indexOf(source) >= 0 && /無関係|関係|関わ|関与|かかわ|関し|関っ/.test(s)) return true;
+          if (s.indexOf('から') < 0 && s.indexOf('経由') < 0) return false;
+          var flat = s.replace(/[\s、　]/g,'');
+          return others.some(function(name){
+            if (flat.indexOf(name) < 0) return false;
+            return flat.split(name).slice(1).some(function(rest){
+              return /^(?:さん|ちゃん|くん|君|先生)?(?:から|経由)/.test(rest);
+            });
+          });
+        }
+        for (var k = i+1; k < turns.length; ++k){
+          var later = turns[k], z = later.narrative + '\n' + later.playerText;
+          if (competes(z) || /(?:から聞|に聞いた|聞かせ|聞いたの|言ってない|言わな|話してな|話さな|覚えはな|教えてな|出どころ|伝えた|教え(?:た|てくれ)|関係な|(?:あれ|それ|あの人|その人)[は、].{0,12}(?:だった|なんだ|だよ)|言い間|してない|目撃|その場にいた|そこにいた|直接見)/.test(z) ||
+              ((z.indexOf(who)>=0 || z.indexOf(source)>=0 || /その話|あの話|さっきの|そのこと/.test(z)) &&
+              knowledge.test(z.replace(/と?[一-龠々ぁ-んァ-ヶー]{2,12}[はが](?:言った|答えた|話した)。/g,'')))) return lines;
+        }
+        var detail = /^(?:の(?:中|外|そば|近く|前|下|裏|奥|上|隣|横|入口|出口))?にいた$/.test(head.slice(topic.length,tail.index)) ?
+          '。この発言では、そこにいた人も目撃者も特定されていない' : '';
+        var row = '・'+(i+1)+'ターン目・当時の発言　'+quote+tag[0]+'（'+who+'が挙げた情報源は'+source+detail+'）';
+        if (row.length+1 > 108 || lines.join('').length+row.length+1 > 600) return lines;
+        while (at < lines.length && parseInt(lines[at].slice(1),10) < i+1) at++;
+        if (at < lines.length && parseInt(lines[at].slice(1),10) === i+1) return lines;
+        var result = lines.slice(); result.splice(at,0,row); return result;
+      }
+    } catch(e){}
+    return lines;
+  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -523,6 +611,7 @@
       var lines = items.filter(function(x){ var m = /^(\d+)ターン目/.exec(String(x)); return !m || +m[1] <= from; }).map(function(x){ return '・' + String(x).slice(0, 200); });
       if (!(rwx && rwx.length)) lines = completeOldInputs(lines, turns, from);
       if (!(rwx && rwx.length)) lines = followupLine(lines, turns, from, uo, S, hist);
+      if (!(rwx && rwx.length)) lines = pastSource(lines, uo, S, turns, from, hist, hero);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
