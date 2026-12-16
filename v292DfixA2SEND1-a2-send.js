@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-lastbeat1';
+  var VER = 'a2send1-20261216-replykeep1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -655,6 +655,57 @@
     }catch(e){return lines;}
   }
 
+  /* REPLYKEEP1: 本人と用件を名指しした問いだけ。控えから依頼ごと落ちた
+     場合も、同じ回の明記された返事と対で検証できなければ一切補わない。 */
+  function keepReply(lines, u, S, turns, from, hist, hero){
+    try {
+      var cur=u.currentInput||{}, q=cur.text;
+      if (!from || !lines.length || turns.length>200 || cur.type!=='SAY' || typeof q!=='string' ||
+          q.length>90 || ls('v292DfixReplyKeep1Off')==='1' || ls('v292DfixReplyPair1Off')==='1' ||
+          ls('v292DfixFACTS1Off')==='1' || ls('v292DfixFACTS2Off')==='1') return lines;
+      var a=/^([一-龠々ぁ-んァ-ヶー]{2,12})、([一-龠々ぁ-んァ-ヶー]{2,20}?)(?:の件|の話)?、(?:結局)?(?:どうする(?:の|んだっけ)?|どうなった(?:の|っけ)?|受けてくれたっけ|引き受けたっけ|覚えてる|返事は)[？?]$/.exec(q);
+      if (!a || /^(?:さっき|あの時|今度|例|この前)の/.test(a[2])) return lines;
+      /* 用件を省いた翻意や移管。台詞・役割変更などの兆候があれば、
+         以前の返事だけを復元しない。用件末尾の名詞と行動の再登場も見送る。 */
+      var tail=a[2].split('の').pop();
+      function later(s){
+        if (tail.length>=2 && s.indexOf(tail)>=0 && /[「『]|(?:を|は|に|が|で)(?:する|し[たまて]|代わ|出る|入る|受け|終え|行く|続け|外れ|決ま|決め)/.test(s)) return true;
+        return /(?:^|[「『\n])(?:はい|うん|わかった|分かっ|わかっ|よし|無理|いいえ|いいです|やだ|いや|いえ|ダメ|オーケー|OK|お断り|任せ|まかせ)|請け|受諾|受託|請負|請合|快諾|承[知諾認]|了承|合意|同意|応じ|了解|成約|決ま|決め|まかせ|任[すせ]|や[らりるれろ]|やって|します|しましょう|しよう|私が|僕が|俺が|自分が|引き取|引取|引継|引き継|手配|引渡|引き渡|交替|移管|委[任託ね]|譲|交代|代行|後任|代役|発注|外注|回[すしさ]|他の|別の|受け持|持ち場|役目|仕事|引き受け|引受|手伝|やめ|中止|お願い|変わっ|預か|担当|別件|その件|この件|契約|解消|解除|解約|解任|破談|を降[りろ]|から降[りろ]|下りた|辞[退任職]|辞め|退い|手を引|取り消|見送|取止|中断|断念|撤退|撤回|おしまい|終わりに|もう済|済ませ|気が変|勘違|同姓|なりすま|偽名|別の日/.test(s);
+      }
+      var start=a[1]+'、'+a[2]+'を', hit=0, text='', raw='';
+      for (var i=0;i<turns.length;i++){
+        var t=turns[i];
+        if (!t || typeof t.playerText!=='string' || typeof t.narrative!=='string' ||
+            t.playerText.length>500 || t.narrative.length>4500) return lines;
+        if (hit && (later(t.playerText+'\n'+t.narrative))) return lines;
+        if (t.playerText.indexOf(a[2])<0 && t.narrative.indexOf(a[2])<0) continue;
+        if (hit || i>=from || t.inputType!=='SAY' || t.playerText.indexOf(start)!==0 ||
+            !/^(?:お願いできる|頼める|代わってくれる|お願い|やってくれる|引き受けてくれる)[？?]$/.test(t.playerText.slice(start.length)) ||
+            (t.plan && t.plan.narrative && (!Array.isArray(t.plan.narrative) || t.plan.narrative.join('\n').trim()!==t.narrative.trim())) ||
+            t._edited || t._sflCorrections || t._rv) return lines;
+        raw=t.narrative.trim();
+        if (raw!==a[1]+'はあなたの頼みを断った。' && raw!==a[1]+'はあなたの頼みを引き受けた。' &&
+            raw!==a[1]+'はあなたの依頼を断った。' && raw!==a[1]+'はあなたの依頼を引き受けた。') return lines;
+        hit=i+1; text=t.playerText;
+      }
+      if (!hit || /[「」『』<>\r\n]/.test(text) || (u.storySoFar||'').indexOf(a[2])>=0) return lines;
+      var label='・'+hit+'ターン目・', item=label+'発言「'+text+'」', idx=-1, pos=0;
+      for (var j=0;j<lines.length;j++){
+        var id=/^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if (!id) return lines;
+        if (+id[1]<hit) pos=j+1;
+        if (+id[1]===hit){ if (lines[j]!==item || idx>=0) return lines; idx=j; }
+        else if (lines[j].indexOf(a[2])>=0) return lines;
+      }
+      var tmp=lines.slice();
+      if (idx<0){ idx=pos; tmp.splice(pos,0,item); }
+      /* 既存の照合用にだけ問合せの語尾を正規化。送信する入力は原文のまま。 */
+      var check={cast:u.cast,storySoFar:u.storySoFar,currentInput:{type:'SAY',text:a[1]+'、'+a[2]+'、どうなったの？'}};
+      var paired=pairEarlier(tmp,check,S,turns,from,hist,hero);
+      if (paired[idx]===item+'　当時の返事　'+raw) return paired;
+    } catch(ignore){}
+    return lines;
+  }
   /* REPLYPAIR1: 既に控えにある入力と同じ回の返事・依頼元・説明。
      当時の地の文だけをその行に添える。現在の合意・規則には置き換えない。 */
   function pairEarlier(lines, u, S, turns, from, hist, hero){
@@ -1010,7 +1061,8 @@
       if (!(rwx && rwx.length)) lines = followupLine(lines, turns, from, uo, S, hist);
       if (!(rwx && rwx.length)) lines = pastSource(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = pastAttendance(lines, uo, S, turns, from, hist, hero);
-      if (!(rwx && rwx.length)) lines = pairEarlier(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)){ var unpaired=lines; lines=pairEarlier(lines,uo,S,turns,from,hist,hero);
+        if (lines===unpaired) lines=keepReply(lines,uo,S,turns,from,hist,hero); }
       if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
