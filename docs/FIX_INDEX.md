@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**REPLYTHREE1**　二人の連続する三発言（A→B→A）の元タグと本文を照合し、直後の送信にだけ話者を添える。v292DfixReplyThree1Off=1で停止。
+
 **PASTCHECK1**　過去の手足の確認行に、同じ人物と左右・部位を指定した質問時のみ当時の一文を添える。v292DfixPastCheck1Off=1で停止。
 
 **PAIRPOSE1**　直前の地の文が二人の屋内位置・姿勢各一文のときもDIALOGPAIR1の元タグ照合を適用。v292DfixPairPose1Off=1で停止。

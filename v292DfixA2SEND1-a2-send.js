@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-pastcheck1';
+  var VER = 'a2send1-20261217-replythree1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1289,11 +1289,20 @@
   function dialogPair(hist, blocks, turns, S, u, hero, used){
     try {
       var t=turns[turns.length-1], F=G.__v292DfixSFL1, C=G.__v292DfixSPK3Core;
+      // REPLYTHREE1: 二人の三発言（A→B→A）も三つの元タグと本文を照合。順番から話者を推測しない。
+      var count=2;
+      if (t && Array.isArray(t._convSays) && t._convSays.length===3 &&
+          ls('v292DfixReplyThree1Off')!=='1'){
+        if (typeof t.narrative!=='string' || t.narrative.length>4500 ||
+            /貸|借|返|渡|預|譲|貰|持っ|頂戴|くれた|かし[たま]|かす|かさな|かそ[うっ]|かり[たてるまな]|かりられ|かりよ|かして|かえ[しすさせそ]|もら|わたし[てたま]|わた[さすせそ]|あげ[るたてよな]|ちょうだい|ゆず|ひきと|引[きっ]取|引きと|引取|うけと|あずか|受けと|受け[渡取]|手から|手[へ渡元]|手に[入渡置移乗載戻返取]|受領|手放|もって|差し出|寄こ|よこ[せしす]|頂[いきく]|取り上|受け継|受取|手交|受けわた|受け戻/.test(t.narrative) ||
+            /台本|だいほん|脚本|読み合|読みあわ|よみあわ|本読み|台読み|通し稽古|役作り|役にな|朗読|音読|読んでい|読み交わ|配役|アフレコ|吹替|リハ中|リハを|リハの|ふり|代読|引用|演じ|台詞|せりふ|セリフ|真似|物まね|別人|なりすま|入れ替|録音|口パク|腹話術|代弁|読み上げ|代わりに言|物真似|代役|芝居|演技|練習|稽古|リハーサル|なぞっ|声色|口調|映像|動画|画面|回想|吹き替|スピーカー|思い出|再現|メッセージ|通話|着信|電話|メール|切り替|そっくり|の声で|第三者|人違い|早口で|呼ばれ|聞き役|筆談|声を失|代筆|息絶|無反応|失声|口を閉|口をつぐ|先に口|パントマイム/.test(t.narrative)) return hist;
+        count=3;
+      }
       if (!t || ls('v292DfixDialogPair1Off')==='1' || !F || !C || !hero ||
           !S.cast || !S.cast.hero || S.cast.hero.name!==hero || !u || !u.cast ||
           t._rv || t._sflCorrections || t._edited || !t.plan || !Array.isArray(t.plan.narrative) ||
-          t.plan.narrative.length>200 || !Array.isArray(t._convSays) || t._convSays.length!==2 ||
-          !Array.isArray(t._convSayMeta) || t._convSayMeta.length!==2 ||
+          t.plan.narrative.length>200 || !Array.isArray(t._convSays) || t._convSays.length!==count ||
+          !Array.isArray(t._convSayMeta) || t._convSayMeta.length!==count ||
           typeof t.narrative!=='string' || t.narrative.length>4500 || !blocks.length ||
           blocks[blocks.length-1].slice(-t.narrative.length-2)!==t.narrative+'\n\n') return hist;
       var plan=t.plan.narrative.join('\n'), at=t.narrative.indexOf('「'), pre=t.narrative.slice(0,at);
@@ -1309,7 +1318,7 @@
       // 退出、別の話者、名乗りが競合する場合はタグだけで決めない。
       if (/出[たてるよな]|立ち去|立ち退|去っ|帰[らりるれろっ]|退[出室席場]|退いた|消え|いなく|残っ|離れ|遠ざか|立ち上が|歩き去|走り去|背を向け|不在|外へ|姿を|見送|向こうへ|行って|行った|行く|去る|立ちさ|立ち消|席を外|退き|去り|戻っ|下がっ|後にし|退去|別れ|抜け|部屋を出|立ちの|退店|頼|求め|依頼|提案|命じ|促|訴|尋|たずね|合図|口調|促し|制し|誘|あいさつ|挨拶|さけ|呼び|どな|詰め寄|割り込|割って|遮|続い|話しかけ|切り込|伝え|お願い|告白|相談|質問|返事|再会|訪ね|近寄|現れ|やってき|来た|誰か|第三者|他の人|ほかの人|男|女|子ども|子供|店員|店主|客|先生|あいつ|彼[はが女]|あなた/.test(pre)) return hist;
       var lines=[], marked=[], out=[], names=[];
-      for (var i=0;i<2;i++){
+      for (var i=0;i<count;i++){
         var c=t._convSays[i], m=t._convSayMeta[i];
         if (!c || !m || C.confirmedKind(t,i)!=='tag' || m.tagMappingConfidence!=='exact' ||
             m.tagOrdinal!==i || m.speakerRevision!==0 || m.sourceWhoRaw!==c.who ||
@@ -1325,6 +1334,10 @@
         names.push(n); lines.push(line); marked.push('<say who="'+n+'">'+q+'</say>');
         out.push(line+'と'+n+'が言った。');
       }
+      if (count===3 && (names[2]!==names[0] ||
+          names.some(function(n){ return lines.some(function(s){ return s.indexOf(n)>=0; }); }) ||
+          F.sayKey(lines[2])===F.sayKey(lines[0]) ||
+          F.sayKey(lines[2])===F.sayKey(lines[1]))) return hist;
       function conflict(n){
         if (typeof n!=='string' || !n.trim() || names.indexOf(n)>=0) return false;
         return n.split(/[ 　・]+/).concat([n,n.replace(/[ 　・]/g,'')]).some(function(part){
