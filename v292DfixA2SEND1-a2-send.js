@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-replyshift1';
+  var VER = 'a2send1-20261216-dialogpair1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1003,6 +1003,67 @@
     } catch(_sf){}
     return hist;
   }
+  /* DIALOGPAIR1: 二人の独立した台詞で終わるとき、両方の元タグが揃えば写しに話者を残す。
+     タグは記録係の推定なので、地の文で既に話者が示される場合は使わない。 */
+  function dialogPair(hist, blocks, turns, S, u, hero, used){
+    try {
+      var t=turns[turns.length-1], F=G.__v292DfixSFL1, C=G.__v292DfixSPK3Core;
+      if (!t || ls('v292DfixDialogPair1Off')==='1' || !F || !C || !hero ||
+          !S.cast || !S.cast.hero || S.cast.hero.name!==hero || !u || !u.cast ||
+          t._rv || t._sflCorrections || t._edited || !t.plan || !Array.isArray(t.plan.narrative) ||
+          t.plan.narrative.length>200 || !Array.isArray(t._convSays) || t._convSays.length!==2 ||
+          !Array.isArray(t._convSayMeta) || t._convSayMeta.length!==2 ||
+          typeof t.narrative!=='string' || t.narrative.length>4500 || !blocks.length ||
+          blocks[blocks.length-1].slice(-t.narrative.length-2)!==t.narrative+'\n\n') return hist;
+      var plan=t.plan.narrative.join('\n'), at=t.narrative.indexOf('「'), pre=t.narrative.slice(0,at);
+      if (at<1 || !/\n$/.test(pre) || plan.length>12000 || plan.slice(0,at)!==pre ||
+          /[<>「」『』“”"｢｣＂‘’]|言|話|声|尋|返|訊|呟|叫|答|続け|囁|思|書|つぶや|ささや|どな|怒鳴|漏ら|呼|告|遮|きりだ|切りだ|切り出|付け加|つけ加|きき役|気絶|倒れ|失神|頷|うなず|身振り|一人|ひとり|先に|片方|どちらか|片割れ|顔を上げ|問い|応じ|口|語|黙|耳|聞|聴|相槌|相づち|眠|意識|録音|メモ|手帳|日記|ノート|メール|手紙|貼り紙|メッセージ|掲示|読み|放送|留守電|心の中|イヤホン|回想|再生|画面|電話|スピーカー/.test(pre)) return hist;
+      function unique(list,n){
+        if (!Array.isArray(list)) return null;
+        var a=list.filter(function(p){return p && typeof p.name==='string' && F.canon(p.name)===F.canon(n);});
+        return a.length===1 && a[0].name===n ? a[0] : null;
+      }
+      // 日付・時刻のある用件は役割だけ合っても意味が変わった例があり、今回は見送る。
+      if (/あさって|明々後日|一昨日|おととい|[月火水木金土日]曜|[（(][月火水木金土日][）)]|今日|明日|昨日|明後日|あす|あした|きょう|きのう|翌日|本日|今夜|今朝|明朝|今晩|昨夜|今週|来週|先週|今月|来月|先月|曜日|[一二三四五六七八九十0-9０-９](?:時|分|日|月|年|[:：])/.test(t.narrative)) return hist;
+      // 退出、別の話者、名乗りが競合する場合はタグだけで決めない。
+      if (/出[たてるよな]|立ち去|立ち退|去っ|帰[らりるれろっ]|退[出室席場]|退いた|消え|いなく|残っ|離れ|遠ざか|立ち上が|歩き去|走り去|背を向け|不在|外へ|姿を|見送|向こうへ|行って|行った|行く|去る|立ちさ|立ち消|席を外|退き|去り|戻っ|下がっ|後にし|退去|別れ|抜け|部屋を出|立ちの|退店|頼|求め|依頼|提案|命じ|促|訴|尋|たずね|合図|口調|促し|制し|誘|あいさつ|挨拶|さけ|呼び|どな|詰め寄|割り込|割って|遮|続い|話しかけ|切り込|伝え|お願い|告白|相談|質問|返事|再会|訪ね|近寄|現れ|やってき|来た|誰か|第三者|他の人|ほかの人|男|女|子ども|子供|店員|店主|客|先生|あいつ|彼[はが女]|あなた/.test(pre)) return hist;
+      var lines=[], marked=[], out=[], names=[];
+      for (var i=0;i<2;i++){
+        var c=t._convSays[i], m=t._convSayMeta[i];
+        if (!c || !m || C.confirmedKind(t,i)!=='tag' || m.tagMappingConfidence!=='exact' ||
+            m.tagOrdinal!==i || m.speakerRevision!==0 || m.sourceWhoRaw!==c.who ||
+            m.promotedBy || c.a2Unsure || typeof c.who!=='string' || typeof c.say!=='string') return hist;
+        var n=c.who, q=c.say.replace(/^「([^「」]+)」$/,'$1'), line='「'+q+'」';
+        if (!/^[一-龠々ぁ-んァ-ヶー]{2,20}$/.test(n) || F.canon(n)===F.canon(hero) ||
+            /^(あなた|主人公|プレイヤー|不明|話者不明|なし|無し|誰か)$/.test(n) ||
+            !q.trim() || q.length>80 || /[「」『』<>\r\n]/.test(q) || q.indexOf(n)>=0 ||
+            /(?:^|[、。！？」\s])(?:わたし|わたくし|あたし|あたい|おれ|ぼく|僕|俺|私|自分|こちら|こっち|うち|ボク|オレ|僕の名前|私の名前)[はが、，, 　]+(?:[一-龠々ァ-ヶー]{1,12}|[ぁ-ん]{1,6})(?:です|だよ|だぞ|だ[。！、]|[。、！]|$)|(?:と申|といいま|といいます|っていう|名乗|の名前は|の名は|名前は|と呼んで|だよ[！。]?$|です[！。]?$)/.test(q) ||
+            pre.indexOf(n)<0 || hist.split(line).length!==2) return hist;
+        var a=unique(S.cast.npcs,n), b=unique(u.cast.npcs,n);
+        if (!a || !b || ((b.character_id||b.id) && (b.character_id||b.id)!==(a.character_id||a.id))) return hist;
+        names.push(n); lines.push(line); marked.push('<say who="'+n+'">'+q+'</say>');
+        out.push(line+'と'+n+'が言った。');
+      }
+      function conflict(n){
+        if (typeof n!=='string' || !n.trim() || names.indexOf(n)>=0) return false;
+        return n.split(/[ 　・]+/).concat([n,n.replace(/[ 　・]/g,'')]).some(function(part){
+          return part && t.narrative.indexOf(part)>=0;
+        });
+      }
+      if (conflict(hero) || S.cast.npcs.concat(u.cast.npcs).some(function(p){return p && conflict(p.name);})) return hist;
+      // 地の文で二人が対で登場し、直前の行動から話者を別に特定できないケースに限定。
+      var pair=pre.indexOf(names[0]+'と'+names[1])>=0 ? names[0]+'と'+names[1] : names[1]+'と'+names[0];
+      var pos=pre.indexOf(pair);
+      if (pos<0 || (pos && !/[。\n　、でに]/.test(pre.charAt(pos-1))) || !/^[はが]/.test(pre.slice(pos+pair.length)) ||
+          pre.split(names[0]).length!==2 || pre.split(names[1]).length!==2 ||
+          /[「」『』“”"｢｣＂‘’]|沈黙|無言|黙|意識|眠|気絶|メモ|録音|再生|放送|読み上げ/.test(lines.map(function(x){return x.slice(1,-1);}).join('\n'))) return hist;
+      if (names[0].indexOf(names[1])>=0 || names[1].indexOf(names[0])>=0 ||
+          F.canon(names[0])===F.canon(names[1]) || F.sayKey(lines[0])===F.sayKey(lines[1]) ||
+          plan!==pre+marked.join('\n') || t.narrative!==pre+lines.join('\n') ||
+          Math.max(hist.length,used)+out.join('\n').length-lines.join('\n').length>RECENT_BUDGET) return hist;
+      return hist.replace(lines.join('\n'),function(){return out.join('\n');});
+    } catch(_pair){ return hist; }
+  }
   /* LASTBEAT1: 最後の独立した台詞。記録係による推定であり誤り得る。
      本文・元タグ・会話カードと来歴が揃うときに限り、送信する写しだけ手動訂正と同じ文型で補う。 */
   function lastBeat(hist, blocks, turns, S, u, hero, used){
@@ -1105,6 +1166,7 @@
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
     if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
+      if (hist===beforeManual) hist=dialogPair(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=lastBeat(hist,blocks,turns,S,uo,hero,total);
       total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
