@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-receipt1';
+  var VER = 'a2send1-20261217-twobeat1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1515,12 +1515,19 @@
           /[「」『』“”"｢｣＂‘’]|沈黙|無言|黙|意識|眠|気絶|メモ|録音|再生|放送|読み上げ/.test(lines.map(function(x){return x.slice(1,-1);}).join('\n'))) return hist;
       // BETWEEN1: 三つの発言の間の短い身体描写も、元タグと本文の両方で照合する。
       // 動いた人を次の話者とみなさず、その一行はそのまま残す。
-      if (count===3 && ls('v292DfixBetween1Off')!=='1'){
+      // TWOBEAT1: 直近の二発言の間に短い身体描写が一行入った場合。動いた人から話者を推定しない。
+      var two=count===2 && turns===S.turns && ls('v292DfixTwoBeat1Off')!=='1' &&
+        t.inputType==='DO' && /^(?:少し離れて様子を見る|二人を見守る|静かに見守る)。?$/.test(t.playerText) &&
+        pos===0 && /^[はが](?:階段の下|ベンチ|椅子|窓際|母の遺影の前|仏壇の前|テーブルの前|カウンターの前)に(?:並んで|座って|立って)(?:いる|いた)。\n$/.test(pre.slice(pair.length)) &&
+        !names.some(function(n){return lines.some(function(s){return s.indexOf(n)>=0;});}) &&
+        !/演じ|読み|代読|台本|なりすま|声色|練習|稽古|電話|引用|物真似|代弁|手紙|聞こえ|聞いた|メール|まね|芝居|映像|台詞|せりふ|セリフ|貸|借|渡|返|受け取|預|譲|持っ/.test(t.narrative);
+      if ((count===3 || two) && ls('v292DfixBetween1Off')!=='1'){
         var parts=t.narrative.slice(at).split('\n');
-        if (parts.length===4){
+        if (parts.length===count+1){
+          if (two && (parts[0]!==lines[0] || parts[2]!==lines[1])) return hist;
           // BODYLINE1: 一行の動作が三発言の末尾でも、直前の話者とは結び付けない。
           var bodyLine=ls('v292DfixBodyLine1Off')!=='1';
-          var gap=parts[1]!==lines[1] ? 1 : bodyLine && parts[2]===lines[2] ? 3 : 2;
+          var gap=two || parts[1]!==lines[1] ? 1 : bodyLine && parts[2]===lines[2] ? 3 : 2;
           var motion=parts[gap];
           if (!names.slice(0,2).some(function(n){
             if (motion.indexOf(n)!==0) return false;
