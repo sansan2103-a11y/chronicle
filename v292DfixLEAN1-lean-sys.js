@@ -326,6 +326,37 @@
       return cores.some(function(c){ if (c.length < 2) return false; return new RegExp(c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^。\\n「」]{0,14}' + CONT2_REL).test(txt); });
     } catch(e){ return false; }
   }
+  /* HOLDITEM1: 同じ品名を持つ二人のうち、手放した人を本文で特定でき、
+     記録係にも両者を提示して継続と終了が分かれた場合のみ、継続側の自動解除を抑える。 */
+  function cont2OtherHand(who, L, item, txt, asked, reply){
+    try {
+      if (ls('v292DfixHoldItem1Off') === '1' || typeof reply !== 'string' ||
+          !/^[ぁ-んァ-ヶー一-龠々]{2,24}$/.test(item)) return false;
+      var pair = Object.keys(L).filter(function(n){return L[n].h && L[n].h.v === item;});
+      if (pair.length !== 2 || pair.indexOf(who) < 0) return false;
+      var other = pair[0] === who ? pair[1] : pair[0];
+      var rows = asked.split('\n'), ks = reply.match(/<keep\b[^>]*>/g) || [];
+      if (ks.length > 12 || /<end\b/.test(reply)) return false;
+      function told(n, val){
+        if (!/^[ぁ-んァ-ヶー一-龠々 　]{1,24}$/.test(n) || rows.indexOf('・'+n+'｜手: '+item) < 0) return false;
+        var hits = ks.filter(function(k){return k.indexOf('who="'+n+'"') >= 0 && k.indexOf('k="手"') >= 0;});
+        return hits.length === 1 && hits[0] === '<keep who="'+n+'" k="手" v="'+val+'"/>';
+      }
+      if (!told(who,'続く') || !told(other,'終わり')) return false;
+      // 台詞、疑問、仮定、二人が手放す記述を根拠にしない。曖昧なときは従来通り。
+      if (/[「」『』“”"？?]/.test(txt)) return false;
+      var lines = txt.split(/[。\n]/).map(function(x){return x.trim();});
+      var gone = lines.filter(function(x){return cont2Released(item,x);});
+      if (gone.length !== 1 || gone[0].indexOf(who) >= 0 || gone[0].indexOf(other) !== 0) return false;
+      var lead = gone[0].slice(other.length);
+      if (!/^[はが]/.test(lead) || (lead.indexOf(item+'を') !== 1 && lead.indexOf('自分の'+item+'を') !== 1)) return false;
+      var act = lead.slice(lead.indexOf(item+'を') + item.length + 1);
+      if (!/^(?:[一-龠々ぁ-んァ-ヶー]{1,10}[にへ])?(?:置いた|渡した|返した|預けた|戻した|しまった|手放した|落とした)$/.test(act)) return false;
+      return lines.some(function(x){
+        return x.indexOf(who) === 0 && /^[はが]/.test(x.slice(who.length)) && x.indexOf(item,who.length+1) >= 0;
+      });
+    } catch(_hi){ return false; }
+  }
   function cont2Input(rb){   /* この回の入力の文（user の JSON の currentInput.text） */
     try { for (var i = rb.messages.length - 1; i >= 0; i--){ var m = rb.messages[i]; if (!m || m.role !== 'user' || typeof m.content !== 'string') continue;
         var x = /"currentInput"\s*:\s*\{[^{}]*?"text"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(m.content); if (x) return String(JSON.parse('"' + x[1] + '"')); }
@@ -830,7 +861,13 @@
               (c2.match(/<end\b[^>]*\/?>/g) || []).slice(0, 6).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"(続き|手|服)"/.exec(tg); if (w9 && k9) c2Off(w9[1], c2K(k9[1]), 'ended'); });
             }
             var c2In = c2In0, c2Txt = c.replace(/<[^>]+>/g, '') + '\n' + c2In;
-            Object.keys(c2L).forEach(function(n9){ var e9 = c2L[n9]; if (e9 && e9.h && cont2Released(e9.h.v, c2Txt)) c2Off(n9, 'h', 'rel'); });
+            var c2DropHand = Object.keys(c2L).filter(function(n9){
+              var e9 = c2L[n9];
+              if (!e9 || !e9.h || (c2Set[n9] && c2Set[n9].h) || !cont2Released(e9.h.v,c2Txt)) return false;
+              return !(A2 && a2sOn() && a2L.fin === 'stop' && !c2In &&
+                cont2OtherHand(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2));
+            });
+            c2DropHand.forEach(function(n9){ c2Off(n9,'h','rel'); });
             if (c2In && CONT2_STOP.test(c2In)) Object.keys(c2L).forEach(function(n9){ if (c2L[n9] && c2L[n9].c) c2Off(n9, 'c', 'stop'); });
             if (ls('v292DfixCONT2Dbg') === '1') { try { var d9 = ct2Dbg; d9.push({ turn: c2Now + 1, ask: cont2Ask().slice(0, 500), trig: cont2Trig(c.replace(/<[^>]+>/g, '')).length, reply: String(c2 == null ? '' : c2).slice(0, 900), fin: (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null }); if (d9.length > 4) d9.shift(); } catch(_d9){} }
           } catch(_c4){} }
