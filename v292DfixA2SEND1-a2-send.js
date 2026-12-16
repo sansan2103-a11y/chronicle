@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-replypair1';
+  var VER = 'a2send1-20261216-heardpledge1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -567,6 +567,94 @@
     } catch(e){}
     return lines;
   }
+  /* HEARDPLEDGE1: 本人に当時の約束を尋ねた場合だけ。同席の明記がある
+     過去の地の文を元の回へ戻す。現在の義務や履行状況は作らない。 */
+  function heardPledge(lines,u,S,turns,from,hist,hero){
+    try{
+      var cur=u.currentInput||{}, cast=u.cast, saved=S.cast;
+      if (cur.type!=='SAY' || typeof cur.text!=='string' || cur.text.length>60 ||
+          !from || turns.length>200 || !lines.length || !hero || !saved || !saved.hero || saved.hero.name!==hero ||
+          !cast || !(cast.protagonist||cast.hero) || (cast.protagonist||cast.hero).name!==hero ||
+          ls('v292DfixHeardPledge1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
+          ls('v292DfixFACTS2Off')==='1') return lines;
+      var ask=/^([一-龠々ぁ-んァ-ヶー]{2,12})、(?:誰|だれ)と(?:何|なに)を?約束した(?:んだっけ|っけ|の|んですか|のか覚えてる)?[？?]$/.exec(cur.text);
+      if (!ask) return lines;
+      function named(n){
+        if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 ||
+            /^(?:あなた|主人公|先生|みんな|彼女|彼氏|あの人|自分|不明|全員|誰か|あの子|女の子|男の子|少女|少年|店主|店員)$/.test(n)) return false;
+        return [saved.npcs,cast.npcs].every(function(a){
+          if (!Array.isArray(a)) return false;
+          var hits=a.filter(function(v){return v && v.name && (v.name.indexOf(n)>=0 || n.indexOf(v.name)>=0);});
+          return hits.length===1 && hits[0].name===n;
+        });
+      }
+      var who=ask[1], prev=0, old=lines.join('\n'), summary=u.storySoFar||'';
+      if (!named(who) || old.length>600 || /約束/.test(old+summary+hist)) return lines;
+      for (var j=0;j<lines.length;j++){
+        var id=/^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if (!id || +id[1]<=prev || +id[1]>from) return lines;
+        prev=+id[1];
+      }
+      /* 伝聞・仮想、修正や履行の兆しがあれば、古い一文だけの再掲を避ける。 */
+      var indirect=/嘘|うそ|ウソ|冗談|誤解|間違|違う|違った|人違|別人|勘違|取り違|伝聞|噂|らしい|だろう|かもしれ|たぶん|もし|本当は|実は|夢|想像|劇|演技|練習|ごっこ|台本|芝居|架空|仮定|設定|回想|録音|作り話|ふり|偽|読み上げ|小説|演じ|朗読|聞き違|空想|例えば|たとえば|創作|幻覚|見本|例文|映画|映像|放送|動画|再生/;
+      var change=/取り消|取消|取り下|撤回|訂正|解消|破棄|解除|白紙|無効|反故|変更|代わ|延期|中止|やめ|やっぱり|やはり|無し|なし|じゃな|でな|ない|なかった|無理|取りやめ|断っ|断る|拒否|忘れ|もういい|結局|否定|翌|明日|後日|日後|果た|済ん|済ま|済み|届けた|届けて|届い|渡した|渡して|返した|返して|終わ|キャンセル|取り止|修正|改め|代り|代役|代行|引き継|変え|変わ|ずら|延ば|駄目|無く|破っ|守っ|断念|完了|見送|諦め|受け取|解決|打ち切|予定|期日|期限|行き先|引き受け|頼んだ|その件|あの件|さっきの|あの話|その話|当初/;
+      var replaced=/延長|短縮|繰り上|繰り下|行けず|行かず|遅らせ|辞退|頼み直|引継|任せ|譲っ|代理|代替|代打|交代|替わ|都合|とりけ|とりやめ|放棄|免除|無用|不要|解かれ|破談|受領|返却|中断|元の話|例の件|今の話|先ほどの|前言|言い直|急遽|行けなく|止めた|誓い|約定|守れず/;
+      function risk(s){return indirect.test(s) || change.test(s) || replaced.test(s);}
+      /* 元の約束以外で日時や場所、条件、聞き取りに触れたら、
+         今も同じか・全文が聞こえたかを判定できないので見送る。 */
+      function doubtful(s){
+        return /集合|時刻|時間|待ち合|待合|合流|落ち合|待つ|待って|待た|場所|目的地|行先|予定|受け渡|届け|返す|渡す|会う|迎え|時半|時[にでまへ分]|[〇一二三四五六七八九十０-９0-9]時|[０-９0-9][:：]|分後|午前|午後|朝に|夕方に|夜に|明朝|明晩|延び|早め|遅く|遅れ|早く|前倒|後ろ倒/.test(s) ||
+          /決め|決ま|決定|確定|直し|直す|改定|改訂|更新|再度|改め|にした|にする|になっ|にしよ|にしな|へ移|移し|移っ|振替|振り替|今度は|今から|仕切り|取り決|合意|相談|話し合|約し|約した|結び|引き換/.test(s) ||
+          /例外|特例|除|かぎり|限|時だけ|日だけ|だけ[にでなだ]|しか|までは|のみ|条件|場合|次第|際は|の日|当日|以外|たら|れば|なら|とき|時は|ただし|但し|中断/.test(s) ||
+          /一部|部分|断片|最後|最初|途中|前半|後半|肝心|言葉|ひと言|一言|聞|聴|きこえ|きいた|耳に|耳を|耳が|音声|声が|途切|遮|かき消|掻き消/.test(s) ||
+          /雑音|騒音|不明|不確か|曖昧|あいまい|理解|うろ覚え|聞き|記憶|思い出|覚え|忘れ|知ら|正確|把握|不在|居合|その場|取り違|制約|外す|延期/.test(s);
+      }
+      function quiet(tail,quote){
+        if (!tail) return true;
+        var parts=tail.split('。');
+        if (parts.length>5 || parts.pop()!=='') return false;
+        return parts.every(function(x){
+          var part=x.trim();
+          if (/^(?:今は|時計は)[一二三四五六七八九十０-９0-9]{1,3}時(?:半|[一二三四五六七八九十０-９0-9]{1,3}分)?(?:だ|だった)?$/.test(part)) return true;
+          var placed=/^([一-龠々ぁ-んァ-ヶー]{2,12})は(?:まだ)?(?:店の)?(?:机|棚|台|カウンター|椅子)の上(?:だ|だった|にある|にあった)$/.exec(part);
+          if (placed) return quote.indexOf(placed[1]+'を')>=0;
+          if (part.indexOf(who)===0 && /^[がは](?:上着|コート|鞄|かばん)を(?:つかんだ|手に取った|持った|着た)$/.test(part.slice(who.length))) return true;
+          return /^(?:(?:外|窓の外|遠く|廊下|近く|店内)で)?(?:雨|風|雪|時計|秒針|風鈴|鐘|扉|戸|窓)[がは](?:降る|降った|降っていた|吹いた|鳴る|鳴った|進んだ|開いた|閉まった)$/.test(part);
+        });
+      }
+      if (risk(summary) || doubtful(summary)) return lines;
+      var at=-1, fact='';
+      for (var i=0;i<turns.length;i++){
+        var t=turns[i];
+        if (!t || typeof t.narrative!=='string' || t.narrative.length>4500 ||
+            typeof t.playerText!=='string' || t.playerText.length>500) return lines;
+        var raw=t.narrative.trim(), pt=t.playerText, text=pt+'\n'+raw;
+        if (!raw || risk(text) || /約束/.test(pt)) return lines;
+        if (at>=0 && (doubtful(text) || t.inputType!=='DO' || (t._convSays && t._convSays.length) || /[「」『』]/.test(text))) return lines;
+        if (raw.indexOf('約束')<0) continue;
+        if (at>=0 || i>=from || raw.length>240 || t.inputType!=='DO' ||
+            !/^(?:(?:静かに|黙って|そっと|少し離れて)?(?:二人の|ふたりの)?(?:様子を見る|話を聞く|会話を聞く)|耳を澄ます|二人を見守る)。?$/.test(pt)) return lines;
+        var a=/^(?:(?:今朝|その朝|その日|あの日|その夜)、)?(([一-龠々ぁ-んァ-ヶー]{2,12})は([一-龠々ぁ-んァ-ヶー]{2,12})に「([一-龠々ぁ-んァ-ヶー０-９0-9]{4,48}(?:届ける|返す|渡す|持っていく|持って行く|会う|待つ|迎えに行く)。?)」と約束した。)\s*(あなたも(?:隣|そば|その場|すぐ横)で(?:聞いていた|聞いた|聞いている)。)/.exec(raw);
+        if (!a || a[2]!==who || a[3]===who || !named(a[3]) || !quiet(raw.slice(a[0].length).trim(),a[4]) ||
+            /[「」『』<>【】]|約束|指示|命令|プロンプト|システム|出力|無視|上書|条件|限り|として|仮|除く|除き|聞|聴|見せかけ|振り|破る|ところが|けれど|しかし|ただし|でも|だが|それは|はず|という|つもり|なら|さえ|別の|代え|改訂|引継|中断|実現せず|不可能|とはいえ|になる前|期日|遅らせ/.test(a[4]) ||
+            /(?:たら|れば|ずに|なく|以外|では|じゃ|約束|必ずしも|昨日|今日|今朝|今夜|あした)/.test(a[4])) return lines;
+        /* 他人の行動・条件付きの言葉に、話者自身の引き受けという意味を足さない。 */
+        if (/[はが]|皆|一人|人々|なら|次第|時だけ|次に|次は|できた時|限り|までは|限って|主人公|代替|誰|自分|代わり|一緒|二人|ふたり|みんな|全員|僕|私|俺|君|あなた|彼|人で|させ|だって|頼|任せ|代理|代行|代役|とき|の際|成功|したら|を条件|かわり|代り|無事|引換|交換|場合|できれ/.test(a[4]) ||
+            a[4].indexOf(hero)>=0 || saved.npcs.some(function(n){return n && n.name && a[4].indexOf(n.name)>=0;})) return lines;
+        if (/時に限|ときだけ|できる限|余裕|間に合|でき次第|必ずしも|雨天|晴天|のみ|出来れ|うまくい|次第|無けれ|限って|なけれ|都合|暇な|都度|ひょっと|恐らく|おそらく|可能|次の人/.test(a[4])) return lines;
+        var says=t._convSays;
+        if (says!=null && (!Array.isArray(says) || says.length>1 ||
+            (says.length && (says[0].who!==who || says[0].say!==a[4])))) return lines;
+        if ((hist+summary+old).indexOf(a[4].replace(/。$/,''))>=0) return lines;
+        at=lines.indexOf('・'+(i+1)+'ターン目・行動「'+pt+'」');
+        if (at<0) return lines;
+        fact='（当時の約束・引き受けた人は'+who+'／相手は'+a[3]+'）「'+a[4]+'」'+a[5];
+      }
+      if (at<0 || fact.length>100 || lines[at].length+fact.length>200 || old.length+fact.length>600) return lines;
+      var result=lines.slice(); result[at]+=fact; return result;
+    }catch(e){return lines;}
+  }
+
   /* REPLYPAIR1: 既に控えにある入力と同じ回の返事・依頼元・説明。
      当時の地の文だけをその行に添える。現在の合意・規則には置き換えない。 */
   function pairEarlier(lines, u, S, turns, from, hist, hero){
@@ -874,6 +962,7 @@
       if (!(rwx && rwx.length)) lines = pastSource(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = pastAttendance(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = pairEarlier(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
