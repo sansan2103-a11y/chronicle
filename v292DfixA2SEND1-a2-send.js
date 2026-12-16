@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-replythree1';
+  var VER = 'a2send1-20261217-replywait1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1388,7 +1388,25 @@
           /貸|借|かして|かりる|渡|わたし[てた]|返|もら|あげ[るたてよな]|預|受け取|受取|譲|手に取|貰|持っ|受け渡|頂戴|ちょうだい/.test(previous.narrative+'\n'+body)) return hist;
       // 待っている間に話者や役割の訂正が判明する場合を除く。短い環境描写のみ。
       var says=previous._convSays;
-      if (!Array.isArray(says) || says.length!==2 || body.indexOf(says[0].who)>=0 ||
+      if (!Array.isArray(says)) return hist;
+      if (says.length===3){
+        // REPLYWAIT1: 三発言は、直後の待機が短い環境描写だけのときに限る。
+        // 末尾だけで判定すると「担当が変わり、時計の針が進んだ。」も通るため全文を照合。
+        if (ls('v292DfixReplyWait1Off')==='1' || ls('v292DfixReplyThree1Off')==='1' ||
+            !S.cast || !u.cast || !Array.isArray(S.cast.npcs) || !Array.isArray(u.cast.npcs) ||
+            S.cast.npcs.concat(u.cast.npcs).some(function(p){
+              return p && typeof p.name==='string' && p.name && body.indexOf(p.name)>=0;
+            })) return hist;
+        var quiet=body.trim().slice(0,-1).split('。');
+        if (quiet.length>2 || !quiet.every(function(line){
+          var s=line.trim().replace(/^(?:窓の外|外|廊下|部屋の中|天井|壁)(?:では|で|の)/,'');
+          return /^(?:時計の針|秒針)が(?:一つ|ゆっくり|わずかに)?(?:進んだ|動いた)$/.test(s) ||
+            /^(?:蛍光灯|電球|灯り|明かり)が(?:一度だけ|一度|わずかに)?(?:瞬いた|明滅した|消えた)$/.test(s) ||
+            /^(?:カーテン|木の葉)が(?:少し|わずかに|静かに|ゆっくり)?(?:揺れた|揺れている)$/.test(s) ||
+            /^(?:(?:雨|雪)が(?:降り始めた|止んだ)|風が吹いた|(?:水滴|雫)が落ちた|(?:雨音|風の音)が(?:響いた|続いている))$/.test(s);
+        })) return hist;
+      } else if (says.length!==2) return hist;
+      if (body.indexOf(says[0].who)>=0 ||
           body.indexOf(says[1].who)>=0 || body.indexOf(hero)>=0 ||
           /人|彼|誰|私|僕|俺|あなた|あの子|少女|少年|女|男|片方|最初|先に|後者|前者|役|切っ|訴|側|方が|本人|痛|傷|負|助|血|手|指|顔|目|首|息|口|頬|唇|身体|足(?!音)|では|じゃ|なく|ない|なかっ|ずに|けれど|しかし|だが|のは|こそ|判明|分か|わか|だっ|本来|否定|疑|正し|代わ|取り消/.test(body) ||
           /か[りるれろしすせさそ]|わた[しさすせそ]|ゆず|ひきと|引[きっ]取|引きと|引取|うけと|あずか|受けと|受け[渡取]|手から|手[へ渡元]|手に[入渡置移乗載戻返取]|両手|片手で|移[さしすせそらりるれろっ]|移動|移転|受領|手放|もって|もら|預|差し出|寄こ|よこ[せしす]|頂[いきく]|引き寄|取り上|手元|譲|受渡|受け継|受け[たる]|受取|引き受|譲渡|手交|手渡|受けわた|受け戻/.test(previous.narrative+'\n'+body)) return hist;
