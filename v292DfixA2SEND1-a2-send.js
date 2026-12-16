@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-sayroom1';
+  var VER = 'a2send1-20261216-replypair1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -567,6 +567,104 @@
     } catch(e){}
     return lines;
   }
+  /* REPLYPAIR1: 既に控えにある入力と同じ回の返事・依頼元・説明。
+     当時の地の文だけをその行に添える。現在の合意・規則には置き換えない。 */
+  function pairEarlier(lines, u, S, turns, from, hist, hero){
+    try {
+      var cur=u.currentInput||{}, q=cur.text;
+      if (!from || !lines.length || !u.cast || !S.cast || !S.cast.hero || S.cast.hero.name!==hero ||
+          !hero || !(u.cast.protagonist||u.cast.hero) || (u.cast.protagonist||u.cast.hero).name!==hero ||
+          typeof q!=='string' || q.length>90 || /[「」『』<>【】\r\n]/.test(q) ||
+          ls('v292DfixReplyPair1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
+          ls('v292DfixFACTS2Off')==='1') return lines;
+      var ask=cur.type==='SAY' && /^([一-龠々ぁ-んァ-ヶー]{2,12})、(.{2,32}?)(?:の件|の話)?、(?:結局)?(?:どうなった|どうなってた|どうなってる|どうした)(?:の|っけ|んだっけ)?[？?]$/.exec(q);
+      var source=cur.type==='DO' && /^([一-龠々ぁ-んァ-ヶー]{2,16})を(?:頼んだ|任せた)(?:本人|人)に/.exec(q);
+      var recall=cur.type==='DO' && /^([一-龠々ぁ-んァ-ヶー]{2,25})を[一-龠々ぁ-んァ-ヶー]{1,18}か、([一-龠々ぁ-んァ-ヶー]{2,12})の説明を思い出す。?$/.exec(q);
+      if (!ask && !source && !recall) return lines;
+      function named(n){
+        if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 || /^(?:あなた|主人公|先生|みんな|あの人|彼女|店主|誰か|自分|不明|全員|あの子)$/.test(n)) return false;
+        return [S.cast.npcs,u.cast.npcs].every(function(a){
+          if (!Array.isArray(a)) return false;
+          var hits=a.filter(function(x){ return x && typeof x.name==='string' && (x.name.indexOf(n)>=0 || n.indexOf(x.name)>=0); });
+          return hits.length===1 && hits[0].name===n;
+        });
+      }
+      if ((ask && !named(ask[1])) ||
+          (recall && !/^(?:店主|店長|館長|先生|管理人|受付係|係員|校長|部長|寮長|村長|責任者|案内人)$/.test(recall[2]) && !named(recall[2]))) return lines;
+      var change=/取り消|取消|取り下げ|撤回|訂正|勘違|誤解|誤り|取りやめ|白紙|無かったこと|なしに|無しに|改めて|誤報|間違|嘘|うそ|実は|本当は|やっぱり|やはり|冗談|演技|仮定|たとえば|例えば|もし|夢|空想|想像|作り話|創作|噂|らしい|という設定|劇中|例え話|見本|台本|偽|人違|別人|同名|変更|変わっ|変えた|改めた|やめた|中止|破棄|無効|例外|忘れ|記憶が|違った|なかったこと|そんなこと|違う|違い|言い直|撤廃|改正|改定|規約|覆し|もう一度|別の|代役|逆だった|過去の|前言|逆に|代わりに/;
+      // 返事の更新・日をまたぐ表現を検出したときは古い文を補わない。
+      function revised(text){
+        if(change.test(text)) return true;
+        if(/頼[んまみ]|依頼|任[せさし]|引き?受|断[っるらり]|拒否|拒ん|受け[たる]|承諾|許諾|了解|見送|考え直|保留|断念|担当|辞退|都合|参加|キャンセル|交代|約束|お願い|代わ|替わ|行[かけこ]|行く[よこ]|ことに[しな]|決定|反故|翻意|話は流れ|首を[横振]|返事|返答|だよ|の方|のほう|正解|謝っ|やらず/.test(text)) return true;
+        if(/[れけきわさめらくてえせまじゃい]ない|ない[よねんかぞわっ]|[はも]ない|なく|なし|無[いくし理]|なかった|無かった|ません|じゃな|では[なあ]|でなく|違[えっ]|ちが[うっ]|ダメ|駄目|だめ|ごめん|悪いけど|やめ|やっぱ|取りやめ|都合|でき[るず]|いい[よわかん]|[てでも]いい|大丈夫|かまわない|構わな|しなくて|不要|断れ|やり直|正体|本物|人違|取り違|推測|伝聞|推量|うわさ|憶測|不確か|かもしれ|思い込|不在|留守|説明した|異な|訂正|じゃん|今は|今なら|逆よ|あの話|やる|代役|否定|身に覚え|誤記|実際|正しく|本当|方だ|ほうだ|逆だ|さっきの|あの件|あれは|それは|ではなく|他の人|言い直|私だよ/.test(text)) return true;
+        if(/規則|禁止|決まり|ルール|許可|制度|廃止|適用|対象外|古いしきたり|昔の|改め|決め直|規定|今後|これからは|今度から|今日から|翌日|翌朝|次の日|日付|日が変|年後|年が|週間後|か月後|月後|週後|日後|来年|昨日|去年|昨年|明日|今朝|来週|先週|今週|今夜|一晩|夜が明け/.test(text)) return true;
+        return false;
+      }
+      if (change.test(q) || /かもしれ|ふり|もし|ならば|違う|架空|と仮定/.test(q)) return lines;
+      var key=ask?ask[2].replace(/^(?:この前|さっき|あの時|例)の/,''):source?source[1]:recall[1];
+      if(!/^[一-龠々ぁ-んァ-ヶー]{2,20}$/.test(key) || !/[一-龠々]{2}|[ァ-ヶー]{3}/.test(key) ||
+         /^(?:今日|明日|昨日|今度|自分|確認|予定|説明|最初|最近|全部|仕事|本人|約束|頼み|依頼|返事|お願い)$/.test(key)) return lines;
+      function link(s){return s.indexOf(key)>=0;}
+      // 既存の控えと元入力の完全一致を確認し、競合する回があれば見送る。
+      var pick=null, prev=0;
+      for(var j=0;j<lines.length;j++){
+        var id=/^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if(!id || +id[1]<=prev || +id[1]>from) return lines;
+        prev=+id[1];
+        if(prev<=turns.length-200) continue;
+        var t=turns[prev-1], p=t.playerText;
+        if(typeof p!=='string' || p.length>80 || typeof t.narrative!=='string' ||
+           t.narrative.length>4500 || t.inputType!==(ask?'SAY':'DO') ||
+           lines[j]!==id[0]+(ask?'発言':'行動')+'「'+p+'」') continue;
+        var raw=t.narrative.trim();
+        if (ask){
+          var rest=p.slice(ask[1].length+1);
+          if (p.indexOf(ask[1]+'、')!==0 || !(rest.indexOf(key)===0 || rest.indexOf('今度の'+key)===0) ||
+              !/^[をにはがでと、へ]/.test(rest.slice(rest.indexOf(key)+key.length)) ||
+              !/^[一-龠々ぁ-んァ-ヶー、]+(?:くれる|くれない|もらえる|もらえない|行かない|お願いできる|頼める|お願い|ほしい)[？?]$/.test(p)) continue;
+        } else if (source){
+          if (!/^(?:作業|仕事|当番|依頼|担当)の説明を聞く。?$/.test(p) || !link(raw)) continue;
+        } else if (p!==recall[2]+'の説明を聞く' || !link(raw)) continue;
+        if (pick || !raw || raw.length>240 || change.test(raw+p) || (t._convSays && t._convSays.length) || /[「」『』<>【】\r]|[!?！？]|推測|伝聞|推量|仮説|推察|思い込|聞いた話|不在|留守|かもしれ|ではない|じゃない|ようだ|と言|という|はず|ならば|だろう|つもり|一方|しかし|けれど|だが|ただし/.test(raw)) return lines;
+        var sentences=raw.split(/。/), fact='', seen=0;
+        if (sentences.length>7 || sentences.pop()!=='') return lines;
+        for(var s=0;s<sentences.length;s++){
+          var part=sentences[s].trim(), ok=false;
+          if(!/^[一-龠々ぁ-んァ-ヶー、]{1,80}$/.test(part)) return lines;
+          if(ask){
+            ok=part.indexOf(ask[1]+'は')===0 &&
+              /^はあなたの(?:頼み|依頼|誘い|申し出|提案)を(?:断った|引き受けた|受けた|承諾した|辞退した|保留にした|受け入れた|拒んだ)$/.test(part.slice(ask[1].length));
+          } else if(source){
+            var m=/^([一-龠々ぁ-んァ-ヶー]{2,16})をあなたに(頼んだ|任せた)のは([一-龠々ぁ-んァ-ヶー]{2,12})だった$/.exec(part);
+            ok=m && m[1]===source[1] && q.indexOf(m[1]+'を'+m[2])===0 && named(m[3]);
+          } else {
+            ok=part.indexOf("、"+key+"を")>=0 && /^この(?:店|学校|図書館|宿|村|町|施設|会場|寮|部屋|工房|部活)では、[一-龠々ぁ-んァ-ヶー]{2,50}(?:てはいけない|ではいけない|てはならない|てから預かる|まで預かる|ずに保管する|決まりだ|ことになっている|必要がある|禁止されている)$/.test(part);
+          }
+          if(ok){seen++;fact=part+'。';}
+          // 同じ回の別文は短い環境描写に限定。説明者や推測の文脈を切り離さない。
+          else if (revised(part) || link(part) ||
+              !/^(?:[一-龠々ぁ-んァ-ヶー]{1,12}(?:で|に|の))?(?:雨|風|雪|光|日差し|夕日|日|影|木々|雲|波|鐘|時計|時計の針|秒針|風鈴|水音|足音|雷|扉|戸|窓)(?:が|は)(?:降[るっり]|吹[くいき]|鳴[るっり]|響[くいき]|進[むんみ]|差[すし]|揺れ|動[くいき]|開[くいき]|閉[じま])[ぁ-ん]{0,7}$/.test(part)) return lines;
+        }
+        if (seen!==1) return lines;
+        pick={j:j,n:prev,fact:fact};
+      }
+      if(!pick) return lines;
+      var summary=u.storySoFar||'';
+      if (summary.indexOf(pick.fact)>=0 || hist.indexOf(pick.fact)>=0 || revised(summary) ||
+          lines.join('\n').indexOf(pick.fact)>=0) return lines;
+      for(var k=pick.n;k<turns.length;k++){
+        var z=turns[k];
+        if(!z || typeof z.narrative!=='string' || z.narrative.length>4500 ||
+            typeof z.playerText!=='string' || z.playerText.length>500) return lines;
+        var both=z.narrative+'\n'+z.playerText;
+        if(revised(both)|| (link(both) && (k<from || /[「」]|(?:言っ|伝え|聞い|予定|ことに|はず|代わ|受け|引き継|頼|約|担|決|必要|でき|禁止|ては|では|ていい)/.test(both)))) return lines;
+      }
+      var add='　当時の'+(ask?'返事':source?'依頼元':'説明')+'　'+pick.fact;
+      if(add.length>90 || lines[pick.j].length+add.length>200 || lines.join('\n').length+add.length>600) return lines;
+      var out=lines.slice();out[pick.j]+=add;return out;
+    }catch(_pair){return lines;}
+  }
+
   /* ATTENDANCE1: 昔の出欠を日・人を指定して尋ねたとき、照合できた出欠を
      当時の原文のまま一つだけ返す。現在の在席や後日の知識には変換しない。 */
   function pastAttendance(lines, u, S, turns, from, hist, hero){
@@ -775,6 +873,7 @@
       if (!(rwx && rwx.length)) lines = followupLine(lines, turns, from, uo, S, hist);
       if (!(rwx && rwx.length)) lines = pastSource(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = pastAttendance(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)) lines = pairEarlier(lines, uo, S, turns, from, hist, hero);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
