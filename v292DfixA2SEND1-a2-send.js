@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-pairwho1';
+  var VER = 'a2send1-20261216-whorevoke1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1115,6 +1115,38 @@
       if (competing(raw.replace(topic,'')) || competing(turns[pos].playerText)) return lines;
       for (var l=row+1;l<lines.length;l++) if (competing(lines[l])) return lines;
       var out=lines.slice(); out[row]+=add;
+      // WHOREVOKE1: 後で否定された可能性がある回だけを、控えに単独で復元しない。
+      if (ls('v292DfixWhoRevoke1Off')!=='1'){
+        var denial=/^(?:そんなこと|その出来事|その事件|その一件)(?:は|など|なんて)?(?:起き(?:ては?い)?|起こら|起こっては?い|発生し(?:ては?い)?|存在し(?:ては?い)?)(?:ない|なかった|ません(?:でした)?|無い|無かった)。$/;
+        // 取り下げや未確認も元の回だけを戻せない理由になる。否定と同じ意味にはしない。
+        var revoked=function(s){
+          return denial.test(s) ||
+            /(?:こと|出来事|事件|事故|一件|事態|報告|記録|事実|痕跡)(?:など|なんて)?[がはも]?(?:[な無](?:い|かった)|ありません|存在せず)/.test(s) ||
+            /(?:こと|事件|出来事|一件|事故|事態).{0,12}(?:起き|起こら|起こっ|発生し|存在し)(?:ては?い?)?(?:ない|なかった|ません|ず|ぬ|無い|無かった)/.test(s) ||
+            /取り?下[げが]|とりさげ|取り?消|白紙に|破棄|でたらめ|事実無根|誤報|[な無]かったこと|^(?:未確認|未確定|保留)/.test(s) ||
+            /(?:報告|記録|証言|情報|一件|話|件|出来事|内容|結論|結果|回答|判断|調査|確認).{0,14}(?:未(?:確認|検証|確定|決|解決)|保留|棚上げ|差し戻|見送り|見送ら|不確か|不明|不詳|定かで|却下|無根|検証中|確認中|疑わし|無効)/.test(s) ||
+            /(?:根拠|確証|裏付け|裏づけ)[はがもの]?(?:[無な]|不(?:足|十分|明))|根拠を欠/.test(s) ||
+            /(?:確認|裏|裏付け|裏づけ|確証|立証)[がはもを]?(?:まだ|いまだ)?(?:でき|出来|取れ|とれ|取っ|とっ|得られ|され)(?:ては?い)?(?:な|ず|ません|ぬ)/.test(s);
+        };
+        if (revoked(raw) || revoked(turns[pos].playerText) || revoked(u.storySoFar||'')) return lines;
+        var rev=-1;
+        for (var ri=pos+1;ri<turns.length;ri++){
+          var rt=turns[ri];
+          if (revoked(rt.playerText)) return lines;
+          if (!revoked(rt.narrative)) continue;
+          // 直後の確認と明示的な否定が揃う場合だけ、両ターンの原文を時系列で残す。
+          if (rev>=0 || ri!==pos+1 || ri>=from || rt.inputType!=='DO' ||
+              (rt._convSays && rt._convSays.length) || (rt._convSayMeta && rt._convSayMeta.length) ||
+              !/^(?:引き継ぎの|当直の|昨夜の|昨日の)?報告。/.test(raw) || raw.split('報告').length!==2 ||
+              !/^(?:その|直前の|今の)?報告(?:の裏を取る|を確かめる|を確認する|の真偽を確かめる|を検証する)$/.test(rt.playerText) ||
+              !denial.test(rt.narrative) || lines[row+1]!=='・'+(ri+1)+'ターン目・行動「'+rt.playerText+'」') return lines;
+          rev=ri;
+        }
+        if (rev>=0){
+          out[row+1]+='・当時の本文「'+turns[rev].narrative+'」';
+          if (out.join('\n').length>600) return lines;
+        }
+      }
       return out;
     } catch(_who){ return lines; }
   }
