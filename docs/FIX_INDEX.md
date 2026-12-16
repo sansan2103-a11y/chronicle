@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**NEARBY1**　直近の位置と物の所在を明示された移動だけで照合。v292DfixNearby1Off=1で停止。
+
 **REACH1**　静止距離の表記と、痛みの会話後に足元に置いた物の描写が挟まるときの話者照合。v292DfixReach1Off=1で停止。
 
 **BODYLINE1**　照合済み三発言の合間・直後の涙、手すり、手首などの一行を区別。v292DfixBodyLine1Off=1で停止。

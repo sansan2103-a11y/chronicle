@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-reach1';
+  var VER = 'a2send1-20261217-nearby1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1474,6 +1474,58 @@
       return hist.replace(lines.join('\n'),function(){return out.join('\n');});
     } catch(_pair){ return hist; }
   }
+  // NEARBY1: 足元の物を拾うまでの動作が明記されているときだけ、発言直前の所在を補う。
+  function nearby(hist,blocks,turns,S,u,hero,used){
+    try {
+      if (blocks.length<2 || !u.currentInput || u.currentInput.type!=='SAY' ||
+          typeof u.currentInput.text!=='string' || !u.currentInput.text.trim() || /^続きを自然に進めてください/.test(u.currentInput.text) ||
+          ls('v292DfixNearby1Off')==='1' || ls('v292DfixReach1Off')==='1' ||
+          ls('v292DfixPairWatch1Off')==='1' || ls('v292DfixPairPause1Off')==='1' ||
+          ls('v292DfixReplyWait1Off')==='1') return hist;
+      var ix=turns.length-1, first=Math.max(0,turns.length-blocks.length,ix-4);
+      while (ix>=first && turns[ix] && !(turns[ix]._convSays && turns[ix]._convSays.length)) ix--;
+      if (ix<first || ix===turns.length-1) return hist;
+      var t=turns[ix], say=t._convSays, ago=turns.length-1-ix;
+      if (t.inputType!=='DO' || !Array.isArray(say) || say.length!==3 || typeof t.narrative!=='string' || t.narrative.length>4500 ||
+          !/^(?:少し離れて|静かに|黙って|そっと)?(?:二人の様子を見る|二人を見守る|様子を見る)。?$/.test(t.playerText)) return hist;
+      var head=/^([一-龠々ぁ-んァ-ヶー]{2,20})と([一-龠々ぁ-んァ-ヶー]{2,20})[はが](ベンチ|ソファー?|長椅子|椅子)に座ってい(?:る|た)。\s*あなたは二人から([二三四五六七八九十2-9２-９]|10|１０)(歩|メートル)離れた(?:ところ|所|場所)に(?:立って)?い(?:る|た)。\n「/.exec(t.narrative);
+      if (!head || head[1]===head[2] || !say.every(function(c){return c && (c.who===head[1] || c.who===head[2]);})) return hist;
+      // 行動の希望だけでは更新しない。置く→近づく→拾う（→戻る）の全文を照合。
+      var set=/^(保冷剤|タオル|ハンカチ|水筒|氷のう|氷嚢|毛布)を自分の足元に置く。?$/.exec(turns[ix+1].playerText);
+      if (!set || t.narrative.indexOf(set[1])!==-1 ||
+          /貸|借|手から|渡|もら|返|手放|預|受け取|受取|差し出|譲|取り上|移動|引き取|頂戴/.test(t.narrative)) return hist;
+      var events=[], item=set[1];
+      for (var j=ix+1;j<turns.length;j++){
+        var a=turns[j], body=a.narrative, input=a.playerText;
+        if (a.inputType!=='DO' || !body || a._rv || a._edited || a._sflCorrections ||
+            (a._convSays && (!Array.isArray(a._convSays) || a._convSays.length)) ||
+            (a._convSayMeta && (!Array.isArray(a._convSayMeta) || a._convSayMeta.length)) ||
+            typeof body!=='string' || body.length>240 || typeof input!=='string' || input.length>48 ||
+            !a.plan || !Array.isArray(a.plan.narrative) || a.plan.narrative.length>6 ||
+            !a.plan.narrative.every(function(s){return typeof s==='string';}) || a.plan.narrative.join('\n')!==body ||
+            blocks[blocks.length-turns.length+j].slice(-body.length-2)!==body+'\n\n') return hist;
+        if (j>ix+1 && !/^(?:静かに)?(?:様子を見る|見守る|待つ)。?$/.test(input)) return hist;
+        var lines=body.split(/。\n?/);
+        if (lines.pop()!=='') return hist;
+        events=events.concat(lines);
+      }
+      if ((events.length!==3 && events.length!==4) || events[0]!=='あなたは'+item+'を自分の足元に置いた') return hist;
+      var actor=events[1].indexOf(head[1]+'が')===0 ? head[1] : head[2], near=events.length===3;
+      if ((events[1]!==actor+'があなたのそばまで歩いてきた' &&
+           events[1]!==actor+'が'+head[3]+'から立ち上がり、あなたのそばまで歩いてきた') ||
+          events[2]!==actor+'があなたの足元の'+item+'を拾った' ||
+          (!near && events[3]!==actor+'が'+head[3]+'に戻った')) return hist;
+      // 元の会話記録と一致し、既存の補足を上書きせず、位置も含めて収まる場合だけ。
+      if (hist!==blocks.join('')) return hist;
+      var checked=dialogPair(hist,[blocks[blocks.length-1-ago]],[t],S,u,hero,used);
+      if (hist===checked) return hist;
+      var seats=near ? (head[1]===actor ? head[2] : head[1]) : head[1]+'と'+head[2];
+      var label='【発言直前の位置】あなたから'+head[4]+head[5]+'先の'+head[3]+'に'+seats+'。'+
+        (near ? actor+'はあなたのそば。' : '')+item+'は'+actor+'の手元。\n\n';
+      if (Math.max(used,hist.length)+checked.length-hist.length+label.length>RECENT_BUDGET) return hist;
+      return checked+label;
+    } catch(_nearby){ return hist; }
+  }
   /* PAIRPAUSE1: 一回だけ無言の描写を挟んだ場合にも、同じ二人の台詞を同じ来歴で照合する。 */
   function pairPause(hist,blocks,turns,S,u,hero,used){
     try {
@@ -1668,6 +1720,7 @@
       if (hist===beforeManual) hist=dialogPair(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=lastBeat(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=pairPause(hist,blocks,turns,S,uo,hero,total);
+      if (hist===beforeManual) hist=nearby(hist,blocks,turns,S,uo,hero,total);
       total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
