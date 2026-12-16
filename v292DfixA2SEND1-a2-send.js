@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-nearby1';
+  var VER = 'a2send1-20261217-contact1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1482,7 +1482,8 @@
           ls('v292DfixNearby1Off')==='1' || ls('v292DfixReach1Off')==='1' ||
           ls('v292DfixPairWatch1Off')==='1' || ls('v292DfixPairPause1Off')==='1' ||
           ls('v292DfixReplyWait1Off')==='1') return hist;
-      var ix=turns.length-1, first=Math.max(0,turns.length-blocks.length,ix-4);
+      var contact=ls('v292DfixContact1Off')!=='1';
+      var ix=turns.length-1, first=Math.max(0,turns.length-blocks.length,ix-(contact ? 5 : 4));
       while (ix>=first && turns[ix] && !(turns[ix]._convSays && turns[ix]._convSays.length)) ix--;
       if (ix<first || ix===turns.length-1) return hist;
       var t=turns[ix], say=t._convSays, ago=turns.length-1-ix;
@@ -1494,7 +1495,14 @@
       var set=/^(保冷剤|タオル|ハンカチ|水筒|氷のう|氷嚢|毛布)を自分の足元に置く。?$/.exec(turns[ix+1].playerText);
       if (!set || t.narrative.indexOf(set[1])!==-1 ||
           /貸|借|手から|渡|もら|返|手放|預|受け取|受取|差し出|譲|取り上|移動|引き取|頂戴/.test(t.narrative)) return hist;
-      var events=[], item=set[1];
+      var events=[], item=set[1], extra='', cloth='', took=false, refused=false;
+      // CONTACT1: 同じ物の再移動や、差し出す意思だけを受け渡し完了にしない。
+      var tail=turns[turns.length-1], offer=contact && ago>=2 &&
+        /^(タオル|ハンカチ|毛布|水筒)を(手に持つ|差し出す|自分の足元に置く)。?$/.exec(tail.playerText);
+      if (offer){
+        cloth=offer[1];
+        if (item===cloth || t.narrative.indexOf(cloth)!==-1) return hist;
+      }
       for (var j=ix+1;j<turns.length;j++){
         var a=turns[j], body=a.narrative, input=a.playerText;
         if (a.inputType!=='DO' || !body || a._rv || a._edited || a._sflCorrections ||
@@ -1504,6 +1512,7 @@
             !a.plan || !Array.isArray(a.plan.narrative) || a.plan.narrative.length>6 ||
             !a.plan.narrative.every(function(s){return typeof s==='string';}) || a.plan.narrative.join('\n')!==body ||
             blocks[blocks.length-turns.length+j].slice(-body.length-2)!==body+'\n\n') return hist;
+        if (offer && j===turns.length-1) continue;
         if (j>ix+1 && !/^(?:静かに)?(?:様子を見る|見守る|待つ)。?$/.test(input)) return hist;
         var lines=body.split(/。\n?/);
         if (lines.pop()!=='') return hist;
@@ -1515,6 +1524,21 @@
            events[1]!==actor+'が'+head[3]+'から立ち上がり、あなたのそばまで歩いてきた') ||
           events[2]!==actor+'があなたの足元の'+item+'を拾った' ||
           (!near && events[3]!==actor+'が'+head[3]+'に戻った')) return hist;
+      if (offer){
+        var lead='あなたは'+cloth+'を', text=tail.narrative;
+        if (offer[2]==='手に持つ' && (text===lead+'手に持っている。' || text===lead+'手に持った。')){
+          extra=cloth+'はあなたの手元。';
+        } else if (offer[2]==='自分の足元に置く' && text===lead+'自分の足元に置いた。'){
+          extra=cloth+'はあなたの足元。';
+        } else if (offer[2]==='差し出す' && text.indexOf(lead+'差し出した。')===0){
+          var reply=text.slice((lead+'差し出した。').length).replace(/^\n/,'');
+          took=reply===actor+'が'+cloth+'を受け取った。';
+          refused=reply===actor+'は受け取らなかった。';
+          if (reply && (!near || (!took && !refused))) return hist;
+          extra=took ? cloth+'も'+actor+'の手元。' :
+            cloth+'はあなたが差し出したところ。'+(refused ? actor+'は受け取らなかった。' : '');
+        } else return hist;
+      }
       // 元の会話記録と一致し、既存の補足を上書きせず、位置も含めて収まる場合だけ。
       if (hist!==blocks.join('')) return hist;
       var checked=dialogPair(hist,[blocks[blocks.length-1-ago]],[t],S,u,hero,used);
@@ -1522,6 +1546,12 @@
       var seats=near ? (head[1]===actor ? head[2] : head[1]) : head[1]+'と'+head[2];
       var label='【発言直前の位置】あなたから'+head[4]+head[5]+'先の'+head[3]+'に'+seats+'。'+
         (near ? actor+'はあなたのそば。' : '')+item+'は'+actor+'の手元。\n\n';
+      if (offer){
+        var pain=/^(?:ごめん[、。])?((?:右|左)(?:手首|手|腕|肘|肩|膝|足首|足))が痛(?:い|くて[、，]?(?:指を曲げられない|動かせない|力が入らない|立てない|歩けない))。?$/.exec(say[1].say);
+        // 物を持つ人と、痛みを訴えた人が同じとは限らない。
+        label=label.slice(0,-2)+extra+(pain ? '痛いと話したのは'+say[1].who+'（'+pain[1]+'）。' : '')+
+          (near ? actor+'と'+seats+'は離れたまま。' : 'あなたと二人の間にはまだ'+head[4]+head[5]+'の距離。')+'\n\n';
+      }
       if (Math.max(used,hist.length)+checked.length-hist.length+label.length>RECENT_BUDGET) return hist;
       return checked+label;
     } catch(_nearby){ return hist; }
