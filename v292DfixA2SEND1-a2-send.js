@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261214-herofree1';
+  var VER = 'a2send1-20261216-inputend1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -376,6 +376,41 @@
   function appearedLike(n, ctx){ try { if (n.appeared === true) return true; var nm = String(n.name || ''); if (!nm) return false;
       var F = G.__v292Dfix955; if (F && typeof F.nameHit === 'function') return !!F.nameHit(ctx, nm); return ctx.indexOf(nm) >= 0; } catch(e){ return true; } }   /* 判定できないときは載せる（今の動き） */
   function appCtx(S, input){ try { return String(input || '') + ' ' + (S.turns || []).slice(-8).map(function(t){ return ((t && t.playerText) || '') + ' ' + ((t && t.narrative) || ''); }).join(' '); } catch(e){ return String(input || ''); } }
+  /* INPUTEND1: 古い控えの選択と順はそのまま。直近本文に続く連続した範囲だけで、
+     切れた発言・行動を同じ入力の全体に置き換える。後の入力が欠けたら遡らない。 */
+  function completeOldInputs(lines, turns, from){
+    if (!lines.length || ls('v292DfixINPUTEND1Off') === '1' ||
+        ls('v292DfixFACTS1Off') === '1' || ls('v292DfixFACTS2Off') === '1') return lines;
+    try {
+      var room = Math.min(120, 600 - lines.join('').length);
+      if (room < 1 || !Array.isArray(turns) || from < 1 || from > turns.length) return lines;
+      var out = lines.slice(), byTurn = Object.create(null), j;
+      for (j = 0; j < lines.length; j++){
+        var id = /^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if (id) byTurn[id[1]] = byTurn[id[1]] === undefined ? j : -1;
+      }
+      for (var k = from; k > 0 && room > 0 && k > from - 60; k--){
+        var t = turns[k - 1], i = byTurn[k];
+        if (!t || typeof t.playerText !== 'string' || t.playerText.length > 160) break;
+        var full = t.playerText.replace(/\s+/g, ' ').trim();
+        if (!full) break;   /* 空入力と編集による欠落を区別できないため打ち切る */
+        if (i === undefined || i < 0) break;
+        var row = lines[i], label = t.inputType === 'SAY' ? '発言' : t.inputType === 'DO' ? '行動' : '';
+        if (!label || row.length >= 201 || /[<>{}「」【】\x00-\x1f\x7f\u2028\u2029]|━━━|――――/.test(t.playerText)) break;
+        var head = '・' + k + 'ターン目・' + label + '「';
+        if (row.indexOf(head) !== 0) break;
+        var m = /^([^「」\n]+)」(・[^「」\n]*)?$/.exec(row.slice(head.length));
+        if (!m) break;
+        if (m[1] === full) continue;
+        var n = m[1].length, delta = full.length - n;
+        if ((n !== 40 && n !== 80) || delta <= 0 || delta > room || row.length + delta > 201 ||
+            full.slice(0, n - 1) + '…' !== m[1]) break;
+        out[i] = head + full + '」' + (m[2] || '');
+        room -= delta;
+      }
+      return out;
+    } catch(e){ return lines; }
+  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -418,6 +453,7 @@
     if (from > 0 && uo){   /* 入りきらない古い回: 今の送信の控え（earlierFacts の該当する回の行と storySoFar） */
       var items = (uo.earlierFacts && Array.isArray(uo.earlierFacts.items)) ? uo.earlierFacts.items : [];
       var lines = items.filter(function(x){ var m = /^(\d+)ターン目/.exec(String(x)); return !m || +m[1] <= from; }).map(function(x){ return '・' + String(x).slice(0, 200); });
+      if (!(rwx && rwx.length)) lines = completeOldInputs(lines, turns, from);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
