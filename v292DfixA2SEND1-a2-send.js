@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-pairpose1';
+  var VER = 'a2send1-20261217-pastcheck1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -705,6 +705,64 @@
       if (paired[idx]===item+'　当時の返事　'+raw) return paired;
     } catch(ignore){}
     return lines;
+  }
+  /* PASTCHECK1: 古い確認行と同じ人物・部位を尋ねた場合だけ、その回の一文を当時の描写として残す。 */
+  function priorCheck(lines,u,S,turns,from,hist,hero,states){
+    try {
+      var cur=u.currentInput||{}, q=cur.text;
+      if (cur.type!=='SAY' || !lines.length || typeof q!=='string' || q.length>72 ||
+          !u.cast || !S.cast || !hero || !S.cast.hero || S.cast.hero.name!==hero ||
+          (u.cast.protagonist||u.cast.hero||{}).name!==hero || ls('v292DfixPastCheck1Off')==='1' ||
+          ls('v292DfixFACTS1Off')==='1' || ls('v292DfixFACTS2Off')==='1') return lines;
+      // 方向を表す「右手」や別人への言及と区別するため、身体の具合・動作の質問全体で照合。
+      var ask=/^([一-龠々ぁ-んァ-ヶー]{2,12})、(?:今の|今|あの時の|あのときの)?([左右][手足])([一-龠々ぁ-んァ-ヶー、]{1,36})[？?]$/.exec(q);
+      if (!ask) return lines;
+      var n=ask[1], part=ask[2], key=n+'の'+part, topic=ask[3];
+      var condition=/^(?:は|が)?、?(?:今|まだ|もう)?(?:どう|どうなった|どんな感じ|大丈夫|平気|動く|動かせる|使える|痛い|痛む|力が入る)(?:の|かな|かい|そう)?$/.test(topic);
+      var motion=part.charAt(1)==='手'
+        ? /^(?:の指[はがを]?、?(?:曲がる|曲げられる|動く|動かせる)|で、?(?:(?:この|その|あの)?(?:靴紐|紐|ひも|靴ひも|ボタン|ペン|箸|コップ|これ|それ)[を、]?)?(?:握れる|持てる|結べる|結べそう|結べそうにない|つまめる|書ける|留められる))(?:の|かな|かい)?$/
+        : /^(?:で、?(?:踏ん張れる|立てる|歩ける|踏み出せる)|に(?:は)?、?体重をかけられる)(?:の|かな|かい)?$/;
+      if (!condition && !motion.test(topic)) return lines;
+      if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 || /^(?:あなた|主人公|あの子|彼女|誰か|自分|不明|みんな|全員)$/.test(n) ||
+          hist.indexOf(n)<0 || ![S.cast.npcs,u.cast.npcs].every(function(a){
+            if (!Array.isArray(a)) return false;
+            var h=a.filter(function(p){ return p && typeof p.name==='string' && (p.name.indexOf(n)>=0 || n.indexOf(p.name)>=0); });
+            return h.length===1 && h[0].name===n;
+          })) return lines;
+      var row=-1, pos=0, prev=0;
+      for (var i=0;i<lines.length;i++){
+        var m=/^・([1-9]\d*)ターン目・/.exec(lines[i]);
+        if (!m || +m[1]<=prev || +m[1]>from) return lines;
+        prev=+m[1];
+        if (lines[i].indexOf(part)<0) continue;
+        if (row>=0 || !new RegExp('^・'+prev+'ターン目・行動「'+key+'を(?:確かめる|調べる|確認する|見る)」$').test(lines[i])) return lines;
+        row=i; pos=prev;
+      }
+      if (row<0 || turns.length-pos>120) return lines;
+      var t=turns[pos-1];
+      if (!t || t.inputType!=='DO' || typeof t.playerText!=='string' ||
+          lines[row]!=='・'+pos+'ターン目・行動「'+t.playerText+'」' || typeof t.narrative!=='string' ||
+          t.narrative.length>80 || t.narrative.indexOf(key)!==0 || t._edited || t._sflCorrections || t._rv ||
+          (t.plan && (!Array.isArray(t.plan.narrative) || t.plan.narrative.join('\n')!==t.narrative))) return lines;
+      var kind=part.charAt(1), tail=t.narrative.slice(key.length);
+      var result={
+        '手':/^(?:の指[がは]、?(?:もう|まだ)?(?:曲がる|曲がらない|動く|動かない)|[はが]、?(?:もう|まだ)?(?:動く|動かない))。$/,
+        '足':/^(?:に(?:は)?(?:まだ|もう)?体重を(?:かけられる|かけられない)|[はが]、?(?:もう|まだ)?(?:動く|動かない))。$/
+      };
+      if (tail.length>40 || !result[kind].test(tail)) return lines;
+      var changed={'手':/手|指|腕|曲が|まが[らりるれっ]|曲げ|まげ|握|掴|縫|持ち上|ほどい|解い|摘ま|つかめ|つか[むみん]|つま[むん]|結ん/,'足':/足|脚|膝|歩|走|立ち上が|重み|重さ|荷重|負荷|支え|体を預け|身体を預け|かば[ういっ]|片方に|乗せ|乗っ|のせ|踏|駆け|蹴|跳|立て[たる]|立った|立ち直/};
+      function conflict(s){ return changed[kind].test(s) || /回復|治|なお[るっりら]|良く|よくな|ましに|マシに|異変|軽くな|ひどくな|悪くな|もう何とも|動け|動き|うご[くかきい]|もど[るっりら]|完治|癒|復活|直っ|動か|動く|動い|痛|怪我|けが|傷|医者|病院|翌|日後|年後|時間後|入れ替|間違|訂正|勘違|誤り|実は|ふり|演技|芝居|装っ|本当は|振りを|違っ|嘘|夢|幻|元通り|元どおり|元に戻|悪化|平気|大丈夫|無理|問題な|支障|不自由|元気|楽にな|戻っ|戻る|感覚|良好|快方|改善|でき[たる]|出来[たる]|数日|次の日|一晩|明け|一夜|しばらくして|日が経|日が過|か月|ヶ月|週間|包帯|処置|手当|薬|歩け|使え|使っ|使う|違和感|元に|自由に|力が|麻痺|しびれ|痺れ|重心|体重|異常|また転|転倒|転ん|捻|折れ/.test(s); }
+      if (conflict(u.storySoFar||'') || conflict(String(states||'').split('\n').slice(1).join('\n')) || conflict(hist)) return lines;
+      for (var j=pos;j<turns.length;j++){
+        var z=turns[j];
+        if (!z || z._edited || z._sflCorrections || z._rv || typeof z.playerText!=='string' ||
+            typeof z.narrative!=='string' || z.narrative.length>12000 || !z.narrative.trim() ||
+            z.playerText.length>500 || conflict(z.playerText) || conflict(z.narrative)) return lines;
+      }
+      var extra='　当時の描写　'+t.narrative;
+      if (lines.join('').length+extra.length>600) return lines;
+      var out=lines.slice(); out[row]+=extra; return out;
+    } catch(ignore){ return lines; }
   }
   /* REPLYPAIR1: 既に控えにある入力と同じ回の返事・依頼元・説明。
      当時の地の文だけをその行に添える。現在の合意・規則には置き換えない。 */
@@ -1429,6 +1487,7 @@
       if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = handResult(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = pastWho(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)) lines=priorCheck(lines,uo,S,turns,from,hist,hero,sec.stSec);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(summaryHead(uo.storySoFar,rwx)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }

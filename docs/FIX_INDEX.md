@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**PASTCHECK1**　過去の手足の確認行に、同じ人物と左右・部位を指定した質問時のみ当時の一文を添える。v292DfixPastCheck1Off=1で停止。
+
 **PAIRPOSE1**　直前の地の文が二人の屋内位置・姿勢各一文のときもDIALOGPAIR1の元タグ照合を適用。v292DfixPairPose1Off=1で停止。
 
 **SAYCHAIN1**　手動の話者訂正を先に確保し、残りの字数で別の回のDIALOGPAIR1・PAIRPAUSE1も照合する。v292DfixSayChain1Off=1で停止。
