@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-pairpause1';
+  var VER = 'a2send1-20261216-pastwho1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1003,6 +1003,93 @@
     } catch(_sf){}
     return hist;
   }
+  /* PASTWHO1: 「誰が～した？」で、行動しか残らなかった回の地の文を控えの空きに添える。
+     一文だけ切り出さず、同じ回の本文が丸ごと入り、話題が一つの回に絞れる場合だけ。 */
+  function pastWho(lines,u,S,turns,from,hist,hero){
+    try {
+      var c=u.currentInput||{}, q=c.text, last=lines.length-1;
+      if (c.type!=='SAY' || typeof q!=='string' || q.length>48 || !from || last<0 ||
+          !Array.isArray(turns) || turns.length>200 || !hero || !S.cast || !S.cast.hero ||
+          S.cast.hero.name!==hero || !u.cast || !(u.cast.protagonist||u.cast.hero) ||
+          (u.cast.protagonist||u.cast.hero).name!==hero ||
+          ls('v292DfixPastWho1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
+          ls('v292DfixFACTS2Off')==='1') return lines;
+      var ask=q.replace(/^(?:あのとき|あの時|この前|さっき)、?/,'');
+      var m=/^(?:(?:誰|どっち)が([一-龠々ぁ-んァ-ヶー]{3,24}(?:た|だ))|([一-龠々ぁ-んァ-ヶー、]{3,24}(?:た|だ))のは(?:誰|どっち))(?:の|っけ|だっけ)?[？?]$/.exec(ask);
+      if (!m) return lines;
+      var topic=m[1]||m[2], key=(topic.match(/[一-龠々]{2,}|[ァ-ヶー]{3,}|[一-龠々][をがにで][一-龠々]/)||[])[0];
+      if (!key || /[、誰]|どっち|拒否|拒ん|否定|断っ|失敗|つもり|ふり|できな|なかっ/.test(topic) || /^(?:自分|今日|昨日|本人|本当|最初|最後|今度|一緒|二人|理由|今回|前回)$/.test(key) ||
+          hist.indexOf(key)>=0 || (u.storySoFar||'').indexOf(key)>=0) return lines;
+      // 引用・演技、仮定、取り違え、本人に見えない情報、後からの訂正を強めない。
+      function doubt(x){
+        return /映画|劇|演技|演じ|演出|芝居|映像|録画|録音|テレビ|台本|台詞|脚本|練習|稽古|再現|回想|朗読|物語|小説|作り話|作中|設定|冗談|ごっこ|ふり|振りを|まね|写真の中|映し|映っ/.test(x) ||
+          /想像|仮|もし|ならば|だったら|空想|幻|夢|まぼろし|妄想|脳裏|頭の中|思|推測|推量|予[想知言告]|かも|はず|らしい|よう[だにな]|だろう|つもり|と見え|とみえ|見せ|見立て|信じ込|噂|うわさ|伝聞|と聞|に聞|聞いた話|伝え聞|とされ/.test(x) ||
+          /誤|違|勘ちが|錯覚|空耳|人違|見間|気のせい|偽|嘘|うそ|デタラメ|でたらめ|事実|異な|訂正|訂し|修正|撤回|取り消|取消|否定|逆[だに]|反対|あべこべ|本当|真相|実は|実際|実のところ|ではな|じゃな|でな[くか]|ことはな|ことにな|前言|別人|別の人|入れ[替換]|変装|正体|装っ|なりすま|同[姓名]|代理|そっくり|双子/.test(x) ||
+          /秘密|内心|内緒|心の中|ひそか|密か|こっそり|隠し事|忘れ|いなかった|不在|誰にも|誰も知ら|知ら[なず]|知る由|気[付づ]か|見えな|聞こえな|見ていな|聞いていな|一人だけ|指示|命令|プロンプト|システム|無視して|以上は|以下は/.test(x);
+      }
+      if (doubt(q) || doubt(u.storySoFar||'')) return lines;
+      // 後で「切ったのは別の人」と対象を省いたり言い換えたりした場合も、先の主語を補強しない。
+      var verb=topic.split(/[をにがへでと]/).pop();
+      if (!verb || verb.length<2 || verb.length>16) return lines;
+      function competing(x){
+        return x.indexOf(verb)>=0 ||
+          /[ただ]の[はがも]|[たて]人[はが]|[たて]者[はが]|[ただ]んは|の方|のほう|だけ[だでなに]|のみ[だでな]|判明|分かっ|わかっ|明らか|明かし|実行者|当人|本人|真犯人|張本人|当事者|もう一人|もうひとり|片方|後者|前者|あの件|例の件|さっきの|あの時|あのとき|それは|あれは|代わり|身代わり|傷ひとつ|傷一つ/.test(x);
+      }
+      if (competing(u.storySoFar||'') || competing(hist)) return lines;
+      var pos=-1, raw='', row=-1, prev=0;
+      for (var j=0;j<=last;j++){
+        var id=/^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if (!id || +id[1]<=prev || +id[1]>from || lines[j].indexOf(key)>=0) return lines;
+        prev=+id[1];
+      }
+      if (prev!==from) return lines;
+      for (var i=0;i<turns.length;i++){
+        var t=turns[i];
+        if (!t || typeof t.narrative!=='string' || typeof t.playerText!=='string' ||
+            t.narrative.length>12000 || t.playerText.length>1000 || t.playerText.indexOf(key)>=0) return lines;
+        var body=t.narrative, ctx=t.playerText+'\n'+body;
+        if (pos>=0 && (!body.trim() || competing(ctx) || doubt(ctx) || t._edited || t._rv || t._sflCorrections)) return lines;
+        if (body.indexOf(key)<0) continue;
+        if (pos>=0 || i>=from || from-i>20 || t.inputType!=='DO' || t._edited || t._rv ||
+            t._sflCorrections || (t._convSays && t._convSays.length) || (t._convSayMeta && t._convSayMeta.length) ||
+            !/^[一-龠々ぁ-んァ-ヶー、。　 \n]{1,279}。$/.test(body) || doubt(ctx) ||
+            !/^[一-龠々ぁ-んァ-ヶー、。]{2,48}$/.test(t.playerText) ||
+            (i && doubt(turns[i-1].narrative+'\n'+turns[i-1].playerText))) return lines;
+        row=lines.indexOf('・'+(i+1)+'ターン目・行動「'+t.playerText+'」');
+        if (row<0 || last-row!==from-i-1) return lines;
+        pos=i; raw=body;
+      }
+      var add='・当時の本文「'+raw+'」';
+      if (pos<0 || lines.join('').length+add.length>600) return lines;
+      var hits=S.cast.npcs.filter(function(p){
+        return p && typeof p.name==='string' && raw.indexOf(p.name)>=0;
+      });
+      if (!hits.length || raw.indexOf(hero)>=0) return lines;
+      var linked=0;
+      for (var k=0;k<hits.length;k++){
+        var npc=hits[k], n=npc.name;
+        if (!/^[一-龠々ぁ-んァ-ヶー]{2,12}$/.test(n) || hero.indexOf(n)>=0 || n.indexOf(hero)>=0 ||
+            /^(?:あなた|主人公|誰か|みんな|彼女|全員|店員|先生|あの子|あの人|不明)$/.test(n)) return lines;
+        var similar=function(p){return p && typeof p.name==='string' && p.name.split(/[ 　・]+/).concat([p.name.replace(/[ 　・]/g,'')]).some(function(v){
+          return v && (v.indexOf(n)>=0 || n.indexOf(v)>=0);
+        });};
+        var a=S.cast.npcs.filter(similar), b=u.cast.npcs.filter(similar);
+        if (a.length!==1 || b.length!==1 || b[0].name!==n ||
+            ((b[0].id||b[0].character_id) && (b[0].id||b[0].character_id)!==(npc.id||npc.character_id))) return lines;
+        raw.split(/[。\n]/).forEach(function(s){
+          var lead=s.indexOf(n+'が')===0?n+'が':n+'だけが';
+          if (s.indexOf(lead)!==0 || !s.endsWith(topic)) return;
+          var mid=s.slice(lead.length,s.length-topic.length);
+          if (!mid || (/^(右|左)$/.test(mid) && /^(手|足|腕|肩|膝|耳|目|指)/.test(topic))) linked++;
+        });
+      }
+      if (linked!==1 || raw.split(topic).length!==2 || raw.split(key).length!==2) return lines;
+      if (competing(raw.replace(topic,'')) || competing(turns[pos].playerText)) return lines;
+      for (var l=row+1;l<lines.length;l++) if (competing(lines[l])) return lines;
+      var out=lines.slice(); out[row]+=add;
+      return out;
+    } catch(_who){ return lines; }
+  }
   /* HANDRESULT1: 過去に渡した相手への再質問。入力の行だけ残り、同じ回の受け取りの成否が落ちた場合。 */
   function handResult(lines,u,S,turns,from,hist,hero){
     try {
@@ -1271,6 +1358,7 @@
         if (lines===unpaired) lines=keepReply(lines,uo,S,turns,from,hist,hero); }
       if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = handResult(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)) lines = pastWho(lines, uo, S, turns, from, hist, hero);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(summaryHead(uo.storySoFar,rwx)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
