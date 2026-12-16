@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**PAIRPAUSE1**　無言で待つ行動を一回挟んだ二人の会話にDIALOGPAIR1の照合を再利用する。v292DfixPairPause1Off=1で停止。
+
 **HANDRESULT1**　通常A2で当時の受け取りを相手に尋ねた際に、過去の行動入力だけを残した控えと同じ回の明示された結果を照合。別の受け渡しや訂正があれば補完しない。v292DfixHandResult1Off=1で停止。
 
 **SUMMARYEND1**　通常A2の過去要約の400字境界で「渡したわけではない。」等の否定が切れるとき、原文の句点まで最大9字を残す。引用等と書換時は従来通り。v292DfixSummaryEnd1Off=1 で停止。

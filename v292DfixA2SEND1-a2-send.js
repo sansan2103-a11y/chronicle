@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-handresult1';
+  var VER = 'a2send1-20261216-pairpause1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1140,6 +1140,38 @@
       return hist.replace(lines.join('\n'),function(){return out.join('\n');});
     } catch(_pair){ return hist; }
   }
+  /* PAIRPAUSE1: 一回だけ無言の描写を挟んだ場合にも、同じ二人の台詞を同じ来歴で照合する。 */
+  function pairPause(hist,blocks,turns,S,u,hero,used){
+    try {
+      if (blocks.length<2 || turns.length<2 || ls('v292DfixPairPause1Off')==='1') return hist;
+      var t=turns[turns.length-1], body=t.narrative, action=t.playerText;
+      if (t.inputType!=='DO' || t._edited || t._rv || t._sflCorrections ||
+          (t._convSays && (!Array.isArray(t._convSays) || t._convSays.length)) ||
+          (t._convSayMeta && (!Array.isArray(t._convSayMeta) || t._convSayMeta.length)) ||
+          typeof body!=='string' || typeof action!=='string' || body.length>180 ||
+          !/。$/.test(body) || !/^(?:少し|じっと|黙って|静かに|何も言わずに?|そのまま)?(?:待つ|見守る|様子を見る|二人を見守る|息をひそめる|息を潜める)。?$/.test(action) ||
+          !/^[一-龠々ぁ-んァ-ヶー、。　 \r\n]+$/.test(body) ||
+          /言|話|声|尋|返|訊|呟|叫|答|囁|思|書|つぶや|ささや|呼|告|口|耳|聞|聴|語|読|録|引用|訂正|先ほど|さっき|先程|役|真似|まね|勘違|間違|錯覚|誤|違う|逆|別人|偽|本当|実は|幻|夢|人違|似て|映像|画面|なりすま|入れ替|入れ換|ふり|振り|台詞|せりふ|セリフ|芝居|演|劇|模倣|代読|代弁|代役|装っ|真実|真相|取り消|取消|撤回|冗談|嘘|うそ|腹話術|スピーカー|再生|放送|物真似|ものまね|吹き替|吹替|アフレコ|思い込|思い違い|誤解|二重|混同|別の人|交代|取り違|なかったこと/.test(body) ||
+          blocks[blocks.length-1].slice(-body.length-2)!==body+'\n\n' ||
+          (t.plan && (!Array.isArray(t.plan.narrative) || t.plan.narrative.join('\n')!==body))) return hist;
+      // 貸し借りの提案を受け渡し済みと描く例があったため、物の移動を伴う会話は見送る。
+      var previous=turns[turns.length-2];
+      if (!previous || typeof previous.narrative!=='string' || previous.narrative.length>4500 ||
+          /貸|借|かして|かりる|渡|わたし[てた]|返|もら|あげ[るたてよな]|預|受け取|受取|譲|手に取|貰|持っ|受け渡|頂戴|ちょうだい/.test(previous.narrative+'\n'+body)) return hist;
+      // 待っている間に話者や役割の訂正が判明する場合を除く。短い環境描写のみ。
+      var says=previous._convSays;
+      if (!Array.isArray(says) || says.length!==2 || body.indexOf(says[0].who)>=0 ||
+          body.indexOf(says[1].who)>=0 || body.indexOf(hero)>=0 ||
+          /人|彼|誰|私|僕|俺|あなた|あの子|少女|少年|女|男|片方|最初|先に|後者|前者|役|切っ|訴|側|方が|本人|痛|傷|負|助|血|手|指|顔|目|首|息|口|頬|唇|身体|足(?!音)|では|じゃ|なく|ない|なかっ|ずに|けれど|しかし|だが|のは|こそ|判明|分か|わか|だっ|本来|否定|疑|正し|代わ|取り消/.test(body) ||
+          /か[りるれろしすせさそ]|わた[しさすせそ]|ゆず|ひきと|引[きっ]取|引きと|引取|うけと|あずか|受けと|受け[渡取]|手から|手[へ渡元]|手に[入渡置移乗載戻返取]|両手|片手で|移[さしすせそらりるれろっ]|移動|移転|受領|手放|もって|もら|預|差し出|寄こ|よこ[せしす]|頂[いきく]|引き寄|取り上|手元|譲|受渡|受け継|受け[たる]|受取|引き受|譲渡|手交|手渡|受けわた|受け戻/.test(previous.narrative+'\n'+body)) return hist;
+      var parts=body.trim().split('。');
+      if (parts.length>4 || parts.pop()!=='' || !parts.every(function(x){
+        return /(?:風|雨|雪|雲|空|光|灯|照明|蛍光灯|電球|音|響き|影|明かり|灯り|水滴|時計|針|車|波|霧|煙|葉|カーテン|扉|ドア|窓|曲|雷|埃|布|火|日差し|夕日|朝日|光線|明り|夜|雫|しずく|日射し)/.test(x) &&
+          /(?:揺れ|消え|差し込ん|射し込ん|光っ|灯っ|瞬い|明滅し|鳴っ|響い|続い|止まっ|止ん|降り始め|吹い|通り過ぎ|遠のい|近づい|進ん|動い|傾い|沈ん|落ち|変わっ|舞っ|閉まっ|開い|きしん|流れ|吹き抜け)(?:た|だ|ている|でいる)$/.test(x);
+      })) return hist;
+      return dialogPair(hist,blocks.slice(-2,-1),turns.slice(-2,-1),S,u,hero,used);
+    } catch(_pause){ return hist; }
+  }
   /* LASTBEAT1: 最後の独立した台詞。記録係による推定であり誤り得る。
      本文・元タグ・会話カードと来歴が揃うときに限り、送信する写しだけ手動訂正と同じ文型で補う。 */
   function lastBeat(hist, blocks, turns, S, u, hero, used){
@@ -1245,6 +1277,7 @@
     if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=dialogPair(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=lastBeat(hist,blocks,turns,S,uo,hero,total);
+      if (hist===beforeManual) hist=pairPause(hist,blocks,turns,S,uo,hero,total);
       total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
