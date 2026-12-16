@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-contact1';
+  var VER = 'a2send1-20261217-receipt1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1332,6 +1332,72 @@
       return out;
     } catch(_hr){ return lines; }
   }
+  /* RECEIPT1: 二人の間で物が渡った回に、行動だけが残った場合。過去の一文だけを戻す。 */
+  function oldExchange(lines,u,S,turns,from,hist,hero){
+    try {
+      var cur=u.currentInput||{}, q=cur.text;
+      if (cur.type!=='SAY' || typeof q!=='string' || q.length>64 || !lines.length || !from ||
+          !hero || !S.cast || !S.cast.hero || S.cast.hero.name!==hero || !u.cast ||
+          !(u.cast.protagonist||u.cast.hero) || (u.cast.protagonist||u.cast.hero).name!==hero ||
+          ls('v292DfixReceipt1Off')==='1' || ls('v292DfixHandResult1Off')==='1' ||
+          ls('v292DfixFACTS1Off')==='1' || ls('v292DfixFACTS2Off')==='1') return lines;
+      var a=/^(?:あのとき|あの時|この前|さっき)、?(?:母の|お母さんの|あの)?(手紙|封筒|合鍵|鍵束|切符|伝票|招待状|カメラ|指輪|花束|財布|時計|チケット|ハンカチ|ノート|傘|書類|小包)(?:を|、)(?:(?:渡した|受け取った)の(?:は|って)、?(?:どっち|誰)|(?:誰が|どっちが)(?:誰に)?渡した|誰から誰に渡った|(?:誰が|どっちが)受け取った)(?:の|っけ|んだっけ|だっけ|だったっけ)?[？?]$/.exec(q);
+      if (!a || !canCheckHistory(turns) || from>turns.length) return lines;
+      var item=a[1], row=-1, quote='', invalid=/なかったこと|取り消|勘違い|見間違|人違い|別人|なりすま|入れ替わ|逆だ|逆で|反対だ|反対で|間違えて|誤り|間違いだった|違っていた|勘ちがい|取り違|逆だよ|実は|嘘|訂正|錯覚|幻覚|夢|まぼろし|見誤|見せた|冗談|勘ちが|記憶違い|人ちがい|想像|舞台|芝居|演技|台本|回想|映像|思い違|偽者|見せかけ|ふりを|渡し直|受け渡|譲り渡|手渡し|渡し返|取り返|突き返|渡していな|渡さな|渡したのは|受け取ったのは|受け取らな/;
+      if ((u.storySoFar||'').indexOf(item)>=0 || hist.indexOf(item)>=0 ||
+          lines.some(function(x){return x.indexOf(item)>=0 || invalid.test(x);}) || invalid.test(u.storySoFar||'')) return lines;
+      // 物の名を省いた訂正にも備える。後続の受け渡しや出自が紛らわしい場合は復元しない。
+      function conflict(s){
+        return /渡[すさせそっ]|渡した|渡して|渡し直|渡ら|わたし[たて]|わた[すさっ]|受け[取と]|受取|うけと|もら[いうえっ]|貰|譲|返した|返して|手放|預け|預か|あげた|くれた|逆|反対|違[うえっ]|違いだ|ちが[うえっ]|間違|誤解|誤認|誤記|じゃな|じゃね|じゃあり|でな[いくか]|ではな|ではあり|でなく|のものだ|の物だ|からのもの|のだった|のだよ|のほうだ|本当は|正しくは|別の|訂[正せ]|勘違|記憶が|覚え違|言い直|あれは|あれを|それは|それを/.test(s);
+      }
+      if (conflict(u.storySoFar||'') || lines.some(conflict)) return lines;
+      function unique(list,name){
+        var hits=list.filter(function(c){return c && typeof c.name==='string' &&
+          c.name.split(/[ 　・]+/).concat(c.name.replace(/[ 　・]/g,'')).some(function(p){
+            return p && (name.indexOf(p)>=0 || p.indexOf(name)>=0);
+          });});
+        return hits.length===1 && hits[0].name===name ? hits[0] : null;
+      }
+      function actor(n){
+        if (/^(?:あなた|主人公|私たち|不明|誰か|自分|みんな|全員|あの人|あの子|彼女|店員|店主|先生|二人|男の子|女の子)$/.test(n) ||
+            n.indexOf(hero)>=0 || hero.indexOf(n)>=0 || n.indexOf(item)>=0) return false;
+        var p=unique(S.cast.npcs,n), c=unique(u.cast.npcs,n);
+        return p && c && (!(c.id||c.character_id) || (c.id||c.character_id)===(p.id||p.character_id));
+      }
+      for (var i=0;i<turns.length;i++){
+        var t=turns[i];
+        if (!t || typeof t.narrative!=='string' || typeof t.playerText!=='string' ||
+            !t.narrative.trim() || t.narrative.length>12000 || t.playerText.length>1000 ||
+            t._edited || t._rv || t._sflCorrections || longSourceUnclear(turns,t)) return lines;
+        var body=t.narrative.trim(), pt=t.playerText.trim();
+        if (invalid.test(body) || invalid.test(pt) || pt.indexOf(item)>=0) return lines;
+        if (row>=0 && (conflict(body) || conflict(pt))) return lines;
+        if (body.indexOf(item)<0) continue;
+        if (row>=0 || i>=from || t.inputType!=='DO' || !/^(?:二人を見守る|二人を見る|二人の様子を見る|黙って見守る|様子を見る)。?$/.test(pt)) return lines;
+        // 一文全体と照合する。台詞や心の声の中にある受領、依頼、否定、推測は拾わない。
+        var parts=body.split(/\r?\n/), last=parts.pop();
+        if (parts.length>1 || (parts.length && (!/^「[^「」『』<>【】\r\n]{1,60}」$/.test(parts[0]) ||
+            parts[0].indexOf(item)>=0 || /渡|受け取|たとえ|もし|代わり|想像|真似|練習|再現/.test(parts[0])))) return lines;
+        var m=/^([一-龠々ぁ-んァ-ヶー]{2,12})は(?:母の)?(.{1,8})を([一-龠々ぁ-んァ-ヶー]{2,12})に渡した。$/.exec(last);
+        if (!m){
+          var r=/^([一-龠々ぁ-んァ-ヶー]{2,12})は([一-龠々ぁ-んァ-ヶー]{2,12})から(?:母の)?(.{1,8})を受け取った。$/.exec(last);
+          if (r) m=[last,r[2],r[3],r[1]];
+        }
+        if (/^(?:あのとき|あの時|この前|さっき)、?(?:母の|お母さんの)/.test(q) && last.indexOf('母の'+item)<0) return lines;
+        if (!m || m[2]!==item || m[1]===m[3] || !actor(m[1]) || !actor(m[3])) return lines;
+        var label='・'+(i+1)+'ターン目・行動「'+pt+'」';
+        row=lines.indexOf(label);
+        if (row<0 || row!==lines.lastIndexOf(label) || lines.some(function(x,j){
+          return j!==row && x.indexOf('・'+(i+1)+'ターン目')===0;
+        })) return lines;
+        quote=last;
+      }
+      if (row<0 || lines.join('').length+quote.length+1>600) return lines;
+      var out=lines.slice(); out[row]+='・'+quote;
+      return out;
+    } catch(_ox){ return lines; }
+  }
+
   /* SUMMARYEND1: 要約の400字境界で「渡したわけではない。」等の否定が切れる場合に、原文の文末まで残す。 */
   function summaryHead(s,rwx){
     var base=s.slice(0,400);
@@ -1735,6 +1801,7 @@
         if (lines===unpaired) lines=keepReply(lines,uo,S,turns,from,hist,hero); }
       if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines = handResult(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)) lines = oldExchange(lines,uo,S,turns,from,hist,hero);
       if (!(rwx && rwx.length)) lines = pastWho(lines, uo, S, turns, from, hist, hero);
       if (!(rwx && rwx.length)) lines=priorCheck(lines,uo,S,turns,from,hist,hero,sec.stSec);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(summaryHead(uo.storySoFar,rwx)));

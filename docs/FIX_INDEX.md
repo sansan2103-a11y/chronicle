@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**RECEIPT1**　NPC間の過去の受け渡しを尋ねたとき、控えの行動に元の一文を照合。v292DfixReceipt1Off=1で停止。
+
 **SCVIEW1**　Pages のシナリオ一覧・件数・操作時にログインと作成者・最終書込者を照合。保存と同期の形式は維持。
 
 **CONTACT1**　直近の二つ目の物の所在と痛みの訴えを照合。v292DfixContact1Off=1で停止。
