@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-sayfix1';
+  var VER = 'a2send1-20261216-attendance1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -567,6 +567,106 @@
     } catch(e){}
     return lines;
   }
+  /* ATTENDANCE1: 昔の出欠を日・人を指定して尋ねたとき、照合できた出欠を
+     当時の原文のまま一つだけ返す。現在の在席や後日の知識には変換しない。 */
+  function pastAttendance(lines, u, S, turns, from, hist, hero){
+    try {
+      var cur = u.currentInput || {}, q = cur.text;
+      if (typeof q !== 'string' || q.length > 90 || !from || !Array.isArray(lines) ||
+          !S.cast || !S.cast.hero || S.cast.hero.name !== hero || !hero || !u.cast ||
+          ls('v292DfixAttendance1Off') === '1' || ls('v292DfixFACTS1Off') === '1' ||
+          ls('v292DfixFACTS2Off') === '1') return lines;
+      var m = cur.type === 'SAY' ? /^([一-龠々ぁ-んァ-ヶー]{2,12})、([^、]{2,16})、([一-龠々ぁ-んァ-ヶー]{2,12})[はが](?:学校に来て(?:た|いた)|登校した|出席して(?:た|いた)|欠席だった|学校を休んだ|遅刻した)(?:の|っけ)?[？?]$/.exec(q) :
+        cur.type === 'DO' && /^()([^、]{2,16})、([一-龠々ぁ-んァ-ヶー]{2,12})が(?:学校に来ていた|登校した|出席していた|欠席だった|学校を休んだ|遅刻した)か(?:を)?思い出す。?$/.exec(q);
+      if (!m) return lines;
+      var listener=m[1], day=m[2], who=m[3];
+      function unique(name){
+        return !/^(?:あなた|主人公|みんな|あの子|あの人|彼女|彼氏|全員|不明|先生|生徒|友達|自分)$/.test(name) &&
+          hero.indexOf(name)<0 && name.indexOf(hero)<0 && [S.cast.npcs,u.cast.npcs].every(function(list){
+            if (!Array.isArray(list)) return false;
+            var hit=list.filter(function(x){return x && x.name && (x.name.indexOf(name)>=0 || name.indexOf(x.name)>=0);});
+            return hit.length===1 && hit[0].name===name;
+          });
+      }
+      if (!unique(who) || (listener && (!unique(listener) || listener===who))) return lines;
+      var when = /^(?:文化祭|体育祭|運動会|始業式|終業式|入学式|卒業式|合唱祭|球技大会|学園祭|合唱コンクール|参観日)の日|^(?:[1-9]|1[0-2])月(?:[1-9]|[12][0-9]|3[01])日/;
+      if (day==='あの日'){
+        var last=turns[turns.length-1].narrative.trim(), ref=when.exec(last);
+        if (!ref || !/^(?:の話になった。|の話をしている。)$/.test(last.slice(ref[0].length))) return lines;
+        day=ref[0];
+      }
+      var d=when.exec(day);
+      if (!d || d[0]!==day || /^(?:2月(?:30|31)|(?:4|6|9|11)月31)日$/.test(day)) return lines;
+      var key=day.replace(/の日$/,''), ambiguous=/訂正|誤記|間違|誤り|実は|本当は|取り違|人違|勘違|撤回|取り消|取消|うそ|嘘|誤報|夢だった|前言|別人|別の年|翌年度|年度末|別の日|同姓|同名|偽造|改ざん|改竄|偽物|夢の|幻覚|フィクション|劇中|台本|読み間違|勘ちがい|記載ミス|入力ミス|聞いてない|見ていない|知らない|覚えていない|忘れ|覚えてない|記憶を失|出席扱い|欠席扱い|誤植|去年|昨年|翌年|来年|年前|年後|記憶違|書き直したのは|記録を書き直|見間違|読み違|誤解|やっぱり|聞き違/;
+      var pos=-1, stamp='', lead=day+'、'+who+'は';
+      var attend=/^(?:朝から|その日一日|一日中)?(?:欠席だった|欠席した|学校を休んだ|登校しなかった|出席した|出席していた|登校した|遅刻した|遅れて登校した|午後から登校した|早退した)。$/;
+      var read=/^(?:出席簿|出欠表|出欠記録|出欠)(?:を確認した|を確かめた|を見た|に目を通した)。$/;
+      function witnessed(s){
+        var subjects=listener ? [listener+'とあなたは','あなたと'+listener+'は','あなたは'+listener+'と','あなたは'+listener+'と一緒に'] : ['あなたは'];
+        return subjects.some(function(p){return s.indexOf(p)===0 && read.test(s.slice(p.length));});
+      }
+      // 在席・不在の別証言を上書きしない。日を省いた主語なしの否定も同じ判定に通す。
+      function conflicts(s){
+        if (/欠席|出席|登校|来校|早退|遅刻|不在|在席|休[んま]|休み(?:じゃ|で|だ|なん|な|とは|を)|休み$|学校に行|来(?:て[いたなまるく]|たよ|たん|ず|なか)|遅れて(?:来|き)|顔を出|姿を見せ|途中参加|出てこな|いたはず|いなかった/.test(s)) return true;
+        if (/(?:あの日|その日|同じ日|当日|朝から|午後から|昼から|一限|[一二三四五六1-6]時間目|始業|放課後)/.test(s)) return true;
+        if (/(?:学校|教室|校内|校門|体育館|校庭|授業|会場|保健室|自席|廊下|図書室|部室|講堂|中庭)(?:の[一-龠々ぁ-んァ-ヶー]{1,6})?[でにはへもを]{1,3}[一-龠々ぁ-んァ-ヶー、]{0,12}(?:いた|居た|居る|いる|いまし|いな|来|出て|参加|見かけ|見た|会っ|会え|目撃|当番)/.test(s)) return true;
+        return (s.indexOf(who)>=0 || s.indexOf(key)>=0) &&
+          /中止|延期|変更|別の|違う|一緒に|映って|写って|いたよ|いない|居な|居た|参加|来た|来な|来て|いた[。！？」]|会った|一緒だった|見たよ|行った|休み(?!時間)|学校に|教室に|教室で|目撃|見かけ|いたん|いたじゃ|いなかった/.test(s);
+      }
+      var nextDay=new RegExp('^(?:翌朝|翌日|次の日|今日)、'+who+'は(?:いつも通り|普段通り)?登校した。$');
+      var limit=Math.max(0,turns.length-200);
+      for(var i=turns.length-1;i>=limit;--i){
+        var t=turns[i];
+        if (!t || typeof t.narrative!=='string' || t.narrative.length>4500 ||
+            typeof t.playerText!=='string' || t.playerText.length>500) return lines;
+        var raw=t.narrative.trim(), both=raw+'\n'+t.playerText;
+        if (ambiguous.test(both) || /(?:数|一|二|三|[0-9０-９]+)年(?:が経|がた|が過|ぶり)|年が明け|年を越|新年度|日付が違|書き換|事実と違|撤回|偽っ|偽り|出まかせ|でたらめ|別人|実際は|結局.{0,12}来|来校|姿を見せ|顔を出|午後に来/.test(both)) return lines;
+        if (i===turns.length-1 && m[2]==='あの日'){
+          if (conflicts(t.playerText) || t.playerText.indexOf(key)>=0) return lines;
+          continue;
+        }
+        // 写真など行事名だけの再登場は、出欠の更新と区別する。
+        if (raw.indexOf(lead)<0){
+          if ((!nextDay.test(raw) && conflicts(raw)) || conflicts(t.playerText)) return lines;
+          continue;
+        }
+        if (i>=from || t.inputType!=='DO' || /[「」『』<>!?！？“”"]|回想|想像|仮に|もしも|という設定|噂|うわさ|らしい|記録違い|練習用|小説|作り話|予想|予定|つもり|空想|仮定|演技|演じ|空欄|書き直|捏造|偽の|テスト用|下書き|物語/.test(both) ||
+            raw.indexOf(key)!==raw.lastIndexOf(key) || !raw.endsWith('。')) return lines;
+        var bits=raw.split('。').map(function(s){return s.trim();});
+        var b=bits.findIndex(function(s){return s.indexOf(lead)===0;});
+        if (b<0 || conflicts(bits.slice(0,Math.max(0,b-1)).join('。')) || !attend.test(bits[b].slice(lead.length)+'。')) return lines;
+        stamp=bits[b]+'。';
+        // 誰が確認したかは照合だけに使う。昔の動作や出席簿を今の場面に持ち込まない。
+        if (!(b>0 && witnessed(bits[b-1]+'。')) &&
+            (listener || b!==0 || !/^(?:出欠|出席簿|出欠表|出欠記録)を(?:確認する|確かめる|見る|調べる)。?$/.test(t.playerText))) return lines;
+        if (conflicts(bits.slice(b+1).join('。')) || conflicts(t.playerText.replace(/^(?:出欠|出席簿|出欠表|出欠記録)を(?:確認する|確かめる|見る|調べる)。?$/,''))) return lines;
+        if (turns.slice(limit,i).some(function(x){return x && typeof x.narrative==='string' && x.narrative.indexOf(lead)>=0;})) return lines;
+        pos=i+1; break;
+      }
+      if (pos<1 || hist.indexOf(lead)>=0 || [u.storySoFar||'',lines.join('\n')].some(function(s){
+        return s.indexOf(stamp)>=0 || ambiguous.test(s) || /欠席|出席した|登校|早退|遅刻|学校を休/.test(s) ||
+               (s.indexOf(who)>=0 && conflicts(s));
+      })) return lines;
+      var prev=0, at=0, same=false;
+      for(var j=0;j<lines.length;j++){
+        var id=/^・([1-9]\d*)ターン目・/.exec(lines[j]);
+        if(!id || +id[1]<=prev || +id[1]>from) return lines;
+        prev=+id[1]; if(prev<pos) at++;
+        if(prev===pos){
+          // 同じ回の控えが確認操作の原文だけなら、その行に結果を補う。
+          var input=turns[pos-1].playerText;
+          if(!/^(?:出欠|出席簿|出欠表|出欠記録)を(?:確認する|確かめる|見る|調べる)。?$/.test(input) ||
+             lines[j]!=='・'+pos+'ターン目・行動「'+input+'」') return lines;
+          same=true;
+        }
+      }
+      var row=(same ? '　' : '・'+pos+'ターン目・')+'当時の出欠　'+stamp;
+      if(row.length+1>100 || lines.join('\n').length+row.length+1>600) return lines;
+      var copy=lines.slice();
+      if(same) copy[at]+=row; else copy.splice(at,0,row);
+      return copy;
+    } catch(_att){return lines;}
+  }
   /* SAYFIX1: 利用者が確定した一意な単独行だけ、直近の送信用コピーに話者を添える。
      元の入力・本文・台帳・予算は変えない。履歴に収まらない場合は従来のまま。 */
   function manualHistory(hist, blocks, turns, S, u, hero){
@@ -658,6 +758,7 @@
       if (!(rwx && rwx.length)) lines = completeOldInputs(lines, turns, from);
       if (!(rwx && rwx.length)) lines = followupLine(lines, turns, from, uo, S, hist);
       if (!(rwx && rwx.length)) lines = pastSource(lines, uo, S, turns, from, hist, hero);
+      if (!(rwx && rwx.length)) lines = pastAttendance(lines, uo, S, turns, from, hist, hero);
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
