@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**BETWEEN1**　三つの台詞の間に手すりの動きや震えが一行あるときも元タグと照合。v292DfixBetween1Off=1で停止。
+
 **LONGCHECK1**　201回以降も特定の問いだけ履歴全体で照合。2000回・100万字以内、元記録の訂正や不一致は見送り。v292DfixLongCheck1Off=1で停止。
 
 **WATCHBEAT1**　二人の位置・短い震え・見守る主人公の位置が続く場合の話者照合。v292DfixPairWatch1Off=1 または v292DfixReplyBeat1Off=1で各機能と組合せを停止。

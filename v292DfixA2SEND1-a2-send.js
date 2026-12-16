@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-longcheck1';
+  var VER = 'a2send1-20261217-between1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1404,6 +1404,21 @@
       }
       if (mentionText.split(names[0]).length!==2 || mentionText.split(names[1]).length!==2 ||
           /[「」『』“”"｢｣＂‘’]|沈黙|無言|黙|意識|眠|気絶|メモ|録音|再生|放送|読み上げ/.test(lines.map(function(x){return x.slice(1,-1);}).join('\n'))) return hist;
+      // BETWEEN1: 三つの発言の間の短い身体描写も、元タグと本文の両方で照合する。
+      // 動いた人を次の話者とみなさず、その一行はそのまま残す。
+      if (count===3 && ls('v292DfixBetween1Off')!=='1'){
+        var parts=t.narrative.slice(at).split('\n');
+        if (parts.length===4){
+          var gap=parts[1]===lines[1] ? 2 : 1, motion=parts[gap];
+          if (!names.slice(0,2).some(function(n){
+            return motion.indexOf(n)===0 &&
+              /^(?:の(?:指|指先|手|膝|肩)が(?:小さく|細かく|わずかに)?震え(?:た|ていた|ている)|[はが](?:右手で|左手で)?手すりを(?:握った|握り直した|つかんだ|離した))。$/.test(motion.slice(n.length));
+          })) return hist;
+          lines.splice(gap,0,motion);
+          marked.splice(gap,0,motion);
+          out.splice(gap,0,motion);
+        }
+      }
       if (names[0].indexOf(names[1])>=0 || names[1].indexOf(names[0])>=0 ||
           F.canon(names[0])===F.canon(names[1]) || F.sayKey(lines[0])===F.sayKey(lines[1]) ||
           plan!==pre+marked.join('\n') || t.narrative!==pre+lines.join('\n') ||
