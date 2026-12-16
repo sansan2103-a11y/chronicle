@@ -63,6 +63,78 @@
   /* ---------- deps（呼ぶだけ・無ければ機能単位で disabled） ---------- */
   function lsg(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function off(){ return lsg('v292Dfix825Off') === '1'; }
+  // SCVIEW1: 同期の送信判定とは別に、表示・選択・操作の直前にこの画面の持ち主を照合。
+  // 原本や同期側の listAll は変えない。帰属を確かめられない原本も消さない。
+  function scScope(){
+    try {
+      var A=window.__v292Dfix893, G=window.__v292Diso2, F=f872();
+      if (!(A && A.active) && !/\.pages\.dev$/.test(window.location.hostname || '')) return { legacy:true };
+      var m=A && A.active && A.serverMe && A.serverMe();
+      if (!m || !m.accountId || m.status!=='active' || (m.entitlement!=='owner' && m.entitlement!=='beta') ||
+          !F || !G || !G.__armed || !F.accountOk(m.accountId)) return null;
+      var o=G.owner();
+      if (!o || !o.doc || o.bad || o.docKind!=='acct' || o.now!==o.doc) return null;
+      return { acct:m.accountId, tag:o.doc, guard:G };
+    } catch(_sc){ return null; }
+  }
+  function scOwn(ctx,id){
+    if (!ctx || typeof id!=='string' || !id) return false;
+    if (ctx.legacy) return true;
+    try {
+      var s=ctx.guard.stampOf(id,'c');
+      return !!s && s.c===ctx.tag && s.w===ctx.tag;
+    } catch(_s){ return false; }
+  }
+  function scRows(rows){
+    var ctx=scScope();
+    return rows.filter(function(m){return m && scOwn(ctx,m.scenarioId);});
+  }
+  function scList(st){
+    var r=st.list();
+    return r && r.ok ? {ok:true, scenarios:scRows(r.scenarios)} : r;
+  }
+  function scAccount(acct){
+    var ctx=scScope();
+    return !!ctx && (ctx.legacy || ctx.acct===acct);
+  }
+  function scBind(ctx){
+    scDraftAcct=ctx.acct;
+    scMasked=false;
+    S.enrichCandidates=null; S.enrichReport=null; S.a2Pick=null;
+  }
+  var scDraftAcct=null, scMasked=false;
+  function scDraftOk(){
+    var ctx=scScope();
+    return !!ctx && (ctx.legacy || (ctx.acct===scDraftAcct && (!S.scenarioId || scOwn(ctx,S.scenarioId))));
+  }
+  function scBlock(){
+    closeOverlay();
+    if (root && S.view!=='LIST'){
+      scMasked=true;
+      root.innerHTML='<div class="sc-msg sc-note" role="status">このアカウントで表示できるか確認できません。ログインを確認してください。アカウントを切り替えた場合はホームを再読み込みしてください。</div>'+
+        '<button class="sc-btn" data-sc-act="scCheck">もう一度確認</button>';
+    }
+    return fail('SCENARIO_ACCOUNT_PENDING');
+  }
+  function scRefresh(e){
+    if (e && e.type==='storage' && e.key && e.key!=='v292Dfix837_sess' && e.key!=='v292iso2_slotown') return;
+    // 画面外に置かれる同期・削除・競合の確認も、一覧とは独立に破棄する。
+    closeOverlay();
+    S966.note=''; S966.prepNote='';
+    var ok=scScope();
+    if (!ok || (S.view!=='SC_LIST' && S.view!=='LIST' && !scDraftOk())){
+      if (S.view!=='LIST') scBlock();
+      else if (root) root.innerHTML='';
+    } else if (S.view==='SC_LIST'){
+      scMasked=false; renderList();
+    } else if (S.view==='LIST'){
+      if (root) root.innerHTML='';
+    } else if (scMasked){
+      scMasked=false; renderEdit();
+    }
+    try { if (window.__v292Dfix870) window.__v292Dfix870.apply(); } catch(_r){}
+  }
+
   function ST(){ return window.__v292Dfix820 || null; }
   function INST(){ return window.__v292Dfix819 || null; }
   function SEED(){ return window.__v292Dfix823 || null; }
@@ -147,6 +219,7 @@
 
   /* ---------- startability（下流契約からの導出のみ。UI 独自条件 0） ---------- */
   function startability(){
+    if (S.scenarioId && !scDraftOk()) return fail('SCENARIO_ACCOUNT_PENDING');
     if (off()) return fail('OFF');
     if (S.hardStop) return fail('HARD_STOP');
     if (!S.scenarioId) return fail('NOT_SAVED');                 /* 保存済み原本のみ */
@@ -322,23 +395,25 @@
 
   /* ---- SC_LIST ---- */
   function renderList(){
+    if (!scScope()) return scBlock();
+    scMasked=false;
     if (!root) return;
     var st = ST();
     var html = '<div class="sc-head"><div class="sc-h1">シナリオ</div>' +
       '<button class="sc-btn" data-sc-act="toStories">← 物語一覧へ</button>' +
       '<button class="sc-btn sc-primary" data-sc-act="new">＋ シナリオを作る</button>' +
-      (sync966Available() ? '<button class="sc-btn" data-sc-act="cloudSync" title="同じ Google アカウントの他の端末とシナリオを共有します"' + (S966.running ? ' disabled' : '') + '>' + (f872Auto() ? '☁ いま同期・古いシナリオを共有' : '☁ 端末間で同期') + '</button>' : '') +
+      (sync966Available() ? '<button class="sc-btn" data-sc-act="cloudSync" title="同じ Google アカウントの他の端末とシナリオを共有します"' + (S966.running ? ' disabled' : '') + '>' + (f872Auto() ? '☁ いま同期' : '☁ 端末間で同期') + '</button>' : '') +
       '</div>';
     if (S966.note) html += '<div class="sc-msg ' + (S966.err ? 'sc-err' : 'sc-note') + '">' + esc(S966.note) + '</div>';   /* ★fix966 */
     html += autoStatusHtml();   /* ★S-4b */
     if (!st){ html += '<div class="sc-msg sc-err">' + esc(msg('FIX820_UNAVAILABLE')) + '</div>'; root.innerHTML = html; return; }
-    var r = st.list();
+    var r = scList(st);
     if (!r.ok){ html += '<div class="sc-msg sc-err">' + esc(msg(r.code, r.detail)) + '</div>'; root.innerHTML = html; return; }
     var rows = r.scenarios.slice().sort(function(a, b){ return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')); });
     var LG = legacyInfo966(r.scenarios);   /* ★#127-FV */
     if (LG.n) html += '<div class="sc-msg sc-note" data-sc-legacy-note>この端末だけに保存されているシナリオがあります。別の端末でも使うには、☁から一度同期してください。以後は自動的に同期されます。</div>';
     if (!rows.length){
-      html += '<div class="sc-empty">シナリオがありません。「＋ シナリオを作る」から作成してください。<br>' +
+      html += '<div class="sc-empty">表示できるシナリオがありません。「＋ シナリオを作る」から作成してください。<br>' +
               '<span style="font-size:12px">少しだけ書いて 🌱 AI に広げてもらう、🎲 全部おまかせ、どちらでも。気に入ったシナリオから何度でも物語を始められます。</span></div>';
     } else {
       html += '<div class="sc-rows">' + rows.map(function(m){
@@ -391,6 +466,7 @@
     o[p[p.length - 1]] = str(v);
   }
   function renderEdit(){
+    if (!scDraftOk()) return scBlock();
     if (!root || !S.draft) return;
     var d = S.draft;
     var html = '<div class="sc-head"><div class="sc-h1">' + (S.scenarioId ? 'シナリオを編集' : 'シナリオを作る') + '</div>' +
@@ -438,6 +514,7 @@
     refreshEdit();
   }
   function refreshEdit(){
+    if (S.view==='SC_EDIT' && !scDraftOk()) return scBlock();
     if (S.view !== 'SC_EDIT' || !root) return;
     var badge = q('[data-sc-badge]');
     if (badge){
@@ -495,6 +572,7 @@
   /* ---- overlays（自前 confirm / review。window.confirm は使わない） ---- */
   function closeOverlay(){ var o = el('scOverlay'); if (o && o.parentNode) o.parentNode.removeChild(o); }
   function overlay(innerHtml, wire){
+    if (!scScope() || (S.view==='SC_EDIT' && !scDraftOk())) return scBlock();
     closeOverlay();
     var w = document.createElement('div'); w.id = 'scOverlay'; w.className = 'sc-overlay';
     var p = document.createElement('div'); p.className = 'sc-panel'; p.innerHTML = innerHtml;
@@ -505,7 +583,7 @@
     overlay('<h3>確認</h3><div>' + esc(text) + '</div><div class="sc-acts"><button class="sc-btn" data-sc-c="no">いいえ</button><button class="sc-btn sc-primary" data-sc-c="yes">はい</button></div>',
       function(p){
         p.querySelector('[data-sc-c="no"]').addEventListener('click', closeOverlay, false);
-        p.querySelector('[data-sc-c="yes"]').addEventListener('click', function(){ closeOverlay(); onYes(); }, false);
+        p.querySelector('[data-sc-c="yes"]').addEventListener('click', function(){ if (!p.isConnected) return; closeOverlay(); onYes(); }, false);
       });
   }
   /* ★★fix872 SCENARIO_CLOUD_SYNC_V1（sp8）— 衝突ダイアログの **最小**配線。
@@ -517,11 +595,12 @@
      ・この関数は **fix825 の既存経路から 1 か所も呼ばれない**（fix872 だけが呼ぶ）。
        fix872 が居ない / 既定 OFF のままなら、この code は 1 度も実行されない。 */
   function f872ConflictDialog(info){
+    if (!info || !scOwn(scScope(),info.id)) return;
     var id = (info && info.id) ? String(info.id) : '';
     var st = ST();
     var title = '';
     try {
-      var l = st && st.list && st.list();
+      var l = st && st.list && scList(st);
       if (l && l.ok){ for (var i = 0; i < l.scenarios.length; i++){ if (l.scenarios[i].scenarioId === id){ title = l.scenarios[i].title || ''; break; } } }
     } catch(e){}
     /* ★★R10 解消（Fable review 2026-09-19）: remote が「削除」のときは文面と選択肢の語を変える。
@@ -552,10 +631,13 @@
       + '</div>',
       function(p){
         function pick(choice){
+          if (!p.isConnected) return;
+    if (!scOwn(scScope(),id)) return scBlock();
           closeOverlay();
           var sync = window.__v292Dfix872;
           if (!sync || typeof sync.resolveConflict !== 'function'){ setError('SCENARIO_SYNC_CONFLICT', 'SYNC_MODULE_MISSING'); return; }
           sync.resolveConflict(id, choice, function(r){
+            if (!scOwn(scScope(),id)) return scRefresh();
             /* ★S-4b: 編集画面でこのシナリオを開いていたら、解決後の中身で開き直す（古い draft のまま保存させない） */
             if (r && r.ok && S.view === 'SC_EDIT' && S.scenarioId === id && !S.dirty){
               var st2 = ST(), rr = st2 ? st2.read(id) : null;
@@ -585,6 +667,7 @@
     return LABEL[key] || key;
   }
   function renderReview(){
+    if (!scDraftOk()) return scBlock();
     var cand = S.candidate, rep = S.candidateReport || {};
     var applied = {}; (rep.applied || []).forEach(function(k){ applied[k] = true; });
     var cd = toDraft(cand, S.draft.title);
@@ -616,35 +699,42 @@
 
   /* ---------- 操作（DOM 非依存の core。fixture は api 経由で同じ関数を呼ぶ） ---------- */
   function ensureRoot(){ if (!root && !S.wired) wire(); return !!root; }
-  function openList(){ if (off()) return fail('OFF'); if (!ensureRoot()) return fail('HOST_DOM_MISSING'); closeOverlay(); S.view = 'SC_LIST'; showView('SC_LIST'); renderList(); auto966(); return { ok: true }; }
+  function openList(){ if (off()) return fail('OFF'); if (!ensureRoot()) return fail('HOST_DOM_MISSING'); closeOverlay(); S.view = 'SC_LIST'; showView('SC_LIST'); renderList(); if (scScope()) auto966(); return { ok: true }; }
   function toStories(){ closeOverlay(); showView('LIST'); }
   function openNew(){
+    var ctx=scScope(); if (!ctx) return scBlock();
     if (off()) return fail('OFF'); if (!ensureRoot()) return fail('HOST_DOM_MISSING');
-    S.draft = emptyDraft(); S.scenarioId = null; S.dirty = false; S.savedSnapshot = null; S.draftRevision++;
+    scBind(ctx); S.draft = emptyDraft(); S.scenarioId = null; S.dirty = false; S.savedSnapshot = null; S.draftRevision++;
     S.candidate = null; S.candidateReport = null; S.lastError = null; S.lastNote = null;
     S.view = 'SC_EDIT'; showView('SC_EDIT'); renderEdit();
     return { ok: true };
   }
   function openExisting(id){
+    var ctx=scScope(); if (!scOwn(ctx,id)) return fail("SCENARIO_ACCOUNT_PENDING");
     if (off()) return fail('OFF'); if (!ensureRoot()) return fail('HOST_DOM_MISSING');
     var st = ST(); if (!st) return fail('FIX820_UNAVAILABLE');
     var r = st.read(id); if (!r.ok){ S.lastError = msg(r.code, r.detail); renderList(); return r; }
-    S.draft = toDraft(r.scenario); S.scenarioId = r.scenario.scenarioId; S.savedSnapshot = JSON.stringify(S.draft); S.dirty = false; S.draftRevision++;
+    if (!r.scenario || r.scenario.scenarioId!==id || !scOwn(scScope(),id)) return scBlock();
+    scBind(ctx); S.draft = toDraft(r.scenario); S.scenarioId = r.scenario.scenarioId; S.savedSnapshot = JSON.stringify(S.draft); S.dirty = false; S.draftRevision++;
     S.candidate = null; S.candidateReport = null; S.lastError = null; S.lastNote = null;
     S.view = 'SC_EDIT'; showView('SC_EDIT'); renderEdit();
     /* ★S-4b: 自動同期で記録された衝突があれば、開いた時に 2 択を出す（自動で上書きしない） */
     try { var cf0 = conflictOf966(S.scenarioId); if (cf0) f872ConflictDialog(cf0); } catch(e){}
     return { ok: true, scenarioId: S.scenarioId };
   }
-  function edit(path, value){ if (!S.draft) return; setPath(path, value); bump(); refreshEdit(); }
-  function npcAdd(){ if (!S.draft || S.busy) return; S.draft.cast.npcs.push(emptyNpc()); bump(); renderEdit(); }
-  function npcDel(i){ if (!S.draft || S.busy) return; S.draft.cast.npcs.splice(i, 1); bump(); renderEdit(); }
+  function edit(path, value){
+    if (!scDraftOk()) return scBlock(); if (!S.draft) return; setPath(path, value); bump(); refreshEdit(); }
+  function npcAdd(){
+    if (!scDraftOk()) return scBlock(); if (!S.draft || S.busy) return; S.draft.cast.npcs.push(emptyNpc()); bump(); renderEdit(); }
+  function npcDel(i){
+    if (!scDraftOk()) return scBlock(); if (!S.draft || S.busy) return; S.draft.cast.npcs.splice(i, 1); bump(); renderEdit(); }
   function leaveEdit(){
     if (S.dirty) confirmBox('未保存の変更があります。破棄してシナリオ一覧へ戻りますか？', function(){ S.dirty = false; openList(); });
     else openList();
   }
 
   function save(){
+    if (!scDraftOk()) return scBlock();
     if (off() || S.busy || S.hardStop || !S.draft) return fail(off() ? 'OFF' : (S.busy ? 'BUSY' : (S.hardStop ? 'HARD_STOP' : 'NO_DRAFT')));
     if (!S.dirty && S.scenarioId) return { ok: true, saved: false, noChange: true };
     var st = ST(); if (!st) return fail('FIX820_UNAVAILABLE');
@@ -667,6 +757,7 @@
   }
 
   function expand(mode, cb){
+    if (!scDraftOk()) return cb ? cb(scBlock()) : scBlock();
     cb = cb || function(){};
     if (off() || S.busy || S.hardStop || !S.draft) return cb(fail(off() ? 'OFF' : (S.busy ? 'BUSY' : (S.hardStop ? 'HARD_STOP' : 'NO_DRAFT'))));
     var seed = SEED(); if (!seed || typeof seed.expand !== 'function') return cb(fail('FIX823_UNAVAILABLE'));
@@ -679,6 +770,7 @@
     var done = false;
     seed.expand(snapshot, { mode: m }, function(res){
       if (done) return; done = true;
+      if (!scDraftOk()){ S.busy=null; return cb(scBlock()); }
       S.busy = null;
       if (S.draftRevision !== rev){ setError('STALE_AI_CANDIDATE'); return cb(fail('STALE_AI_CANDIDATE', { startedAt: rev, now: S.draftRevision })); }
       if (!res || !res.ok){ setError(res && res.code, res && res.detail); return cb(res || fail('EXPAND_FAILED')); }
@@ -696,6 +788,7 @@
      ★既定（引数なし・従来の呼び出し）は 1 バイトも挙動が変わらない。DOM 経路
      （SC_REVIEW の「この内容を draft に反映」）は今までどおり offer を出す。 */
   function acceptCandidate(opts){
+    if (!scDraftOk()) return scBlock();
     if (!S.candidate || !S.draft) return fail('NO_CANDIDATE');
     closeOverlay();
     S.draft = toDraft(S.candidate, S.draft.title);        /* draft だけが変わる。store write 0 */
@@ -717,6 +810,7 @@
      ・adoption には draftRevision の stale guard が必須（裁定 71）。
      ================================================================= */
   function enrichTargets(){
+    if (!scDraftOk()) return [];
     var E = ENR(); if (!E || !S.draft || typeof E.eligible !== 'function') return [];
     try { return E.eligible(S.draft) || []; } catch(e){ return []; }
   }
@@ -731,6 +825,7 @@
            '<button class="sc-btn" data-sc-enrich="' + esc(key) + '">✒ この人物を詳しくする</button></div>';
   }
   function enrichRun(only, cb){
+    if (!scDraftOk()) return cb ? cb(scBlock()) : scBlock();
     cb = cb || function(){};
     function bail(f){ cb(f); return f; }              /* 同期で分かる失敗は戻り値でも返す（呼び手が cb を渡さない場合のため） */
     if (off()) return bail(fail('OFF'));
@@ -750,6 +845,7 @@
     setNote('AI がキャラクター設定に書き足しています…（' + targets.length + ' 人 / ' + targets.length + ' 回）');
     E.enrich(snapshot, { only: only || null }, function(res){
       if (done) return; done = true;
+      if (!scDraftOk()){ S.busy=null; return cb(scBlock()); }
       S.busy = null; S.enrichCalls++;
       /* 依頼後に seed が変わっていたら apply 0（裁定 71） */
       if (S.draftRevision !== rev){
@@ -770,6 +866,7 @@
     return { ok: true, started: true, chars: targets.length };
   }
   function renderEnrichReview(){
+    if (!scDraftOk()) return scBlock();
     var cands = S.enrichCandidates || [], rep = S.enrichReport || {}, rows = [], i, k, c;
     for (i = 0; i < cands.length; i++){
       c = cands[i];
@@ -798,6 +895,7 @@
       });
   }
   function acceptEnrich(){
+    if (!scDraftOk()) return scBlock();
     var E = ENR();
     if (!E || typeof E.applyCandidates !== 'function') return fail('FIX829_UNAVAILABLE');
     if (!S.enrichCandidates || !S.enrichCandidates.length || !S.draft) return fail('NO_CANDIDATE');
@@ -826,6 +924,7 @@
   /* 🌱 / 🎲 の候補を採用したあとに **現在の draft を再 scan** して offer するかを決める（裁定 58）。
      ここは提案だけ。「いいえ」/ Esc / 外側クリックでは engine を 1 回も呼ばない。 */
   function maybeOfferEnrich(){
+    if (!scDraftOk()) return scBlock();
     var E = ENR(); if (!E) return { ok: true, offered: false };
     var transport = !!(E.transportAvailable && E.transportAvailable());
     if (!transport) return { ok: true, offered: false, why: 'AI_UNAVAILABLE' };
@@ -854,6 +953,7 @@
   }
 
   function remove(){
+    if (!scDraftOk()) return scBlock();
     if (off() || S.busy || S.hardStop || !S.scenarioId) return fail(off() ? 'OFF' : (S.busy ? 'BUSY' : (S.hardStop ? 'HARD_STOP' : 'NOT_SAVED')));
     var st = ST(); if (!st) return fail('FIX820_UNAVAILABLE');
     S.busy = 'delete'; refreshEdit();
@@ -983,11 +1083,13 @@
       });
   }
   function askRemove(){
+    if (!scDraftOk()) return scBlock();
     confirmBox('このシナリオを削除しますか？（このシナリオから始めた物語は残ります）', function(){ remove(); });
   }
 
   /* START STORY PATH（裁定 32 §9）: read → startability → f667 gate（home bridge）→ runtime → toInstantiationInput → instantiate → open */
   function start(opts){
+    if (!scDraftOk()) return scBlock();
     opts = opts || {};
     if (off()) return fail('OFF');
     if (S.busy) return fail('BUSY');                      /* START_STORY_SINGLE_FLIGHT */
@@ -1017,6 +1119,7 @@
       var sid0 = S.scenarioId, rev0 = S.draftRevision, force0 = opts.force;
       S.busy = 'startSync'; S.lastError = null; S.lastNote = 'クラウドの版と照合しています…'; refreshEdit();
       F0.preStart(sid0, function(pr){
+        if (!scDraftOk()){ S.busy=null; return scBlock(); }
         S.busy = null;
         if (S.scenarioId !== sid0 || S.draftRevision !== rev0 || S.view !== 'SC_EDIT'){ S.lastNote = null; refreshEdit(); return; }
         if (pr && pr.block === 'CONFLICT'){ setError('SCENARIO_SYNC_CONFLICT_START'); try { f872ConflictDialog(pr.conflict || { id: sid0 }); } catch(e){} return; }
@@ -1078,6 +1181,7 @@
     try { if (a2v){ runtime = runtime && typeof runtime === 'object' ? runtime : {}; runtime.a2send = 1; } } catch(eA2){}   /* ★A2SEND1 */
     try { if (opts.picked && opts.picked.art && artOn()){ runtime = runtime && typeof runtime === 'object' ? runtime : {}; runtime.artPreset = opts.picked.art; } } catch(eArt){}   /* ★STARTPICK1 ART */
     /* ★fix871: origin は startability() が fix820 から受け取ったものをそのまま渡す。 */
+    if (!scDraftOk()){ S.busy=null; return scBlock(); }
     var res = INST().instantiate({ scenario: sa.input, runtime: runtime, initialTitle: sa.initialTitle,
                                    origin: (sa.provenance || null) });
     if (!res || !res.ok){
@@ -1102,6 +1206,8 @@
     var open = t.closest && t.closest('[data-sc-open]'); if (open){ openExisting(open.getAttribute('data-sc-open')); return; }
   }
   function dispatch(act){
+    if (act==='scCheck') return scRefresh();
+    if (!scScope() || (S.view==='SC_EDIT' && !scDraftOk())) return scBlock();
     switch (act){
       case 'toStories': if (S.view === 'SC_EDIT' && S.dirty){ confirmBox('未保存の変更があります。破棄して物語一覧へ戻りますか？', function(){ S.dirty = false; toStories(); }); } else toStories(); return;
       case 'new': openNew(); return;
@@ -1179,7 +1285,7 @@
       var cm = copyMap966(), mine = (cm[acct] && typeof cm[acct] === 'object') ? cm[acct] : null;
       var cid = mine ? mine[String(orig)] : null;
       if (typeof cid !== 'string' || !cid || cid === String(orig)) return null;
-      var r = st.list(); if (!r || !r.ok) return null;
+      var r = scList(st); if (!r || !r.ok) return null;
       var hasO = false, hasC = false;
       r.scenarios.forEach(function(m){ if (m.scenarioId === String(orig)) hasO = true; if (m.scenarioId === cid) hasC = true; });
       if (!hasO || !hasC) return null;
@@ -1256,7 +1362,8 @@
   function unsyncedStartNotice(id, code, go){
     var done = false, t = null;
     try { sessionStorage.setItem('v292DfixS4bUnsyncedStart', JSON.stringify({ id: String(id || ''), code: String(code || ''), at: Date.now() })); } catch(e){}
-    var run = function(){ if (done) return; done = true; if (t) clearTimeout(t); closeOverlay(); go(); };
+    var run = function(){ if (done) return; done = true;
+      if (!scDraftOk()){ S.busy=null; return cb(scBlock()); } if (t) clearTimeout(t); closeOverlay(); go(); };
     overlay('<h3>クラウドと照合できませんでした</h3>' +
       '<div>通信できなかったため、<b>この端末に保存されているシナリオの版</b>で物語を始めます。' +
       'このシナリオのクラウドへの同期はまだ終わっていません（次にホームを開いた時にもう一度行います）。</div>' +
@@ -1281,6 +1388,7 @@
   function acctLabel966(a){ a = String(a || ''); return a ? ('ID 末尾 ' + a.slice(-6)) : '不明'; }
   function note966(t, err){ S966.note = t || ''; S966.err = !!err; if (S.view === 'SC_LIST') renderList(); }
   function run966(acct, quiet){
+    if (!scAccount(acct)) return;
     var F = f872(); if (!F) return;
     if (S966.running) return;
     var c = consent966();
@@ -1289,6 +1397,7 @@
     S966.running = true; if (!quiet) note966('同期しています…');
     sync966(function(rep){
       S966.running = false;
+      if (!scAccount(acct)) return;
       if (!rep || (rep.ok === false && rep.code)){
         var code = rep && rep.code;
         var m = (code === 'NOT_LOGGED_IN') ? 'Google ログインが必要です。ホームでログインしてから、もう一度押してください。'
@@ -1312,13 +1421,14 @@
       if (rep.errors && rep.errors.length) parts.push(rep.errors.length + ' 件は失敗（元のまま）');
       var pn = S966.prepNote || ''; S966.prepNote = '';
       note966('同期しました' + (parts.length ? '：' + parts.join('、') : '（変更なし）') + '。' + (pn ? ' ' + pn : ''), !!(rep.errors && rep.errors.length));
-    }, { pushAllow: function(id){ return !!allowed[String(id)]; } });
+    }, { pushAllow: function(id){ return scAccount(acct) && scOwn(scScope(),id) && !!allowed[String(id)]; } });
   }
   function ask966(){
     if (!sync966Available()) return;
     me966(function(acct){
       if (!acct){ note966('ログインしているアカウントを確認できませんでした。ホームで Google ログインしてから、もう一度押してください。', true); return; }
-      var st = ST(); var r = st ? st.list() : null;
+      if (!scAccount(acct)) return scBlock();
+      var st = ST(); var r = st ? scList(st) : null;
       var rows = (r && r.ok) ? r.scenarios : [];
       var auto = f872Auto(), F2 = f872();
       /* ★S-4b: 自動で同期されるシナリオ（このアカウントが作った物）は選ばせない。持ち主の記録が無い古い物だけを出す */
@@ -1331,13 +1441,15 @@
                           : '<div>この端末にシナリオはありません（他の端末のシナリオの取り込みだけ行います）。</div>');
       overlay('<h3>シナリオを端末間で同期</h3>' +
         '<div>保存先：いまログインしているアカウント（' + esc(acctLabel966(acct)) + '）</div>' +
-        (auto ? '<div style="margin-top:8px">このアカウントで作ったシナリオは、選ばなくても自動で同期されます。ここに出ているのは、持ち主の記録が無い古いシナリオです。選んだものだけ、元を移動・変更せずにコピーを現在のアカウントへ保存して共有します。この端末のシナリオは消えません。</div>' : '') +
-        '<div style="margin-top:8px"' + (auto ? ' hidden' : '') + '>クラウドに保存して他の端末でも使うシナリオを選んでください（選んだものだけ送ります）。持ち主の記録が無い古いシナリオは、元を移動・変更せず、選択したシナリオのコピーを現在のアカウントへ保存して共有します。この端末のシナリオは消えません。他の端末から届くシナリオはこの一覧に追加されます。同じシナリオを両方で別々に変更していた場合は、自動で上書きせず、どちらを使うか確認します。</div>' +
+        (auto ? '<div style="margin-top:8px">このアカウントで作ったシナリオは自動で同期されます。持ち主を確認できない古いシナリオは端末に残り、ここには表示されません。</div>' : '') +
+        '<div style="margin-top:8px"' + (auto ? ' hidden' : '') + '>クラウドに保存して他の端末でも使うシナリオを選んでください（選んだものだけ送ります）。この端末のシナリオは消えません。他の端末から届くシナリオはこの一覧に追加されます。同じシナリオを両方で別々に変更していた場合は、自動で上書きせず、どちらを使うか確認します。</div>' +
         '<div style="margin-top:8px" data-sc966-list>' + list + '</div>' +
         '<div class="sc-acts"><button class="sc-btn" data-sc-c="no">やめる</button><button class="sc-btn sc-primary" data-sc-c="yes">選んだシナリオで同期する</button></div>',
         function(p){
           p.querySelector('[data-sc-c="no"]').addEventListener('click', closeOverlay, false);
           p.querySelector('[data-sc-c="yes"]').addEventListener('click', function(){
+            if (!p.isConnected) return;
+            if (!scAccount(acct)) return scBlock();
             var ids = [];
             var cbs = p.querySelectorAll('[data-sc966]');
             for (var i = 0; i < cbs.length; i++){ if (cbs[i].checked) ids.push(cbs[i].getAttribute('data-sc966')); }
@@ -1361,6 +1473,7 @@
           return G.check({ op: 'putscenario', id: String(id), record: {} }, 'fix966') || null; } catch(e){ return 'ISO2_ERROR'; }
   }
   function copy966(id, title){
+    if (!scOwn(scScope(),id)) return null;
     try {
       var st = ST(), F = f872(); if (!st || !F || typeof st.f872RawBody !== 'function' || typeof F.inputFromBody !== 'function') return { ok: false, code: 'NO_API' };
       var b = st.f872RawBody(id); if (!b || !b.ok) return { ok: false, code: (b && b.code) || 'READ_FAILED' };
@@ -1374,6 +1487,8 @@
   function copyMap966(){ try { var o = JSON.parse(localStorage.getItem(COPYMAP966) || 'null'); return (o && typeof o === 'object') ? o : {}; } catch(e){ return {}; } }
   function saveCopyMap966(o){ try { localStorage.setItem(COPYMAP966, JSON.stringify(o)); return true; } catch(e){ return false; } }
   function prep966(ids, rows, acct){
+    if (!scAccount(acct)) return {ids:[],note:''};
+    ids=ids.filter(function(id){return scOwn(scScope(),id);});
     var out = [], copied = [], refused = [], reused = [];
     var exists = {}; (rows || []).forEach(function(m){ exists[m.scenarioId] = 1; });
     var cm = copyMap966(), mine = (acct && cm[acct] && typeof cm[acct] === 'object') ? cm[acct] : {};
@@ -1412,6 +1527,7 @@
     } catch(e){}
   }
   function onRootInput(e){
+    if (!scDraftOk()) return scBlock();
     var t = e.target; var path = t && t.getAttribute && t.getAttribute('data-sc-field');
     if (!path) return;
     setPath(path, t.value); bump();
@@ -1420,6 +1536,7 @@
   }
   /* 性別ラジオ（change でも input でも同じ経路。値は 女性 / 男性 / ''） */
   function onRootGender(e){
+    if (!scDraftOk()) return scBlock();
     var t = e.target; var path = t && t.getAttribute && t.getAttribute('data-sc-gender');
     if (!path || !t.checked) return;
     var v = str(t.value);
@@ -1434,6 +1551,7 @@
     var mids = Array.prototype.slice.call(document.querySelectorAll('section.mid')).filter(function(s){ return s.id !== 'scView'; });
     listSec = mids[0] || null;
     if (!root || !btn){ try { console.log(TAG, 'loaded (host DOM not present; inactive)'); } catch(e){} return; }
+    ['storage','chr:account-me','pageshow','focus'].forEach(function(ev){ window.addEventListener(ev,scRefresh,false); });
     injectStyle();
     root.addEventListener('click', onRootClick, false);
     root.addEventListener('input', onRootInput, false);
@@ -1446,8 +1564,9 @@
 
   window.__v292Dfix825 = {
     version: VERSION,
+    visibleCount: function(rows){ return scRows(rows).length; },
     state: function(){
-      return { off: off(), wired: S.wired, view: S.view, scenarioId: S.scenarioId, dirty: S.dirty, draftRevision: S.draftRevision,
+      return { off: off(), wired: S.wired, view: S.view, scenarioId: scDraftOk() ? S.scenarioId : null, dirty: S.dirty, draftRevision: S.draftRevision,
                busy: S.busy, hardStop: S.hardStop, hasCandidate: !!S.candidate, starts: S.starts, navigated: S.navigated,
                lastErrorCode: S.lastErrorCode, showCodes: f867ShowCodes(),   /* ★fix867 診断口 */
                enrich: { has: !!(S.enrichCandidates && S.enrichCandidates.length), chars: (S.enrichCandidates || []).length,
@@ -1459,17 +1578,17 @@
     /* fixture / 診断用: DOM を通さず同じ core を呼ぶ（Owner UI と同一経路） */
     api: { openList: openList, openNew: openNew, openExisting: openExisting, edit: edit, npcAdd: npcAdd, npcDel: npcDel,
            save: save, expand: expand, acceptCandidate: acceptCandidate, discardCandidate: discardCandidate,
-           remove: remove, start: start, toStories: toStories, draft: function(){ return S.draft ? clone(S.draft) : null; },
+           remove: remove, start: start, toStories: toStories, draft: function(){ return scDraftOk() && S.draft ? clone(S.draft) : null; },
            /* ★fix872（sp8）: 衝突ダイアログ。fix825 の既存経路からは呼ばれない。 */
            f872Conflict: f872ConflictDialog,
            /* ★fix966r3 検証口（選択済み ID の帰属確認と写しの作成。UI の「選んだシナリオで同期する」と同じ処理） */
-           f966Prep: function(ids, acct){ var st = ST(); var r = st ? st.list() : null; return prep966(ids || [], (r && r.ok) ? r.scenarios : [], acct); },
+           f966Prep: function(ids, acct){ var st = ST(); var r = st ? scList(st) : null; return prep966(ids || [], (r && r.ok) ? r.scenarios : [], acct); },
            /* SEED_TEXT_ENRICHMENT_V1 */
            enrich: enrichRun, acceptEnrich: acceptEnrich, discardEnrich: discardEnrich,
            enrichTargets: enrichTargets, enrichOfferCount: enrichOfferCount, maybeOfferEnrich: maybeOfferEnrich,
-           enrichCandidates: function(){ return S.enrichCandidates ? clone(S.enrichCandidates) : null; },
-           enrichReport: function(){ return S.enrichReport ? clone(S.enrichReport) : null; },
-           setDraft: function(d){ S.draft = toDraft(d, (S.draft && S.draft.title) || DEFAULT_TITLE); bump(); if (S.view === 'SC_EDIT') renderEdit(); return { ok: true }; } }
+           enrichCandidates: function(){ return scDraftOk() && S.enrichCandidates ? clone(S.enrichCandidates) : null; },
+           enrichReport: function(){ return scDraftOk() && S.enrichReport ? clone(S.enrichReport) : null; },
+           setDraft: function(d){ if (!scDraftOk()) return scBlock(); S.draft = toDraft(d, (S.draft && S.draft.title) || DEFAULT_TITLE); bump(); if (S.view === 'SC_EDIT') renderEdit(); return { ok: true }; } }
   };
 
   if (off()){ try { console.log(TAG, 'OFF (v292Dfix825Off=1)'); } catch(e){} return; }

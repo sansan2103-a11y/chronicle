@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**SCVIEW1**　Pages のシナリオ一覧・件数・操作時にログインと作成者・最終書込者を照合。保存と同期の形式は維持。
+
 **CONTACT1**　直近の二つ目の物の所在と痛みの訴えを照合。v292DfixContact1Off=1で停止。
 
 **NEARBY1**　直近の位置と物の所在を明示された移動だけで照合。v292DfixNearby1Off=1で停止。

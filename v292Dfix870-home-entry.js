@@ -70,7 +70,9 @@
       if (!st || typeof st.list !== 'function') return 0;
       var r = st.list();
       if (!r || !r.ok || Object.prototype.toString.call(r.scenarios) !== '[object Array]') return 0;
-      return r.scenarios.length;
+      var ui=window.__v292Dfix825;
+      if (ui && ui.visibleCount) return ui.visibleCount(r.scenarios);
+      return /\.pages\.dev$/.test(window.location.hostname || "") ? 0 : r.scenarios.length;
     } catch(e){ return 0; }
   }
   /* ★OPEN1 (GPT #127-RA ④): 「続きから遊ぶ」は、HOME の一覧(home.html all())が描く物語だけを指す。
