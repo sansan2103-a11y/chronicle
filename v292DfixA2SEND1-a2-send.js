@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-gaze1';
+  var VER = 'a2send1-20261217-bodyline1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1448,10 +1448,15 @@
       if (count===3 && ls('v292DfixBetween1Off')!=='1'){
         var parts=t.narrative.slice(at).split('\n');
         if (parts.length===4){
-          var gap=parts[1]===lines[1] ? 2 : 1, motion=parts[gap];
+          // BODYLINE1: 一行の動作が三発言の末尾でも、直前の話者とは結び付けない。
+          var bodyLine=ls('v292DfixBodyLine1Off')!=='1';
+          var gap=parts[1]!==lines[1] ? 1 : bodyLine && parts[2]===lines[2] ? 3 : 2;
+          var motion=parts[gap];
           if (!names.slice(0,2).some(function(n){
-            return motion.indexOf(n)===0 &&
-              /^(?:の(?:指|指先|手|膝|肩)が(?:小さく|細かく|わずかに)?震え(?:た|ていた|ている)|[はが](?:右手で|左手で)?手すりを(?:握った|握り直した|つかんだ|離した))。$/.test(motion.slice(n.length));
+            if (motion.indexOf(n)!==0) return false;
+            var rest=motion.slice(n.length);
+            if (bodyLine && /^(?:の(?:頬を涙が伝った|目から涙がこぼれた)|[はが](?:両手で手すりを(?:握って|つかんで)いた|左手で右手首を押さえていた|右手で左手首を押さえていた))。$/.test(rest)) return true;
+            return /^(?:の(?:指|指先|手|膝|肩)が(?:小さく|細かく|わずかに)?震え(?:た|ていた|ている)|[はが](?:右手で|左手で)?手すりを(?:握った|握り直した|つかんだ|離した))。$/.test(rest);
           })) return hist;
           lines.splice(gap,0,motion);
           marked.splice(gap,0,motion);
@@ -1503,10 +1508,17 @@
             /^(?:(?:雨|雪)が(?:降り始めた|止んだ)|風が吹いた|(?:水滴|雫)が落ちた|(?:雨音|風の音)が(?:響いた|続いている))$/.test(s);
         })) return hist;
       } else if (says.length!==2) return hist;
+      // 三発言の間か直後の手すりの一行は、両手で物を渡した証拠にはしない。
+      // この後、元の全文・話者タグを dialogPair で再照合する。
+      var transferText=previous.narrative;
+      if (says.length===3 && ls('v292DfixBodyLine1Off')!=='1' && ls('v292DfixBetween1Off')!=='1'){
+        transferText=transferText.replace(/」\n([一-龠々ぁ-んァ-ヶー]{2,20})[はが]両手で手すりを(?:握って|つかんで)いた。(?=\n|$)/,
+          function(line,n){return n===says[0].who || n===says[1].who ? line.replace('両手で','') : line;});
+      }
       if (body.indexOf(says[0].who)>=0 ||
           body.indexOf(says[1].who)>=0 || body.indexOf(hero)>=0 ||
           /人|彼|誰|私|僕|俺|あなた|あの子|少女|少年|女|男|片方|最初|先に|後者|前者|役|切っ|訴|側|方が|本人|痛|傷|負|助|血|手|指|顔|目|首|息|口|頬|唇|身体|足(?!音)|では|じゃ|なく|ない|なかっ|ずに|けれど|しかし|だが|のは|こそ|判明|分か|わか|だっ|本来|否定|疑|正し|代わ|取り消/.test(body) ||
-          /か[りるれろしすせさそ]|わた[しさすせそ]|ゆず|ひきと|引[きっ]取|引きと|引取|うけと|あずか|受けと|受け[渡取]|手から|手[へ渡元]|手に[入渡置移乗載戻返取]|両手|片手で|移[さしすせそらりるれろっ]|移動|移転|受領|手放|もって|もら|預|差し出|寄こ|よこ[せしす]|頂[いきく]|引き寄|取り上|手元|譲|受渡|受け継|受け[たる]|受取|引き受|譲渡|手交|手渡|受けわた|受け戻/.test(previous.narrative+'\n'+body)) return hist;
+          /か[りるれろしすせさそ]|わた[しさすせそ]|ゆず|ひきと|引[きっ]取|引きと|引取|うけと|あずか|受けと|受け[渡取]|手から|手[へ渡元]|手に[入渡置移乗載戻返取]|両手|片手で|移[さしすせそらりるれろっ]|移動|移転|受領|手放|もって|もら|預|差し出|寄こ|よこ[せしす]|頂[いきく]|引き寄|取り上|手元|譲|受渡|受け継|受け[たる]|受取|引き受|譲渡|手交|手渡|受けわた|受け戻/.test(transferText+'\n'+body)) return hist;
       var parts=body.trim().split('。');
       if (parts.length>4 || parts.pop()!=='' || !parts.every(function(x){
         return /(?:風|雨|雪|雲|空|光|灯|照明|蛍光灯|電球|音|響き|影|明かり|灯り|水滴|時計|針|車|波|霧|煙|葉|カーテン|扉|ドア|窓|曲|雷|埃|布|火|日差し|夕日|朝日|光線|明り|夜|雫|しずく|日射し)/.test(x) &&

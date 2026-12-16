@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**BODYLINE1**　照合済み三発言の合間・直後の涙、手すり、手首などの一行を区別。v292DfixBodyLine1Off=1で停止。
+
 **GAZE1**　過去の担当・行為者照合で独立した視線の一文だけを訂正の候補から除外。v292DfixGaze1Off=1で停止。
 
 **BETWEEN1**　三つの台詞の間に手すりの動きや震えが一行あるときも元タグと照合。v292DfixBetween1Off=1で停止。
