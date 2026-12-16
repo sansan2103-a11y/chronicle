@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-dialogpair1';
+  var VER = 'a2send1-20261216-summaryend1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1003,6 +1003,19 @@
     } catch(_sf){}
     return hist;
   }
+  /* SUMMARYEND1: 要約の400字境界で「渡したわけではない。」等の否定が切れる場合に、原文の文末まで残す。 */
+  function summaryHead(s,rwx){
+    var base=s.slice(0,400);
+    if ((rwx && rwx.length) || s.length<=400 || ls('v292DfixSummaryEnd1Off')==='1' ||
+        /[「」『』｢｣“”"'＂<>【】\r\n]/.test(base)) return base;
+    // 前8字と後9字。境界の前に活用語尾、後に否定の一部と句点が必要。
+    var part=s.slice(392,409);
+    var m=/[ただ](?:わけ|訳|の)(?:では|じゃ)(?:ない|なかった)。/g, hit;
+    while ((hit=m.exec(part))){
+      if (hit.index<8 && m.lastIndex-1>8) return s.slice(0,392+m.lastIndex);
+    }
+    return base;
+  }
   /* DIALOGPAIR1: 二人の独立した台詞で終わるとき、両方の元タグが揃えば写しに話者を残す。
      タグは記録係の推定なので、地の文で既に話者が示される場合は使わない。 */
   function dialogPair(hist, blocks, turns, S, u, hero, used){
@@ -1162,7 +1175,7 @@
       if (!(rwx && rwx.length)){ var unpaired=lines; lines=pairEarlier(lines,uo,S,turns,from,hist,hero);
         if (lines===unpaired) lines=keepReply(lines,uo,S,turns,from,hist,hero); }
       if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
-      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
+      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(summaryHead(uo.storySoFar,rwx)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
     if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
