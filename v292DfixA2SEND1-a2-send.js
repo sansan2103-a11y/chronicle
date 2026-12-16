@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-hearsay1';
+  var VER = 'a2send1-20261216-sayfix1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -567,6 +567,52 @@
     } catch(e){}
     return lines;
   }
+  /* SAYFIX1: 利用者が確定した一意な単独行だけ、直近の送信用コピーに話者を添える。
+     元の入力・本文・台帳・予算は変えない。履歴に収まらない場合は従来のまま。 */
+  function manualHistory(hist, blocks, turns, S, u, hero){
+    try {
+      var F=G.__v292DfixSFL1;
+      if (!F || !F.isManual || !F.sayKey || ls('v292DfixSayFix1Off')==='1' ||
+          !u || !u.cast || !S.cast || !hero || !S.cast.hero || S.cast.hero.name!==hero) return hist;
+      function unique(list,n){
+        if (!Array.isArray(list)) return null;
+        var a=list.filter(function(v){ return v && typeof v.name==='string' && F.canon(v.name)===F.canon(n); });
+        return a.length===1 && a[0].name===n ? a[0] : null;
+      }
+      for (var d=1; d<=Math.min(3,blocks.length); d++){
+        var t=turns[turns.length-d], b=blocks[blocks.length-d];
+        if (!t || !Array.isArray(t._sflCorrections) || !Array.isArray(t._convSays) ||
+            typeof t.narrative!=='string' || !t.narrative || t.narrative.length>4500 ||
+            b.slice(-t.narrative.length-2)!==t.narrative+'\n\n') continue;
+        var cs=t._convSays;
+        for(var i=cs.length-1;i>=0;i--){
+          var c=cs[i]; if(!c || !c._sid || !F.isManual(t,i)) continue;
+          var matches=t._sflCorrections.filter(function(r){return r && r.sid===c._sid;});
+          if(matches.length!==1 || cs.filter(function(x){return x && x._sid===c._sid;}).length!==1) continue;
+          var r=matches[0], n=c.who, q=c.say;
+          if(r.src!=='manual' || r.eff!==true || r.idAmbiguous || r.to!==n || typeof n!=='string' ||
+             !/^[一-龠々ぁ-んァ-ヶー]+(?:[ 　・][一-龠々ぁ-んァ-ヶー]+)?$/.test(n) || n.length>20 ||
+             /^(あなた|主人公|プレイヤー|不明|話者不明)$/.test(n) || F.canon(n)===F.canon(hero) ||
+             typeof q!=='string' || q.length>60 || r.say!==q || r.key!==F.sayKey(q)) continue;
+          var npc=unique(S.cast.npcs,n), send=unique(u.cast.npcs,n);
+          if(!npc || !send || (r.toId && r.toId!==(npc.character_id||npc.id)) ||
+             (r.toId && (send.character_id||send.id) && r.toId!==(send.character_id||send.id))) continue;
+          var inner=q.replace(/^「([^「」]+)」$/,'$1');
+          if(!r.key || !inner.trim() || /[「」<>\r\n]/.test(inner)) continue;
+          var quote='「'+inner+'」', at=t.narrative.indexOf(quote);
+          if(at<0 || hist.split(quote).length!==2 || cs.filter(function(x){return x && F.sayKey(x.say)===r.key;}).length!==1) continue;
+          var pre=t.narrative.slice(0,at), post=t.narrative.slice(at+quote.length);
+          if((pre && !/\n$/.test(pre)) || (post && !/^\n/.test(post)) ||
+             /(?:言う|言った|尋ねる|尋ねた|返す|呟く|叫ぶ|答える|口を開く|答えた|呟いた|叫んだ|続けた|口を開いた|声がした|思った|書いた|書かれた|メモ|手紙|メール|メッセージ|録音)[。！？：]?\s*$/.test(pre) ||
+             /^(?:と|そう|って|などと|[^。！？「」\n]{1,18}(?:が|は)(?:言|答|呟|叫|尋|返|続))/.test(post.trim()) ||
+             /(?:録音|メモ|メール|手紙|貼り紙|メッセージ|掲示|読み上げ|の声)[^。！？\n]*[。！？]?\s*$/.test(pre)) continue;
+          var add='と'+n+'が言った。';
+          if(hist.length+add.length<=RECENT_BUDGET) return hist.replace(quote,function(){return quote+add;});
+        }
+      }
+    } catch(_sf){}
+    return hist;
+  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -615,6 +661,7 @@
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
+    if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero); total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
     if (hfOn()) st.hf.role++;

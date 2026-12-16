@@ -171,12 +171,35 @@
     + '#' + SHEET_ID + ' button[disabled]{opacity:.45;cursor:default}'
     + '#' + SHEET_ID + ' button.sflt-cur{border-color:#8b76f0;background:#33306a}'
     + '#' + SHEET_ID + ' button.sflt-cancel,#' + SHEET_ID + ' button.sflt-edit{text-align:center;background:transparent}'
+    + '#' + SHEET_ID + ' .sflt-box.sflt-pick{display:flex;flex-direction:column;max-height:min(82dvh,var(--sflt-height,100vh));overflow-y:auto;background:#18172a;border-color:#464363;padding:14px 16px calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px #06061166}'
+    + '#' + SHEET_ID + ' .sflt-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:17px;font-weight:600}'
+    + '#' + SHEET_ID + ' .sflt-head .sflt-cancel{width:auto;min-height:44px;padding:6px 8px;margin:0;color:#d4caff;border:0;font-size:15px}'
+    + '#' + SHEET_ID + ' .sflt-pick .sflt-say{flex:none;font-size:14px;color:#dcd9f3;opacity:1;border-left:2px solid #d2ac68;padding-left:10px;margin:4px 0 12px;max-height:4.5em;overflow:auto}'
+    + '#' + SHEET_ID + ' .sflt-search{width:100%;color:#faf9ff;background:#100f20;border:1px solid #504c70;border-radius:10px;padding:10px 12px;min-height:44px;box-sizing:border-box;font-size:16px;flex-shrink:0}'
+    + '#' + SHEET_ID + ' .sflt-search::placeholder{color:#aaa4c7}'
+    + '#' + SHEET_ID + ' .sflt-search:focus{outline:2px solid #aa97ff;outline-offset:1px}'
+    + '#' + SHEET_ID + ' .sflt-count{flex:none;font-size:13px;color:#beb9d6;padding:8px 2px 4px;line-height:1.5}'
+    + '#' + SHEET_ID + ' .sflt-rows{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 4px;-webkit-overflow-scrolling:touch}'
+    + '#' + SHEET_ID + ' .sflt-rows .sflt-opt{overflow-wrap:anywhere;margin:4px 0;background:#24233b;border-color:#383755;line-height:1.4}'
+    + '#' + SHEET_ID + ' .sflt-rows .sflt-cur{border-color:#a590ff;background:#332c57;color:#f3eeff}'
+    + '#' + SHEET_ID + ' .sflt-rows button[hidden]{display:none}'
+    + '#' + SHEET_ID + ' .sflt-rows:has(button:not([hidden])){min-height:min(60px,12vh)}'
+    + '@media(max-height:420px){#' + SHEET_ID + ' .sflt-box.sflt-pick{max-height:min(98dvh,var(--sflt-height,100vh));padding-block:4px}#' + SHEET_ID + ' .sflt-pick .sflt-say{max-height:3em;margin:0 0 6px}}'
     + '#' + SHEET_ID + ' button:focus{outline:2px solid #8b76f0;outline-offset:1px}';
   function injectCss() { try { var d = root.document; if (!d || d.getElementById(CSS_ID)) return; var s = d.createElement('style'); s.id = CSS_ID; s.textContent = CSS; (d.head || d.documentElement).appendChild(s); } catch (e) {} }
   function sync() { try { var d = root.document; if (!d || !d.body) return false; var on = enabled(); if (on) { injectCss(); if (!d.body.classList.contains(ON_CLS)) d.body.classList.add(ON_CLS); } else if (d.body.classList.contains(ON_CLS)) d.body.classList.remove(ON_CLS); return on; } catch (e) { return false; } }
 
-  function close() { try { var el = root.document.getElementById(SHEET_ID); if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e) {} try { root.document.removeEventListener('keydown', onKey, true); } catch (e) {} }
-  function onKey(ev) { try { if (ev && ev.key === 'Escape') { close(); } } catch (e) {} }
+  var stopSizing=null;
+  function close() { if(stopSizing){stopSizing();stopSizing=null;} try { var el = root.document.getElementById(SHEET_ID); if (el && el.parentNode) el.parentNode.removeChild(el); } catch (e) {} try { root.document.removeEventListener('keydown', onKey, true); } catch (e) {} }
+  function onKey(ev) { try { if(!ev||ev.isComposing)return;
+    if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();close();return;}
+    if(ev.key!=='Tab')return;
+    var ov=root.document.getElementById(SHEET_ID);
+    if(!ov||!ov.querySelector('.sflt-pick'))return;
+    var a=ov.querySelectorAll('input,button:not([disabled]):not([hidden])'),cur=root.document.activeElement;
+    if(a.length && (!ov.contains(cur)||cur===a[ev.shiftKey?0:a.length-1])){
+      ev.preventDefault();a[ev.shiftKey?a.length-1:0].focus();
+    } } catch (e) {} }
   function mkBtn(d, text, cls, fn) { var b = d.createElement('button'); b.type = 'button'; if (cls) b.className = cls; b.textContent = text; b.onclick = function (ev) { try { ev.stopPropagation(); } catch (e) {} fn(); }; return b; }
   function sheet(build) {
     close(); injectCss();
@@ -185,6 +208,15 @@
     var openedAt = Date.now(); ov.addEventListener('click', function (ev) { if (ev.target === ov && Date.now() - openedAt > 500) close(); });   /* -b（A）: 開いたタップの遅れた click では閉じない */
     box.addEventListener('click', function (ev) { try { ev.stopPropagation(); } catch (e) {} });
     build(d, box); d.body.appendChild(ov);
+    var vp=root.visualViewport;
+    if (vp && box.classList.contains('sflt-pick')){
+      function size(){
+        ov.style.top=vp.offsetTop+'px'; ov.style.height=vp.height+'px'; ov.style.bottom='auto';
+        box.style.setProperty('--sflt-height',Math.max(0,vp.height-6)+'px');
+      }
+      size(); vp.addEventListener('resize',size); vp.addEventListener('scroll',size);
+      stopSizing=function(){vp.removeEventListener('resize',size);vp.removeEventListener('scroll',size);};
+    }
     try { d.addEventListener('keydown', onKey, true); } catch (e) {}
     try { var f = box.querySelector('button:not([disabled])'); if (f && f.focus) f.focus({ preventScroll: true }); } catch (e) {}
     return ov;
@@ -221,14 +253,31 @@
     var o = readOptions(r.ti, r.ci); if (!o) { fallback('nocand', r.ti, r.say); return; }
     ST.sheets++; ST.last = { at: Date.now(), kind: 'sheet', ti: r.ti, ci: r.ci };
     sheet(function (d, box) {
-      var h = d.createElement('div'); h.className = 'sflt-h'; h.textContent = 'この台詞の話者を選ぶ'; box.appendChild(h);
-      var q = d.createElement('div'); q.className = 'sflt-say'; q.textContent = quoteOf(r.say); box.appendChild(q);
-      o.opts.forEach(function (op) {
-        var isCur = (op.value === o.cur) || op.value === '=';
-        var b = mkBtn(d, op.label + (isCur ? '（今の話者）' : ''), isCur ? 'sflt-opt sflt-cur' : 'sflt-opt', function () { if (isCur) { close(); return; } choose(r, op); });
-        b.setAttribute('data-value', op.value); if (op.disabled) b.disabled = true; box.appendChild(b);
+      box.classList.add('sflt-pick');
+      var head=d.createElement('div'); head.className='sflt-head';
+      var title=d.createElement('span'); title.textContent='話者を選ぶ'; head.appendChild(title);
+      head.appendChild(mkBtn(d,'キャンセル','sflt-cancel',close)); box.appendChild(head);
+      var q=d.createElement('div'); q.className='sflt-say'; q.textContent=quoteOf(r.say); box.appendChild(q);
+      var search=d.createElement('input'), count=d.createElement('div'), rows=d.createElement('div');
+      search.type='search'; search.className='sflt-search'; search.placeholder='名前で検索';
+      search.setAttribute('aria-label','話者を名前で検索'); search.autocomplete='off';
+      if(o.opts.length>=6) box.appendChild(search);
+      count.className='sflt-count'; count.setAttribute('role','status'); box.appendChild(count);
+      rows.className='sflt-rows'; box.appendChild(rows);
+      function fold(v){return String(v||'').normalize('NFKC').toLowerCase().replace(/\s/g,'').replace(/[ァ-ヶ]/g,function(x){return String.fromCharCode(x.charCodeAt(0)-96);});}
+      var buttons=o.opts.map(function(op){
+        var isCur=(op.value===o.cur)||op.value==='=';
+        var b=mkBtn(d,op.label+(isCur?'（今の話者）':''),isCur?'sflt-opt sflt-cur':'sflt-opt',function(){if(isCur){close();return;} choose(r,op);});
+        b.setAttribute('data-value',op.value); if(op.disabled)b.disabled=true; rows.appendChild(b);
+        return {button:b, name:fold(op.label)};
       });
-      box.appendChild(mkBtn(d, 'キャンセル', 'sflt-cancel', close));
+      function filter(){
+        var term=fold(search.value), total=0;
+        buttons.forEach(function(x){x.button.hidden=x.name.indexOf(term)<0;if(!x.button.hidden)total++;});
+        count.textContent=total ? (term?total+'件　':'')+'名前を選ぶと保存します' : '該当する話者がいません';
+        rows.scrollTop=0;
+      }
+      search.addEventListener('input',filter); filter();
     });
   }
 
