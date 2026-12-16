@@ -357,6 +357,44 @@
       });
     } catch(_hi){ return false; }
   }
+  /* HANDMOVE1: 「視線を戻した」等を物の返却と数えない。既存の手の期限は延ばさない。 */
+  function cont2NonRelease(who, L, item, txt, asked, reply){
+    try {
+      if (ls('v292DfixHandMove1Off') === '1' || typeof reply !== 'string' ||
+          !/^[ぁ-んァ-ヶー一-龠々 　]{1,24}$/.test(who) || !/^[ぁ-んァ-ヶー一-龠々]{2,24}$/.test(item) ||
+          /[「」『』｢｣＂‘’“”"'＇〝〟«»‹›？?]|(?:なら|たら|かもしれ)/.test(txt) || /<end\b/.test(reply)) return false;
+      var row = '・'+who+'｜手: '+item, ks = reply.match(/<keep\b[^>]*>/g) || [];
+      if (asked.split('\n').filter(function(x){return x === row;}).length !== 1 ||
+          ks.length > 12 || ks.length !== (reply.match(/<keep\b/g) || []).length) return false;
+      var hits = ks.filter(function(x){return x.indexOf(who) >= 0 && x.indexOf('手') >= 0;});
+      if (hits.length !== 1 || hits[0] !== '<keep who="'+who+'" k="手" v="続く"/>') return false;
+      if ((reply.match(/<state\b[^>]*>/g)||[]).some(function(s){return s.indexOf(who)>=0 && /\s手\s*=/.test(s);})) return false;
+      var core = item.slice(item.lastIndexOf('の')+1);
+      if (core.length < 2 || txt.split(core).length !== 2) return false;
+      var names = Object.keys(L);
+      if (names.some(function(n){return n !== who && (n.indexOf(who)>=0 || who.indexOf(n)>=0 ||
+          (L[n].h && L[n].h.v.indexOf(core)>=0));})) return false;
+      var lines = txt.split('。'), i = lines.findIndex(function(x){return x.indexOf(core)>=0;});
+      if (i < 0 || i === lines.length-1) return false;
+      var line = lines[i].trim();
+      if (line.indexOf(who)!==0 || !/^[はが]/.test(line.slice(who.length)) ||
+          line.indexOf(item)!==who.length+1) return false;
+      var act = line.slice(who.length+1+item.length);
+      if (!/^(?:から(?:視線|目|顔)を戻した|を持ったまま、?(?:一歩戻った|言い返した)|を(?:机に)?置くのをやめた|を置く場所を探した|を返すつもりはなかった)$/.test(act)) return false;
+      // 他の文に省略された受け渡しがあれば保留。別人が自分の物を置いた文だけ区別する。
+      var release = new RegExp(CONT2_REL+'|離し|放し|差し出|受け取|取り上げ|取上げ|引き取|引き渡|受け渡|奪|譲|置か|取られ|しまわ|放した|預か|押し付け|押しつけ|よこし|寄こし|滑り落ち|落ちた|手から離れ');
+      return lines.every(function(x,j){
+        if (j===i || !release.test(x.replace(/(?:明かり|照明|声|視線|目)を落と/g,''))) return true;
+        x = x.trim();
+        return names.some(function(n){
+          var h = L[n].h;
+          return n!==who && h && x.indexOf(n+'は'+h.v+'を')===0 &&
+            /^(?:閉じて|閉じ、)?机に置(?:いた|き、[^、。\n]+)$/.test(x.slice(n.length+h.v.length+2)) &&
+            !release.test(x.slice(x.indexOf('置',n.length+h.v.length+2)+1));
+        });
+      });
+    } catch(_hm){ return false; }
+  }
   function cont2Input(rb){   /* この回の入力の文（user の JSON の currentInput.text） */
     try { for (var i = rb.messages.length - 1; i >= 0; i--){ var m = rb.messages[i]; if (!m || m.role !== 'user' || typeof m.content !== 'string') continue;
         var x = /"currentInput"\s*:\s*\{[^{}]*?"text"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(m.content); if (x) return String(JSON.parse('"' + x[1] + '"')); }
@@ -865,7 +903,8 @@
               var e9 = c2L[n9];
               if (!e9 || !e9.h || (c2Set[n9] && c2Set[n9].h) || !cont2Released(e9.h.v,c2Txt)) return false;
               return !(A2 && a2sOn() && a2L.fin === 'stop' && !c2In &&
-                cont2OtherHand(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2));
+                (cont2OtherHand(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2) ||
+                 cont2NonRelease(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2)));
             });
             c2DropHand.forEach(function(n9){ c2Off(n9,'h','rel'); });
             if (c2In && CONT2_STOP.test(c2In)) Object.keys(c2L).forEach(function(n9){ if (c2L[n9] && c2L[n9].c) c2Off(n9, 'c', 'stop'); });
