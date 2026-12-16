@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-heardpledge1';
+  var VER = 'a2send1-20261216-lastbeat1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -915,6 +915,55 @@
     } catch(_sf){}
     return hist;
   }
+  /* LASTBEAT1: 最後の独立した台詞。記録係による推定であり誤り得る。
+     本文・元タグ・会話カードと来歴が揃うときに限り、送信する写しだけ手動訂正と同じ文型で補う。 */
+  function lastBeat(hist, blocks, turns, S, u, hero, used){
+    try {
+      var F=G.__v292DfixSFL1, C=G.__v292DfixSPK3Core, t=turns[turns.length-1];
+      if (!t || !C || !F || !hero || !S.cast || !S.cast.hero || S.cast.hero.name!==hero ||
+          !u || !u.cast || ls('v292DfixLastBeat1Off')==='1' || t._rv || t._sflCorrections || t._edited ||
+          !Array.isArray(t._convSays) || !Array.isArray(t._convSayMeta) || !t.plan ||
+          !Array.isArray(t.plan.narrative) || typeof t.narrative!=='string' || t.narrative.length>4500 ||
+          !blocks.length || blocks[blocks.length-1].slice(-t.narrative.length-2)!==t.narrative+'\n\n') return hist;
+      var i=t._convSays.length-1, c=t._convSays[i], m=t._convSayMeta[i];
+      if (!c || !m || C.confirmedKind(t,i)!=='tag' || !Number.isInteger(m.tagOrdinal) || m.tagOrdinal<0 || m.speakerRevision!==0 || m.sourceWhoRaw!==c.who ||
+          m.promotedBy || c.a2Unsure || typeof c.who!=='string' || typeof c.say!=='string') return hist;
+      var n=c.who, q=c.say.replace(/^「([^「」]+)」$/,'$1'), quote='「'+q+'」';
+      if (!/^[一-龠々ぁ-んァ-ヶー]+(?:[ 　・][一-龠々ぁ-んァ-ヶー]+)?$/.test(n) || n.length>20 ||
+          /^(あなた|主人公|プレイヤー|不明|話者不明|なし|無し|誰か)$/.test(n) || F.canon(n)===F.canon(hero) ||
+          !q.trim() || q.length>80 || /[「」『』<>\r\n]/.test(q) || q.indexOf(n)>=0 ||
+          hist.split(quote).length!==2 || t._convSays.filter(function(x){return x && F.sayKey(x.say)===F.sayKey(q);}).length!==1) return hist;
+      function unique(list){
+        if (!Array.isArray(list)) return null;
+        var a=list.filter(function(v){return v && typeof v.name==='string' && F.canon(v.name)===F.canon(n);});
+        return a.length===1 && a[0].name===n ? a[0] : null;
+      }
+      var npc=unique(S.cast.npcs), send=unique(u.cast.npcs);
+      if (!npc || !send || ((send.character_id||send.id) && (send.character_id||send.id)!==(npc.character_id||npc.id))) return hist;
+      if (t.plan.narrative.length>200) return hist;
+      var plan=t.plan.narrative.join('\n');
+      if (plan.length>12000) return hist;
+      var tags=plan.match(/<say\b[^>]*>[\s\S]*?<\/say>/g)||[];
+      var open='<say who="'+n+'">';
+      if (m.tagOrdinal!==tags.length-1 ||
+          (tags[m.tagOrdinal]!==open+q+'</say>' && tags[m.tagOrdinal]!==open+quote+'</say>') ||
+          untag(plan).replace(/\n+/g,'\n')!==t.narrative.replace(/\n+/g,'\n')) return hist;
+      var at=t.narrative.indexOf(quote), pre=t.narrative.slice(0,at), post=t.narrative.slice(at+quote.length);
+      if (at<0 || !pre.trim() || pre.indexOf(n)<0 || /[「『][^」』]*$/.test(pre) || /[『』]/.test(pre.slice(-80)+post.slice(0,80)) || !/\n$/.test(pre) || (post && !/^\n/.test(post)) ||
+          /[「」]/.test(post) || /(?:言|話|尋|返|訊|呟|叫|答|続け|口を開|囁|思|書|声|つぶや|ささや|どな|怒鳴|漏ら|呼|告げ|遮)[^。！？\n]*[。！？：]?\s*$/.test(pre) ||
+          /^(?:と|そう|って|などと|[^。！？「」\n]{1,24}(?:言|話|答|呟|叫|尋|返|続|声|囁|つぶや|ささや|怒鳴))/.test(post.trim()) ||
+          /録音|メモ|手帳|日記|ノート|メール|手紙|貼り紙|メッセージ|掲示|読み上げ|の声|放送|留守電|独り言|心の中|思い出|聞こえ|聞いた|イヤホン|回想|再生|画面|電話|スピーカー/.test(pre.slice(-120)+post.slice(0,70))) return hist;
+      /* 台詞に続く文章があれば、離れた帰属表現も含め補完を見送る。
+         前の台詞以降の地の文全体で発話・沈黙・聞き役の手掛かりを優先する。 */
+      var context=pre.slice(pre.lastIndexOf('」')+1);
+      if (post.trim() || context.indexOf(n)<0 ||
+          /切り出|きりだ|切りだ|口を(?:開|ひら|あけ)|付け加|つけ加|付けくわ|つけくわ|言|話[さしすせそを]|声を|声が|尋ね|問い|答え|応じ|囁|呟|叫|怒鳴|ささや|つぶや|漏らし|告げ|続けた|口火|口走|口ごも|発し|口にし|語り|話し始/.test(context) ||
+          /黙|だまっ|だまり|沈黙|無言|無口|耳を|聞[きいくか]|聴[きいくか]|きき役|聞き手|相槌|相づち|声も|声が出|声を失|口を(?:閉|つぐ|噤|結)|唇を(?:閉|結)|眠って|意識を失/.test(context)) return hist;
+      var add='と'+n+'が言った。';
+      if (Math.max(hist.length,used)+add.length<=RECENT_BUDGET) return hist.replace(quote,function(){return quote+add;});
+    } catch(ignore){}
+    return hist;
+  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -966,7 +1015,9 @@
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
-    if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total); total+=hist.length-beforeManual.length; }
+    if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
+      if (hist===beforeManual) hist=lastBeat(hist,blocks,turns,S,uo,hero,total);
+      total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
     if (hfOn()) st.hf.role++;
