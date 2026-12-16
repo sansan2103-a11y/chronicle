@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-replykeep1';
+  var VER = 'a2send1-20261216-replyshift1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -655,6 +655,13 @@
     }catch(e){return lines;}
   }
 
+  /* 用件を省いた翻意や移管。台詞・役割変更などの兆候があれば、
+     以前の返事だけを復元しない。用件末尾の名詞と行動の再登場も見送る。 */
+  function replyShift(key,s){
+    var tail=key.split('の').pop();
+    if (tail.length>=2 && s.indexOf(tail)>=0 && /[「『]|(?:を|は|に|が|で)(?:する|し[たまて]|代わ|出る|入る|受け|終え|行く|続け|外れ|決ま|決め)/.test(s)) return true;
+    return /(?:^|[「『\n])(?:はい|うん|わかった|分かっ|わかっ|よし|無理|いいえ|いいです|やだ|いや|いえ|ダメ|オーケー|OK|お断り|任せ|まかせ)|請け|受諾|受託|請負|請合|快諾|承[知諾認]|了承|合意|同意|応じ|了解|成約|決ま|決め|まかせ|任[すせ]|や[らりるれろ]|やって|します|しましょう|しよう|私が|僕が|俺が|自分が|引き取|引取|引継|引き継|手配|引渡|引き渡|交替|移管|委[任託ね]|譲|交代|代行|後任|代役|発注|外注|回[すしさ]|他の|別の|受け持|持ち場|役目|仕事|引き受け|引受|手伝|やめ|中止|お願い|変わっ|預か|担当|別件|その件|この件|契約|解消|解除|解約|解任|破談|を降[りろ]|から降[りろ]|下りた|辞[退任職]|辞め|退い|手を引|取り消|見送|取止|中断|断念|撤退|撤回|おしまい|終わりに|もう済|済ませ|気が変|勘違|同姓|なりすま|偽名|別の日/.test(s);
+  }
   /* REPLYKEEP1: 本人と用件を名指しした問いだけ。控えから依頼ごと落ちた
      場合も、同じ回の明記された返事と対で検証できなければ一切補わない。 */
   function keepReply(lines, u, S, turns, from, hist, hero){
@@ -665,19 +672,12 @@
           ls('v292DfixFACTS1Off')==='1' || ls('v292DfixFACTS2Off')==='1') return lines;
       var a=/^([一-龠々ぁ-んァ-ヶー]{2,12})、([一-龠々ぁ-んァ-ヶー]{2,20}?)(?:の件|の話)?、(?:結局)?(?:どうする(?:の|んだっけ)?|どうなった(?:の|っけ)?|受けてくれたっけ|引き受けたっけ|覚えてる|返事は)[？?]$/.exec(q);
       if (!a || /^(?:さっき|あの時|今度|例|この前)の/.test(a[2])) return lines;
-      /* 用件を省いた翻意や移管。台詞・役割変更などの兆候があれば、
-         以前の返事だけを復元しない。用件末尾の名詞と行動の再登場も見送る。 */
-      var tail=a[2].split('の').pop();
-      function later(s){
-        if (tail.length>=2 && s.indexOf(tail)>=0 && /[「『]|(?:を|は|に|が|で)(?:する|し[たまて]|代わ|出る|入る|受け|終え|行く|続け|外れ|決ま|決め)/.test(s)) return true;
-        return /(?:^|[「『\n])(?:はい|うん|わかった|分かっ|わかっ|よし|無理|いいえ|いいです|やだ|いや|いえ|ダメ|オーケー|OK|お断り|任せ|まかせ)|請け|受諾|受託|請負|請合|快諾|承[知諾認]|了承|合意|同意|応じ|了解|成約|決ま|決め|まかせ|任[すせ]|や[らりるれろ]|やって|します|しましょう|しよう|私が|僕が|俺が|自分が|引き取|引取|引継|引き継|手配|引渡|引き渡|交替|移管|委[任託ね]|譲|交代|代行|後任|代役|発注|外注|回[すしさ]|他の|別の|受け持|持ち場|役目|仕事|引き受け|引受|手伝|やめ|中止|お願い|変わっ|預か|担当|別件|その件|この件|契約|解消|解除|解約|解任|破談|を降[りろ]|から降[りろ]|下りた|辞[退任職]|辞め|退い|手を引|取り消|見送|取止|中断|断念|撤退|撤回|おしまい|終わりに|もう済|済ませ|気が変|勘違|同姓|なりすま|偽名|別の日/.test(s);
-      }
       var start=a[1]+'、'+a[2]+'を', hit=0, text='', raw='';
       for (var i=0;i<turns.length;i++){
         var t=turns[i];
         if (!t || typeof t.playerText!=='string' || typeof t.narrative!=='string' ||
             t.playerText.length>500 || t.narrative.length>4500) return lines;
-        if (hit && (later(t.playerText+'\n'+t.narrative))) return lines;
+        if (hit && replyShift(a[2],t.playerText+'\n'+t.narrative)) return lines;
         if (t.playerText.indexOf(a[2])<0 && t.narrative.indexOf(a[2])<0) continue;
         if (hit || i>=from || t.inputType!=='SAY' || t.playerText.indexOf(start)!==0 ||
             !/^(?:お願いできる|頼める|代わってくれる|お願い|やってくれる|引き受けてくれる)[？?]$/.test(t.playerText.slice(start.length)) ||
@@ -791,12 +791,49 @@
       var summary=u.storySoFar||'';
       if (summary.indexOf(pick.fact)>=0 || hist.indexOf(pick.fact)>=0 || revised(summary) ||
           lines.join('\n').indexOf(pick.fact)>=0) return lines;
+      /* REPLYSHIFT1: 当時の返事だけを補う両経路の翻意・交代の照合を共通化。 */
+      var shift=null, checkShift=ask && ls('v292DfixReplyShift1Off')!=='1';
       for(var k=pick.n;k<turns.length;k++){
         var z=turns[k];
         if(!z || typeof z.narrative!=='string' || z.narrative.length>4500 ||
             typeof z.playerText!=='string' || z.playerText.length>500) return lines;
         var both=z.narrative+'\n'+z.playerText;
+        if(checkShift && replyShift(key,both)){
+          /* 原文が一文、本人・用件・回番号が揃う後の受諾・辞退はその回にだけ添える。
+             関係を推測して「現在の返事」に変換しない。 */
+          if (shift || k>=from || z.inputType!=='DO' || z._edited || z._sflCorrections || z._rv ||
+              (z._convSays && z._convSays.length) || z.narrative.length>80 ||
+              (z.plan && z.plan.narrative && (!Array.isArray(z.plan.narrative) ||
+               z.plan.narrative.join('\n').trim()!==z.narrative.trim())) ||
+              !/^[一-龠々ぁ-んァ-ヶー]{1,35}$/.test(z.playerText) ||
+              change.test(both) || revised(z.playerText) || replyShift(key,z.playerText)) return lines;
+          var m2=/^([一-龠々ぁ-んァ-ヶー]{2,12})は(?:その)?([一-龠々ァ-ヶー]{2,12})(を請け負った|の仕事を降りた)。$/.exec(z.narrative);
+          if (!m2 || m2[1]!==ask[1] || m2[2]!==key.split('の').pop() ||
+              /^(?:仕事|担当|手伝い|役目|予定|頼み|約束|件名|注文|作業|依頼)$/.test(m2[2])) return lines;
+          /* 同じ「修理」でも後の行動の用件が違うことがある。
+             候補の回の入力自体も照合し、新しい依頼を持ち込めない観察・記録に絞る。 */
+          if (z.playerText.indexOf(m2[2])>=0 ||
+              !/^(?:(?:静かに|黙って|そばで|しばらく)?(?:様子を見る|見守る|待つ|辺りを見回す|周囲を見回す)|(?:(?:棚|机|台|店|部屋|倉庫|作業台)の)?(?:箱|棚|帳簿|伝票|書類|在庫|品物|品数|個数|記録)を(?:調べて|数えて|確認して|見て)(?:控えを取る|記録する|書き留める|メモする))$/.test(z.playerText)) return lines;
+          var label='・'+(k+1)+'ターン目・行動「'+z.playerText+'」', ix=lines.indexOf(label);
+          if (ix<=pick.j || summary.indexOf(z.narrative)>=0 || hist.indexOf(z.narrative)>=0) return lines;
+          shift={i:ix,k:k,word:m2[2],body:z.narrative};
+          continue;
+        }
         if(revised(both)|| (link(both) && (k<from || /[「」]|(?:言っ|伝え|聞い|予定|ことに|はず|代わ|受け|引き継|頼|約|担|決|必要|でき|禁止|ては|では|ていい)/.test(both)))) return lines;
+      }
+      if (shift){
+        if (turns.length>200 || summary.split(shift.word+'先').join('').indexOf(shift.word)>=0) return lines;
+        for(var h=0;h<turns.length;h++){
+          if (h===shift.k || h===pick.n-1) continue;
+          var z2=turns[h];
+          if(!z2 || typeof z2.playerText!=='string' || typeof z2.narrative!=='string' ||
+             z2.playerText.length>500 || z2.narrative.length>4500) return lines;
+          var elsewhere=z2.playerText+'\n'+z2.narrative;
+          if(elsewhere.split(shift.word+'先').join('').indexOf(shift.word)>=0) return lines;
+        }
+        var more='　同じ回の記述　'+shift.body;
+        if(lines[shift.i].length+more.length>200 || lines.join('\n').length+more.length>600) return lines;
+        var updated=lines.slice(); updated[shift.i]+=more; return updated;
       }
       var add='　当時の'+(ask?'返事':source?'依頼元':'説明')+'　'+pick.fact;
       if(add.length>90 || lines[pick.j].length+add.length>200 || lines.join('\n').length+add.length>600) return lines;
