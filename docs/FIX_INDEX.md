@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**WATCHBEAT1**　二人の位置・短い震え・見守る主人公の位置が続く場合の話者照合。v292DfixPairWatch1Off=1 または v292DfixReplyBeat1Off=1で各機能と組合せを停止。
+
 **PAIRWATCH1**　二人から離れて見守る入力と本文の静止位置が一致した三発言の話者照合。v292DfixPairWatch1Off=1で停止。
 
 **REPLYBEAT1**　二人の位置と、片方の震えを記した短い二文の後でも交互の三発言を照合。v292DfixReplyBeat1Off=1で停止。

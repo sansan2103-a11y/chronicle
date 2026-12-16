@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-pairwatch1';
+  var VER = 'a2send1-20261217-watchbeat1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1374,7 +1374,7 @@
       if (count===3 && pos===0 && ls('v292DfixReplyBeat1Off')!=='1'){
         var sep=pre.indexOf('。');
         if (sep>pair.length && /^[はが](?:窓辺|窓際|壁際|ベンチ|椅子|ソファー?|舞台の袖|(?:階段|(?:台所の)?テーブル|机|扉|ドア|窓|壁|(?:[一-龠々]{1,3}の)?遺影|仏壇|ベッド|棚|カウンター)(?:の(?:前|横|隣|脇|そば|下))?)に(?:並んで|座って|立って|しゃがんで|腰を下ろして)(?:いる|いた)$/.test(pre.slice(pair.length,sep))){
-          var beat=pre.slice(sep+1).trim();
+          var beat=exitText.slice(sep+1).trim();
           if (names.slice(0,2).some(function(n){
             return beat.indexOf(n)===0 && /^の(?:指|指先|手|膝|肩)が(?:小さく|かすかに|細かく|わずかに)?震え(?:た|ていた|ている)。$/.test(beat.slice(n.length));
           })) mentionText=pre.slice(0,sep+1);
