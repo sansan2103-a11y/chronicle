@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-attendance1';
+  var VER = 'a2send1-20261216-sayroom1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -669,7 +669,7 @@
   }
   /* SAYFIX1: 利用者が確定した一意な単独行だけ、直近の送信用コピーに話者を添える。
      元の入力・本文・台帳・予算は変えない。履歴に収まらない場合は従来のまま。 */
-  function manualHistory(hist, blocks, turns, S, u, hero){
+  function manualHistory(hist, blocks, turns, S, u, hero, budgetUsed){
     try {
       var F=G.__v292DfixSFL1;
       if (!F || !F.isManual || !F.sayKey || ls('v292DfixSayFix1Off')==='1' ||
@@ -679,6 +679,7 @@
         var a=list.filter(function(v){ return v && typeof v.name==='string' && F.canon(v.name)===F.canon(n); });
         return a.length===1 && a[0].name===n ? a[0] : null;
       }
+      var fallback = null;
       for (var d=1; d<=Math.min(3,blocks.length); d++){
         var t=turns[turns.length-d], b=blocks[blocks.length-d];
         if (!t || !Array.isArray(t._sflCorrections) || !Array.isArray(t._convSays) ||
@@ -708,7 +709,22 @@
              /(?:録音|メモ|メール|手紙|貼り紙|メッセージ|掲示|読み上げ|の声)[^。！？\n]*[。！？]?\s*$/.test(pre)) continue;
           var add='と'+n+'が言った。';
           if(hist.length+add.length<=RECENT_BUDGET) return hist.replace(quote,function(){return quote+add;});
+          if (!fallback) fallback = { quote:quote, add:add };
         }
+      }
+      /* SAYROOM1: 従来の補完が一つも収まらなかったときだけ、送信用に
+         足した空行を古い回から必要数だけ詰める。本文・入力・各行の境目は残す。 */
+      if (fallback && hist.length<=RECENT_BUDGET && budgetUsed<=RECENT_BUDGET && ls('v292DfixSayRoom1Off')!=='1'){
+        var need=Math.max(hist.length,budgetUsed)+fallback.add.length-RECENT_BUDGET, parts=blocks.slice();
+        for (var k=0; k+1<parts.length && need>0; k++){
+          var next=turns[turns.length-parts.length+k+1];
+          var promptLine=inLine(next.inputType,next.playerText);
+          if (!promptLine || parts[k+1].indexOf(promptLine+'\n\n')!==0 ||
+              !parts[k].endsWith('\n\n')) continue;
+          parts[k]=parts[k].slice(0,-1);
+          need--;
+        }
+        if (need===0) return parts.join('').replace(fallback.quote,function(){return fallback.quote+fallback.add;});
       }
     } catch(_sf){}
     return hist;
@@ -762,7 +778,7 @@
       if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(uo.storySoFar.slice(0, 400)));
       if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
     }
-    if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero); total+=hist.length-beforeManual.length; }
+    if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total); total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
     if (hfOn()) st.hf.role++;
