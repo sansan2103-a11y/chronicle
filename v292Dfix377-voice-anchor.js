@@ -79,10 +79,19 @@
       }
     }
   }
+  // VOICEQUOTE1: 引用の中の自称は本人の声と区別できないので、発言ごと見送る。
+  function quoteGuard(){ try { return localStorage.getItem('v292DfixVoiceQuote1Off') !== '1'; } catch(e){ return false; } }
+  function plainSay(tx){
+    var s=tx.trim();
+    if (/^「[^「」]+」$/.test(s)) s=s.slice(1,-1).trim();
+    return /[「」『』“”‘’"〝〟｢｣＂＇'«»‹›]/.test(s) ? '' : s;
+  }
   function fpCounts(name){
+    var guard=quoteGuard();
     var counts = {};
     eachSay(function(w, tx){
       if (w !== name) return;
+      if (guard){ tx=plainSay(tx); if (!tx) return; }
       var m; FP_RE.lastIndex = 0;
       while ((m = FP_RE.exec(tx))){ if (lp1eSkip(m[1], tx, m.index)) continue; counts[m[1]] = (counts[m[1]] || 0) + 1; }
     });
@@ -103,13 +112,24 @@
   var VX_CLAIM = /一度も|初めて|はじめて|ことな[くいか]|ことがな|知らな|しらな|分から|わから|持ってな|もってな|覚えてな|見たことな|会ったことな|聞いたことな|できな|でき(ませ|ず)|苦手|下手/;
   function exampleFor(name, fp){
     var vx = true; try { vx = localStorage.getItem('v292DfixVOICEEX1Off') !== '1'; } catch(eVx){}
+    var guard=quoteGuard();
     var out = '', cand = [], S0 = getS(), nT = (S0 && Array.isArray(S0.turns)) ? S0.turns.length : 0;
     eachSay(function(w, tx, ti){
       if (w !== name) return;
       if (tx.indexOf(fp) < 0) return;
-      var s = tx.replace(/[\n\r「」『』]/g, '').trim();
-      var i = s.indexOf(fp);
-      s = s.slice(Math.max(0, i), i + 20);
+      var s;
+      if (guard){
+        // 「…したわけじゃない」を「…したわ」にしない。人称の手前も落とさない。
+        s=plainSay(tx);
+        if (!s || s.length>20 || /[\r\n<>【】]/.test(s)) return;
+        FP_RE.lastIndex=0;
+        var m=FP_RE.exec(s);
+        if (!m || m[1]!==fp || lp1eSkip(fp,s,m.index)) return;
+      } else {
+        s = tx.replace(/[\n\r「」『』]/g, '').trim();
+        var i = s.indexOf(fp);
+        s = s.slice(Math.max(0, i), i + 20);
+      }
       if (s.length >= fp.length + 2){ if (!out) out = s; cand.push({ s: s, ti: ti }); }
     });
     if (!vx) return out;
@@ -398,6 +418,11 @@
     if (!lines.length) return '';
     var block = '\n【口調】' + lines.join('、') + '。各人の一人称と話し方は毎ターンこれに従い、地の文の代名詞も一致させる。';
     try { if (_u1L.length && _U1 && typeof _U1.voiceTail === 'function') block += _U1.voiceTail(_u1L); } catch(eU1t){}   /* ★UNSEEN1 */
+    if (block.length>600 && quoteGuard()){
+      // 末尾の長さ制限でも見本を途中で切らない。
+      var head=block.slice(0,597), at=block.lastIndexOf(' 例:「',596);
+      if (at>=0 && head.indexOf('」',at)<0) return head.slice(0,at)+'…。';
+    }
     return (block.length > 600) ? (block.slice(0, 597) + '…。') : block;
   }
 
