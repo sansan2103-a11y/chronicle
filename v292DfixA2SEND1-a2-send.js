@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261216-pastwho1';
+  var VER = 'a2send1-20261216-pairwho1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1015,6 +1015,13 @@
           ls('v292DfixPastWho1Off')==='1' || ls('v292DfixFACTS1Off')==='1' ||
           ls('v292DfixFACTS2Off')==='1') return lines;
       var ask=q.replace(/^(?:あのとき|あの時|この前|さっき)、?/,'');
+      // PAIRWHO1: 照合用だけ「二人のうち」を除く。送信する発言は原文のまま。
+      var pair=/^(?:二人のうち、?(?:誰|どっち)が|.+のは二人のうち、?(?:誰|どっち)(?:の|っけ|だっけ)?[？?]$)/.test(ask);
+      if (pair){
+        if (ls('v292DfixPairWho1Off')==='1' || ask.split('二人のうち').length!==2 ||
+            S.cast.npcs.length!==2 || u.cast.npcs.length!==2) return lines;
+        ask=ask.replace(/二人のうち、?/,'');
+      }
       var m=/^(?:(?:誰|どっち)が([一-龠々ぁ-んァ-ヶー]{3,24}(?:た|だ))|([一-龠々ぁ-んァ-ヶー、]{3,24}(?:た|だ))のは(?:誰|どっち))(?:の|っけ|だっけ)?[？?]$/.exec(ask);
       if (!m) return lines;
       var topic=m[1]||m[2], key=(topic.match(/[一-龠々]{2,}|[ァ-ヶー]{3,}|[一-龠々][をがにで][一-龠々]/)||[])[0];
@@ -1064,6 +1071,27 @@
       var hits=S.cast.npcs.filter(function(p){
         return p && typeof p.name==='string' && raw.indexOf(p.name)>=0;
       });
+      if (pair){
+        if (hits.length!==2) return lines;
+        var left=hits[0].name, right=hits[1].name;
+        if (!/^[一-龠々ぁ-んァ-ヶー]{2,12}$/.test(left) || !/^[一-龠々ぁ-んァ-ヶー]{2,12}$/.test(right)) return lines;
+        // 当時と直前の双方で、文頭に同じ二人が並ぶ場合に限る。
+        var both=new RegExp('(^|[。\\n])(?:'+left+'と'+right+'|'+right+'と'+left+')(?:が|は)(?![の親兄姉弟妹])','g');
+        if (!raw.match(both) || !turns[turns.length-1].narrative.match(both)) return lines;
+        // 最後に呼びかける相手を限定。二人の後に別の人物や発話が続く場合は推測しない。
+        var latest=turns[turns.length-1].narrative, tail=latest.trimEnd().split(both).pop();
+        if ((latest.match(both)||[]).length!==1 || !/^[一-龠々ぁ-んァ-ヶー、]{1,60}。(?:[手足]元[はが][一-龠々ぁ-んァ-ヶー、]{1,24}。)?$/.test(tail) ||
+            !/(?:ている|でいる|見る|見た|向く|向いた|並ぶ|並んだ|顔を上げた|振り返った|待つ|座った|立つ|立った|にいる|にいた)。/.test(tail)) return lines;
+        for (var pi=pos;pi<turns.length;pi++){
+          var rest=(turns[pi].narrative+'\n'+turns[pi].playerText).replace(both,'。');
+          // 「二人のところへ戻る」のようなプレイヤーの移動以外は別組を否定できない。
+          var act=turns[pi].playerText;
+          if (/(?:二|２|2|両)人|ふたり|二名|ペア|コンビ|二組|二つの影/.test(turns[pi].narrative) ||
+              (/二人|２人|2人|ふたり|二名|ペア|コンビ/.test(act) && !/^二人の(?:ところ|所|もと|元)[へに]戻る$/.test(act)) ||
+              /[をへに]出|出て|出た|出る|出かけ|席を外|移動|立ち去|いなく|姿を消|去る|退[場席]|外へ|不在|別れ|連れ|向き直|振り向|に尋ね|話しかけ|呼びかけ|交替|入って|入室|合流|やってき|やって来|来た|増え|加え|駆け|通り過ぎ|戻って|新[人顔]|ほかの|他の|別の|客|店員|係員|作業員|こちらを離/.test(rest)) return lines;
+          if (/[一-龠々ァ-ヶー]と[一-龠々ァ-ヶー]|と[一-龠々ぁ-んァ-ヶー]{1,12}(?:が|は|も|の二人|のふたり)|とあなた|と君|と彼|とあの|と私|と僕|と俺|と.{1,12}の二人|二人組|ふたり|別の二人|他の二人|三人|帰っ|去っ|離れ|入れ替|代わ|交代|残っ|退出|現れ|加わ/.test(rest)) return lines;
+        }
+      }
       if (!hits.length || raw.indexOf(hero)>=0) return lines;
       var linked=0;
       for (var k=0;k<hits.length;k++){

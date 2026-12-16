@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**PAIRWHO1**　「二人のうち誰／どっち」の過去の質問にも、当時と直前で同じ二人を照合できた場合だけPASTWHO1を適用。v292DfixPairWho1Off=1で追加分を停止。
+
 **PASTWHO1**　過去に誰がしたかを尋ね、控えの行動と本文が一意に照合できる場合に、その回の短い地の文を送信時だけ控えに添える。v292DfixPastWho1Off=1で停止。
 
 **PAIRPAUSE1**　無言で待つ行動を一回挟んだ二人の会話にDIALOGPAIR1の照合を再利用する。v292DfixPairPause1Off=1で停止。
