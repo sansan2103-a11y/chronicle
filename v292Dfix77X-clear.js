@@ -162,7 +162,9 @@
   }
   function captureClear(plan, ctx){
     try {
-      if (!on()) return plan;                                   // OFF: 完全に素通り
+      var H1 = null; try { H1 = window.__v292DfixLEAN1 && window.__v292DfixLEAN1.heal; } catch(_h1){ H1 = null; }
+      var a2h = !!(H1 && typeof H1.on === 'function' && H1.on('a'));   /* ★WOUNDHEAL1（試験専用・既定 OFF）: A2 の QA 用物語では、LEAN1 の部位の照合（healDecide）で決める。D1 の鍵と表は変えない */
+      if (!on() && !a2h) return plan;                           // OFF: 完全に素通り
       var raw = (ctx && typeof ctx.raw === 'string') ? ctx.raw : '';
       if (!raw || raw.indexOf(ATTR) < 0) return plan;
       var store = window.__v292Dfix77Store; if (!store) return plan;
@@ -174,7 +176,7 @@
         var scope = attrOf(tag, ATTR); if (scope == null) continue;
         try { if (window.__v292Dfix961 && window.__v292Dfix961.hold(who, store, 'fix77X')) continue; } catch(_961){}   /* ★fix961 */
         var cur = store[who] || {};
-        var d = decide(cur.kizu, scope, attrOf(tag, '傷'));
+        var d = a2h ? H1.claim(who, scope, cur.kizu) : decide(cur.kizu, scope, attrOf(tag, '傷'));   /* r2（M5）: LEAN1 が根拠と照合を通した解除（切符）だけ・今の記録がその時と同じときだけ・今の記録に対して決め直す */
         tel[d.reason] = (tel[d.reason] || 0) + 1;
         if (d.action === 'CLEAR')      { delete cur.kizu; store[who] = cur; changed++; tel.CLEARED++; }
         else if (d.action === 'REPLACE'){ cur.kizu = d.value; store[who] = cur; changed++; tel.REPLACED++; }

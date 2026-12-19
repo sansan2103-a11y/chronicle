@@ -48,7 +48,7 @@
       var dropped=[]; var dm=k.match(/(短刀|刃|ナイフ|剣|武器|銃|杖|棒)[^。]{0,8}(落と|落ち|手放|滑り落|零れ落)/); if(dm) dropped.push(dm[1]);
       var injured = (/(出血|骨折|刺さ|裂け|抉|損傷|負傷|折れ|潰れ|火傷)/.test(k+kizu)) && !/^なし|なし（|負傷なし/.test(kizu);
       var posture = suspended?'suspended':(/硬直|立ちすく|凍りつ/.test(k)?'frozen':(/倒れ|崩れ落|うずくま|這|床に伏/.test(k)?'prone':(/後退|踏み出せ|構え|立っ/.test(k)?'standing':'unknown')));
-      out[name]={restrained:restrained, suspended:suspended, freeHands:freeHands, dropped:dropped, injured:injured, posture:posture, karada:k};
+      out[name]={restrained:restrained, suspended:suspended, freeHands:freeHands, dropped:dropped, injured:injured, posture:posture, karada:k, kizu:kizu};
     });
     return out;
   }
@@ -102,15 +102,17 @@
       return false; }
     return any; }catch(e2){ return false; } }
   function role1Skip(text, nm){ if(roleOff()) return false; ROLE1.checked++; if(objectOnly(text, nm)){ ROLE1.skipped++; return true; } return false; }
-  function inputAssertsImpossible(text, states){
+  /* ★WOUNDHEAL1（試験専用・既定 OFF・GPT #COWORK-3127 Q3）: STORY の入力が、その人の記録にある傷を全部「治った」と事実として述べているときだけ、その人のけがを理由にした裁定を外す。拘束・両手不可・DO・SAY は今のまま */
+  function healDecl(text, nm, a, bmode, states){ try{ if(String(bmode||'').toUpperCase()!=='STORY') return false; var H=window.__v292DfixLEAN1&&window.__v292DfixLEAN1.heal; if(!H||typeof H.declared!=='function') return false; return !!H.declared(text, nm, a.kizu, Object.keys(states)); }catch(e){ return false; } }
+  function inputAssertsImpossible(text, states, bmode){
     if(!text) return null;
     var verbs=/(引きちぎ|引き千切|振り切|脱出|完全に|一瞬で|貫く|貫いて|精密|正確に[^。]{0,4}(投|突|貫|狙)|両手で[^。]{0,6}(構|投|握)|新たな(武器|短刀|刃)|二本目|無視して|意に介さ|難なく|たやすく)/;
     var injuryVerbs=/(精密|正確|両手で|全力で|渾身|思い切り|力任せ|きっちり|寸分|繊細に)/;
     var hit=[];
     Object.keys(states).forEach(function(nm){ var a=states[nm]; if(text.indexOf(nm)<0) return;
       if((a.restrained||a.freeHands===0) && verbs.test(text)) hit.push(nm);
-      else if(a.injured && injuryVerbs.test(text) && verbs.test(text)){ if(!role1Skip(text, nm)) hit.push(nm); }   /* ★ROLE1A */
-      else if(a.injured && a.freeHands<2 && injuryVerbs.test(text)){ if(!role1Skip(text, nm)) hit.push(nm); }   /* ★ROLE1A */
+      else if(a.injured && injuryVerbs.test(text) && verbs.test(text)){ if(!role1Skip(text, nm) && !healDecl(text, nm, a, bmode, states)) hit.push(nm); }   /* ★ROLE1A */
+      else if(a.injured && a.freeHands<2 && injuryVerbs.test(text)){ if(!role1Skip(text, nm) && !healDecl(text, nm, a, bmode, states)) hit.push(nm); }   /* ★ROLE1A */
     });
     return hit.length?hit:null;
   }
@@ -287,7 +289,7 @@
         if(isOff()){ r=orig.apply(this,args); pending=null; return r; }
         var states=compileActorStates();
         var cc=constrainedChars(states);
-        var targets=(mode()==='active')?inputAssertsImpossible(text, states):null;
+        var targets=(mode()==='active')?inputAssertsImpossible(text, states, bmode):null;
         if(targets && mode()==='active'){ r=orig.call(this, bmode, normalizedFrame(text, states, targets)); try{console.log(TAG,'input normalized for',targets.join(','));}catch(_){} }
         else { r=orig.apply(this, args); }
         if(cc.length || npcAutonomyOn()){ pending={states:states, t:Date.now(), text:text, turnNum:turnNow()}; }

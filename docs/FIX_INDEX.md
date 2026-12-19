@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**WOUNDHEAL1**（Owner の試用専用・既定 OFF）　治った傷を記録から外す＋回復の宣言を受け入れる。新しいファイルは無く、`v292DfixLEAN1-lean-sys.js`（記録係の文面・根拠の確かめ・部位の照合・切符）・`v292Dfix77X-clear.js`（書き込み＝既存の guarded commit を A2 の送り方から使う口）・`v292Dfix333-actor-reality.js`（STORY 入力で記録の傷が全部治ったと述べたときだけ【行動裁定】の枠を外す）の 3 つに入っている。動く条件＝`v292DfixWOUNDHEAL1On='1'` ＋ Owner ＋ `v292DfixWOUNDHEAL1Stories` に物語 ID ＋ A2。kill＝`v292DfixWOUNDHEAL1Off='1'`。`v292DfixWOUNDHEAL1Mode`＝'a'（傷の解除だけ）／'b'（fix333 だけ）／無し＝両方。途中の更新（`v292DfixWOUNDHEAL1Partial`）は HOLD＝入れない。R118F の D1 の鍵（`v292Dfix77XClear`）・判定表・GLOBAL HOLD は変えていない。kill やコードの戻しでは、すでに保存された傷の変更は元に戻らない。どの端末で効くか＝鍵を入れた端末だけ（今は無し）。版 `20261219-woundheal1`（GPT #COWORK-3131 条件付き GO・戻し先 8b92c45）。
+
 **EVMEM1**（Owner の試用専用・既定 OFF・メモリ限定）　出来事の記憶。記録係の答えに出来事の欄を相乗りさせてメモリの中だけに控え、手直し版（A2SEND1）の本文の送信の直前に、関係する過去の本文の抜き書きを最大 3 回ぶん足す（検索係の AI を 1 回・1.5 秒で打ち切り）。動く条件は v292DfixEVMEM1On=1 ＋ Owner ＋ v292DfixEVMEM1Stories に書いた物語 ID（完全一致）。v292DfixEVMEM1Mode=always で毎回、無ければ言い方のあるときだけ。セーブ・送信に記録を書かない（再読込で消える）。v292DfixEVMEM1Off=1 で停止。ファイル v292DfixEVMEM1-event-memory.js（新規）＋ v292DfixLEAN1-lean-sys.js（2 行）＋ v292DfixA2SEND1-a2-send.js（1 か所）。GPT #COWORK-3124。 **r4.3（2026-12-19・GPT #COWORK-3125）**：抜き書きを 1 字の漢字の組み合わせでも作る（人物名だけでは作らない）／約束・秘密・思い込みの後の変化（取り消し・改めての約束・謝罪の受け入れ）を、同じ語が無くても結ぶ／本文 AI に既に全文が届いている回は検索の一覧に載せない／段階ごとの件数だけの計測（stats().m・文字は残さない）。検索の答えの読み方は変えていない。範囲・鍵・既定 OFF は同じ。
 
 **TWOBEAT1**　直近二人の二発言に短い身体描写が挟まっても、本文と両方の元タグが一致すれば送信用の写しに話者を残す。v292DfixTwoBeat1Off=1で停止。
@@ -1303,7 +1305,7 @@
 | 168 | fix298 | `v292Dfix298-roster.js` | i168 | `e615c276` | 20261001-ac34 | NPC・キャラ状態 | `v292Dfix298Off` `v292Dfix783Off` `v292DlbRosterAuthOff` |
 | 169 | fix330 | `v292Dfix330-somatic-guard.js` | i169 | `7222de72` | v292Dfix419c | NPC・キャラ状態 | `v292Dfix330Off` |
 | 170 | fix332 | `v292Dfix332-uifold.js` | i170 | `d4eed8fa` | v292Dfix332 | UI・画面 |  |
-| 171 | fix333 | `v292Dfix333-actor-reality.js` | i171 | `53a57876` | 20261214-role1a | NPC・キャラ状態 | `v292Dfix333HeroLabelOff` `v292Dfix333Off` `v292Dfix333SelOnceOff` `v292Dfix927Off` `v292Dfix333RoleOff` |
+| 171 | fix333 | `v292Dfix333-actor-reality.js` | i171 | `872538f6` | 20261219-woundheal1 | NPC・キャラ状態 | `v292Dfix333HeroLabelOff` `v292Dfix333Off` `v292Dfix333SelOnceOff` `v292Dfix927Off` `v292Dfix333RoleOff` |
 | 172 | fix334 | `v292Dfix334-entryhub.js` | i172 | `c98c2c6c` | 20261101-bundle81-admg-a | シナリオ・ホーム | `v292DfixB37eOff` |
 | 173 | fix880 | `v292Dfix880-settings-fold.js` | i173 | `d6a1b061` | 20260919-sp10a | UI・画面 | `v292Dfix880Off` |
 | 174 | fix881 | `v292Dfix881-public-strings.js` | i174 | `7f0e75f1` | 20260921-sp18r2 | 認証・アカウント | `v292Dfix881Off` |
@@ -1354,7 +1356,7 @@
 | 219 | fix407 | `v292Dfix407-load-noconfirm.js` | i219 | `9287401c` | v292Dfix407 | UI・画面 | `v292Dfix407Off` |
 | 220 | fix409 | `v292Dfix409-handle-merge.js` | i220 | `297d7f30` | 20260901-fix784 | 保存・同期 | `v292Dfix409Off` `v292Dfix409bOff` `v292Dfix409cOff` `v292Dfix783Off` |
 | 221 | fix414 | `v292Dfix414-constraint-engine.js` | i221 | `3227c038` | 20261214-f414fix1b | NPC・キャラ状態 | `v292Dfix414Off` `v292Dfix414WidenOff` `v292DfixFRZ1Off` `v292DfixEYE1Off` `v292DfixLEG1Off` `v292DfixF414SIDEOff` `v292DfixF414BLEEDOff` |
-| 222 | fix77X | `v292Dfix77X-clear.js` | i222 | `71551453` | 20261019-bundle31-a | NPC・キャラ状態 |  |
+| 222 | fix77X | `v292Dfix77X-clear.js` | i222 | `c3c3c6e0` | 20261219-woundheal1 | NPC・キャラ状態 |  |
 | 223 | fix415 | `v292Dfix415-opening-mask.js` | i223 | `93e0d740` | v292Dfix415b | 文章品質・プロンプト | `v292Dfix415Off` |
 | 224 | fix416 | `v292Dfix416-pain-style.js` | i224 | `7e4a98de` | v292Dfix428 | NPC・キャラ状態 | `v292Dfix416Off` `v292Dfix425Off` |
 | 225 | fix417 | `v292Dfix417-reaction-unified.js` | i225 | `84166817` | v292Dfix426 | NPC・キャラ状態 | `v292Dfix379V4Off` `v292Dfix417Off` `v292Dfix425Off` |
