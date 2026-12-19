@@ -1854,11 +1854,16 @@
       var o2 = {}; for (var k in o) o2[k] = o[k]; o2.body = b.body;
       /* 送ってから返事が来るまで、同じ物語・同じ Owner・同じ印のままか（#FUN1-24 Q1）。変わっていたら返事を使わない */
       var k0 = docKey(), a0 = a2acct();
-      return of.call(this, u, o2).then(function(r){
+      var __self = this, __go = function(){ return of.call(__self, u, o2).then(function(r){
         var ok = docKey() === k0 && a0 !== null && a2acct() === a0 && flagOrAll(getS()) && !killed();
         if (ok) return r;
         st.ctxChanged++; st.last = { t: Date.now(), ok: false, why: 'context-changed' };
-        var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; });
+        var err = new Error('A2SEND1_CONTEXT_CHANGED'); err.a2send = true; throw err; }); };
+      /* ★EVMEM1（既定 OFF）: 出来事の記憶。before が null なら今までと同じ 1 回の送信。文字列が返ったときだけ、その body で送る。失敗・打ち切りは元の body のまま */
+      var __ev = null; try { var __E = G.__v292DfixEVMEM1; if (__E && typeof __E.before === 'function') __ev = __E.before(b.body, u, o2, of, __self); } catch(_ev){ __ev = null; }
+      if (!__ev || typeof __ev.then !== 'function') return __go();
+      var __chk = function(nb){ if (!(docKey() === k0 && a0 !== null && a2acct() === a0 && flagOrAll(getS()) && !killed())) { st.ctxChanged++; st.last = { t: Date.now(), ok: false, why: 'context-changed-before-send' }; var e2 = new Error('A2SEND1_CONTEXT_CHANGED'); e2.a2send = true; throw e2; } if (typeof nb === 'string' && nb) o2.body = nb; return __go(); };   /* 検索を待つ間に物語・アカウント・A2 の印が変わっていたら、本文も送らない */
+      return __ev.then(__chk, function(){ return __chk(null); });
     };
   }
   /* ★A2FRONT1（2026-12-14・GPT #FUN1-86 Q3 候補 4 GO・既定 ON・kill localStorage v292DfixA2FRONT1Off='1'＝前の動き。A2RW1 の kill とは別）

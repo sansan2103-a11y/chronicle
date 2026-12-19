@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**EVMEM1**（Owner の試用専用・既定 OFF・メモリ限定）　出来事の記憶。記録係の答えに出来事の欄を相乗りさせてメモリの中だけに控え、手直し版（A2SEND1）の本文の送信の直前に、関係する過去の本文の抜き書きを最大 3 回ぶん足す（検索係の AI を 1 回・1.5 秒で打ち切り）。動く条件は v292DfixEVMEM1On=1 ＋ Owner ＋ v292DfixEVMEM1Stories に書いた物語 ID（完全一致）。v292DfixEVMEM1Mode=always で毎回、無ければ言い方のあるときだけ。セーブ・送信に記録を書かない（再読込で消える）。v292DfixEVMEM1Off=1 で停止。ファイル v292DfixEVMEM1-event-memory.js（新規）＋ v292DfixLEAN1-lean-sys.js（2 行）＋ v292DfixA2SEND1-a2-send.js（1 か所）。GPT #COWORK-3124。
+
 **TWOBEAT1**　直近二人の二発言に短い身体描写が挟まっても、本文と両方の元タグが一致すれば送信用の写しに話者を残す。v292DfixTwoBeat1Off=1で停止。
 
 **RECEIPT1**　NPC間の過去の受け渡しを尋ねたとき、控えの行動に元の一文を照合。v292DfixReceipt1Off=1で停止。
