@@ -1,6 +1,6 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
-**EVMEM1**（Owner の試用専用・既定 OFF・メモリ限定）　出来事の記憶。記録係の答えに出来事の欄を相乗りさせてメモリの中だけに控え、手直し版（A2SEND1）の本文の送信の直前に、関係する過去の本文の抜き書きを最大 3 回ぶん足す（検索係の AI を 1 回・1.5 秒で打ち切り）。動く条件は v292DfixEVMEM1On=1 ＋ Owner ＋ v292DfixEVMEM1Stories に書いた物語 ID（完全一致）。v292DfixEVMEM1Mode=always で毎回、無ければ言い方のあるときだけ。セーブ・送信に記録を書かない（再読込で消える）。v292DfixEVMEM1Off=1 で停止。ファイル v292DfixEVMEM1-event-memory.js（新規）＋ v292DfixLEAN1-lean-sys.js（2 行）＋ v292DfixA2SEND1-a2-send.js（1 か所）。GPT #COWORK-3124。
+**EVMEM1**（Owner の試用専用・既定 OFF・メモリ限定）　出来事の記憶。記録係の答えに出来事の欄を相乗りさせてメモリの中だけに控え、手直し版（A2SEND1）の本文の送信の直前に、関係する過去の本文の抜き書きを最大 3 回ぶん足す（検索係の AI を 1 回・1.5 秒で打ち切り）。動く条件は v292DfixEVMEM1On=1 ＋ Owner ＋ v292DfixEVMEM1Stories に書いた物語 ID（完全一致）。v292DfixEVMEM1Mode=always で毎回、無ければ言い方のあるときだけ。セーブ・送信に記録を書かない（再読込で消える）。v292DfixEVMEM1Off=1 で停止。ファイル v292DfixEVMEM1-event-memory.js（新規）＋ v292DfixLEAN1-lean-sys.js（2 行）＋ v292DfixA2SEND1-a2-send.js（1 か所）。GPT #COWORK-3124。 **r4.3（2026-12-19・GPT #COWORK-3125）**：抜き書きを 1 字の漢字の組み合わせでも作る（人物名だけでは作らない）／約束・秘密・思い込みの後の変化（取り消し・改めての約束・謝罪の受け入れ）を、同じ語が無くても結ぶ／本文 AI に既に全文が届いている回は検索の一覧に載せない／段階ごとの件数だけの計測（stats().m・文字は残さない）。検索の答えの読み方は変えていない。範囲・鍵・既定 OFF は同じ。
 
 **TWOBEAT1**　直近二人の二発言に短い身体描写が挟まっても、本文と両方の元タグが一致すれば送信用の写しに話者を残す。v292DfixTwoBeat1Off=1で停止。
 
