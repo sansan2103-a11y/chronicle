@@ -797,23 +797,24 @@
   /* r7（GPT #COWORK-3133 H6）・r8（#COWORK-3134 H6b）: 「残り」を数える前に外すのは、回復が成り立っている言い方そのものだけ。後ろの文字は 1 字も消さない。
      外すのは、肯定が文の終わりで確定している形（痛みが引いた。／握力も戻った。）か、読点の前の連用の形（痛みが引き、／引いて、）だけ。
      「痛みが引いたが…」「引いたわけではない」「引かない」「消えていない」「戻っていない」「痛くなった」は外さない（残りとして数える）。 */
-  function healPos(x){ x = String(x == null ? '' : x);
-    x = x.replace(/握力(?:も|は|が)?(?:すっかり|もう|だいぶ|ちゃんと)?戻(?:(?:った|っている|っていた|ってきた|りました|っています)(?=$)|(?:り|って)(?=、))/g, '');
-    x = x.replace(/痛み?(?:は|も|が)?(?:もう|すっかり)?(?:消え|引い|引き|取れ|治まっ|おさまっ|収まっ)(?:(?:た|ている|ていた|ており|てる|ました|ています)(?=$)|(?:て)?(?=、)|(?=$))/g, '');
+  /* r9（#COWORK-3135 Q2）: 文末の肯定には終助詞（わ・よ・ね・ぞ・わよ・わね）が付いてもよい（握力も戻ったわ）。疑問文（q）は何も外さない（握力も戻ったの？／戻ったよね？）。「の」「よね」は対象外。 */
+  function healPos(x, q){ x = String(x == null ? '' : x); if (q) return x;
+    x = x.replace(/握力(?:も|は|が)?(?:すっかり|もう|だいぶ|ちゃんと)?戻(?:(?:った|っている|っていた|ってきた|りました|っています)(?:わよ|わね|わ|よ|ね|ぞ)?(?=$)|(?:り|って)(?=、))/g, '');
+    x = x.replace(/痛み?(?:は|も|が)?(?:もう|すっかり)?(?:消え|引い|引き|取れ|治まっ|おさまっ|収まっ)(?:(?:た|ている|ていた|ており|てる|ました|ています)(?:わよ|わね|わ|よ|ね|ぞ)?(?=$)|(?:て)?(?=、)|(?=$))/g, '');
     x = x.replace(/痛み?(?:は|も|が)?(?:もう|すっかり|まったく|全く|全然)?(?:な|無)(?:い|かった|くなった|くなり|くなって|くて|く)(?!わけ|はず|とは|訳|な|こと(?:は|も)な)/g, '');
     x = x.replace(/痛(?:く|ま)な(?:い|かった)(?!わけ|はず|とは|訳|こと(?:は|も)な)/g, '');
     x = x.replace(/松葉杖(?:は|も|を|が)?(?:もう)?、?(?:どこにもな|いらな|要らな|必要な|手放|置い|返し|卒業|使わな|持たな|無し|なし)/g, '');
     return x; }
   function healEsc(x){ return String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function healSyn(part){ var out = [part]; Object.keys(A2_NORM).forEach(function(k){ if (A2_NORM[k] === part) out.push(k); }); return out.map(healEsc).join('|'); }
-  function healBad(x){ return a2Kinds(x).length > 0 || a2Tier(x) > 0 || HEAL_RESID.test(healPos(x)); }
+  function healBad(x, q){ return a2Kinds(x).length > 0 || a2Tier(x) > 0 || HEAL_RESID.test(healPos(x, q)); }
   function healFact(body, who, hero, scopeText, others, kizu, asInput){
     try { var sp = a2PartsP(scopeText); if (sp.length !== 1) return { ok: false, why: 'scope' }; sp = sp[0];
       var segs = String(kizu || '').split('／').map(function(x){ return x.trim(); }).filter(Boolean);
       var tgt = segs.filter(function(sg){ var ps = a2PartsP(sg); return ps.length === 1 && a2PartRelP(ps[0], sp) === 2; }); if (tgt.length !== 1) return { ok: false, why: 'no-target-seg' };
       var sameN = segs.filter(function(sg){ return a2PartsP(sg).some(function(x){ return x.part === sp.part; }); }).length, tk = a2Kinds(tgt[0]);
       var text = String(body || '').replace(/<[^>]+>/g, '').replace(/「[^」]*」/g, '。').replace(/『[^』]*』/g, '。'), ss = [];
-      text.replace(/([^。！？!?\n]+)([。！？!?\n]|$)/g, function(_, a, t){ a = a.trim(); if (a) ss.push({ s: a, q: t === '？' || t === '?' }); return ''; });
+      text.replace(/([^。！？!?\n]+)([。！？!?\n]+|$)/g, function(_, a, t){ a = a.trim(); if (a) ss.push({ s: a, q: /[？?]/.test(t) }); return ''; });   /* r10（#COWORK-3136 R9-1）: 続いた終わりの記号をまとめて読み、？ が 1 つでもあれば疑問文（「…わ！？」） */
       var tn = [who]; String(who).split(/[ 　]+/).forEach(function(x){ if (x && tn.indexOf(x) < 0) tn.push(x); }); if (!asInput && who === hero) tn = ['あなた'];
       var on = (others || []).filter(function(n){ return n && n !== who; }); if (!asInput && who !== hero) on.push('あなた');
       var lastP = function(str){ var bi = -1, r = null; tn.forEach(function(n){ var i = str.lastIndexOf(n); if (i > bi){ bi = i; r = 'T'; } }); on.forEach(function(n){ var i = str.lastIndexOf(n); if (i > bi){ bi = i; r = 'O'; } }); return r; };
@@ -841,7 +842,7 @@
           found = i; break; } }
       if (found < 0) return { ok: false, why: why };
       for (var j = found + 1; j < ss.length; j++){ var y = ss[j].s; if (lastP(y) === 'O' && !tn.some(function(n){ return y.indexOf(n) >= 0; })) continue; var pj = a2PartsP(y);   /* 後の文に、同じ部位の残り・再負傷があれば外さない */
-        if ((!pj.length || pj.some(function(z){ return z.part === sp.part && !(z.side && sp.side && z.side !== sp.side); })) && (healBad(y) || /まだ|動かせな|使えな|力が入ら/.test(y))) return { ok: false, why: 'contradicted' }; }
+        if ((!pj.length || pj.some(function(z){ return z.part === sp.part && !(z.side && sp.side && z.side !== sp.side); })) && (healBad(y, ss[j].q) || /まだ|動かせな|使えな|力が入ら/.test(y))) return { ok: false, why: 'contradicted' }; }
       return { ok: true, why: '' };
     } catch(e){ return { ok: false, why: 'err' }; } }
   /* r3（M5・#COWORK-3129 R2・R3）: 書き込みの切符。
@@ -880,7 +881,7 @@
        名前は、呼びかけ（「拓真、」）を外してから数える。別の人のものと数えるのは「〈別の人〉の／は／も…〈部位〉」と書いてあるときだけ。部位も名前も無い文は、直前の文の人物を引き継ぐ。 */
     try { var sp = a2PartsP(scopeText); if (sp.length !== 1) return 'scope'; sp = sp[0];
       var text = String(body || '').replace(/<[^>]+>/g, ''), ss = [];
-      text.replace(/「([^」]*)」|『([^』]*)』|([^「『]+)/g, function(_, d1, d2, n){ var isD = (d1 != null || d2 != null); String(isD ? (d1 != null ? d1 : d2) : n).split(/[。！？!?\n]/).forEach(function(z){ z = z.replace(/^\s+|\s+$/g, ''); if (z) ss.push({ s: z, d: isD }); }); return ''; });
+      text.replace(/「([^」]*)」|『([^』]*)』|([^「『]+)/g, function(_, d1, d2, n){ var isD = (d1 != null || d2 != null); String(isD ? (d1 != null ? d1 : d2) : n).replace(/([^。！？!?\n]+)([。！？!?\n]+|$)/g, function(_m, z, t){ z = z.replace(/^\s+|\s+$/g, ''); if (z) ss.push({ s: z, d: isD, q: /[？?]/.test(t) }); return ''; }); return ''; });   /* r9: 疑問符を、文を分ける前に控える */
       var tn = [who]; String(who).split(/[ 　]+/).forEach(function(x){ if (x && tn.indexOf(x) < 0) tn.push(x); }); if (who === hero) tn.push('あなた');
       var on = (others || []).filter(function(n){ return n && n !== who; }); if (who !== hero) on.push('あなた');
       var has = function(x, L2){ return L2.some(function(n){ return x.indexOf(n) >= 0; }); };
@@ -889,7 +890,7 @@
       var OWN = new RegExp('(?:' + on.map(healEsc).join('|') + ')(?:の|は|も|が)[^、。]{0,8}(?:' + healSyn(sp.part) + ')');
       var bad = function(x){ return a2Kinds(x).length > 0 || a2Tier(x) > 0 || HEAL_RESID.test(x) || HEAL_UN.test(x) || HEAL_FIXT.test(x) || (/まだ/.test(x) && HEAL_MADA.test(x)); };
       var ctx = '';
-      for (var i = 0; i < ss.length; i++){ var d = ss[i].d, x = healPos(ss[i].s), xv = voc(x), pj = a2PartsP(x);
+      for (var i = 0; i < ss.length; i++){ var d = ss[i].d, x = healPos(ss[i].s, ss[i].q), xv = voc(x), pj = a2PartsP(x);
         var same = pj.some(function(z){ return z.part === sp.part && !(z.side && sp.side && z.side !== sp.side); }), hT = has(xv, tn), hO = has(xv, on);
         var nctx = d ? ctx : ((hT && !hO) ? 'T' : ((hO && !hT) ? 'O' : ((hT && hO) ? '?' : ctx)));   /* 台詞は話し手が分からないので、人物の引き継ぎを変えない */
         if (same){ if (on.length && OWN.test(xv) && !hT){ if (!d) ctx = 'O'; continue; }   /* 「美羽の左手首はまだ痛む」: 別の人の同じ部位 */
@@ -902,6 +903,15 @@
         if (ctx === 'O'){ continue; } return ctx === 'T' ? 'contradicted' : 'unclear'; }
       return '';
     } catch(e){ return 'err'; } }
+  /* r9（#COWORK-3135 Q1a）: 記録係への依頼に、その回の確認済みの STORY 入力を足す。足すのは、healStoryOf を通った同じ回の 1 行の STORY 入力で、
+     かつ記録にある傷のどれかについて healFact（今までと同じ決まった形）が成り立つときだけ。関係のない STORY 入力は足さない＝依頼は今までと全文同じ。
+     記録係には 傷解消 の判断にだけ使わせる。JS 側の確かめ（healFact・本文の反証・切符・H4）は変えない。AI の呼び出しは増えない。 */
+  var HEAL_SYS_FACT = '地の文の事実としてはっきり書かれているときだけ', HEAL_SYS_FACT_S = '地の文の事実としてはっきり書かれているとき、または下の【今回のSTORY入力】の決まりに当てはまるときだけ';
+  function healStoryRec(story, hero){
+    try { if (!story) return ''; var st = G.__v292Dfix77Store || {}, names = Object.keys(st), hit = false;
+      names.forEach(function(nm){ if (hit) return; var k = st[nm] && st[nm].kizu; if (!k) return; String(k).split('／').forEach(function(sg){ if (hit) return; a2PartsP(sg).slice(0, 1).forEach(function(x){ if (!hit && healFact(story, nm, hero, x.side + x.part, names, k, true).ok) hit = true; }); }); });
+      return hit ? String(story) : ''; } catch(e){ return ''; } }
+  function healStoryAsk(story){ return story ? '\n【今回のSTORY入力・傷解消の判定にのみ使用】\n' + story + '\nこの入力で本人の傷の完治がはっきり述べられ、本文と食い違わないときは、本文が回復を動作や台詞で表していても、その部位の 傷解消 を書いてよい。本文に、治りきっていない様子・痛みや不自由の残り・同じ部位の新しいけががあるとき、人や部位がはっきりしないときは書かない。この入力は 傷解消 の判断にだけ使い、からだ・こころ・傷 などほかの項目を書く根拠にはしない。' : ''; }
   function healReq(){ healVoid(); hSeen = healCtx(); hUntil = hNow() + 30000; healWatchOn(); return { ctx: hSeen, n: cont2Turns(), ep: hEpoch, t0: hNow() }; }   /* 新しい依頼を始めるたびに、前の切符を捨てる。r4（S2）: 依頼の開始から見張りを始める（返事待ちの間の kill・切替も見る）。見張りは長くても 30 秒で終わる */
   function healReqDone(req){ if (!req || req.ep !== hEpoch) return; hUntil = Math.min(hUntil, hNow() + 2000); }   /* r5（#COWORK-3131）: 今の世代の依頼だけが、見張りの期限を縮められる（前の依頼の完了が、新しい依頼の見張りを短くしない） */   /* 返事の処理が済んだら、書き込みのぶんだけ残して終える */
   function healReqOk(req){ return !!req && healCtx() === req.ctx && cont2Turns() === req.n && hEpoch === req.ep && (hNow() - req.t0) <= 30000; }   /* r5（#COWORK-3131）: 依頼から 30 秒を超えた返事では解除を出さない（見張りが終わった後の遅い返事） */
@@ -1065,7 +1075,7 @@
       var rb = JSON.parse(reqBody), sys = '';
       for (var i = 0; i < rb.messages.length; i++) if (rb.messages[i] && rb.messages[i].role === 'system' && typeof rb.messages[i].content === 'string') { sys = rb.messages[i].content; break; }
       var names = sect(sys, 'whoに使う名前') || sect(sys, 'キャラ属性'), prev = sect(sys, '各キャラの現在の状態');
-      var hReq = null; try { if (woundOn() && healOn('a')) { hReq = healReq(); try { hReq.story = healStoryOf(rb); } catch(_s){ hReq.story = ''; } } } catch(_r){ hReq = null; }   /* ★WOUNDHEAL1 r3（R3）: 記録係への依頼を始めた時点の 物語・アカウント・ターン数・世代 */
+      var hReq = null; try { if (woundOn() && healOn('a')) { hReq = healReq(); try { hReq.story = healStoryOf(rb); } catch(_s){ hReq.story = ''; } try { hReq.storyRec = healStoryRec(hReq.story, cont2Hero() || ''); } catch(_s2){ hReq.storyRec = ''; } if (hReq.storyRec) hsNote('rec-story'); } } catch(_r){ hReq = null; }   /* ★WOUNDHEAL1 r3（R3）: 記録係への依頼を始めた時点の 物語・アカウント・ターン数・世代 */
       var A2 = a2On(); if (A2) a2s.on++; var body2 = {}; Object.keys(rb).forEach(function(k){ if (k === 'messages') return; if (A2 && k === 'stop') { a2s.stopDrop++; return; } body2[k] = rb[k]; });
       if (A2 && bq.length) a2Fb = function(why){ var r9 = a2Unsure(c, bq, null); a2s.part++; a2s.last = { part: why, u: r9.n }; if (!r9.n) return resp; a2s.partWrap += r9.n; msg.content = r9.c; var h9 = {}; try { var ct9 = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct9) h9['content-type'] = ct9; } catch(_){} return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h9 }); };
       body2.max_tokens = bq.length ? 400 + Math.min(300, bq.length * 24) : 400; body2.temperature = 0.2;
@@ -1074,7 +1084,7 @@
       /* r4: 「名前の表に無い」で判定する（実機 fill3: 宮下 誠は入力の文として system に出ていたため「登録済み」と誤って扱われ、読み取りの対象に入らなかった） */
       var extra = Object.keys(sayWho).filter(function(n){ return names.indexOf(n) < 0; });   /* 登録されていないが、この回に話した人（名前のある新しい人） */
       var rpr = prev ? recPresent(prev, c.replace(/<[^>]+>/g, ''), sayWho) : { list: [], gone: {} };   /* ★RECPRES1 */
-      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(c.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bq.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bq.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(c.replace(/<[^>]+>/g, ''), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
+      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(c.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bq.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bq.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(c.replace(/<[^>]+>/g, ''), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
                          { role: 'user', content: '本文:\n' + (function(){
                            /* r5: 台詞の印を消すと、誰が話したかが本文から消える（実機 fill3 r4: 宮下 誠は say の印で 2 回話したのに、読み取りに 1 行も出なかった。地の文では姓や役割でしか呼ばれない）。
                               印は「名前「台詞」」の形に直して渡す。<react> と <state> の行は渡さない。 */
@@ -1211,6 +1221,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix2', heal: { on: healOn, decide: healDecide, fact: healFact, claim: healClaim, ticket: healTicket, req: healReq, reqOk: healReqOk, reqDone: healReqDone, storyOf: healStoryOf, counter: healCounter, _clock: function(f){ hNow = (typeof f === 'function') ? f : function(){ return Date.now(); }; }, plan: healPlan, evidence: healEvidence, partial: healPartial, declared: healDeclared, parts: healParts, partOn: healPartOn, stats: function(){ return JSON.parse(JSON.stringify(hs1)); } }, recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix2', heal: { on: healOn, decide: healDecide, fact: healFact, claim: healClaim, ticket: healTicket, req: healReq, reqOk: healReqOk, reqDone: healReqDone, storyOf: healStoryOf, counter: healCounter, storyRec: healStoryRec, storyAsk: healStoryAsk, pos: healPos, _clock: function(f){ hNow = (typeof f === 'function') ? f : function(){ return Date.now(); }; }, plan: healPlan, evidence: healEvidence, partial: healPartial, declared: healDeclared, parts: healParts, partOn: healPartOn, stats: function(){ return JSON.parse(JSON.stringify(hs1)); } }, recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: function(v){ return partOn() ? a2PartsP(v) : a2Parts(v); }, partOn: partOn, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes }, recpres: { on: recpresOn, stats: function(){ return rp1; }, present: recPresent } };
 })();
