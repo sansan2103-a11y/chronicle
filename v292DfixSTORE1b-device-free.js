@@ -2344,6 +2344,7 @@
       EV_AUTO_GAP_MS = 10 * 60 * 1000, EV_AUTO_QMAX = 3, EV_AUTO_DAY_QMAX = 6, EV_AUTO_DAY_MS = 24 * 3600 * 1000, EV_QA_MAX_KB = 6000;
   var EV_QA_LOW = 'v292DfixEVICT1QaLowKB', EV_QA_STOP = 'v292DfixEVICT1QaStopKB', EV_QA_ONLY = 'v292DfixEVICT1QaOnly', EV_QA_AGE = 'v292DfixEVICT1QaAgeMin';
   /* この回を全部止める理由（それ以外の断りは、その物語だけ飛ばして次へ） */
+  var EV_COOL_MS = 90 * 24 * 3600 * 1000, EV_COOL_MAX = 24;   /* ★EVCOOL1 r2（E1）: 実測の間隔は 10 日（12-10 → 12-20）。7 日では次の回に覚えが消えていた → 90 日。並びは「見送ったのが古い順」なので、照合し直して見送った物語は列の最後へ回る（順番に回る） */
   var EV_AUTO_HALT = { 'off': 1, 'no-account': 1, 'principal-changed': 1, 'server-unreachable': 1, 'locks-unavailable': 1, 'lock-busy': 1, 'policy-unavailable': 1, 'gate-unavailable': 1,
                        'arm-refused': 1, 'policy-refused': 1, 'gate-refused': 1, 'binding-mismatch': 1, 'value-changed-mid': 1, 'meta-not-removed': 1, 'keep-write-failed': 1, 'hash-unproven': 1,
                        'threw': 1, 'threw-mid': 1, 'meta-unreadable': 1, 'meta-not-canonical': 1, 'meta-would-empty': 1,
@@ -2525,13 +2526,28 @@
   }
   /* ---- 記録（v292DfixSTORE1Log の evAuto。前回の時刻・24 時間の getstory の数・前回の結果） ---- */
   function evAutoState(env) {
-    var o = J(g(env, LOGK) || 'null', null), a = (o && typeof o === 'object' && !isArr(o) && o.evAuto && typeof o.evAuto === 'object' && !isArr(o.evAuto)) ? o.evAuto : null, s = { lastTry: 0, q: [], last: null };
+    var o = J(g(env, LOGK) || 'null', null), a = (o && typeof o === 'object' && !isArr(o) && o.evAuto && typeof o.evAuto === 'object' && !isArr(o.evAuto)) ? o.evAuto : null, s = { lastTry: 0, q: [], last: null, cool: [], coolFor: null };
     if (!a) return s;
     if (typeof a.lastTry === 'number' && isFinite(a.lastTry) && a.lastTry > 0) s.lastTry = a.lastTry;
     if (isArr(a.q)) for (var i = 0; i < a.q.length; i++) { var x = a.q[i]; if (isArr(x) && typeof x[0] === 'number' && isFinite(x[0]) && typeof x[1] === 'number' && x[1] >= 0) s.q.push(x[2] === 'o' ? [x[0], x[1], 'o'] : [x[0], x[1]]); }   /* ★r6b: 'o' = 開くための回 */
     if (a.last && typeof a.last === 'object' && !isArr(a.last)) s.last = a.last;
+    if (typeof a.coolFor === 'string' && a.coolFor.length <= 12) s.coolFor = a.coolFor;   /* ★EVCOOL1 r2（E3）: どのアカウントの覚えか（アカウント id の短い印。id そのものは書かない） */
+    if (isArr(a.cool)) for (var c = 0; c < a.cool.length && s.cool.length < EV_COOL_MAX; c++) { var y = a.cool[c]; if (isArr(y) && typeof y[0] === 'string' && ID_RE.test(y[0]) && typeof y[1] === 'number' && isFinite(y[1]) && y[1] > 0) s.cool.push([y[0], y[1], typeof y[2] === 'string' ? y[2].slice(0, 40) : '']); }   /* ★EVCOOL1 */
     return s;
   }
+  /* ★EVCOOL1（2026-12-20・GPT #COWORK-3138 Q5 5-A・kill: localStorage v292DfixEVCOOL1Off='1' → 並べ方も記録も前のまま）:
+     実測（Owner の PC・12-10 と 12-20）: 1 回 3 本の照合枠を、最近開いていない順の先頭 3 本（サーバーに 0 ターンしか無い物語 2 本・別の端末で進んだ物語 1 本）が毎回使い切り、
+     後ろにある外せる物語（下見で 2 本・約 79 万字）に一度も届かなかった（2 回とも q-cap・0 本）。
+     直し: サーバーの照合で見送った物語を「いつ・どの理由で」だけ覚え、EV_COOL_MS の間は並びの後ろへ回す（候補からは外さない＝枠が余れば照合し直す＝サーバー側が変わっていれば外せる）。
+     照合の上限（1 回 3 本・1 日 6 本）・関門・照合の条件は 1 つも変えない。覚えるのは端末の関門を通った物語の id だけ（Vault の物語は関門で落ちるので入らない）。
+     r2（GPT #COWORK-3139 E1〜E3）: 覚えは 90 日（実測の間隔 10 日でも次の回に効く）／記録が容量で書けないときは覚えを除いた今までの形で書き直す（前回の時刻・照合の数・実行の記録を優先）／
+       覚えはアカウントごと（別のアカウントの覚えは使わず捨てる・アカウントが分からない回は使わない）／覚えた後に Vault へ移った物語は覚えから消す（照合の対象にはもともと戻らない）／
+       「開くための回」には使わない（並びも記録も今のまま）／kill のときは次の記録で覚えを消す。 */
+  function evCoolTag(acct) { if (acct == null || String(acct) === '') return null; var x = 5381, t = String(acct); for (var i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) >>> 0; return 'a' + x.toString(36); }
+  function evCoolOn(env) { try { return g(env, 'v292DfixEVCOOL1Off') !== '1'; } catch (e) { return false; } }
+  function evCoolMap(s, now) { var m = {}; if (!s || !isArr(s.cool)) return m; for (var i = 0; i < s.cool.length; i++) { var y = s.cool[i]; if (y[1] > now || now - y[1] < EV_COOL_MS) m[y[0]] = y[1]; } return m; }   /* 先の時刻（時計が戻った）も「覚えている」に数える */
+  function evCoolSet(s, id, now, code) { if (!s) return; if (!isArr(s.cool)) s.cool = []; s.cool = s.cool.filter(function (y) { return y[0] !== id && (y[1] > now || now - y[1] < EV_COOL_MS); }); s.cool.push([String(id), now, String(code || '').slice(0, 40)]); while (s.cool.length > EV_COOL_MAX) s.cool.shift(); }
+  function evCoolDrop(s, id) { if (!s || !isArr(s.cool)) return; s.cool = s.cool.filter(function (y) { return y[0] !== id; }); }
   function evAutoQ24(s, now) { var out = []; for (var i = 0; i < s.q.length; i++) if (s.q[i][0] > now || now - s.q[i][0] < EV_AUTO_DAY_MS) out.push(s.q[i]); return out.slice(-60); }   /* ★r6b: 12 → 60（開くための回が多い日も 24 時間の数が抜けない） */   /* 先の時刻（時計が戻った）も数える */
   function evAutoDayQ(s, now, open) { var q = evAutoQ24(s, now), n = 0; for (var i = 0; i < q.length; i++) if (open === true || q[i][2] !== 'o') n += q[i][1]; return n; }   /* ★r6b: 自動の回の上限は自動の回だけで数える（開くための回は全部で数える） */
   function evAutoWrite(env, s, run) {
@@ -2540,12 +2556,16 @@
       var o = J(g(env, LOGK) || 'null', null); if (!o || typeof o !== 'object' || isArr(o) || !isArr(o.runs)) o = { v: 1, runs: [] };
       o.evAuto = { v: 1, lastTry: s.lastTry, q: s.q, last: s.last };
       if (run) { o.runs.push(run); while (o.runs.length > LOG_RUNS) o.runs.shift(); }
-      var txt = JSON.stringify(o); env.ls.setItem(LOGK, txt);
-      return g(env, LOGK) === txt;
+      var base = JSON.stringify(o), hasCool = isArr(s.cool) && s.cool.length > 0 && typeof s.coolFor === 'string';   /* ★EVCOOL1（空なら欄を作らない＝前と同じ形） */
+      if (hasCool) {   /* ★EVCOOL1 r2（E2）: 覚えつきで書けなければ、覚えを除いた今までの形で書く（前回の時刻・照合の数・実行の記録を優先する） */
+        try { o.evAuto.cool = s.cool; o.evAuto.coolFor = s.coolFor; var txt2 = JSON.stringify(o); env.ls.setItem(LOGK, txt2); if (g(env, LOGK) === txt2) return true; } catch (eC) {}
+        s.cool = []; }
+      env.ls.setItem(LOGK, base);
+      return g(env, LOGK) === base;
     } catch (e) { return false; }
   }
   /* ---- 選び方（端末だけ・読むのは meta と関門の鍵）。{ order: [id…]（最近開いていない順）, candidates, why: { 理由: 数 }, global } ---- */
-  function evAutoPick(env, qa, open) {
+  function evAutoPick(env, qa, open, cool) {
     var out = { order: [], candidates: 0, why: {}, global: null }, meta = metaRows(env), ageMs = open === true ? Math.min(qa.ageMs, EV_OPEN_AGE_MS) : qa.ageMs;   /* ★r6: 開くための回は「1 時間開いていない」まで */
     if (!meta) { out.global = 'meta-unreadable'; return out; }
     var seen = {}, rows = [], now = env.now(), i;
@@ -2560,10 +2580,13 @@
       if (keep[r.id] === 1) { bump(out.why, 'keep-newest'); continue; }
       if (!r.t) { bump(out.why, 'no-time'); continue; }                           /* いつ開いたか分からない物語は自動では外さない */
       if (!(now - r.t >= ageMs)) { bump(out.why, 'recent'); continue; }           /* 直近 24 時間（開くための回は 1 時間。先の時刻もここ） */
-      var w = evLocal(r.id, env); if (w) { bump(out.why, w); continue; }
+      var w = evLocal(r.id, env); if (w) { bump(out.why, w); if (cool && /^vault/.test(String(w)) && Object.prototype.hasOwnProperty.call(cool, r.id)) (out.coolGone || (out.coolGone = [])).push(r.id);   /* ★EVCOOL1 r2（E3）: 覚えた後に Vault へ移った物語 */ continue; }
       var mo = evMine(r.id); if (mo) { bump(out.why, 'not-mine'); continue; }      /* ★r6g（関門 G4a）: いまのアカウントの物語と分からない写しは、サーバーに id を聞くこともしない */
       pass.push(r); }
     pass.sort(function (a, b) { return (a.t - b.t) || (a.ix - b.ix); });
+    if (cool && typeof cool === 'object') {   /* ★EVCOOL1: 最近サーバーの照合で見送った物語は後ろへ（その中は、見送ったのが古い順） */
+      var fresh = [], cooled = []; for (i = 0; i < pass.length; i++) (Object.prototype.hasOwnProperty.call(cool, pass[i].id) ? cooled : fresh).push(pass[i]);
+      if (cooled.length) { cooled.sort(function (a, b) { return (cool[a.id] - cool[b.id]) || (a.t - b.t) || (a.ix - b.ix); }); pass = fresh.concat(cooled); out.cooled = cooled.length; } }
     for (i = 0; i < pass.length; i++) out.order.push(pass[i].id);
     return out;
   }
@@ -2596,7 +2619,7 @@
         s.q[s.q.length - 1] = pre.open === true ? [now, res.q, 'o'] : [now, res.q];
         s.last = { at: now, code: String(c), stories: res.stories, chars: res.chars, headBefore: res.headBefore, headAfter: res.headAfter };
         var run = { at: now, v: EV_VERSION, kind: res.open ? 'evict-open' : 'evict-auto', code: String(c), stories: res.stories, chars: res.chars, q: res.q, candidates: res.candidates, passed: res.passed,
-                    headBefore: res.headBefore, headAfter: res.headAfter, headAfterLower: res.headAfterLower, why: acWhyOut(res.why) };
+                    headBefore: res.headBefore, headAfter: res.headAfter, headAfterLower: res.headAfterLower, why: acWhyOut(res.why) }; if (res.cooled) run.cooled = res.cooled;
         if (res.failed) run.failed = String(res.failed); if (res.qa) run.qa = true;
         res.logWritten = evAutoWrite(env, s, run);
       }
@@ -2604,7 +2627,11 @@
     }
     if (env.evict !== true) return Promise.resolve(fin('off'));
     var gb = globalBlock(env); if (gb) return Promise.resolve(fin(gb));
-    var pk = evAutoPick(env, qa, pre.open === true); res.candidates = pk.candidates; res.passed = pk.order.length; if (pre.open === true) res.open = true;
+    var coolTag = evCoolTag(env.evAcct), coolOn = evCoolOn(env) && pre.open !== true && coolTag != null;   /* ★EVCOOL1 r2（E3）: 通常の自動の回だけ・アカウントが分かっている回だけ */
+    if (pre.open !== true) { if (!evCoolOn(env)) { s.cool = []; s.coolFor = null; } else if (coolTag != null && s.coolFor !== coolTag) { s.cool = []; s.coolFor = coolTag; } }   /* kill → 次の記録で覚えを消す／別のアカウントの覚えは使わず捨てる（アカウントが分からない回は触らない） */
+    var pk = evAutoPick(env, qa, pre.open === true, coolOn ? evCoolMap(s, now) : null); if (pk.cooled) res.cooled = pk.cooled;
+    if (coolOn && pk.coolGone) for (var cg = 0; cg < pk.coolGone.length; cg++) evCoolDrop(s, pk.coolGone[cg]);
+    res.candidates = pk.candidates; res.passed = pk.order.length; if (pre.open === true) res.open = true;
     for (var w0 in pk.why) if (Object.prototype.hasOwnProperty.call(pk.why, w0)) acWhy(res, 'l:' + w0, pk.why[w0]);
     if (pk.global) return Promise.resolve(fin(pk.global));
     if (!pk.order.length) return Promise.resolve(fin('no-candidate'));           /* 安全な候補が無い → 何もしない（記録も書かない） */
@@ -2632,6 +2659,7 @@
           return evictOne(id, e2, c2);
         }).then(function (x) {
           if (x && x.ok === true) {
+            if (coolOn) evCoolDrop(s, id);   /* ★EVCOOL1 */
             res.stories++; res.chars += x.chars || 0;
             var target = pre.open === true ? Math.max(qa.stop, pre.need + EV_OPEN_PLAY) : Math.max(qa.stop, Math.ceil((x.chars || 0) * EV_STOP_X), pre.need || 0), h = evHead(env, target, pre.open === true);   /* ★r6: 開くための回は「取り込む分＋遊ぶ分」まで */
             if (!h) { res.headAfter = null; res.failed = 'space-unknown'; return fin('stopped'); }
@@ -2640,6 +2668,7 @@
           }
           var c = String((x && x.code) || 'threw'); acWhy(res, c);
           if ((x && x.keys > 0) || EV_AUTO_HALT[c] === 1) { res.failed = c; return fin('stopped'); }
+          if (coolOn && /^server-/.test(c)) evCoolSet(s, id, now + res.q, c);   /* 時刻に「この回の何本目か」を足す＝同じ回の中でも照合した順が残る（順番に回すため） */   /* ★EVCOOL1: サーバーの照合で見送った物語だけ覚える（端末側の理由・止める理由は覚えない） */
           return next();                                                          /* この物語は、この回ではやり直さない */
         }, function () { res.failed = 'threw'; return fin('stopped'); });
       }

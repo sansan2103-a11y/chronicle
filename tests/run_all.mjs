@@ -366,6 +366,13 @@ try {
   check('EVICT1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- EVCOOL1 (2026-12-20): stories the server check turned down take turns at the back of the line ----------
+try {
+  const ec = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'evcool1.test.mjs')], { encoding: 'utf8' });
+  check('EVCOOL1: today\'s file asks the same three stories every run; with the change a turned-down story goes to the back (also after a 10-day gap), stories that never pass take turns, the limits (3 per run, 6 per day, 1 story) hold, no room for the memory keeps today\'s record, the memory is per account, drops a story moved to the Vault, is not used by open runs, and the kill key removes it', ec.status === 0, String(ec.stdout || '').trim().split('\n').filter(l => /^FAIL/.test(l)).slice(0, 4).join(' / ') + String(ec.stderr || '').slice(0, 300));
+} catch (e) {
+  check('EVCOOL1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
+}
 // ---------- EVICT1 stage 2 (automatic on HOME, decided by the account: owner on, others off; only when the device is short of space) ----------
 try {
   const ea = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'evict1auto.test.mjs')], { encoding: 'utf8' });

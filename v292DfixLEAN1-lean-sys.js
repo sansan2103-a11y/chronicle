@@ -590,6 +590,37 @@
    *   ・取り直しは 1 回だけ。失敗・空・名前が表に無い行は足さない（＝その回は状態を更新しない。古い行を新しい状態として確定しない）。
    *   ・足すのは からだ／こころ だけ（r2。本能・目的は作文になるので書かせない）。傷・関係・未解決は取り直しでは書かせない（根拠なく増やさない・消さない）。 */
   var fs1 = { seen: 0, ok: 0, miss: 0, filled: 0, fail: 0, err: 0, last: null };
+  /* ★RECFAIL1（2026-12-20・GPT #COWORK-3138 Q5 5-B → #COWORK-3139 F1〜F3・既定 ON・kill: localStorage v292DfixRECFAIL1Off='1' → 知らせを出さない。種類ごとの数は kill でも数える＝送信・本文・記録は 1 バイトも変わらない）:
+     実測（12-20 14:50 ごろ〜約 20 分）: AI の利用残高が切れ、記録係の送信が全部 HTTP 402 で失敗した。本文は返るので、画面では普通に遊べているように見え、その間 人物の状態・けが・続けている動作が 1 つも記録されなかった。
+     直し: 失敗の種類を分けて数え（402／429／5xx／その他の HTTP／通信・解析の失敗／返事が空）、続けて 2 回失敗したとき（402 は 1 回目で）に、既存のトースト（window.showToast＝TOAST1）で 1 行だけ知らせる。
+     ・「続けて」の数と知らせた時刻は、いまの物語とアカウントごと（F1）。物語やアカウントが変わったら 0 から。送ったときと違う物語を開いているところへ届いた失敗は、数えるだけで画面には出さない。
+     ・kill の間は「続けて」を数えない（解除した直後の 1 回目で知らせない）。返事が空（empty）は確かな失敗ではないので、知らせの数に入れず、「続けて」をいったん切る。
+     ・文は断定しない（F2: 記録係が失敗しても、別の手当てで一部が補われる回がある）。保存できていないときの常設の表示（fix545 の「未保存」）が出ている間は出さない（そちらが先）。
+     ・同じ物語では 10 分に 1 回まで。通信の失敗を知らせた後に 402 が初めて起きたときは、別の障害として 1 回だけ知らせる。ダイアログは出さない・再送しない・本文は止めない。
+     ・window.showToast が無い画面では何もしない（DOM を自分では作らない）。専用の保存はしない（ページを開いている間だけ覚える）。 */
+  var RF_MSG = '物語は続けられますが、人物の状態が一部反映されていない可能性があります。', RF_GAP_MS = 10 * 60 * 1000;
+  var rf1 = { key: null, run: 0, cls: {}, shown: 0, lastShownAt: 0, last402At: 0, late: 0, last: null };
+  function recFailOn(){ return ls('v292DfixRECFAIL1Off') !== '1'; }
+  function recFailKey(){ try { var k = healCtx(); return (typeof k === 'string' && k !== '' && k !== '|') ? k : ''; } catch (e) { return ''; } }
+  function recFailScope(){ var k = recFailKey(); if (rf1.key !== k) { rf1.key = k; rf1.run = 0; rf1.lastShownAt = 0; rf1.last402At = 0; } return k; }
+  function recFailUnsaved(){ try { return !!(G.document && typeof G.document.getElementById === 'function' && G.document.getElementById('v292-fix545-unsaved')); } catch (e) { return false; } }
+  function recFailNote(kind, st, sentKey){
+    try {
+      var c = kind === 'ok' ? 'ok' : kind === 'http' ? (st === 402 ? 'http402' : st === 429 ? 'http429' : (typeof st === 'number' && st >= 500 ? 'http5xx' : 'http')) : (kind === 'empty' ? 'empty' : 'err');
+      rf1.cls[c] = (rf1.cls[c] || 0) + 1; if (c !== 'ok') rf1.last = { c: c, at: Date.now() };
+      var cur = recFailScope();
+      if (typeof sentKey === 'string' && sentKey !== cur) { rf1.late++; return; }      /* 送ったときと違う物語・アカウントを開いている: 数えるだけ */
+      if (c === 'ok' || c === 'empty') { rf1.run = 0; return; }
+      if (!recFailOn()) { rf1.run = 0; return; }                                         /* kill の間は「続けて」を持ち越さない */
+      rf1.run++;
+      if (!(c === 'http402' || rf1.run >= 2)) return;
+      var now = Date.now(), since = function (t) { return !t || now < t || now - t >= RF_GAP_MS; };
+      if (c === 'http402' ? !since(rf1.last402At) : !since(rf1.lastShownAt)) return;
+      if (recFailUnsaved()) return;
+      if (typeof G.showToast !== 'function') return;
+      G.showToast(RF_MSG); rf1.shown++; rf1.lastShownAt = now; if (c === 'http402') rf1.last402At = now;
+    } catch (e) {}
+  }
   function fillOn(){ return ls('v292DfixSTFILL1Off') !== '1'; }   /* 既定 ON（kill: v292DfixSTFILL1Off='1'） */
   function sect(sys, head){ var i = sys.indexOf('【' + head); if (i < 0) return ''; var m = /\n+(?=【[^】\n]{1,90}】)/.exec(sys.slice(i + 1)); return sys.slice(i, m ? i + 1 + m.index : sys.length).slice(0, 1400); }
   var FILL_SYS = 'あなたは記録係。下の「本文」は物語の 1 ターン分で、すでに確定している。本文に書かれていることだけを根拠に、本文に出てきた人物の今の状態を書き出す。\n'
@@ -1059,6 +1090,7 @@
     } catch(e){ return { list: base, gone: {} }; }
   }
   function fillOne(self, u, o, reqBody, resp){
+    var rfSent = recFailKey();   /* ★RECFAIL1: この送信がどの物語・アカウントのものか */
     var a2Fb = null;   /* ★A2REC1 r4: 読み取りが失敗したときの手当て（A2 の物語で、印の無い台詞があるときだけ入る） */
     return resp.clone().text().then(function(txt){
       var j = JSON.parse(txt), msg = j && j.choices && j.choices[0] && j.choices[0].message, c = msg && msg.content;
@@ -1094,7 +1126,7 @@
                            return t.replace(/<\/?say\b[^>]*>/g, '').slice(0, 2600); })() } ];
       try { var __evA = G.__v292DfixEVMEM1; if (__evA && typeof __evA.recAsk === 'function') { var __evX = __evA.recAsk(rb); if (__evX) { body2.messages[0].content += __evX.sys; body2.messages[1].content = __evX.usr + body2.messages[1].content; body2.max_tokens += __evX.max; } } } catch(_evA){}   /* ★EVMEM1 (1/2): 既定 OFF。OFF・未読込なら 1 バイトも変えない */
       return of.apply(self, [u, Object.assign({}, o, { body: JSON.stringify(body2) })]).then(function(r2){
-        if (!r2 || !r2.ok) { fs1.fail++; fs1.last = { why: 'http' }; if (a2Fb) { try { return a2Fb('http'); } catch(_f){} } return resp; }
+        if (!r2 || !r2.ok) { fs1.fail++; fs1.last = { why: 'http' }; recFailNote('http', r2 && r2.status, rfSent);   /* ★RECFAIL1 */ if (a2Fb) { try { return a2Fb('http'); } catch(_f){} } return resp; }
         return r2.text().then(function(t2){
           var j2 = JSON.parse(t2), c2 = j2 && j2.choices && j2.choices[0] && j2.choices[0].message && j2.choices[0].message.content;
           try { var __evB = G.__v292DfixEVMEM1; if (__evB && typeof __evB.recGot === 'function') { var __evC = __evB.recGot(c2, c, rb); if (typeof __evC === 'string') c2 = __evC; } } catch(_evB){}   /* ★EVMEM1 (2/2): 出来事欄は EVMEM1 の中だけで読み、下の <state> の処理には出来事欄を除いた答えを渡す。OFF・未読込なら c2 は元のまま */
@@ -1184,14 +1216,15 @@
             try { var r7 = a2Unsure(cW, bq, null); a2s.part++; a2L.part = 'nostr'; if (r7.n) { cW = r7.c; nW += r7.n; a2s.partWrap += r7.n; a2L.pw = r7.n; } } catch(_p2){}
           }
           if (A2) a2s.last = a2L;
-          if (!tags.length && !nW) { if (!hasSt) fs1.fail++; fs1.last = { why: 'empty' }; return resp; }
+          if (!tags.length && !nW) { if (!hasSt) fs1.fail++; fs1.last = { why: 'empty' }; recFailNote('empty', 0, rfSent); return resp; }
+          recFailNote('ok', 0, rfSent);   /* ★RECFAIL1 */
           msg.content = cW.replace(/\s+$/, '') + (tags.length ? '\n' + tags.join('\n') : '');
           if (tags.length) fs1.filled++; fs1.last = { why: 'filled', n: tags.length, spk: nW };
           var h = {}; try { var ct = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct) h['content-type'] = ct; } catch(_){}
           return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h });
         });
       });
-    }).catch(function(e){ fs1.err++; fs1.last = { why: 'err', m: String(e && e.message || e).slice(0, 80) }; if (a2Fb) { try { return a2Fb('err'); } catch(_f){} } return resp; });
+    }).catch(function(e){ fs1.err++; fs1.last = { why: 'err', m: String(e && e.message || e).slice(0, 80) }; recFailNote('err', 0, rfSent);   /* ★RECFAIL1 */ if (a2Fb) { try { return a2Fb('err'); } catch(_f){} } return resp; });
   }
   var of = G.fetch;
   if (typeof of === 'function'){
@@ -1221,6 +1254,6 @@
     try { Object.keys(of).forEach(function(k){ w[k] = of[k]; }); } catch(e){}
     w.__fLEAN1 = true; G.fetch = w;
   }
-  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix2', heal: { on: healOn, decide: healDecide, fact: healFact, claim: healClaim, ticket: healTicket, req: healReq, reqOk: healReqOk, reqDone: healReqDone, storyOf: healStoryOf, counter: healCounter, storyRec: healStoryRec, storyAsk: healStoryAsk, pos: healPos, _clock: function(f){ hNow = (typeof f === 'function') ? f : function(){ return Date.now(); }; }, plan: healPlan, evidence: healEvidence, partial: healPartial, declared: healDeclared, parts: healParts, partOn: healPartOn, stats: function(){ return JSON.parse(JSON.stringify(hs1)); } }, recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
+  G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix2', heal: { on: healOn, decide: healDecide, fact: healFact, claim: healClaim, ticket: healTicket, req: healReq, reqOk: healReqOk, reqDone: healReqDone, storyOf: healStoryOf, counter: healCounter, storyRec: healStoryRec, storyAsk: healStoryAsk, pos: healPos, _clock: function(f){ hNow = (typeof f === 'function') ? f : function(){ return Date.now(); }; }, plan: healPlan, evidence: healEvidence, partial: healPartial, declared: healDeclared, parts: healParts, partOn: healPartOn, stats: function(){ return JSON.parse(JSON.stringify(hs1)); } }, recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, fail: function(){ return rf1; }, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
     sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: function(v){ return partOn() ? a2PartsP(v) : a2Parts(v); }, partOn: partOn, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes }, recpres: { on: recpresOn, stats: function(){ return rp1; }, present: recPresent } };
 })();
