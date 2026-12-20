@@ -943,6 +943,137 @@
       names.forEach(function(nm){ if (hit) return; var k = st[nm] && st[nm].kizu; if (!k) return; String(k).split('／').forEach(function(sg){ if (hit) return; a2PartsP(sg).slice(0, 1).forEach(function(x){ if (!hit && healFact(story, nm, hero, x.side + x.part, names, k, true).ok) hit = true; }); }); });
       return hit ? String(story) : ''; } catch(e){ return ''; } }
   function healStoryAsk(story){ return story ? '\n【今回のSTORY入力・傷解消の判定にのみ使用】\n' + story + '\nこの入力で本人の傷の完治がはっきり述べられ、本文と食い違わないときは、本文が回復を動作や台詞で表していても、その部位の 傷解消 を書いてよい。本文に、治りきっていない様子・痛みや不自由の残り・同じ部位の新しいけががあるとき、人や部位がはっきりしないときは書かない。この入力は 傷解消 の判断にだけ使い、からだ・こころ・傷 などほかの項目を書く根拠にはしない。' : ''; }
+  /* ★WOUNDADD1（2026-12-20・GPT #COWORK-3140・Owner の試用専用・既定 OFF＝送信も記録も 1 バイトも変わらない）:
+     実測（12-20・台帳 3151）: プレイヤーが STORY 入力で「美羽は左手首の骨折でギプス固定、拓真は右足首の骨折と診断された」と確定させても、本文は「白いギプスに包まれ」「松葉杖」と書き（自然な言い換え）、
+       記録係（本文だけを見る）は「左手首のギプス」を返し、種類の語が無いので関門が落とす → 拓真の骨折は最後まで記録に入らなかった。
+     直し: その回の確認済みの STORY 入力（WOUNDHEAL1 と同じ healStoryOf）から、**人物｜部位｜種類** がそろって肯定形で述べられた負傷だけを候補にし、記録係に「傷の判定専用」で渡す。
+       記録係がその人物の同じ部位に 傷 を返したときだけ、値を候補のことば（部位の種類）で書く（記録係の答えが「左手首のギプス」でも「左手首の骨折」になる）。記録係が黙っていれば足さない。
+       人物・部位が 1 つに決まらない節、未遂・否定・疑い・ふり・夢・過去・台詞の中・別の人物の傷、本文がはっきり否定している傷は候補にしない／通さない。既存の傷への追記・置き換えは今までの a2Merge のまま。
+     動く条件: localStorage v292DfixWOUNDADD1On='1' ＋ Owner（fix893 serverMe）＋ v292DfixWOUNDADD1Stories に書いた物語 ID（完全一致）＋ A2。kill: v292DfixWOUNDADD1Off='1'。追加の AI 呼び出しなし・保存の形は変えない。 */
+  var wa1 = { seen: 0, cand: 0, ask: 0, add: 0, why: {} };
+  function waNote(k){ wa1.why[k] = (wa1.why[k] || 0) + 1; }
+  function waInQa(){ try { var k = G.__chronicleDocumentStoryKey; if (typeof k !== 'string' || !k) return false; var v = ls('v292DfixWOUNDADD1Stories'), L = v ? String(v).split(/[\s,]+/).filter(Boolean) : []; return L.length > 0 && (L.indexOf(k) >= 0 || L.indexOf(k.replace(/^chr6_slot_/, '')) >= 0); } catch(e){ return false; } }
+  function wAddOn(){ try { return ls('v292DfixWOUNDADD1Off') !== '1' && ls('v292DfixWOUNDADD1On') === '1' && whOwner() && waInQa() && a2sOn() && woundOn(); } catch(e){ return false; } }
+  var WA_TYPES = ['骨折', '脱臼', '打撲', '捻挫', '肉離れ', '火傷', 'やけど', '切り傷', '刺し傷', '擦り傷', '裂傷', '噛み傷'], WA_TNORM = { 'やけど': '火傷' };
+  var WA_FRAME = /夢|想像|空想|もし|仮に|たとえ|昔|以前|かつて|頃|ことがある|噂|らしい|かもしれ|だろう|疑い|恐れ|ふり|嘘|冗談/;
+  /* 名前の表: 登録名（主人公と NPC）→ 入力の中での呼び方（空白を除いた全体・姓・名）。2 人に当たる呼び方は使わない。 */
+  function waNames(hero){
+    var full = [], al = {}, i;
+    try { var S = typeof G.__chronicleGetState === 'function' ? G.__chronicleGetState() : null, c = S && S.cast; if (c && c.hero && typeof c.hero.name === 'string' && c.hero.name) full.push(c.hero.name); if (c && isArrL(c.npcs)) c.npcs.forEach(function(n){ if (n && typeof n.name === 'string' && n.name) full.push(n.name); }); } catch(e){}
+    try { Object.keys(G.__v292Dfix77Store || {}).forEach(function(k){ if (full.indexOf(k) < 0) full.push(k); }); } catch(e2){}
+    if (hero && full.indexOf(hero) < 0) full.push(hero);
+    function put(a, n){ if (!a) return; if (al[a] && al[a] !== n) al[a] = '*'; else al[a] = n; }
+    for (i = 0; i < full.length; i++) { var n = full[i], t = n.split(/[ 　]+/).filter(Boolean); put(n.replace(/[ 　]+/g, ''), n); if (t.length > 1) t.forEach(function(x){ put(x, n); }); }
+    if (hero) { al['あなた'] = hero; al['主人公'] = hero; }
+    var keys = Object.keys(al).filter(function(k){ return al[k] !== '*'; }).sort(function(a, b){ return b.length - a.length; });
+    return { al: al, keys: keys };
+  }
+  function isArrL(x){ return Object.prototype.toString.call(x) === '[object Array]'; }
+  function waEsc(x){ return String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  /* STORY 入力 → 負傷の候補 [{ who, side, part, type, fix }]。決められないものは入れない。
+     r2（GPT #COWORK-3141 M1・ギプス）: 疑問文（終わりの記号に ？ がある文。！？ も）は見ない／名前の無い節に別の主語（〈部位〉以外に は・が・も が付く語）があれば、前の人物を引き継がない／
+       後ろの文に訂正・完治の語（誤り・間違い・ではなかった・治った・完治 ほか）があれば、それより前の候補は全部捨てる／「・ギプス固定」は「ギプス固定」「ギプスを装着した」と書かれたときだけ（外した・必要なかった・予定 は付けない。外した・取れた の節は候補にもしない）。 */
+  var WA_FIXRE = /^でギプス(?:で)?固定(?:された|となった|になった|している|中)?$|^でギプスを(?:装着した|はめた|巻いた|着けた|つけた)$/,   /* r3（R3）: 固定済みと決まる形で節が終わるときだけ（見送った・しなかった・予定 は当たらない） */ WA_OFFRE = /外し|外れ|取れた|取った|外す/, WA_LATER = /誤り|誤診|間違い|ではなかった|ではない|じゃな|治っ|完治|全快|回復した|取り消|訂正/;
+  function waCands(story, hero){
+    var out = [];
+    try {
+      var t = String(story || '').replace(/「[^」]*」|『[^』]*』/g, '');   /* 台詞の中は事実にしない */
+      if (!t || !WRE_A2.test(t)) return out;
+      var N = waNames(hero || ''); if (!N.keys.length) return out;
+      var nameRe = new RegExp('(' + N.keys.map(waEsc).join('|') + ')', 'g');
+      var sents = t.match(/[^。！？!?\n]+[。！？!?\n]*/g) || [];
+      for (var si = 0; si < sents.length; si++) {
+        var mS = /^([^。！？!?\n]+)([。！？!?\n]*)$/.exec(sents[si]); if (!mS) continue;
+        var sent = mS[1], term = mS[2];
+        if (out.length && WA_LATER.test(sent)) out = [];          /* 後ろの文の訂正・完治: それより前の候補は採らない */
+        if (/[？?]/.test(term) || WA_FRAME.test(sent)) continue;   /* 疑問文・夢・仮定・過去・伝聞 */
+        var cur = null;
+        sent.split(/[、，,]/).forEach(function(cl){
+          if (!cl) return;
+          if (out.length && WA_LATER.test(cl)) out = [];   /* r3（R3）: 同じ文の後ろの節の訂正・完治（「骨折し、今はもう完治した」「…というのは誤診だった」）でも、それより前の候補は採らない */
+          var who = {}, m; nameRe.lastIndex = 0;
+          while ((m = nameRe.exec(cl))) { var nm = N.al[m[1]], rest = cl.slice(m.index + m[1].length);
+            if (/^(?:は|が|も)/.test(rest) || (/^の/.test(rest) && rest.slice(1).search(A2_PART2_HEAD) === 0)) who[nm] = 1;
+            else who['?' + nm] = 1; }   /* 主語でも「〈名前〉の〈部位〉」でもない出方（「拓真を」「美羽の妹」「骨折した拓真」）: その節はだれの話か決められない */
+          var ks = Object.keys(who);
+          if (ks.length > 1 || (ks.length === 1 && ks[0].charAt(0) === '?')) { cur = null; return; }
+          if (ks.length === 1) cur = ks[0];
+          else {   /* 名前の無い節: 別の主語らしい語（〈部位〉以外に は・が・も）があれば、前の人物を引き継がない */
+            var pm = /^(.*?)(?:は|が|も)/.exec(cl);
+            if (pm) { var X = pm[1], xp = a2PartsP(X); if (!(xp.length === 1 && /^(?:その|また|さらに|今度は)?(?:左|右)?(?:側)?の?/.test(X) && X.replace(/^(?:その|また|さらに)/, '').length <= (xp[0].side ? 1 : 0) + String(xp[0].part).length + 2 && new RegExp(waEsc(xp[0].part) + '$').test(X) && X.indexOf('の') < 0)) { cur = null; return; } }   /* r3（R3）: 引き継げるのは「（左右）〈部位〉」だけの単純な形（「先生の右足首が」は別の人の話） */
+          }
+          if (!cur) return;
+          var ps = a2PartsP(cl), ty = WA_TYPES.filter(function(x){ return cl.indexOf(x) >= 0; });
+          if (ps.length !== 1 || ty.length !== 1) return;
+          var T = ty[0], after = cl.slice(cl.indexOf(T) + T.length);
+          if (!/^(?:(?:を)?(?:して(?:いる|いた|しまった)|した|し|負った|負って(?:いる|しまった)|負い|起こした)$|(?:と|だと)(?:診断された|診断され|分かった|わかった|判明した)$|で(?:ギプス|固定|入院|全治|手術|松葉杖)|(?:だった|である|です)$)/.test(after)) return;   /* 肯定形で成立した負傷だけ（しかけた・せずに・されなかった・したふり・した〈名詞〉 は当たらない） */
+          if (ps[0].side === '両' || WA_OFFRE.test(after)) return;
+          var c = { who: cur, side: ps[0].side || '', part: ps[0].part, type: WA_TNORM[T] || T, fix: WA_FIXRE.test(after) };
+          if (!out.some(function(o){ return o.who === c.who && o.part === c.part && o.side === c.side; })) out.push(c);
+        });
+      }
+    } catch (e) { return []; }
+    return out.slice(0, 6);
+  }
+  var A2_PART2_HEAD = new RegExp('^' + A2_PART2.source.replace(/^\^/, ''));
+  function waVal(c){ return c.side + c.part + 'の' + c.type + (c.fix ? '・ギプス固定' : ''); }
+  function waAsk(list){ return list.length ? '\n【今回のSTORYで明示された負傷候補・傷の判定専用】\n' + list.map(function(c){ return c.who + '｜' + c.side + c.part + '｜' + c.type; }).join('\n') + '\n上の候補は、プレイヤーが地の文として確定させた負傷。本文がその負傷を器具や動作で書いていて種類の語が無くても、その人の行に 傷="部位の種類" を書く（例: 傷="左手首の骨折"）。本文がその負傷をはっきり否定しているときは書かない。候補に無い人物・部位・種類を、候補を理由に足さない。候補は 傷 以外の項目には使わない。' : ''; }
+  /* 記録係の答え（その人の 傷 の値）と候補を突き合わせる。r3（GPT #COWORK-3142 R1・R2・R4）— 見るのは 5 つだけ: だれの傷か／どの部位・左右か／どの種類か／後に訂正や解消があるか／補う根拠が残っているか。
+       返り値 = 文字列（候補のことばで補う）／{ drop:true }（記録係の値ごと捨てる）／null（何もしない＝記録係の値は今までの処理へ）。
+       shown = この依頼で記録係に見せた候補（返事待ちに kill・切り替えがあっても残す）。active = いま使ってよい候補（切り替えがあれば空）。
+       A. 記録係の値に、見せた候補の種類の語がある（候補から写した可能性がある値）:
+            その人物・部位・左右に合う候補が active にあり、同じ部位の完治も本文の否定も無い → そのまま（記録係の値を保つ。「・出血」などは落とさない）。
+            合う候補が無い → 本文に「その人物の名前＋記録係の言う部位・左右＋その種類」の肯定の文（ほかの登録名を含まない・否定なし）があるときだけ そのまま。無ければ捨てる。
+       B. 種類の語があるが候補の種類ではない（捻挫 など）→ そのまま（今までの処理）。
+       C. 種類の語が無い（器具・「けが」だけ）→ 合う候補があり、完治・本文の否定・無傷の記述・別の種類の診断が無いときだけ、候補のことばで補う。
+       本文の否定・無傷・別の診断は「その部位（左右つき）の語がある文と、その次の文」で見る。先に肯定があっても、後に否定があれば否定を採る。 */
+  var WA_DEV = /ギプス|固定|松葉杖|包帯|添え木|三角巾|サポーター|湿布|テーピング|負傷|けが|怪我|ケガ|痛め|痛み|痛む|痛い/, WA_NOREC = /異常な|なし|無し|ない|完治|治っ|外れ|外し|取れ|不要|必要な|予定|古傷|痕|跡/, WA_DENY = /ではな|じゃな|ではありま|なかった|違っ|誤診|誤り|異常(?:は|が|も)?な|無傷|問題(?:は|が)?な|なんともな|何ともな/;
+  function waNormT(v){ v = String(v || ''); Object.keys(WA_TNORM).forEach(function(k){ v = v.split(k).join(WA_TNORM[k]); }); return v; }   /* r4（S3）: 種類の表記をそろえてから比べる（やけど → 火傷） */
+  function waBody(body, key, part, type, names, who){   /* 部位の文とその次の文: { deny, other（別の種類の語）, same（候補の種類の語・否定なし） } */
+    var txt = waNormT(String(body || '').replace(/<[^>]+>/g, '')), ss = txt.split(/[。！？!?\n]+/), r = { deny: false, other: false, same: false }, i, j;
+    var mineA = [], otherA = []; if (names) names.keys.forEach(function(k){ (names.al[k] === who ? mineA : otherA).push(k); });
+    function kindOther(t){ return WA_TYPES.some(function(x){ x = WA_TNORM[x] || x; return x !== type && t.indexOf(x) >= 0; }); }
+    for (i = 0; i < ss.length; i++) { if (ss[i].indexOf(key) < 0) continue;
+      for (j = i; j <= i + 1 && j < ss.length; j++) { var sn = ss[j];
+        if (j > i && sn.indexOf(type) < 0 && !WA_DENY.test(sn) && !kindOther(sn)) continue;   /* r4（S1）: 次の文の別の診断（「検査した。軽い捻挫だった。」）も見る */
+        if (j > i && a2PartsP(sn).some(function(x){ return (x.side + x.part) !== key && x.part !== part; })) continue;   /* 次の文が別の部位の話なら見ない */
+        if (j > i && otherA.some(function(k){ return sn.indexOf(k) >= 0; }) && !mineA.some(function(k){ return sn.indexOf(k) >= 0; })) continue;   /* 次の文が別の人物の話なら見ない */
+        if (WA_DENY.test(sn)) { r.deny = true; continue; }
+        var rel = sn.split(/[、，,]/).filter(function(cl){ var ps = a2PartsP(cl); return !ps.length || ps.some(function(x){ return x.part === part && (x.side + x.part === key || !x.side); }); }).join('、');   /* 別の部位の節（「…、右膝の打撲も痛む」）は巻き込まない */
+        if (kindOther(rel)) r.other = true;
+        if (rel.indexOf(type) >= 0) r.same = true; } }
+    return r;
+  }
+  function waEv(body, hero, who, p, type){   /* r4（S2）: 独立した根拠 = 本文を候補と同じ規則（台詞・疑問文・未確定を除く／肯定形）で読んで、その人物・部位・左右・種類が成立すること */
+    try { return waCands(waNormT(String(body || '').replace(/<[^>]+>/g, '')), hero).some(function(x){ return x.who === who && x.part === p.part && (!p.side || x.side === p.side) && x.type === type; }); } catch (e) { return false; }
+  }
+  function waPick(active, who, recVal, body, healScope, shown, hero){
+    try {
+      shown = shown || active || []; active = active || [];
+      if (!shown.length) return null;
+      if (!recVal) { if (active.some(function(c){ return c.who === who; })) waNote('rec-silent'); return null; }
+      var rp = a2PartsP(recVal), kinds = a2Kinds(recVal), hasKind = kinds.length > 0 || WA_TYPES.some(function(x){ return recVal.indexOf(x) >= 0; });
+      var recN = waNormT(recVal), copied = shown.filter(function(x){ return recN.indexOf(x.type) >= 0; }), N = waNames(hero || '');
+      function sideOk(c, p){ return p.side ? p.side === c.side : true; }   /* 記録係が左右を言ったら候補と同じであること（候補に左右が無いのに記録係が付けた → 合わない） */
+      var c = null, hit = null, i, j;
+      for (i = 0; i < active.length && !c; i++) { if (active[i].who !== who) continue; for (j = 0; j < rp.length; j++) if (rp[j].part === active[i].part && sideOk(active[i], rp[j])) { c = active[i]; hit = rp[j]; break; } }
+      var healBad = false; if (c && healScope) { var hp = a2PartsP(healScope); healBad = hp.some(function(x){ return x.part === c.part && (!x.side || !c.side || x.side === c.side); }); }
+      if (hasKind) {
+        if (!copied.length) { waNote('rec-own-kind'); return null; }                                    /* B */
+        var ty = copied[0].type;
+        if (c && c.type === ty) { var bd = waBody(body, c.side + c.part, c.part, ty, N, who); if (!healBad && !bd.deny && !(bd.other && !bd.same)) { waNote('rec-has-kind'); return null; } waNote(healBad ? 'heal-conflict' : bd.deny ? 'body-denied' : 'body-other-kind'); return { drop: true }; }   /* r4（S1）: 本文がその部位に別の診断だけを書いているとき、候補から写した種類は通さない（両方書かれていれば決めつけない） */
+        for (j = 0; j < rp.length; j++) { var b2 = waBody(body, (rp[j].side || '') + rp[j].part, rp[j].part, ty, N, who); if (!b2.deny && waEv(body, hero || '', who, rp[j], ty)) { waNote('rec-own-evidence'); return null; } }
+        waNote('copied-unbacked'); return { drop: true };                                               /* A: 候補から写した種類を、合わない人物・部位・左右に付けた */
+      }
+      if (!c || rp.length !== 1) { if (active.some(function(x){ return x.who === who; })) waNote(rp.length === 1 ? 'rec-other-part' : 'rec-multi'); return null; }
+      if (!WA_DEV.test(recVal) || WA_NOREC.test(recVal)) { waNote('rec-not-injury'); return null; }     /* C */
+      if (healBad) { waNote('heal-conflict'); return null; }
+      var bc = waBody(body, c.side + c.part, c.part, c.type, N, who);
+      if (bc.deny) { waNote('body-denied'); return null; }
+      if (bc.other) { waNote('body-other-kind'); return null; }
+      wa1.add++; waNote('ok'); return waVal(c);
+    } catch (e) { return null; }
+  }
   function healReq(){ healVoid(); hSeen = healCtx(); hUntil = hNow() + 30000; healWatchOn(); return { ctx: hSeen, n: cont2Turns(), ep: hEpoch, t0: hNow() }; }   /* 新しい依頼を始めるたびに、前の切符を捨てる。r4（S2）: 依頼の開始から見張りを始める（返事待ちの間の kill・切替も見る）。見張りは長くても 30 秒で終わる */
   function healReqDone(req){ if (!req || req.ep !== hEpoch) return; hUntil = Math.min(hUntil, hNow() + 2000); }   /* r5（#COWORK-3131）: 今の世代の依頼だけが、見張りの期限を縮められる（前の依頼の完了が、新しい依頼の見張りを短くしない） */   /* 返事の処理が済んだら、書き込みのぶんだけ残して終える */
   function healReqOk(req){ return !!req && healCtx() === req.ctx && cont2Turns() === req.n && hEpoch === req.ep && (hNow() - req.t0) <= 30000; }   /* r5（#COWORK-3131）: 依頼から 30 秒を超えた返事では解除を出さない（見張りが終わった後の遅い返事） */
@@ -1108,6 +1239,7 @@
       for (var i = 0; i < rb.messages.length; i++) if (rb.messages[i] && rb.messages[i].role === 'system' && typeof rb.messages[i].content === 'string') { sys = rb.messages[i].content; break; }
       var names = sect(sys, 'whoに使う名前') || sect(sys, 'キャラ属性'), prev = sect(sys, '各キャラの現在の状態');
       var hReq = null; try { if (woundOn() && healOn('a')) { hReq = healReq(); try { hReq.story = healStoryOf(rb); } catch(_s){ hReq.story = ''; } try { hReq.storyRec = healStoryRec(hReq.story, cont2Hero() || ''); } catch(_s2){ hReq.storyRec = ''; } if (hReq.storyRec) hsNote('rec-story'); } } catch(_r){ hReq = null; }   /* ★WOUNDHEAL1 r3（R3）: 記録係への依頼を始めた時点の 物語・アカウント・ターン数・世代 */
+      var waL = [], waShown = [], waCx = ''; try { if (wAddOn()) { waCx = healCtx() + '#' + cont2Turns(); wa1.seen++; var waS = (hReq && typeof hReq.story === 'string') ? hReq.story : healStoryOf(rb); if (waS) { waL = waCands(waS, cont2Hero() || ''); if (waL.length) { wa1.cand += waL.length; wa1.ask++; waShown = waL.slice(); } } } } catch(_wa){ waL = []; waShown = []; }   /* ★WOUNDADD1 */
       var A2 = a2On(); if (A2) a2s.on++; var body2 = {}; Object.keys(rb).forEach(function(k){ if (k === 'messages') return; if (A2 && k === 'stop') { a2s.stopDrop++; return; } body2[k] = rb[k]; });
       if (A2 && bq.length) a2Fb = function(why){ var r9 = a2Unsure(c, bq, null); a2s.part++; a2s.last = { part: why, u: r9.n }; if (!r9.n) return resp; a2s.partWrap += r9.n; msg.content = r9.c; var h9 = {}; try { var ct9 = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct9) h9['content-type'] = ct9; } catch(_){} return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h9 }); };
       body2.max_tokens = bq.length ? 400 + Math.min(300, bq.length * 24) : 400; body2.temperature = 0.2;
@@ -1124,6 +1256,7 @@
                            var t = c9.replace(/<state\b[^>]*>/g, '').replace(/<react\b[^>]*>[\s\S]*?<\/react>/g, '').replace(/<react\b[^>]*\/?>/g, '');
                            t = t.replace(/<say\b[^>]*\bwho\s*=\s*"([^"]{1,24})"[^>]*>\s*([\s\S]*?)\s*<\/say>/g, function(_, w, q){ q = String(q).trim(); return w + (/^[「『]/.test(q) ? q : '「' + q + '」'); });
                            return t.replace(/<\/?say\b[^>]*>/g, '').slice(0, 2600); })() } ];
+      if (waL.length) { try { body2.messages[0].content += waAsk(waL); } catch(_wq){} }   /* ★WOUNDADD1: 候補があるときだけ記録係の文面に足す */
       try { var __evA = G.__v292DfixEVMEM1; if (__evA && typeof __evA.recAsk === 'function') { var __evX = __evA.recAsk(rb); if (__evX) { body2.messages[0].content += __evX.sys; body2.messages[1].content = __evX.usr + body2.messages[1].content; body2.max_tokens += __evX.max; } } } catch(_evA){}   /* ★EVMEM1 (1/2): 既定 OFF。OFF・未読込なら 1 バイトも変えない */
       return of.apply(self, [u, Object.assign({}, o, { body: JSON.stringify(body2) })]).then(function(r2){
         if (!r2 || !r2.ok) { fs1.fail++; fs1.last = { why: 'http' }; recFailNote('http', r2 && r2.status, rfSent);   /* ★RECFAIL1 */ if (a2Fb) { try { return a2Fb('http'); } catch(_f){} } return resp; }
@@ -1150,6 +1283,8 @@
             if (A2 && woundOn() && healOn('a')) { try { var hp = hPlans[w[1]] || (hPlans[w[1]] = healPlan(hTagsRaw, w[1], c, cont2Hero() || '', hNorm, hReq));   /* ★WOUNDHEAL1 r3: 名前をそろえた後の人ごとに 1 度だけ決める。解除は切符と fix77X を通す */
               if (hp.mode === 'heal' && !hp.done) { out += ' 傷解消="' + hp.scope + '"'; n++; hp.done = 1; hs1.pass++; } } catch(_h){} }
             if (woundOn()) { try { var mk = /傷\s*=\s*"([^"]{2,40})"/.exec(tg), stw = G.__v292Dfix77Store && G.__v292Dfix77Store[w[1]];
+              if (waL.length && !(wAddOn() && waCx === healCtx() + '#' + cont2Turns())) { waL = []; waNote('ctx-changed'); }   /* ★WOUNDADD1 r2（M4）: 返事を待つ間に kill・別の物語・別のアカウント・ターンの増減があれば、候補を使わない */
+              if (waShown.length) { var waV = waPick(waL, w[1], mk && mk[1], c, (typeof hp !== 'undefined' && hp && hp.mode === 'heal') ? hp.scope : '', waShown, cont2Hero() || ''); if (waV && waV.drop) { mk = null; wf1.skip++; } else if (waV) mk = [mk[0], waV]; }   /* ★WOUNDADD1 */
               var kOk = mk && !hSkip && !hv2['傷'] && !/^(?:不明|なし|無し|特になし|無傷|けがなし|—|-)$/.test(mk[1].trim()) && (A2 ? WRE_A2 : WRE_OLD).test(mk[1]);
               if (A2 && mk) { try { (a2L.k || (a2L.k = [])).push([w[1], mk[1], kOk ? 1 : 0]); } catch(_k){} }
               if (kOk && !(stw && stw.kizu)) { out += ' 傷="' + mk[1].replace(/[<>]/g, '') + '"'; n++; wf1.add++; if (A2) a2s.kAdd++; }
@@ -1255,5 +1390,5 @@
     w.__fLEAN1 = true; G.fetch = w;
   }
   G.__v292DfixLEAN1 = { VER: 'lean1-20261214-lean1fix2', heal: { on: healOn, decide: healDecide, fact: healFact, claim: healClaim, ticket: healTicket, req: healReq, reqOk: healReqOk, reqDone: healReqDone, storyOf: healStoryOf, counter: healCounter, storyRec: healStoryRec, storyAsk: healStoryAsk, pos: healPos, _clock: function(f){ hNow = (typeof f === 'function') ? f : function(){ return Date.now(); }; }, plan: healPlan, evidence: healEvidence, partial: healPartial, declared: healDeclared, parts: healParts, partOn: healPartOn, stats: function(){ return JSON.parse(JSON.stringify(hs1)); } }, recur: { on: recurOn, stats: function(){ return rc1; }, find: recurFind }, on: on, addOn: addOn, list: list, stats: function(){ return st; }, fromBody: fromBody, fill: { on: fillOn, fail: function(){ return rf1; }, stats: function(){ return fs1; } }, slimMode: slimMode, addText: addText, react: { mode: reactMode, delta: ADD_R4D, text: reactText },
-    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: function(v){ return partOn() ? a2PartsP(v) : a2Parts(v); }, partOn: partOn, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes }, recpres: { on: recpresOn, stats: function(){ return rp1; }, present: recPresent } };
+    sayKeep: { on: skOn, stats: function(){ return sk1; }, text: sayKeepText }, wound: { on: woundOn, stats: function(){ return wf1; } }, wadd: { on: wAddOn, stats: function(){ return wa1; }, cands: waCands, pick: waPick, ask: waAsk }, spku: { on: spkuOn, stats: function(){ return spku; }, labels: unregLabels }, a2rec: { on: a2On, stats: function(){ return a2s; }, merge: a2Merge, tier: a2Tier, parts: function(v){ return partOn() ? a2PartsP(v) : a2Parts(v); }, partOn: partOn, rule: function(v){ return WRE_A2.test(String(v || '')); } }, clean: { stats: function(){ return cl1; }, text: cleanText, dup: dupFix }, cont2: { on: cont2On, stats: function(){ return ct2; }, block: cont2Block, take: cont2Take, prune: cont2Prune, ledger: function(){ var n = cont2Turns(); return n == null ? null : cont2View(n); }, items: cont2Items, user: cont2User, trig: cont2Trig, released: cont2Released, dbg: function(){ return ct2Dbg.slice(); }, manual: cont2Manual, forName: cont2For, hasState: function(n){ try { var x = cont2St(); return !!(x && x[String(n || '')] && typeof x[String(n || '')] === 'object'); } catch(e){ return false; } }, attrs: cont2Attrs, capture: cont2Capture, view: cont2View }, spk: { on: spkOn, stats: function(){ return sp1; }, bare: bareQuotes }, recpres: { on: recpresOn, stats: function(){ return rp1; }, present: recPresent } };
 })();
