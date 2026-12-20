@@ -871,7 +871,7 @@
       var nz = function(x){ return String(x == null ? '' : x).replace(/<[^>]*>/g, '').replace(/[^0-9A-Za-z\u3040-\u30ff\u3400-\u9fff々ー]/g, ''); }, ln = nz(lt && lt.narrative).slice(-24); if (ln.length < 12 || nz(before.slice(-200)).slice(-ln.length) !== ln) return '';
       line = line.slice(2); if (line !== line.replace(/^\s+|\s+$/g, '') || !line || line.length > 300 || /[>＞]/.test(line)) return '';
       var A = G.__v292DfixA2SEND1, L = (A && typeof A.stats === 'function') ? A.stats().last : null, I = (L && L.ok) ? L.info : null;   /* 確かめ（合わなければ使わない） */
-      if (!I || I.kind !== 'STORY' || !(I.turns >= 1) || I.usrLen !== u.length || I.sysLen !== sy.length || cont2Turns() !== I.turns) return ''; var now = hNow(); if (!(L.t <= now) || now - L.t > 300000) return '';
+      if (!I || I.kind !== 'STORY' || !(I.turns >= 1) || I.usrLen !== u.length || !Number.isInteger(I.sysLen) || I.sysLen <= 0 || sy.length < I.sysLen || cont2Turns() !== I.turns) return '';   /* r11: system は A2 の後ろの段で足されることがある（本番で 761 → 1047 字を実測。user は変わらない）ので、system は「短くなっていないこと」だけを見る。user の長さは今までどおり一致を求める */ var now = hNow(); if (!(L.t <= now) || now - L.t > 300000) return '';
       return line;
     } catch(e){ return ''; } }
   var HEAL_UN = /治ってな|治っていな|治ってませ|治っていませ|治らな|完治してな|完治していな|完治してませ|治りきっ/, HEAL_FIXT = /動かせな|使えな|力が入ら|ギプス(?:を|が|で|は|に)?(?:し|巻|はめ|嵌め|つけ|付け|固定|装着|包)|松葉杖(?:を|で|に)?(?:つい|突い|つき|突き|つく|突く|頼|使っ|使い|使う|支え|すが|握)|固定(?:され|した)まま/,
