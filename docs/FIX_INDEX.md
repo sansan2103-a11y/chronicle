@@ -203,6 +203,7 @@
 - RW1（11-15・GitHub `fac7b6e`・既定 ON・kill `v292DfixRW1Off='1'`）：役割名→登録名の対応表（roleMap）で、説明文の「主人公」を役割語「主人」に数えない（店の主人・宿の主人・ご主人は従来どおり）。fix465 も同じ鍵。
 - HIDE1 r1（11-15・GitHub `fac7b6e`・既定 OFF・鍵 `v292DfixHIDE1On`）：隠し事のある物語だけ【展開】に 1 文を足す試験。実 AI の A/B で不採用、HIDE2 で撤去済み。
 - HIDE2（GitHub `bea6bae`・既定 OFF・鍵 `v292DfixHIDE2On`／`v292DfixHIDE2Off`）：隠している事実のある物語だけ fix192 の開示を促す文を置き換える試験。**不採用・撤去（2026-11-15・GPT #127-UL）。対策案としての HIDE1/HIDE2 を閉じただけで、秘密の先漏れの問題自体は未解決（実プレイで再現したら原因側から）**。撤去後の fix459 は RW1 だけの fix459 とバイト一致。
+- K2（2026-12-21・GPT #3174〜#3177・**既定 ON**・kill `v292DfixK2Off='1'`＝端末ごと）：fix190 の 2 つの見出し（【状態の出力・拡張（永続フィールド／fix190）】【各キャラの永続状態（傷・関係・未解決／必ず踏まえる）】）を、Det の鍵（`v292Dfix190Det`）が無くても境界として認識する。未登録だと、Planner.build の包みの読み込み順によって直前の drop 対象（dropA〜D）の節に吸収され、一緒に消えていた（隔離試験で確認・実プレイでの欠落率は未確定）。Det・drop 対象・fix190 の中身は不変。?cb=`20261221-k2`。sha `ef04e464`。戻し先 9733a5f。
 
 #### PRUNE1 — 最終 sys の当て布の整理（重複を外す・食い違いをなくす・危機を優先。`v292DfixPRUNE1-sys-prune.js`）
 - 状態：本番稼働（2026-11-11・GitHub `a085c42`）・sha `f2f590d3`・?cb=`20261111-prune1`・版 `prune1-20261111-c`。既定 ON。`index.html` の先頭近く、CP1-final-tap の直後（PRUNE2 の次。fetch を包む部品の内側＝fix459・fix441・fix443・fix514 など sys を書き換える部品がすべて済んだ後に当たる）。`home.html` は読まない。
@@ -2600,6 +2601,7 @@
 - `v292DfixJMPOff` — fixJMP
 - `v292DfixJR1Off` — fixJR1
 - `v292DfixHOLD2Off` / `v292DfixHOLD2bOff` — fixHOLD2（1a: fix827 の通知の「この作りかけの物語を削除してやり直す」／1b: 昇格中の外見の自動保存・setProfile・STARTICON の自動再読込の待機）
+- `v292DfixK2Off` — fix459（K2：fix190 の見出しを境界として認識するのを止める。端末ごと）
 - `v292DfixKN1Off` — fixKN1（93-j から。Knowledge の試験〔参考知識カード〕を止める。ON は管理者画面の `kn1`＝ADMF1 の行）
 - `v292DfixKP1Off` — index.html
 - `v292DfixKP1On` — index.html

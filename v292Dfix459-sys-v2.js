@@ -35,8 +35,9 @@
   // ---- 既知マーカー（これだけをブロック境界として扱う。本文中の【短い】等では切らない） ----
   /* ★R118F-G/G5(RULING R118F — FIX190 PROMPT OWNERSHIP): fix190 の exact 2 markers を認識する。
      未登録だと未知ブロックが直前ブロックへ吸収され、直前が drop 対象だと道連れ削除され得る
-     （L74-76 の fix496 が同型事故を記録）。新 deterministic flag 配下でのみ有効にし、
-     flag OFF 時の legacy behavior は1バイトも変えない。marker 範囲は拡大しない。 */
+     （L74-76 の fix496 が同型事故を記録）。marker 範囲は拡大しない。
+     ★K2（2026-12-21・GPT #3174〜#3177）: 当初は Det flag 配下だけで認識していたが、flag OFF でも境界として認識する（既定 ON・kill: v292DfixK2Off='1'）。
+     隔離試験で、Planner.build の包みの読み込み順によって fix190 の節が直前の drop 対象と一緒に消えることを確認したため。Det の鍵そのもの・drop 対象・fix190 の中身は変えない。 */
   var MARKERS_FIX190_DET = ['【状態の出力・拡張（永続フィールド／fix190）】',
                             '【各キャラの永続状態（傷・関係・未解決／必ず踏まえる）】'];
   var MARKERS = [
@@ -174,8 +175,8 @@
 
   function detOn459(){ try { return localStorage.getItem('v292Dfix190Det') === '1'; } catch(e){ return false; } }
   function activeMarkers(){
-    /* R118F-G/G5: flag ON のときだけ fix190 の2 marker を足す。OFF なら配列は完全に従来どおり。 */
-    var mk = detOn459() ? MARKERS.concat(MARKERS_FIX190_DET) : MARKERS;
+    /* R118F-G/G5 → ★K2: fix190 の2 marker は Det の ON／OFF にかかわらず足す（kill: v292DfixK2Off='1' のときだけ、従来どおり Det ON のときに限る）。 */
+    var mk = (detOn459() || !flag('v292DfixK2Off')) ? MARKERS.concat(MARKERS_FIX190_DET) : MARKERS;
     if (canary952() && !flag('v292Dfix952Off')) mk = mk.concat(MARKERS_CARDS952);   // fix952（canary 限定）
     if (mem958On()) mk = mk.concat(MARKERS_MEM958);                                   // fix958（記憶）
     return mk;
