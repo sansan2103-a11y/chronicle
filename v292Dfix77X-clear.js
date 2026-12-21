@@ -161,6 +161,7 @@
     catch(e){ return null; }
   }
   function captureClear(plan, ctx){
+    k1Cur = 'p' + (++k1Seq);   /* ★K1 v3（#3177）: 早く抜ける場合も含め、解析のたびに今の解析の番号を更新する */
     try {
       var H1 = null; try { H1 = window.__v292DfixLEAN1 && window.__v292DfixLEAN1.heal; } catch(_h1){ H1 = null; }
       var a2h = !!(H1 && typeof H1.on === 'function' && H1.on('a'));   /* ★WOUNDHEAL1（試験専用・既定 OFF）: A2 の QA 用物語では、LEAN1 の部位の照合（healDecide）で決める。D1 の鍵と表は変えない */
@@ -170,23 +171,41 @@
       var store = window.__v292Dfix77Store; if (!store) return plan;
       var commit = window.__v292Dfix77Commit;                    // G6: guarded commit のみ
       if (typeof commit !== 'function') return plan;             // 不在なら書かない(fail-closed)
-      var re = /<state\b[^>]*?\/?>/g, m, changed = 0;
+      var re = /<state\b[^>]*?\/?>/g, m, changed = 0, tok = a2h ? { id: k1Cur, who: [], done: 0 } : null;   /* ★K1 v2: この解析の番号（★v3: 関数の先頭で毎回更新した今の解析の番号） */
       while ((m = re.exec(raw)) !== null){
         var tag = m[0], who = attrOf(tag, 'who'); if (!who) continue;
         var scope = attrOf(tag, ATTR); if (scope == null) continue;
         try { if (window.__v292Dfix961 && window.__v292Dfix961.hold(who, store, 'fix77X')) continue; } catch(_961){}   /* ★fix961 */
         var cur = store[who] || {};
-        var d = a2h ? H1.claim(who, scope, cur.kizu) : decide(cur.kizu, scope, attrOf(tag, '傷'));   /* r2（M5）: LEAN1 が根拠と照合を通した解除（切符）だけ・今の記録がその時と同じときだけ・今の記録に対して決め直す */
+        var d = a2h ? H1.claim(who, scope, cur.kizu, tok.id) : decide(cur.kizu, scope, attrOf(tag, '傷'));
+        if (d.action === 'HOLD'){ tel.HELD = (tel.HELD || 0) + 1; tok.who.push(who); continue; }   /* ★K1 v2: この解析の fix190 の直後で確定する */   /* r2（M5）: LEAN1 が根拠と照合を通した解除（切符）だけ・今の記録がその時と同じときだけ・今の記録に対して決め直す */
         tel[d.reason] = (tel[d.reason] || 0) + 1;
         if (d.action === 'CLEAR')      { delete cur.kizu; store[who] = cur; changed++; tel.CLEARED++; }
         else if (d.action === 'REPLACE'){ cur.kizu = d.value; store[who] = cur; changed++; tel.REPLACED++; }
         // NOOP / PASSTHROUGH は何も書かない
       }
       if (changed) commit(store);
+      if (tok && tok.who.length && !k1Place(tok)){ tok.who.forEach(function(w){ try { H1.finish(w, '\u0000', tok.id); } catch(_f0){} }); tok.done = 1; tel.HOLD_DROPPED = (tel.HOLD_DROPPED || 0) + 1; }   /* 置けなければ解除を見送る */
     } catch(e){ try { console.warn(TAG, e && e.message); } catch(_){} }
     return plan;
   }
   captureClear.__v292Dfix77X = true;
+  /* ★K1 v2（#3175・隔離の試作）: 確定は解析ごと。保留した解析の番号（tok）を持つ確定の拡張を、その解析のループの fix190 の直後に 1 つ差し込む。
+     ループは毎回 length を読み直すので、今の位置より後ろなら同じ解析の中で必ず走る。後ろに残っていた別の解析の確定の拡張は、先に外す（まだ走っていないので位置はずれない）。
+     差し込んだ拡張は、ループが終わった後に外す。確定は 1 度だけ。別の解析の保留は確定しない。 */
+  var k1Seq = 0, k1Cur = null;
+  function k1Place(tok){ try { var P = window.Planner || (0,eval)('typeof Planner!=="undefined"?Planner:null'); var L = P && P._parseExtensions; if (!Array.isArray(L)) return false;
+      var me = -1, j = -1, i; for (i = 0; i < L.length; i++){ if (me < 0 && L[i] && L[i].__v292Dfix77X) me = i; } if (me < 0) return false;
+      for (i = L.length - 1; i > me; i--) if (L[i] && L[i].__k1fin) L.splice(i, 1);   /* 自分より後ろの古い確定の拡張（別の解析のもの）を外す */
+      for (i = 0; i < L.length; i++) if (L[i] && L[i].__v292Dfix190) j = i; if (j < me) return false;   /* fix190 が自分より前（書き込みは済んでいるはず）・無い → 置かない */
+      var f = function(plan, ctx){ try { if (tok.done) return plan; tok.done = 1; var H1 = window.__v292DfixLEAN1 && window.__v292DfixLEAN1.heal, store = window.__v292Dfix77Store, commit = window.__v292Dfix77Commit, ch = 0;
+          if (k1Cur !== tok.id){ if (H1) tok.who.forEach(function(w){ try { H1.finish(w, '\u0000', tok.id); } catch(_s){} }); tel.HOLD_STALE = (tel.HOLD_STALE || 0) + 1; return plan; }   /* ★K1 v3（#3177）: 別の解析のループで走った古い確定 → 解除を見送り、切符を捨てる */
+          if (!H1 || !store || typeof commit !== 'function') return plan;
+          tok.who.forEach(function(who){ var cur = store[who] || {}; var d = H1.finish(who, cur.kizu, tok.id); tel[d.reason] = (tel[d.reason] || 0) + 1;
+            if (d.action === 'CLEAR'){ delete cur.kizu; store[who] = cur; ch++; tel.CLEARED++; } else if (d.action === 'REPLACE'){ cur.kizu = d.value; store[who] = cur; ch++; tel.REPLACED++; } });
+          if (ch) commit(store); } catch(e){} return plan; };
+      f.__k1fin = true; f.__k1tok = tok.id; L.splice(j + 1, 0, f);
+      setTimeout(function(){ try { var k = L.indexOf(f); if (k >= 0) L.splice(k, 1); } catch(_r){} }, 0); return true; } catch(e){ return false; } }
 
   function install(){
     try {
