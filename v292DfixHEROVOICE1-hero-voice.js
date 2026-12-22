@@ -12,6 +12,8 @@
  *   A よく喋る・反応する      : 主人公の台詞・反応・内面は場面に必要なら書いてよい。次の大きな行動・決断と場面の決着は書かない。
  *   B 控えめに喋る（旧名：自分からは喋らない。Owner 11-14「多少喋る分にはいい・名前を直す」）: 痛み・驚きなどの体の反応と、10 字程度までの短い反射的な声だけ。会話・提案・決定の台詞は書かない（入力した台詞はそのまま出る）。
  *   （画面の名前は laneHV2 で付け直した。2026-11-12 の試作では A=おまかせ／B=反応だけ／C=入力したときだけ。値 A/B/C と中身は同じ）
+ *   ★HVOPT1（2026-12-22・Owner）: 画面の選択肢は A と B の 2 つ。C を保存している物語は、鍵を書き換えずに、読むときだけ B として扱う。
+ *     C は内部の値として残す（KILL・HVA1Off・FORCE）。kill v292DfixHVOPT1Off='1'＝前の動き（C を選べる・保存した C は C）。
  * ■保存（新しい保存形式を作らない）
  *   この端末の localStorage に物語ごとに 1 キー:  v292DfixHEROVOICE1:<物語キー>  = 'A' | 'B'（C は消す＝キーなし）。
  *   物語の本体（S / S.cfg）・クラウド・Worker・削除・Vault の経路には何も書かない。→ 別の端末（iPhone）には伝わらない（既知の制限）。
@@ -30,7 +32,7 @@
   'use strict';
   var G = (typeof window !== 'undefined') ? window : globalThis;
   if (G.__v292DfixHEROVOICE1) return;
-  var VER = 'herovoice1-20261214-herofree1', TAG = '[v292DfixHEROVOICE1]';
+  var VER = 'herovoice1-20261222-hvopt1', TAG = '[v292DfixHEROVOICE1]';
   var KILL = 'v292DfixHEROVOICE1Off', FORCE = 'v292DfixHEROVOICE1Force', KPFX = 'v292DfixHEROVOICE1:';
 
   /* ---------------- モード（enum） ---------------- */
@@ -39,6 +41,9 @@
   var BASE = 'C';
   function defMode() { return ls('v292DfixHVA1Off') === '1' ? 'C' : 'A'; }
   var ORDER = ['A', 'B', 'C'];   /* 画面に並べる順（既定が先頭） */
+  /* ★HVOPT1: C（入力したときだけ）を選択肢から外す。既定が C（HVA1Off='1'）のときは C が要るので外さない。 */
+  function optOn() { return ls('v292DfixHVOPT1Off') !== '1' && defMode() !== 'C'; }
+  function order() { return optOn() && mode() !== 'C' ? ['A', 'B'] : ORDER; }   /* 試験用の上書きで C のときは、いまの値が見えるように 3 つ並べる */
   var MODES = {
     A: { label: 'よく喋る・反応する', note: '主人公の台詞や、痛み・驚きの反応もAIが書く。大事な行動や決断はあなたが決める' },
     B: { label: '控えめに喋る', note: '主人公の台詞は主にあなたが入力する。短い声や呟き、痛み・驚きの反応はAIが書くことがある' },
@@ -60,14 +65,14 @@
     try { var u = (String(G.location && G.location.search || '').match(/[?&]story=([A-Za-z0-9_-]{1,80})/) || [])[1]; if (u) return 'chr6_slot_' + u; } catch (e) {}
     return null;
   }
-  function stored(k) { if (!k) return null; var v = ls(KPFX + k); return valid(v) ? v : null; }
+  function stored(k) { if (!k) return null; var v = ls(KPFX + k); if (v === 'C' && optOn()) return 'B'; return valid(v) ? v : null; }
   function mode() {
     if (killed()) return BASE;
     var f = ls(FORCE); if (valid(f)) return f;
     var s = stored(storyKey()); return s || defMode();
   }
   function setMode(m) {
-    if (!valid(m) || killed()) return false;
+    if (!valid(m) || killed() || (m === 'C' && optOn())) return false;
     var k = storyKey(); if (!k) return false;
     try { if (m === defMode()) G.localStorage.removeItem(KPFX + k); else G.localStorage.setItem(KPFX + k, m); } catch (e) { return false; }
     st.changes++; st.lastSet = m; return true;
@@ -286,14 +291,14 @@
   function injectCss() { try { var s = $('hv1-style'); if (!s) { s = document.createElement('style'); s.id = 'hv1-style'; (document.head || document.documentElement).appendChild(s); } if (s.textContent !== CSS) s.textContent = CSS; } catch (e) {} }
   function mkSelect(id) {
     var sel = document.createElement('select'); sel.setAttribute('data-hv1', id); sel.setAttribute('aria-label', LABEL);
-    ORDER.forEach(function (k) { var op = document.createElement('option'); op.value = k; op.textContent = MODES[k].label; sel.appendChild(op); });
+    order().forEach(function (k) { var op = document.createElement('option'); op.value = k; op.textContent = MODES[k].label; sel.appendChild(op); });
     return sel;
   }
   /* 「🎛 調整」：画風・アイコンと同じ「小さい見出し＋select」。下に今のモードの一行説明。
      「⚙ 設定 → 詳細設定」：見出しと select を 1 行に、下に 3 つのモードの一行説明（今のモードを明るく）。 */
   function mkWrap(id, inSettings) {
     var w = document.createElement('span'); w.id = id; w.className = 'hv1-wrap' + (inSettings ? ' v880-knob' : '');
-    w.title = ORDER.map(function (k) { return MODES[k].label + '：' + noteOf(k); }).join('\n') + '\n（この物語だけの設定です。この端末に保存され、次のターンから変わります）';
+    w.setAttribute('data-hv1-order', order().join('')); w.title = order().map(function (k) { return MODES[k].label + '：' + noteOf(k); }).join('\n') + '\n（この物語だけの設定です。この端末に保存され、次のターンから変わります）';
     var sel = mkSelect(id);
     sel.addEventListener('change', function () { if (setMode(sel.value)) { syncAll(); flash(w); } else syncAll(); });
     var note = document.createElement('span'); note.className = 'hv1-note';
@@ -302,7 +307,7 @@
       var lab = document.createElement('span'); lab.textContent = '🗣 ' + LABEL;
       row.appendChild(lab); row.appendChild(sel); w.appendChild(row);
       var ul = document.createElement('ul'); ul.className = 'hv1-list';
-      ORDER.forEach(function (k) { var li = document.createElement('li'); li.setAttribute('data-hv1-mode', k); li.textContent = MODES[k].label + '：' + noteOf(k); ul.appendChild(li); });
+      order().forEach(function (k) { var li = document.createElement('li'); li.setAttribute('data-hv1-mode', k); li.textContent = MODES[k].label + '：' + noteOf(k); ul.appendChild(li); });
       w.appendChild(ul); w.appendChild(note);
     } else {
       var cap = document.createElement('span'); cap.className = 'hv1-cap'; cap.textContent = '🗣 ' + LABEL;
@@ -325,6 +330,8 @@
     var bar = $('topbar'), tg = $('v243-toggle');
     var a = $('hv1-adj'), s = $('hv1-set');
     if (killed() || !storyKey()) { if (a && a.parentNode) a.parentNode.removeChild(a); if (s && s.parentNode) s.parentNode.removeChild(s); return; }
+    [a, s].forEach(function (w) { if (w && w.getAttribute('data-hv1-order') !== order().join('') && w.parentNode) w.parentNode.removeChild(w); });   /* ★HVOPT1: 並べる選択肢が変わったら作り直す */
+    if (a && !a.parentNode) a = null; if (s && !s.parentNode) s = null;
     if (bar && tg && tg.parentNode === bar) {   /* 「🎛 調整」（fix243 の折りたたみ）＝画風（fg3/B37-F）と同じ置き方 */
       if (!a) { a = mkWrap('hv1-adj', false); st.ui++; }
       if (a.parentNode !== bar) { var ap = $('v292-artpreset-wrap'); if (ap && ap.parentNode === bar) bar.insertBefore(a, ap.nextSibling); else bar.insertBefore(a, tg.nextSibling); }
