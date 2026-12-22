@@ -148,7 +148,7 @@
 | アイコン・画像 | av2-data、av2-portrait（FLW1）、av2-migrate-ui、LD1、LC1（APPX1）、ICONUX2、SETAV1、FLW2、ICF、fg3、fix63（fix979b）、fix197、fix523、fix990、p8d、ICONFIX1（Worker）、PUBMODE（Worker・管理者画面）、NDI1、ICF80、MIDICON（OLDMX1）、W-MXREG（Worker・93-i から端末側も）、STARTICON、IMGMODEL1（Worker・管理者画面）、CUSTIMG1（Worker・管理者画面）、DIAG1b（Worker）、ICONQ1（LC1 の外見の案・NH1・Worker。名前は ICONFIX1 で始まる）、ICONFIX2、ICONFIX3、MXREGFIX1（MIDICON） |
 | UI・画面 | UI1、IS1、UX72、JMP、FLW3、LE3、fix777、fix243/270、fix880、SETUI1、UI2、XSS1、UI3、LAT1、UI4、ERRNOTE1、HOLDNOTE1、STORYSIZE1、HOLDNOTE2、TOAST1 |
 | シナリオ・ホーム | fix819、fix825、fix873、fix335、GENDER1、NEWACCT1・HOMERETRY1（home.html の inline）、SCID2（fix820）、GHOST1、GUIDE1（fix873） |
-| 読み込みを止めた部品 | CLEANUP1・CLEANUP2（§2.12。32 本。ファイルは残る）、CLEANUP3（§2.12。12 本。ファイルは残る）、DELETE141（§2.12。141 個を削除） |
+| 読み込みを止めた部品 | CLEANUP1・CLEANUP2（§2.12。32 本）、CLEANUP3（§2.12。12 本）、DELETE141（§2.12。141 個を削除）、DELETE2（§2.12。203 個を削除。上の 44 本のうち 41 本を含む。残るのは fix460・fix886・fix890 だけ） |
 
 ---
 
@@ -805,7 +805,7 @@
 - 状態：本番稼働 `i167`。Google Identity Services を読み込んで ID トークンを得る（pages.dev では、その後の認証は fix893 の cookie 方式）。
 
 #### fix886 / fix890 — 匿名のお試し（public anon）
-- 状態：本番稼働 `i347` `i348`。Worker が匿名の経路を使えると名乗るときだけ動く。Owner の方針は「匿名お試しは無しでよい」。 **2026-11-11 の CLEANUP2（C2a・GitHub `05da4aa`）で、この 2 本の `index.html` からの読み込みを停止した**（ファイルは残る）。同時に index.html の inline `id=v292Dfix890-early` と、入口の案内文の「無料お試しには 1 日の利用上限があります。」の 1 文も外した。Worker の匿名の経路を閉じるかどうかは、この資料では未確認。
+- 状態：**読み込み停止（2026-11-11・CLEANUP2）**。それまでは `i347` `i348` で、Worker が匿名の経路を使えると名乗るときだけ動く。Owner の方針は「匿名お試しは無しでよい」。 **2026-11-11 の CLEANUP2（C2a・GitHub `05da4aa`）で、この 2 本の `index.html` からの読み込みを停止した**（ファイルは残る）。同時に index.html の inline `id=v292Dfix890-early` と、入口の案内文の「無料お試しには 1 日の利用上限があります。」の 1 文も外した。Worker の匿名の経路を閉じるかどうかは、この資料では未確認。
 
 #### bav2-beta — 招待者（beta）を最初から Asset v2 で始める
 - 状態：本番稼働 `i9` `h6`。`/auth/me` の `features.assetV2Beta` が true の端末で Asset v2 の端末フラグを ON にする（自分で ON にした分だけ戻す）。
@@ -1025,9 +1025,9 @@
 
 ### 2.12 読み込みを止めた部品（CLEANUP1・CLEANUP2・CLEANUP3）と削除したファイル（DELETE141）
 
-- 2026-11-11 に、`index.html` から `<script>` の行を外して読み込みを止めた部品が 32 本ある（CLEANUP1 が 9 本・CLEANUP2 が 23 本）。**ファイルは GitHub にそのまま残っている**（削除していない）。いずれも、既定 OFF・計測だけ・影だけ・Asset v2 の物語では自分で止まる・届かない・他の部品が名前を読まない、のどれかに当たる部品で、ログイン済みの Asset v2 の遊びの挙動は変わらない（コミットの記載）。付録 A では該当の行を「読み込み停止」と書いて残し、付録 C の「読む部品」からは外した。
+- 2026-11-11 に、`index.html` から `<script>` の行を外して読み込みを止めた部品が 32 本ある（CLEANUP1 が 9 本・CLEANUP2 が 23 本）。この時点ではファイルを残した。**その後 2026-11-16 の DELETE2（下）で 29 本を削除し、残っているのは fix460・fix886・fix890 の 3 本だけ。**いずれも、既定 OFF・計測だけ・影だけ・Asset v2 の物語では自分で止まる・届かない・他の部品が名前を読まない、のどれかに当たる部品で、ログイン済みの Asset v2 の遊びの挙動は変わらない（コミットの記載）。付録 A では該当の行を「読み込み停止」と書いて残し、付録 C の「読む部品」からは外した。
 - CLEANUP2 の C2a では、同時に index.html の inline `id=v292Dfix890-early` と、入口の案内文の「無料お試しには 1 日の利用上限があります。」の 1 文も外した。
-- 戻し方：index.html に同じ `<script>` の行を戻す。
+- 戻し方：index.html に同じ `<script>` の行を戻す。**DELETE2 で消した部品は、先に `9427839` の 1 つ前のコミットからファイルを取り出す。**
 
 | ファイル | 最後の sha | 束 | 停止の理由（要約） |
 |---|---|---|---|
@@ -1064,9 +1064,10 @@
 | `v292Dfix461-appearance-en.js` | `775fcc85` | CLEANUP2 C2c（`05da4aa`） | 旧アイコン：外見の英訳。Asset v2 の物語では自分で止まる |
 | `v292Dfix517-local-authoritative-avatar.js` | `85ef4054` | CLEANUP2 C2c（`05da4aa`） | 旧アイコン：旧ローカル画像の表示優先。Asset v2 では自分で止まる |
 
-- **CLEANUP3（2026-11-15・GitHub `7d927e5`）**：`index.html` から次の 12 本の `<script>` の行を外して読み込みを止めた（home.html はもともと読まない）。**ファイルは GitHub に残っている**。同時に、コメントアウトされていた 6 本の行（fix52・fix64・fix70b・fix73・fix86・fix89。付録 B）も外した。戻し方は CLEANUP1・CLEANUP2 と同じ（同じ `<script>` の行を戻す）。
+- **CLEANUP3（2026-11-15・GitHub `7d927e5`）**：`index.html` から次の 12 本の `<script>` の行を外して読み込みを止めた（home.html はもともと読まない）。この時点ではファイルを残した（**12 本とも 2026-11-16 の DELETE2 で削除済み**）。同時に、コメントアウトされていた 6 本の行（fix52・fix64・fix70b・fix73・fix86・fix89。付録 B）も外した。戻し方は CLEANUP1・CLEANUP2 と同じ（同じ `<script>` の行を戻す）。
   - `v292Dfix69-literary-prose.js`・`v292Dfix76-human-foundation.js`・`v292Dfix79-momentum-anchor.js`・`v292Dfix82-injury-reaction-root.js`・`v292Dfix85-reaction-spectrum.js`・`v292Dfix305-trigger-states.js`・`v292Dfix805-speaker-abstain.js`・`v292Dfix806-npc-consistency-observer.js`・`v292Dfix816-posture-transition-observer.js`・`v292Dfix970-state-intake-shadow.js`・`v292DfixEDLOG-narr-edit-log.js`・`v292DfixICF80-record.js`（付録 A の各行に「読み込み停止（2026-11-15・CLEANUP3）」と書いた）。
 - **DELETE141（2026-11-15・GitHub `7d927e5`）**：どこからも参照されていないファイル 141 個（約 6.79 MB）を GitHub から削除した。内訳はファイル名から数えて、試験用のスクリプト・HTML（`test_*`・`test.html` など）が 90 個ほど・`worker/` の旧 Worker のソースと試験が 27 個・旧 Worker の写し（`chronicle-proxy-v24`〜`v38`・`worker_v40_candidate.js`）・書き出しの道具（`gold_export_*`・`dev156_*`）など。この資料の手書き項目・付録 A に行のあるファイルは含まれていない（名前で照合した）。戻し方は `7d927e5` の 1 つ前から取り出す。
+- **DELETE2（2026-11-16・GitHub `9427839`・HOLDNOTE2 と同じ出荷）**：参照の無いファイル 203 個（コミットの記載で約 1.98 MB）を GitHub から削除した。CLEANUP1〜3 で読み込みを止めた 44 本のうち 41 本を含む。ほかは `v118`〜の旧い patch・古い一覧の文書など。戻し方は `9427839` の 1 つ前から取り出す。（この項は 2026-12-22 の棚卸しで、記載が抜けていたのを git の履歴から足した）
 
 ---
 
@@ -1131,13 +1132,13 @@
 - 「分野」はファイル名からの**自動推定**です。正確な役割は本文の手書き項目か、ファイル冒頭のコメントを見てください（冒頭コメントは古いことがあります）。
 - 「?cb=」は index.html（無ければ home.html）に書かれたキャッシュ破棄の値。そのファイルが最後に入れ替わった出荷の**目安**です（正確な履歴ではありません）。
 - スイッチは、そのファイルの中に現れる `v292D…Off` / `…On` の localStorage キー（最大 4 件。全件は付録 C）。
-- **読み込み停止の行**（2026-11-11 の CLEANUP1・CLEANUP2）：「読込」の欄が「読み込み停止」の 32 本は、`index.html` からの `<script>` の行を外した部品です（ファイルは GitHub に残っている。番号と §2 の参照を動かさないため、この表に行を残した。一覧は §2.12）。sha・?cb=・スイッチの欄は停止前の値のままです。同じ出荷で PRUNE1・PRUNE2 が index.html の 5・6 番目に入り（下の #391・#392）、停止した部品の分も合わせて、今の `index.html` の読込順は表の `i` 番号から動いています（振り直していない）。
+- **読み込み停止の行**（2026-11-11 の CLEANUP1・CLEANUP2）：「読込」の欄が「読み込み停止」の 32 本は、`index.html` からの `<script>` の行を外した部品です（ファイルの有無は各行に書いた。番号と §2 の参照を動かさないため、この表に行を残した。一覧は §2.12）。sha・?cb=・スイッチの欄は停止前の値のままです。同じ出荷で PRUNE1・PRUNE2 が index.html の 5・6 番目に入り（下の #391・#392）、停止した部品の分も合わせて、今の `index.html` の読込順は表の `i` 番号から動いています（振り直していない）。
 
 | # | 番号 | ファイル | 読込（index順/home順） | sha256先頭 | ?cb= | 分野（推定） | スイッチ（例） |
 |---|---|---|---|---|---|---|---|
 | 1 | vault2-sendgate | `v292Dvault2-sendgate.js` | i1 h1 | `d430be8b` | 20261021-laneE-a | Vault・非表示 | `v292Dvault2GateOff` |
 | 2 | vault2-copygate | `v292Dvault2-copygate.js` | i2 h2 | `2ac107be` | 20261011-ab8 | Vault・非表示 | `v292Dfix893Off` `v292Dvault2AB8Off` `v292Dvault2ABOff` `v292Dvault2CopyGateOff` |
-| 3 | fix950 | `v292Dfix950-card-delivery-probe.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i3。ファイルは残る） | `7a74b853` | 20261014-f950r2 | 記憶 | `v292Dfix950Off` |
+| 3 | fix950 | `v292Dfix950-card-delivery-probe.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i3。ファイルは 2026-11-16 の `9427839` で削除） | `7a74b853` | 20261014-f950r2 | 記憶 | `v292Dfix950Off` |
 | 4 | fixCP1 | `v292DfixCP1-final-tap.js` | i4 | `22ac1bca` | 20261023-bundle43a-r5 | NPC・キャラ状態 | `v292DfixCP1Off` `v292DfixCP1On` |
 | 5 | fixE64 | `v292DfixE64-save-tap.js` | i5 h3 | `104547ff` | 20261024-bundle45-e64-d | NPC・キャラ状態 | `v292DfixE64Off` `v292DfixE64On` |
 | 6 | fix953 | `v292Dfix953-card-canary-gate.js` | i6 | `99598aed` | 20261015-bundle1-cardA-f957on | 記憶 | `v292Dfix953Off` `v292Dfix953On` |
@@ -1189,7 +1190,7 @@
 | 52 | fix721 | `v292Dfix721-safe-restore.js` | i52 h16 | `62e39f67` | 20260829-fix748 | 保存・同期 | `v292Dfix721Off` |
 | 53 | fix660 | `v292Dfix660-backup-gc.js` | i53 h17 | `ea2ac157` | v292Dfix680 | 削除・墓標 | `v292Dfix660Off` |
 | 54 | fix555 | `v292Dfix555-punct-repair.js` | i54 | `b3aa85c8` | v292Dfix560 | 文章品質・プロンプト | `v292Dfix555Off` |
-| 55 | fix499 | `v292Dfix499-freeget-style-canon.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i55。ファイルは残る） | `d63bcfc4` | v292Dfix499 | 認証・アカウント | `v292Dfix499Off` |
+| 55 | fix499 | `v292Dfix499-freeget-style-canon.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i55。ファイルは 2026-11-16 の `9427839` で削除） | `d63bcfc4` | v292Dfix499 | 認証・アカウント | `v292Dfix499Off` |
 | 56 | fix484 | `v292Dfix484-style-canon.js` | i56 | `726c2038` | 20261019-bundle31-a | 認証・アカウント | `v292Dfix484Off` `v292Dfix980Off` |
 | 57 | fix247 | `v292Dfix247-proxy.js` | i57 h43 | `06dd6d0f` | 20260909-fix841 | 認証・アカウント | `v292Dfix837Off` `v292Dfix841Off` |
 | 58 | fix247b | `v292Dfix247b-proxy-admin.js` | i58 | `3bdbfbac` | v292Dfix247b | 認証・アカウント | `v292Dfix247bOff` |
@@ -1223,20 +1224,20 @@
 | 85 | fixEDIT01 | `v292DfixEDIT01-edit-reconcile.js` | i85 | `d3b19793` | 20261111-saveui | 話者・会話ログ | `v292DfixEDGOff` `v292DfixEdit01Off` `v292DfixEDIT01CarryOff` `v292DfixSAVEUIOff` |
 | 86 | fixSFLTap | `v292DfixSFLTap-card-correct.js` | i86 | `197a15c6` | 20261031-bundle65-sfltap-b | 話者・会話ログ | `v292Dfix457Off` `v292DfixSFLTapOff` |
 | 87 | fix68 | `v292Dfix68-cliche-sentence-aware.js` | i87 | `1ed2f6d0` | 20261111-flow3 | 文章品質・プロンプト | `v292DfixCLICHE2Off` `v292DfixDEDUPQ1Off` |
-| 88 | fix69 | `v292Dfix69-literary-prose.js` | i88 ※読み込み停止（2026-11-15・CLEANUP3） | `35c17050` | v292Dfix69 | 文章品質・プロンプト |  |
+| 88 | fix69 | `v292Dfix69-literary-prose.js` | i88 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `35c17050` | v292Dfix69 | 文章品質・プロンプト |  |
 | 89 | fix71 | `v292Dfix71-anti-recap.js` | i89 | `556ca607` | 20261111-flow3 | 文章品質・プロンプト | `v292Dfix71DlgOff` `v292Dfix71DlgOn` `v292DfixCL1gOff` `v292DfixDEDUPQ1Off` |
 | 90 | fix72 | `v292Dfix72-within-turn-dedup.js` | i90 | `c322d729` | 20261111-flow3 | 文章品質・プロンプト | `v292DfixCL1hOff` `v292DfixDEDUPQ1Off` |
 | 91 | fix75 | `v292Dfix75-history-dedup.js` | i91 | `4ae2143f` | v292Dfix75 | 文章品質・プロンプト |  |
-| 92 | fix76 | `v292Dfix76-human-foundation.js` | i92 ※読み込み停止（2026-11-15・CLEANUP3） | `e60a34f5` | v292Dfix76b | NPC・キャラ状態 |  |
+| 92 | fix76 | `v292Dfix76-human-foundation.js` | i92 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `e60a34f5` | v292Dfix76b | NPC・キャラ状態 |  |
 | 93 | fix77 | `v292Dfix77-state-memory.js` | i93 | `d53f65aa` | 20261019-bundle31-a | NPC・キャラ状態 | `v292Dfix532Off` `v292Dfix901Off` `v292Dfix938Off` `v292Dfix961Off` |
 | 94 | fix78 | `v292Dfix78-tag-case-normalize.js` | i94 | `bd33ee86` | 20260912-q119s4 | 話者・会話ログ | `v292DQ119PageCanaryOff` `v292DQ119PageCanaryOn` |
-| 95 | fix79 | `v292Dfix79-momentum-anchor.js` | i95 ※読み込み停止（2026-11-15・CLEANUP3） | `78d3c840` | v292Dfix79 | NPC・キャラ状態 |  |
+| 95 | fix79 | `v292Dfix79-momentum-anchor.js` | i95 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `78d3c840` | v292Dfix79 | NPC・キャラ状態 |  |
 | 96 | fixBF1 | `v292DfixBF1-reasoning-fallback.js` | i96 | `9b3096f9` | 20261122-allonb | モデル・API | `v292DfixBF1Off` `v292DfixBF1On` |
 | 97 | fix80 | `v292Dfix80-gen-gate-retry.js` | i97 | `6b90a1f2` | 20260929-ac23 | モデル・API | `v292Dfix504Off` `v292Dfix923Off` |
-| 98 | fix82 | `v292Dfix82-injury-reaction-root.js` | i98 ※読み込み停止（2026-11-15・CLEANUP3） | `cf4e514f` | v292Dfix82 | NPC・キャラ状態 |  |
+| 98 | fix82 | `v292Dfix82-injury-reaction-root.js` | i98 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `cf4e514f` | v292Dfix82 | NPC・キャラ状態 |  |
 | 99 | fix83 | `v292Dfix83-name-truncation-repair.js` | i99 | `109f7ff6` | v292Dfix83 | NPC・キャラ状態 |  |
 | 100 | fix84 | `v292Dfix84-sampling.js` | i100 | `1e09b21d` | v292Dfix482 | 文章品質・プロンプト |  |
-| 101 | fix85 | `v292Dfix85-reaction-spectrum.js` | i101 ※読み込み停止（2026-11-15・CLEANUP3） | `0f0ee85b` | v292Dfix85 | NPC・キャラ状態 |  |
+| 101 | fix85 | `v292Dfix85-reaction-spectrum.js` | i101 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `0f0ee85b` | v292Dfix85 | NPC・キャラ状態 |  |
 | 102 | fix81 | `v292Dfix81-strip-incomplete-tags.js` | i102 | `f58f2480` | v292Dfix81 | 文章品質・プロンプト |  |
 | 103 | fix90 | `v292Dfix90-extension-dedup.js` | i103 | `4434f189` | v292Dfix90 | 文章品質・プロンプト |  |
 | 104 | fix796 | `v292Dfix796-memory-retrieve.js` | i104 | `c7b43471` | 20261021-bundle38-b | 記憶 | `v292Dfix796BackfillOff` `v292Dfix796DedupeOff` `v292Dfix796F1On` `v292Dfix796HonOn` |
@@ -1245,7 +1246,7 @@
 | 107 | fix221 | `v292Dfix221-recent-dialogues-authoritative.js` | i107 | `9def1578` | v292Dfix221 | 話者・会話ログ |  |
 | 108 | fix226 | `v292Dfix226-engine-unify.js` | i108 | `d966519b` | v292Dfix226 | 文章品質・プロンプト |  |
 | 109 | fix228 | `v292Dfix228-slot-generations.js` | i109 | `392213e5` | 20260901-fix783 | 保存・同期 | `v292Dfix651SlotBackupGuardOff` `v292Dfix783Off` |
-| 110 | fix237 | `v292Dfix237-avatar-carrier-guard.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i110。ファイルは残る） | `94dbe30c` | 20261002-ac36 | アイコン・画像 |  |
+| 110 | fix237 | `v292Dfix237-avatar-carrier-guard.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i110。ファイルは 2026-11-16 の `9427839` で削除） | `94dbe30c` | 20261002-ac36 | アイコン・画像 |  |
 | 111 | fix239 | `v292Dfix239-noncast-avatar-race.js` | i111 | `c55ec8b1` | v292Dfix239 | アイコン・画像 |  |
 | 112 | fix243 | `v292Dfix243-topbar-collapse.js` | i112 | `f4b82fc3` | 20260916ux2 | 文章品質・プロンプト |  |
 | 113 | fix244 | `v292Dfix244-psych-merge.js` | i113 | `4d3cebae` | 20261020-bundle35-b | NPC・キャラ状態 | `v292Dfix244F3Off` |
@@ -1267,7 +1268,7 @@
 | 129 | fix732 | `v292Dfix732-session-turn-scope.js` | i129 | `13991982` | v292Dfix732 | （未分類） |  |
 | 130 | fix303 | `v292Dfix303-speaker-backref.js` | i130 | `0850a3af` | 20260829-fix748 | 話者・会話ログ | `v292Dfix303Off` |
 | 131 | fix304 | `v292Dfix304-emotion.js` | i131 | `18b944a7` | v292Dfix419c | NPC・キャラ状態 | `v292Dfix304Off` |
-| 132 | fix305 | `v292Dfix305-trigger-states.js` | i132 ※読み込み停止（2026-11-15・CLEANUP3） | `1e1d23c9` | v292Dfix305 | NPC・キャラ状態 | `v292Dfix305Off` |
+| 132 | fix305 | `v292Dfix305-trigger-states.js` | i132 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `1e1d23c9` | v292Dfix305 | NPC・キャラ状態 | `v292Dfix305Off` |
 | 133 | fix306 | `v292Dfix306-npc-liveliness.js` | i133 | `6fe4b6cf` | 20261122-scene1 | NPC・キャラ状態 | `v292Dfix306Off` |
 | 134 | fix764 | `v292Dfix764-name-variant-fold.js` | i134 | `78be3ba8` | v292Dfix764 | NPC・キャラ状態 | `v292Dfix764Off` |
 | 135 | fix830 | `v292Dfix830-entity-match-resolver.js` | i135 | `34dd81e4` | 20260907-fix832 | NPC・キャラ状態 | `v292Dfix764Off` `v292Dfix830Off` |
@@ -1277,8 +1278,8 @@
 | 139 | fixRC | `v292DfixRC-regen-candidate.js` | i139 | `ee717776` | 20261019-bundle31-a | アイコン・画像 | `v292DfixRCOff` |
 | 140 | fix307 | `v292Dfix307-npc-roster.js` | i140 | `574b4448` | 20261103-bundle93-c | NPC・キャラ状態 | `v292Dfix307Off` `v292Dfix307fOff` |
 | 141 | fixSC1 | `v292DfixSC1-sidecar-eligibility.js` | i141 | `b1b3b546` | 20261009-bh1 | （未分類） | `v292DfixSC1Off` `v292DfixSC1On` |
-| 142 | fixGQ4 | `v292DfixGQ4-summary-request.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i142。ファイルは残る） | `d98338e2` | 20261010-gq1 | 記憶 | `v292DfixGQ4Off` `v292DfixGQ4On` |
-| 143 | fixCTX | `v292DfixCTX-context-restore.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i143。ファイルは残る） | `80e1aec4` | 20261010-gq1 | 記憶 | `v292DfixCTXOff` `v292DfixCTXOn` |
+| 142 | fixGQ4 | `v292DfixGQ4-summary-request.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i142。ファイルは 2026-11-16 の `9427839` で削除） | `d98338e2` | 20261010-gq1 | 記憶 | `v292DfixGQ4Off` `v292DfixGQ4On` |
+| 143 | fixCTX | `v292DfixCTX-context-restore.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i143。ファイルは 2026-11-16 の `9427839` で削除） | `80e1aec4` | 20261010-gq1 | 記憶 | `v292DfixCTXOff` `v292DfixCTXOn` |
 | 144 | fixRC1 | `v292DfixRC1-recall-inputs.js` | i144 | `fdeb53e9` | 20261107-ready1 | 記憶 | `v292DfixRC1Off` `v292DfixRC1On` |
 | 145 | fixCP1 | `v292DfixCP1-scene-presence.js` | i145 | `5ef63c79` | 20261025-bundle47-cp1r-c | NPC・キャラ状態 | `v292DfixCP1Off` `v292DfixCP1On` |
 | 146 | fix308 | `v292Dfix308-creepy-toggle.js` | i146 | `c198ae9f` | v292Dfix308 | 文章品質・プロンプト | `v292Dfix308Disable` |
@@ -1287,13 +1288,13 @@
 | 149 | fix587 | `v292Dfix587-story-lifecycle.js` | i149 h26 | `34b53284` | 20261020-bundle35-b | 削除・墓標 | `v292Dfix587Off` `v292Dfix708Off` `v292DfixDP1Off` |
 | 150 | fix602 | `v292Dfix602-tombstone-write-shadow.js` | i150 h28 | `625d0bf2` | v292Dfix602 | 削除・墓標 | `v292Dfix602ShadowOff` |
 | 151 | fix577 | `v292Dfix577-delete-entry-guard.js` | i151 | `08fdce73` | v292Dfix577 | 削除・墓標 | `v292Dfix577Off` |
-| 152 | fix310 | `v292Dfix310-gallery.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i152。ファイルは残る） | `85178fee` | 20261009-p8b2 | アイコン・画像 | `v292DcoverExtOn` `v292Dfix310Off` |
+| 152 | fix310 | `v292Dfix310-gallery.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i152。ファイルは 2026-11-16 の `9427839` で削除） | `85178fee` | 20261009-p8b2 | アイコン・画像 | `v292DcoverExtOn` `v292Dfix310Off` |
 | 153 | fix933 | `v292Dfix933-beta-delete-off.js` | i153 h27 | `399508fd` | 20261111-delall | 削除・墓標 | `v292Dfix933Off` `v292DfixDELALLOff` |
 | 154 | fixDL2 | `v292DfixDL2-server-delete.js` | i154 h32 | `9f7943ed` | 20261116-vdel1 | 削除・墓標 | `v292DfixDL2Off` `v292DfixDP3On` `v292DfixDP4Off` `v292DfixVDEL1Off` |
 | 155 | fix313 | `v292Dfix313-story-cards.js` | i155 | `1a5ff334` | 20261019-bundle31-a | 記憶 | `v292Dfix313Off` `v292Dfix951Off` `v292Dfix954Off` `v292Dfix954On` |
 | 156 | fix314 | `v292Dfix314-memory.js` | i156 | `977ccdf0` | 20260829-fix748 | 記憶 | `v292Dfix314Off` |
-| 157 | fix315 | `v292Dfix315-see.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i157（86 では i160）。ファイルは残る） | `4864a7ee` | 20261103-bundle91-b | アイコン・画像 | `v292Dfix315On`（91-b から効かない）`v292DfixIMGSAFEOff` |
-| 158 | fix316 | `v292Dfix316-gallery-search.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i158。ファイルは残る） | `8010df68` | v292Dfix316 | アイコン・画像 | `v292Dfix316Off` |
+| 157 | fix315 | `v292Dfix315-see.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i157（86 では i160）。ファイルは 2026-11-16 の `9427839` で削除） | `4864a7ee` | 20261103-bundle91-b | アイコン・画像 | `v292Dfix315On`（91-b から効かない）`v292DfixIMGSAFEOff` |
+| 158 | fix316 | `v292Dfix316-gallery-search.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i158。ファイルは 2026-11-16 の `9427839` で削除） | `8010df68` | v292Dfix316 | アイコン・画像 | `v292Dfix316Off` |
 | 159 | fix317 | `v292Dfix317-slot-leak.js` | i159 | `50557366` | 20260901-fix783 | 保存・同期 | `v292Dfix317Off` `v292Dfix783Off` |
 | 160 | fix318 | `v292Dfix318-perslot-len-creepy.js` | i160 | `5fcd8478` | 20260901-fix783 | 保存・同期 | `v292Dfix318Off` `v292Dfix783Off` |
 | 161 | fix322 | `v292Dfix322-state-line-strip.js` | i161 | `d1c1d809` | 20260829-fix748 | NPC・キャラ状態 | `v292Dfix322Off` |
@@ -1317,9 +1318,9 @@
 | 179 | fix353 | `v292Dfix353-omakase-fill-rest.js` | i179 | `a6e99b70` | v292Dfix353 | シナリオ・ホーム | `v292Dfix353Off` |
 | 180 | fix354 | `v292Dfix354-default-model.js` | i180 | `d20657ac` | 20260913-dsmrc1 | モデル・API | `v292Dfix354Off` |
 | 181 | fix355 | `v292Dfix355-selector-cleanup.js` | i181 | `7fa6a56c` | 20260829-fix748 | UI・画面 | `v292Dfix355Off` |
-| 182 | fix359 | `v292Dfix359-gender-avatar.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i182。ファイルは残る） | `64ef641c` | v292Dfix359 | アイコン・画像 | `v292Dfix359Off` |
+| 182 | fix359 | `v292Dfix359-gender-avatar.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i182。ファイルは 2026-11-16 の `9427839` で削除） | `64ef641c` | v292Dfix359 | アイコン・画像 | `v292Dfix359Off` |
 | 183 | fix360 | `v292Dfix360-seed-ux.js` | i183 | `a0355998` | 20261021-bundle37-a | シナリオ・ホーム | `v292Dfix360Off` |
-| 184 | fix361 | `v292Dfix361-phaseb-preview.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i184。ファイルは残る） | `0ad7e105` | v292Dfix361 | シナリオ・ホーム |  |
+| 184 | fix361 | `v292Dfix361-phaseb-preview.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i184。ファイルは 2026-11-16 の `9427839` で削除） | `0ad7e105` | v292Dfix361 | シナリオ・ホーム |  |
 | 185 | fix363 | `v292Dfix363-player-seed.js` | i185 | `648c3a3e` | 20261021-bundle37-a | シナリオ・ホーム | `v292Dfix363Off` |
 | 186 | fix364 | `v292Dfix364-reset-help.js` | i186 | `593e0057` | v292Dfix365 | UI・画面 | `v292Dfix364Off` |
 | 187 | fix366 | `v292Dfix366-cast-gender.js` | i187 | `438e5a4d` | 20261101-bundle83-flow-c | NPC・キャラ状態 | `v292Dfix366Off` |
@@ -1362,23 +1363,23 @@
 | 224 | fix416 | `v292Dfix416-pain-style.js` | i224 | `7e4a98de` | v292Dfix428 | NPC・キャラ状態 | `v292Dfix416Off` `v292Dfix425Off` |
 | 225 | fix417 | `v292Dfix417-reaction-unified.js` | i225 | `84166817` | v292Dfix426 | NPC・キャラ状態 | `v292Dfix379V4Off` `v292Dfix417Off` `v292Dfix425Off` |
 | 226 | fix418 | `v292Dfix418-genkeep.js` | i226 | `a9c5e3a0` | v292Dfix418 | 文章品質・プロンプト | `v292Dfix418Off` |
-| 227 | fix420 | `v292Dfix420-stylelora.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i227。ファイルは残る） | `510ea41b` | v292Dfix420v2 | アイコン・画像 | `v292Dfix420Off` |
-| 228 | fix474 | `v292Dfix474-candidate.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i228。ファイルは残る） | `d68cac44` | 20261002-ac36 | アイコン・画像 |  |
+| 227 | fix420 | `v292Dfix420-stylelora.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i227。ファイルは 2026-11-16 の `9427839` で削除） | `510ea41b` | v292Dfix420v2 | アイコン・画像 | `v292Dfix420Off` |
+| 228 | fix474 | `v292Dfix474-candidate.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i228。ファイルは 2026-11-16 の `9427839` で削除） | `d68cac44` | 20261002-ac36 | アイコン・画像 |  |
 | 229 | fix475 | `v292Dfix475-recipe-v3.js` | i229 | `f4cf5808` | v292Dfix486 | アイコン・画像 | `v292Dfix471Off` `v292Dfix471On` `v292Dfix475Off` |
 | 230 | fix477 | `v292Dfix477-autocomplete-off.js` | i230 | `6ec39ad3` | v292Dfix477 | UI・画面 | `v292Dfix477Off` |
-| 231 | fix478 | `v292Dfix478-imggen-retry.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i231。ファイルは残る） | `a51c89af` | v292Dfix478b | アイコン・画像 | `v292Dfix478Off` |
-| 232 | fix491 | `v292Dfix491-imggen-freefallback.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i232。ファイルは残る） | `b0cf90ad` | v292Dfix491v4 | アイコン・画像 | `v292Dfix491Off` |
-| 233 | fix476 | `v292Dfix476-pipeline.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i233。ファイルは残る） | `05f41bdf` | v292Dfix779 | アイコン・画像 | `v292Dfix476Off` `v292Dfix779Off` |
-| 234 | fix481 | `v292Dfix481-provider-switch.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i234。ファイルは残る） | `f9ed6537` | v292Dfix481 | アイコン・画像 | `v292Dfix481Off` |
+| 231 | fix478 | `v292Dfix478-imggen-retry.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i231。ファイルは 2026-11-16 の `9427839` で削除） | `a51c89af` | v292Dfix478b | アイコン・画像 | `v292Dfix478Off` |
+| 232 | fix491 | `v292Dfix491-imggen-freefallback.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i232。ファイルは 2026-11-16 の `9427839` で削除） | `b0cf90ad` | v292Dfix491v4 | アイコン・画像 | `v292Dfix491Off` |
+| 233 | fix476 | `v292Dfix476-pipeline.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i233。ファイルは 2026-11-16 の `9427839` で削除） | `05f41bdf` | v292Dfix779 | アイコン・画像 | `v292Dfix476Off` `v292Dfix779Off` |
+| 234 | fix481 | `v292Dfix481-provider-switch.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i234。ファイルは 2026-11-16 の `9427839` で削除） | `f9ed6537` | v292Dfix481 | アイコン・画像 | `v292Dfix481Off` |
 | 235 | fix483 | `v292Dfix483-genbudget-sync.js` | i235 | `29ccca69` | v292Dfix495 | 保存・同期 | `v292Dfix483Off` `v292Dfix483gbOff` |
 | 236 | fix427 | `v292Dfix427-output-sanitize.js` | i236 | `f57387e8` | 20261019-bundle31-a | 文章品質・プロンプト | `v292Dfix427Off` `v292Dfix427TailOff` `v292Dfix975Off` |
 | 237 | fix430 | `v292Dfix430-carrier-block.js` | i237 | `d74e943a` | v292Dfix430 | アイコン・画像 | `v292Dfix430Off` |
 | 238 | fix436 | `v292Dfix436-seed-expand.js` | i238 h36 | `3a5d6160` | 20261108-bundle93-h | シナリオ・ホーム | `v292Dfix436Off` `v292Dfix855Off` `v292DfixB37cOff` |
-| 239 | fix437 | `v292Dfix437-regen-instant.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i239。ファイルは残る） | `cadb419f` | 20261002-ac36 | アイコン・画像 | `v292Dfix437Off` |
+| 239 | fix437 | `v292Dfix437-regen-instant.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i239。ファイルは 2026-11-16 の `9427839` で削除） | `cadb419f` | 20261002-ac36 | アイコン・画像 | `v292Dfix437Off` |
 | 240 | fix438 | `v292Dfix438-inline-dialogue.js` | i240 | `7e44532e` | 20261019-bundle31-a | 話者・会話ログ | `v292Dfix438Off` `v292Dfix959Off` |
 | 241 | fix439 | `v292Dfix439-readability.js` | i241 | `cec796ef` | v292Dfix457 | 文章品質・プロンプト | `v292Dfix439Off` |
 | 242 | fix440 | `v292Dfix440-block-rescue.js` | i242 | `7c10214d` | 20261021-bundle38-b | 文章品質・プロンプト | `v292Dfix440Off` `v292DfixB38Off` |
-| 243 | fix500 | `v292Dfix500-sys-dedup.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i243。ファイルは残る） | `3d792742` | v292Dfix500 | 文章品質・プロンプト | `v292Dfix500Off` |
+| 243 | fix500 | `v292Dfix500-sys-dedup.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i243。ファイルは 2026-11-16 の `9427839` で削除） | `3d792742` | v292Dfix500 | 文章品質・プロンプト | `v292Dfix500Off` |
 | 244 | fix509 | `v292Dfix509-sys-consolidate.js` | i244 | `f0685e61` | v292Dfix509 | 文章品質・プロンプト | `v292Dfix509Off` |
 | 245 | fix510 | `v292Dfix510-sys-p1-style.js` | i245 | `0f8e8762` | v292Dfix513 | 文章品質・プロンプト | `v292Dfix510Off` |
 | 246 | fix512 | `v292Dfix512-say-attribution.js` | i246 | `010a7a8f` | v292Dfix512 | 話者・会話ログ | `v292Dfix512Off` |
@@ -1386,7 +1387,7 @@
 | 248 | fix441 | `v292Dfix441-sys-at-send.js` | i248 | `868917f9` | v292Dfix514 | 文章品質・プロンプト | `v292Dfix441Off` |
 | 249 | fix442 | `v292Dfix442-folklore.js` | i249 | `d7940bcd` | v292Dfix442 | 文章品質・プロンプト | `v292Dfix442Off` |
 | 250 | fix443 | `v292Dfix443-drama-rescue.js` | i250 | `710f47dd` | 20261111-flow3 | 文章品質・プロンプト | `v292Dfix443Off` `v292DfixCONT1Off` |
-| 251 | fix483 | `v292Dfix483-beat-director.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i251。ファイルは残る） | `2be886d6` | v292Dfix483 | 文章品質・プロンプト | `v292Dfix483Off` |
+| 251 | fix483 | `v292Dfix483-beat-director.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i251。ファイルは 2026-11-16 の `9427839` で削除） | `2be886d6` | v292Dfix483 | 文章品質・プロンプト | `v292Dfix483Off` |
 | 252 | fix444 | `v292Dfix444-world-law.js` | i252 | `39d1eeb9` | 20261014-iso2b-c953r3 | NPC・キャラ状態 | `v292Dfix444Off` `v292Dfix444gOff` `v292Dfix451Off` |
 | 253 | fix445 | `v292Dfix445-handle-lock.js` | i253 | `33dd9bff` | 20261122-scene1 | 保存・同期 | `v292Dfix445LabelOff` `v292Dfix445Off` `v292Dfix445SpkOff` `v292Dfix445WiOff` |
 | 254 | fix446 | `v292Dfix446-fill-robust.js` | i254 | `ab8f1d41` | v292Dfix446 | 文章品質・プロンプト | `v292Dfix446Off` |
@@ -1397,14 +1398,14 @@
 | 259 | fix458 | `v292Dfix458-dash-post.js` | i259 | `5f9a8424` | 20260901-fix784 | 文章品質・プロンプト | `v292Dfix458Off` `v292Dfix625Off` `v292Dfix760Off` `v292Dfix762Off` |
 | 260 | fix459 | `v292Dfix459-sys-v2.js` | i260 | `d8324ea7` | 20261122-scene1 | 文章品質・プロンプト | `v292Dfix459AOff` `v292Dfix459BOff` `v292Dfix459COff` `v292Dfix459DOff` `v292DfixRW1Off` `v292DfixBEAT2aOn` `v292DfixBEAT2bOn`（実験・既定 OFF） |
 | 261 | fix460 | `v292Dfix460-slotgrid.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i261。ファイルは残る） | `7b19dfd7` | v292Dfix460 | 保存・同期 | `v292Dfix460Off` |
-| 262 | fix461 | `v292Dfix461-appearance-en.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i262。ファイルは残る） | `775fcc85` | 20261002-ac36 | アイコン・画像 | `v292Dfix461Off` `v292Dfix461V21Off` `v292Dfix461V21On` |
+| 262 | fix461 | `v292Dfix461-appearance-en.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i262。ファイルは 2026-11-16 の `9427839` で削除） | `775fcc85` | 20261002-ac36 | アイコン・画像 | `v292Dfix461Off` `v292Dfix461V21Off` `v292Dfix461V21On` |
 | 263 | fix462 | `v292Dfix462-bare-speaker.js` | i263 | `e2c7f062` | 20260829-fix748 | 話者・会話ログ | `v292Dfix462Off` `v292Dfix469Off` |
 | 264 | fix463 | `v292Dfix463-human-guard.js` | i264 | `02f85257` | v292Dfix463 | NPC・キャラ状態 | `v292Dfix463Off` |
 | 265 | fix464 | `v292Dfix464-say-promote.js` | i265 | `518f21b3` | v292Dfix465 | 話者・会話ログ | `v292Dfix464Off` |
 | 266 | fix465 | `v292Dfix465-role-who.js` | i266 | `3d89bcc9` | 20261115-rw1 | 話者・会話ログ | `v292Dfix465Off` `v292DfixRW1Off` |
 | 267 | fix466 | `v292Dfix466-dup-say.js` | i267 | `bbe05320` | v292Dfix466 | 話者・会話ログ | `v292Dfix466Off` |
 | 268 | fix467 | `v292Dfix467-readability-rules.js` | i268 | `cf5dcbb3` | v292Dfix468 | 文章品質・プロンプト | `v292Dfix467Off` |
-| 269 | fix468 | `v292Dfix468-gen-timing.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i269。ファイルは残る） | `37f638a7` | v292Dfix468 | UI・画面 | `v292Dfix468Off` |
+| 269 | fix468 | `v292Dfix468-gen-timing.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i269。ファイルは 2026-11-16 の `9427839` で削除） | `37f638a7` | v292Dfix468 | UI・画面 | `v292Dfix468Off` |
 | 270 | fix469 | `v292Dfix469-speaker-score.js` | i270 | `cda85d16` | 20261214-tgalias1 | 話者・会話ログ | `v292Dfix469DropOn` `v292Dfix469Off` `v292Dfix469TagGuardOff` `v292Dfix469ToneFlipOff` `v292DfixTGALIAS1Off` |
 | 271 | fix680 | `v292Dfix680-bare-speaker-provenance.js` | i271 | `653cc57c` | 20260829-fix748 | 話者・会話ログ | `v292Dfix680Off` `v292Dfix680On` |
 | 272 | fix681 | `v292Dfix681-player-say-claim.js` | i272 | `a9683dc8` | 20260829-fix748 | 話者・会話ログ | `v292Dfix681Off` |
@@ -1413,12 +1414,12 @@
 | 275 | fix957 | `v292Dfix957-speaker-cataphora.js` | i275 | `ad2d8bff` | 20261022-bundle41-a | 話者・会話ログ | `v292Dfix957Off` `v292Dfix957On` `v292Dfix974Off` `v292DfixSP1BOff` |
 | 276 | fix620 | `v292Dfix620-speaker-apply.js` | i276 | `3d4a774e` | 20261025-bundle55-sfl-a | 話者・会話ログ | `v292Dfix620ApplyOff` `v292Dfix783Off` |
 | 277 | fix616 | `v292Dfix616-say-provenance-persist.js` | i277 | `4bf42e71` | 20260829-fix748 | 話者・会話ログ | `v292Dfix616Off` |
-| 278 | fix805 | `v292Dfix805-speaker-abstain.js` | i278 ※読み込み停止（2026-11-15・CLEANUP3） | `1a3edab6` | 20260905-fix805v2 | 話者・会話ログ | `v292Dfix616Off` `v292Dfix805EphOff` `v292Dfix805Off` `v292Dfix805On` |
-| 279 | fix806 | `v292Dfix806-npc-consistency-observer.js` | i279 ※読み込み停止（2026-11-15・CLEANUP3） | `3e1b7a0d` | 20260928-ac13 | NPC・キャラ状態 | `v292Dfix806Off` `v292Dfix806On` `v292DmeOff` |
-| 280 | fix816 | `v292Dfix816-posture-transition-observer.js` | i280 ※読み込み停止（2026-11-15・CLEANUP3） | `36244da0` | 20260906-fix816b | NPC・キャラ状態 | `v292Dfix816Off` `v292Dfix816On` |
+| 278 | fix805 | `v292Dfix805-speaker-abstain.js` | i278 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `1a3edab6` | 20260905-fix805v2 | 話者・会話ログ | `v292Dfix616Off` `v292Dfix805EphOff` `v292Dfix805Off` `v292Dfix805On` |
+| 279 | fix806 | `v292Dfix806-npc-consistency-observer.js` | i279 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `3e1b7a0d` | 20260928-ac13 | NPC・キャラ状態 | `v292Dfix806Off` `v292Dfix806On` `v292DmeOff` |
+| 280 | fix816 | `v292Dfix816-posture-transition-observer.js` | i280 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `36244da0` | 20260906-fix816b | NPC・キャラ状態 | `v292Dfix816Off` `v292Dfix816On` |
 | 281 | fix624 | `v292Dfix624-degeneration-probe.js` | i281 | `7913f9ff` | v292Dfix630 | 文章品質・プロンプト | `v292Dfix624Off` |
-| 282 | fix470 | `v292Dfix470-style-tail.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i282。ファイルは残る） | `87bb7a62` | v292Dfix470e | アイコン・画像 | `v292Dfix338Off` `v292Dfix470Off` `v292Dfix470On` `v292Dfix470WasOn` |
-| 283 | fix471 | `v292Dfix471-style-c.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i283。ファイルは残る） | `b0b1bd27` | v292Dfix472 | アイコン・画像 | `v292Dfix338Off` `v292Dfix470Off` `v292Dfix470On` `v292Dfix471Off` |
+| 282 | fix470 | `v292Dfix470-style-tail.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i282。ファイルは 2026-11-16 の `9427839` で削除） | `87bb7a62` | v292Dfix470e | アイコン・画像 | `v292Dfix338Off` `v292Dfix470Off` `v292Dfix470On` `v292Dfix470WasOn` |
+| 283 | fix471 | `v292Dfix471-style-c.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i283。ファイルは 2026-11-16 の `9427839` で削除） | `b0b1bd27` | v292Dfix472 | アイコン・画像 | `v292Dfix338Off` `v292Dfix470Off` `v292Dfix470On` `v292Dfix471Off` |
 | 284 | fix472 | `v292Dfix472-icon-protect.js` | i284 | `5e8bb3c5` | v292Dfix472 | アイコン・画像 | `v292Dfix472Off` |
 | 285 | fix487 | `v292Dfix487-unknown-guard.js` | i285 | `495ae289` | 20261019-bundle31-a | アイコン・画像 | `v292Dfix487IconOff` |
 | 286 | fix488 | `v292Dfix488-nonhuman-detail.js` | i286 | `8960f249` | v292Dfix488b | アイコン・画像 | `v292Dfix488Off` |
@@ -1427,10 +1428,10 @@
 | 289 | fix489 | `v292Dfix489-convlog-gate.js` | i289 | `2263d032` | 20260901-fix784 | 話者・会話ログ | `v292Dfix489DropOn` `v292Dfix489Off` `v292Dfix783Off` |
 | 290 | fix490 | `v292Dfix490-slot-write-guard.js` | i290 | `874dce71` | v292Dfix565 | 保存・同期 | `v292Dfix490Off` `v292Dfix576Off` |
 | 291 | fix492 | `v292Dfix492-genfail-toast.js` | i291（86 では i295） | `535d64b4` | 20261122-nocost1 | UI・画面 | `v292Dfix492Off` |
-| 292 | fix501 | `v292Dfix501-legacy-appearance-probe.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i292。ファイルは残る） | `bd3bb1ca` | v292Dfix501 | アイコン・画像 | `v292Dfix501Off` |
-| 293 | fix515 | `v292Dfix515-icon-persist-probe.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i293。ファイルは残る） | `dd96cd56` | v292Dfix515 | アイコン・画像 | `v292Dfix515Off` `v292Dfix515On` |
+| 292 | fix501 | `v292Dfix501-legacy-appearance-probe.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i292。ファイルは 2026-11-16 の `9427839` で削除） | `bd3bb1ca` | v292Dfix501 | アイコン・画像 | `v292Dfix501Off` |
+| 293 | fix515 | `v292Dfix515-icon-persist-probe.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i293。ファイルは 2026-11-16 の `9427839` で削除） | `dd96cd56` | v292Dfix515 | アイコン・画像 | `v292Dfix515Off` `v292Dfix515On` |
 | 294 | fix516 | `v292Dfix516-regen-local-display.js` | i294 | `115a78e1` | 20261002-ac36 | アイコン・画像 | `v292Dfix516Off` |
-| 295 | fix517 | `v292Dfix517-local-authoritative-avatar.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i295。ファイルは残る） | `85ef4054` | 20261002-ac36 | アイコン・画像 | `v292Dfix517Off` |
+| 295 | fix517 | `v292Dfix517-local-authoritative-avatar.js` | 読み込み停止（CLEANUP2 C2c・GitHub `05da4aa`。元の読込 i295。ファイルは 2026-11-16 の `9427839` で削除） | `85ef4054` | 20261002-ac36 | アイコン・画像 | `v292Dfix517Off` |
 | 296 | fix519 | `v292Dfix519-icon-p2p.js` | i296 | `2f70451c` | 20260908-fix837 | アイコン・画像 | `v292Dfix519Off` `v292Dfix837Off` |
 | 297 | fix523 | `v292Dfix523-icon-sync-versioned.js` | i297 | `1c4cea0e` | 20261019-bundle31-a | アイコン・画像 | `v292Dfix523Off` `v292Dfix837Off` `v292Dfix960Off` |
 | 298 | fix525 | `v292Dfix525-slot-ownership.js` | i298 | `8543fc23` | v292Dfix525 | 保存・同期 | `v292Dfix525Off` |
@@ -1444,7 +1445,7 @@
 | 305 | fix635 | `v292Dfix635-new-story-guard-rearm.js` | i305 | `63b759c4` | 20261111-saveui | 保存・同期 | `v292Dfix600Off` `v292Dfix635Off` `v292DfixSAVEUIOff` |
 | 305b | fixSAVEUI | `v292DfixSAVEUI-save-truth.js` | index：fix635 の直後 | `7bc70aa6` | 20261111-saveui | 保存・同期 | `v292DfixSAVEUIOff` `v292DfixSAVEUIGateOff` `v292DfixSAVEUIAdoptOff` |
 | 306 | fix636 | `v292Dfix636-npc-presence-evidence.js` | i306 | `b5994d3d` | 20260829-fix748 | NPC・キャラ状態 | `v292Dfix636Off` |
-| 307 | fix637 | `v292Dfix637-cast-bootstrap-probe.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i307。ファイルは残る） | `4094ba14` | 20260829-fix748 | NPC・キャラ状態 | `v292Dfix637Apply` `v292Dfix637Off` |
+| 307 | fix637 | `v292Dfix637-cast-bootstrap-probe.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i307。ファイルは 2026-11-16 の `9427839` で削除） | `4094ba14` | 20260829-fix748 | NPC・キャラ状態 | `v292Dfix637Apply` `v292Dfix637Off` |
 | 308 | fix638 | `v292Dfix638-pull-image-guard.js` | i308 | `2e24d579` | fix638 | アイコン・画像 | `v292Dfix638BackfillOff` `v292Dfix638LockOff` `v292Dfix638Off` |
 | 309 | fix640 | `v292Dfix640-cast-evidence-ledger.js` | i309 | `b927d749` | 20260913-f640pga1 | NPC・キャラ状態 | `v292Dfix640Off` `v292Dfix640PgOff` `v292Dfix640PgOn` `v292Dfix783Off` |
 | 310 | fix641 | `v292Dfix641-cast-auto-register.js` | i310 | `e301921a` | 20260926-sp20 | NPC・キャラ状態 | `v292Dfix641Live` `v292Dfix641Off` `v292Dfix765Off` `v292DmeOff` |
@@ -1461,7 +1462,7 @@
 | 321 | fix792 | `v292Dfix792-referent-resolution.js` | i321 | `c11974cd` | 20260929-ac15 | 記憶 | `v292Dfix670On` `v292Dfix792Off` `v292Dfix907Off` |
 | 322 | fix793 | `v292Dfix793-memory-canonical.js` | i322 | `6ce684c6` | 20260930-ac25 | 認証・アカウント | `v292Dfix793Off` `v292Dfix793On` `v292Dfix904Off` `v292Dfix915Off` |
 | 323 | fix804 | `v292Dfix804-memory-preserve.js` | i323 | `ad1a7ea3` | 20260928-ac13 | 記憶 | `v292Dfix793Off` `v292Dfix793On` `v292Dfix804Off` |
-| 324 | fix740 | `v292Dfix740-cap-telemetry.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i324。ファイルは残る） | `a328e139` | v292Dfix740 | NPC・キャラ状態 | `v292Dfix740Off` |
+| 324 | fix740 | `v292Dfix740-cap-telemetry.js` | 読み込み停止（CLEANUP2 C2b・GitHub `05da4aa`。元の読込 i324。ファイルは 2026-11-16 の `9427839` で削除） | `a328e139` | v292Dfix740 | NPC・キャラ状態 | `v292Dfix740Off` |
 | 325 | fix741 | `v292Dfix741-severity-lane.js` | i325 | `bbc576e3` | v292Dfix741 | NPC・キャラ状態 | `v292Dfix741Off` |
 | 326 | fix742 | `v292Dfix742-physical-bridge.js` | i326 | `5c13f1ec` | v292Dfix742 | NPC・キャラ状態 | `v292Dfix742Off` |
 | 327 | fix797 | `v292Dfix797-layer2-contradiction.js` | i327 | `346c7119` | 20261025-bundle50-e65d-d | NPC・キャラ状態 | `v292Dfix797N1P2Off` `v292Dfix797N1P2On` `v292Dfix797Off` `v292Dfix797On` |
@@ -1472,7 +1473,7 @@
 | 332 | fixJR1 | `v292DfixJR1-journal-retire.js` | i332 h34 | `af07f42a` | 20261021-bundle36-a | 削除・墓標 | `v292DfixJR1Off` |
 | 333 | fix758 | `v292Dfix758-cloud-save-pending.js` | i333 | `7f34f1b1` | 20261024-bundle44-b | 保存・同期 | `v292Dfix758Off` `v292Dfix758bOff` `v292Dfix758cOff` |
 | 334 | fix844 | `v292Dfix844-provisional-handle-prompt-semantics.js` | i334 | `408757bf` | 20260912-fix844v22 | 記憶 | `v292Dfix844Off` `v292Dfix844On` |
-| 335 | fix845 | `v292Dfix845-selfnaming-shadow-observer.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i335。ファイルは残る） | `a6298d05` | 20260913-f845ss1 | 保存・同期 | `v292Dfix783Off` `v292Dfix845Off` |
+| 335 | fix845 | `v292Dfix845-selfnaming-shadow-observer.js` | 読み込み停止（CLEANUP1 C1・GitHub `4dcd38c`。元の読込 i335。ファイルは 2026-11-16 の `9427839` で削除） | `a6298d05` | 20260913-f845ss1 | 保存・同期 | `v292Dfix783Off` `v292Dfix845Off` |
 | 336 | fix850 | `v292Dfix850-turn-local-physical.js` | i336 | `ef77ced1` | 20261214-f414fix1 | NPC・キャラ状態 | `v292Dfix850Off` `v292Dfix850On` `v292Dfix929Off` `v292Dfix930Off` `v292DfixF333aOff` `v292DfixF333bOff` `v292DfixF850NAMEOff` |
 | 337 | fix851 | `v292Dfix851-posture-directive.js` | i337 | `22543ee2` | 20261001-ac33 | NPC・キャラ状態 | `v292Dfix851Off` `v292Dfix851On` `v292Dfix936Off` `v292DrrOff` |
 | 338 | fix852 | `v292Dfix852-mental-capability.js` | i338 | `dbd6fffe` | 20261001-ac33 | NPC・キャラ状態 | `v292Dfix852Off` `v292Dfix852On` `v292Dfix936Off` `v292DrrOff` |
@@ -1486,7 +1487,7 @@
 | 346 | fg3-artpreset | `v292Dfg3-artpreset.js` | i346 | `5c575d27` | 20261021-bundle37-a | アイコン・画像 | `v292Dfg3Off` `v292DfixB37fOff` |
 | 347 | fix886 | `v292Dfix886-public-anon-client.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i347。ファイルは残る） | `0d4b103e` | 20260921-sp16r | 認証・アカウント | `v292Dfix837Off` `v292Dfix841Off` `v292Dfix886Off` `v292Dfix886TurnOff` |
 | 348 | fix890 | `v292Dfix890-anon-gate-yield.js` | 読み込み停止（CLEANUP2 C2a・GitHub `05da4aa`。元の読込 i348。ファイルは残る） | `f832fbfc` | 20260920-sp14j | 認証・アカウント |  |
-| 349 | fix970 | `v292Dfix970-state-intake-shadow.js` | i349 ※読み込み停止（2026-11-15・CLEANUP3） | `66ae0ba2` | 20261019-bundle31-a | NPC・キャラ状態 | `v292Dfix970Off` `v292Dfix970On` |
+| 349 | fix970 | `v292Dfix970-state-intake-shadow.js` | i349 ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `66ae0ba2` | 20261019-bundle31-a | NPC・キャラ状態 | `v292Dfix970Off` `v292Dfix970On` |
 | 350 | fixUI1 | `v292DfixUI1-subtract.js` | i350 | `f1abc3e3` | 20261025-bundle54-ui1-a | UI・画面 | `v292DfixUI1AuxOff` `v292DfixUI1DlgOff` `v292DfixUI1LabelOff` `v292DfixUI1MigOff` |
 | 351 | fix642 | `v292Dfix642-delete-readback.js` | h29 | `e6a4102d` | 20260927-ac1 | 削除・墓標 | `v292Dfix642Off` |
 | 352 | fix710 | `v292Dfix710-home-delete-autoresume.js` | h31 | `38dc93b4` | 20261020-bundle34-a | 削除・墓標 | `v292Dfix708Off` `v292Dfix710Off` |
@@ -1524,8 +1525,8 @@
 | 374 | fixFLW5 | `v292DfixFLW5-home-noop-save.js` | i361（最後） | `c3679050` | 20261101-bundle83-flow-c | 保存・同期 | `v292DfixFLW5Off` `v292Dfix527NoopHomeSaveOff` `v292DfixOrgOff` |
 | 375 | fixIMGSAFE | `v292DfixIMGSAFE-core.js` | i16（86 の番号。home では読まない） | `fb23cf9e` | 20261102-bundle89-r1920-b | アイコン・画像 | `v292DfixIMGSAFEOff` |
 | 376 | fixNDI1 | `v292DfixNDI1-no-direct-image.js` | i1 h1（91-b の番号。両方で最初） | `54dadff9` | 20261103-bundle91-b | アイコン・画像 | （kill なし） |
-| 377 | fixEDLOG | `v292DfixEDLOG-narr-edit-log.js` | SFLTap の直後（92-a。home では読まない） ※読み込み停止（2026-11-15・CLEANUP3） | `4cb1ed47` | 20261103-bundle92-a | 話者・会話ログ | `v292DfixEDLogOn`（既定 OFF）`v292DfixEDLogOff` |
-| 378 | fixICF80 | `v292DfixICF80-record.js` | ICF の直後（92-a。home では読まない） ※読み込み停止（2026-11-15・CLEANUP3） | `592a85ca` | 20261103-bundle92-a | アイコン・画像 | `v292DfixICF80On`（既定 OFF）`v292DfixICF80Off` |
+| 377 | fixEDLOG | `v292DfixEDLOG-narr-edit-log.js` | SFLTap の直後（92-a。home では読まない） ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `4cb1ed47` | 20261103-bundle92-a | 話者・会話ログ | `v292DfixEDLogOn`（既定 OFF）`v292DfixEDLogOff` |
+| 378 | fixICF80 | `v292DfixICF80-record.js` | ICF の直後（92-a。home では読まない） ※読み込み停止（2026-11-15・CLEANUP3。ファイルは 2026-11-16 の `9427839` で削除） | `592a85ca` | 20261103-bundle92-a | アイコン・画像 | `v292DfixICF80On`（既定 OFF）`v292DfixICF80Off` |
 | 379 | fixMIDICON | `v292DfixMIDICON-auto-icon.js` | SETAV1 の直後（93-a。home では読まない） | `882fd0ad` | 20261122-vaultgate2r2 | アイコン・画像 | `v292DfixMIDICONOff` `v292DfixMIDICONrosOff` `v292DfixMIDICONregOff` `v292DfixVICON1Off`（Vault・MXVAULT1） |
 | 380 | fixISO1 | `v292DfixISO1-local-only-foreign-hide.js` | index：fix893 の直後／home：iso2 の後・fix889 の前（93-d） | `0f1ff245` | 20261107-iso1e | Vault・ユーザー分離 | `v292DfixISO1Off` |
 | 381 | fixSETUI1 | `v292DfixSETUI1-settings-layout.js` | index の最後（FLW5 の後・93-g。home では読まない） | `3892c38f` | 20261108-bundle93-g | UI・画面 | `v292DfixSETUI1Off` |
@@ -1740,9 +1741,9 @@
 | 591 | OPN1（SPKQ1 r5・幕開けだけ、根拠の無い主人公の札を ??? に。新しいファイルなし） | `v292DfixSPKQ1-speaker-unknown.js`・`tests/opn1_browser.mjs` | 幕開け（▶ 物語を始める）の 1 ターン目だけ | SPKQ1・SPKCHK1・fix620（呼び出しは既存） | **20261206-opn1**（全員 ON） | OPENTAG1 の後も、幕開けの冒頭で AI が札を付け忘れ、台詞が主人公のカードになる回が残った（実 AI 9 回中 2 回）。GPT #OPEN1-2 B′: 幕開けの自動の入力（G.startScene の文面）・その物語の 1 ターン目・AI の札が無い台詞（bare-inferred／harvest）・いまの札が主人公・その台詞より前の本文（地の文も台詞も）と直後の 1 文に主人公の名前（姓名・姓・名）が 1 度も無い → ???。主人公の発話の根拠（P1・P2・P5）・AI の札・人手の訂正・手で入れた STORY・通常のターン・過去のターンには掛けない。別の人へは付け替えない。??? になった後は既存の決まりのまま（読み込み直しで、直後に「と声を上げたのは X だった」のような既存の後置の根拠があれば X になる。主人公には戻らない）。Local: opn1_browser 6/6・全体リグ（偽 AI）で 確定時 ???／6 秒後も同じ／読み込み直し後も主人公に戻らない／2 ターン目の STORY は不変 | `v292DfixOPN1Off` |
 | 592 | CONT2 W2・r9（**試験専用・既定 OFF**・ファイル追加なし） | `v292DfixLEAN1-lean-sys.js`・`tests/cont2_r5.cjs` | 続けている動作の控え（頼み）の送り方 | CONT2 r7／r8 | 20261206-cont2t | **既定 OFF（鍵なしの送信は r8 と 1 バイトも同じ＝HEAD と作業版の送信本文の sha が一致）**。12-05 の裁定で残った「重傷で実行不能になった頼みの動作まで続く」（水守町 132〜135: 足首を挟まれた後も「支えていた右手は離れず」）の比較用。W2（鍵 `v292DfixCONT2W2On`）: r7 の「主人公がやめさせるまで続く・驚いて手が止まるのは一瞬だけ」を「完了・中止・実行不能になるまで続く。体や状況が変わったら物理的に続けられるかを判断する」に言い換える（決まり・頼みの行・今回の指示の後ろの一文の 3 か所を置き換え）。r9（鍵 `v292DfixCONT2r9On`）: 入力の同じ文か本人の状態に「挟まれ・気絶・骨が折れ…」があるとき、その人の頼みを「いまの体では続けられない」と送り、続けさせる一文に入れない（GPT #CONT2R9-1: 語の一覧は補助。まず W2）。どちらも控えの保存・読み取りは変えない。**結果（12-06・実 AI 17 回）: 今の文面（r8）で無理な継続は再現せず、W2 に差なし → W2・r9 とも不採用。既定 OFF のまま、次のコード整理で外す候補（GPT #CONT2R9-2・CONT2 は CLOSED）** | 試験の鍵 `v292DfixCONT2W2On`・`v292DfixCONT2r9On`／kill `v292DfixCONT2W2Off`・`v292DfixCONT2r9Off` |
 | 593 | LORECAP1（世界観メモを届ける上限 400 → 2000 字。新しいファイルなし） | `v292DfixLORE1-world-lore.js`・`v292Dfix873-scenario-creator.js`・`tests/lorecap1.test.mjs` | 世界観メモ（scene.lore）を毎ターン届ける量・作成画面の案内 | LORE1（fix 386） | 20261206-lorecap1 | **全員 ON**（kill `v292DfixLORE1CapOff`＝上限 400 に戻る・前の版と送信がバイト一致）。Owner の実プレイ（12-06）: シナリオに書いた七不思議の一覧に無い話を AI が幕開けで作った。実測（本番のページ・同じシナリオの試験物語・送信を遮断して読んだ）: lore 1,254 字のうち届いていたのは先頭 2 段落（約 290 字）だけ＝LORE1 の上限 400 字。地名・建物・七不思議・異形・町の謎は system にも user にも 0。直し: 送る上限を 2000 コードポイントに（切り方は同じ＝上限内の最後の文の終わり）。400 字以下の lore は送信が変わらない。GM 専用の除外・見出しの〔〕化・fix459 の境界検査・Vault・keeper prio1 は変えていない。作成画面の「全体 N / 400 文字」も同じ数に（表示だけ）。**仕様として残る差**: MEM3 r10 が記憶の圧縮へ渡す範囲（`capText()` 引数なし）と、fix823 の「AI が世界観のつづきを足す」上限は 400 のまま。Local（rig・偽 AI・合成のシナリオ）: lore 627 字で HEAD と「新版＋kill」は 12 送信バイト一致／151 字で HEAD と新版はバイト一致／627 字・1,991 字で差は【世界設定・参照データ】の中だけ・standalone=true・ページエラー 0。tests/lorecap1 14 検査。GPT #LORECAP1-1 条件付き GO（実 AI の比較は出荷後・Owner のプレイを止めない。2000 も暫定）。 |
-| 594 | A2REC1（**試験専用・既定 OFF**・新しいファイルなし） | `v292DfixLEAN1-lean-sys.js` | A2 方式（本文の AI はタグを書かず、記録は読み取りだけ）の記録の不足への最小の手当て。GPT #FUN1-17〜20（#FUN1-20 GO_WITH_FIXES：既定 OFF・kill 付きで出荷可・鍵 ON の実プレイは別の許可・Owner 試用は NOT_YET） | LEAN1・WOUNDFILL1・SPKFILL1 | 20261210-a2rec1 | 既定 OFF（ON: `v292DfixA2REC1On='1'`／kill `v292DfixA2REC1Off='1'`）。ON のとき: ①読み取りの呼び出しに本文用の stop を引き継がない ②傷の文面に 1 文（部位＋損傷の種類・推測しない・痛み／接触／音だけでは書かない）③けがの語の規則（「骨」1 字をやめ骨折・骨がずれ等・ひび・砕、明示的な変形の語を足す。「曲が」単独は無し）④傷の更新（同じ部位〔左右まで一致〕で種類が重いときだけ置き換え・はっきり別の部位は「／」で足す・3 つ 60 字まで・左右不明／複数部位／分からないときは何もしない・治癒は扱わない）⑤読み取りが「なし」と答えた、行全体が「」だけの台詞を `<say who="???">` で包む（返事が無い・欠けた回は包まない）⑥診断（`__v292DfixLEAN1.a2rec.stats()`・保存しない）。実測（生成 0・実の読み取りの返事 55 本の再生）: 2 回後に傷が残る 0/8→7/8・けがの無い人物への傷 2→0・名前の無い存在の声が登録人物 8/8→1/8・鍵なし／kill は元と一致。既知の不足: 曖昧な言い方の骨折の取りこぼし・決められない台詞への過剰確定（台帳 2852〜2858）。**r3（20261210-a2rec1b）**: 同じ部位と確定でき新しい傷の種類がはっきりしていれば、記録の傷の種類が分からないとき（「足首のねじれ」）も置き換える／左右が片方だけ分からないときは何もしない（kAmb）／読み取りが who="あなた"「主人公」と書いた行は登録された主人公の名前に直す（分からなければ捨てる）。**r4（同）**: 読み取りの返事が不完全（呼び出しの失敗・不正な JSON・返事なし／空・finish_reason が stop 以外・state も話者の答えも 0・短くて閉じた state が無い）な回は、答えの無い行全体の台詞のうち、前後の文に「名前が／は … 話す動詞」が無いものを ??? にする（合成: 誤り 7→2・正しい推定の一部も ??? に）。GPT #FUN1-22 GO_WITH_FIXES（台帳 2862〜2863） |
+| 594 | A2REC1（出荷時は試験専用・既定 OFF。**今は手直し版〔A2〕の回では鍵なしで働く**〔`a2On()` が `a2sOn()` を見る〕・新しいファイルなし） | `v292DfixLEAN1-lean-sys.js` | A2 方式（本文の AI はタグを書かず、記録は読み取りだけ）の記録の不足への最小の手当て。GPT #FUN1-17〜20（#FUN1-20 GO_WITH_FIXES。**出荷当時（12-10）の条件**：既定 OFF・kill 付きで出荷可・鍵 ON の実プレイは別の許可・Owner 試用は NOT_YET） | LEAN1・WOUNDFILL1・SPKFILL1 | 20261210-a2rec1 | 出荷当時（12-10）は既定 OFF（ON: `v292DfixA2REC1On='1'`／kill `v292DfixA2REC1Off='1'`）。ON のとき: ①読み取りの呼び出しに本文用の stop を引き継がない ②傷の文面に 1 文（部位＋損傷の種類・推測しない・痛み／接触／音だけでは書かない）③けがの語の規則（「骨」1 字をやめ骨折・骨がずれ等・ひび・砕、明示的な変形の語を足す。「曲が」単独は無し）④傷の更新（同じ部位〔左右まで一致〕で種類が重いときだけ置き換え・はっきり別の部位は「／」で足す・3 つ 60 字まで・左右不明／複数部位／分からないときは何もしない・治癒は扱わない）⑤読み取りが「なし」と答えた、行全体が「」だけの台詞を `<say who="???">` で包む（返事が無い・欠けた回は包まない）⑥診断（`__v292DfixLEAN1.a2rec.stats()`・保存しない）。実測（生成 0・実の読み取りの返事 55 本の再生）: 2 回後に傷が残る 0/8→7/8・けがの無い人物への傷 2→0・名前の無い存在の声が登録人物 8/8→1/8・鍵なし／kill は元と一致。既知の不足: 曖昧な言い方の骨折の取りこぼし・決められない台詞への過剰確定（台帳 2852〜2858）。**r3（20261210-a2rec1b）**: 同じ部位と確定でき新しい傷の種類がはっきりしていれば、記録の傷の種類が分からないとき（「足首のねじれ」）も置き換える／左右が片方だけ分からないときは何もしない（kAmb）／読み取りが who="あなた"「主人公」と書いた行は登録された主人公の名前に直す（分からなければ捨てる）。**r4（同）**: 読み取りの返事が不完全（呼び出しの失敗・不正な JSON・返事なし／空・finish_reason が stop 以外・state も話者の答えも 0・短くて閉じた state が無い）な回は、答えの無い行全体の台詞のうち、前後の文に「名前が／は … 話す動詞」が無いものを ??? にする（合成: 誤り 7→2・正しい推定の一部も ??? に）。GPT #FUN1-22 GO_WITH_FIXES（台帳 2862〜2863） |
 | 595 | VOICE1（**試験専用・既定 OFF**・新しいファイルなし） | `v292Dfix458-dash-post.js` | 叫びの頭の棒線「——っ」が fix458 で「、っ」になる（GPT #FUN1-18 Q5・#FUN1-20） | fix458 | 20261210-a2rec1 | 既定 OFF（ON: `v292Dfix458VoiceOn='1'`／kill `v292Dfix458VoiceOff='1'`）。ON のとき、台詞の中（「」の内側・会話ログの台詞）で棒線のすぐ後ろが っ／ッ／！ なら変えない・数えない。ほかの置き換えは同じ。鍵なしは元と同じ（9 例で確認） |
-| 596 | fixA2SEND1（**Owner 試験専用・既定 OFF**） | `v292DfixA2SEND1-a2-send.js`（新規）＋ `v292DfixLEAN1-lean-sys.js`・`v292Dfix825-scenario-ui.js`・`v292Dfix819-story-instantiator.js` | A2 方式（本文の AI はタグを書かず二人称の素の文章・記録は LEAN1 の読み取り）を、試験の鍵なしで物語ごとに使う（GPT #FUN1-23） | LEAN1・A2REC1・fix459・fix825・fix819・OWNERON1・fix893 | 20261210-a2send1 | index：LEAN1 の直後（fetch の外側）。有効なのは ①kill `v292DfixA2SEND1Off='1'` が無い ②物語の `scene.a2send===1` ③`__v292DfixOWNERON1.owner().on===true` かつ fix893 /auth/me の accountId（owner・active）が取れる ④物語の識別（`__chronicleDocumentStoryKey`／URL の story）が取れる のすべて。本文の送信を A2 の形（＜あなたの役割＞・【キャラ属性】【口調】【各キャラの現在の状態】・場面の種／掟／呼称の固定／長期記憶／世界設定／参考知識・直近の本文 8,000 字まで〔回の途中で切らない・最新の回は必ず入れ、それだけで長いときは送る写しの中だけ頭を削る（1 つ前の回の末尾 1,200 字分を残す）・保存は変えない〕・scene と cast は丸ごと（scene の a2send は渡さない）・それより前は【これより前の出来事（控え）】・0.7／0／0・900・stop `\n> `）に組み直す。組み立てに失敗したら送らずに失敗を返す（再試行しない・入力は残る）。送った時と返事の時で物語・アカウント ID・印・kill が違えば返事を使わない（A2SEND1_CONTEXT_CHANGED）。LEAN1 は A2SEND1 が有効な回だけ SPKFILL1・WOUNDFILL1・A2REC1 を ON・追記と反応の注入を OFF とみなす。Owner のアカウント（fix893 /auth/me が owner・active）だけ、シナリオから始める直前に「文章の書き方：いつもの／手直し版（試験）」を 1 回聞き、fix819 が新しい物語の scene に `a2send:1` を入れる（途中で変えない）。診断 `__v292DfixA2SEND1.stats()`。GPT #FUN1-23〜25（GO_WITH_FIXES）。箱の実測: 10 回の送信が試験 A2G（鍵 11 個）とバイト一致・保存も一致／旗なし・kill・一般ユーザーは 370b5d9 とバイト一致／PC→クラウドで印が届く（D1）。Owner の試用は、出荷後の実 AI 3〜5 回と iPhone での受け取りの確認の後 |
+| 596 | fixA2SEND1（出荷時は Owner 試験専用・既定 OFF。**今は Owner のアカウントの全物語で有効**＝#619・#620。知人へ広げる鍵は #641） | `v292DfixA2SEND1-a2-send.js`（新規）＋ `v292DfixLEAN1-lean-sys.js`・`v292Dfix825-scenario-ui.js`・`v292Dfix819-story-instantiator.js` | A2 方式（本文の AI はタグを書かず二人称の素の文章・記録は LEAN1 の読み取り）を、試験の鍵なしで物語ごとに使う（GPT #FUN1-23） | LEAN1・A2REC1・fix459・fix825・fix819・OWNERON1・fix893 | 20261210-a2send1 | index：LEAN1 の直後（fetch の外側）。出荷当時（12-10）に有効だったのは（今は #620 により、②の印が無くても Owner の全物語で有効） ①kill `v292DfixA2SEND1Off='1'` が無い ②物語の `scene.a2send===1` ③`__v292DfixOWNERON1.owner().on===true` かつ fix893 /auth/me の accountId（owner・active）が取れる ④物語の識別（`__chronicleDocumentStoryKey`／URL の story）が取れる のすべて。本文の送信を A2 の形（＜あなたの役割＞・【キャラ属性】【口調】【各キャラの現在の状態】・場面の種／掟／呼称の固定／長期記憶／世界設定／参考知識・直近の本文 8,000 字まで〔回の途中で切らない・最新の回は必ず入れ、それだけで長いときは送る写しの中だけ頭を削る（1 つ前の回の末尾 1,200 字分を残す）・保存は変えない〕・scene と cast は丸ごと（scene の a2send は渡さない）・それより前は【これより前の出来事（控え）】・0.7／0／0・900・stop `\n> `）に組み直す。組み立てに失敗したら送らずに失敗を返す（再試行しない・入力は残る）。送った時と返事の時で物語・アカウント ID・印・kill が違えば返事を使わない（A2SEND1_CONTEXT_CHANGED）。LEAN1 は A2SEND1 が有効な回だけ SPKFILL1・WOUNDFILL1・A2REC1 を ON・追記と反応の注入を OFF とみなす。Owner のアカウント（fix893 /auth/me が owner・active）だけ、出荷当時は、シナリオから始める直前に「文章の書き方：いつもの／手直し版（試験）」を 1 回聞き（今は #619 により聞かない）、fix819 が新しい物語の scene に `a2send:1` を入れる（途中で変えない）。診断 `__v292DfixA2SEND1.stats()`。GPT #FUN1-23〜25（GO_WITH_FIXES）。箱の実測: 10 回の送信が試験 A2G（鍵 11 個）とバイト一致・保存も一致／旗なし・kill・一般ユーザーは 370b5d9 とバイト一致／PC→クラウドで印が届く（D1）。出荷当時の予定：Owner の試用は、出荷後の実 AI 3〜5 回と iPhone での受け取りの確認の後 |
 | 597 | PUNCT1（A2SEND1 の中・**手直し版の物語だけ**・kill `v292DfixPUNCT1Off='1'`） | `v292DfixA2SEND1-a2-send.js`（ver a2send1-20261211d） | 長いプレイで読点が増え続ける（100 ターン試験で 100 字あたり 6→25）。原因＝直近の本文の癖のまね（T100 の比較 15 本: 送る写しをならす 0/3 崩れ・直近を減らす 2/3） | A2SEND1 | 20261211-punct1 | 送る写しの中だけ、崩れた段落（1 行 40 字以上・読点 100 字あたり 12 以上・助詞の前や 1〜2 字ごとの読点が 3 以上）で、「」の外の 6 字未満の区切りの読点を外す（接続の語の後・漢字やカタカナを並べた語の間は残す）。役割の文に「読点は意味の切れ目にだけ打ちます。単語の途中や助詞の前では区切りません。」。保存された本文・会話ログ・状態は変えない。限定 QA: 100 ターンの実データで T1–20 は 0/20 変化・崩れた T41–100 は 100 字あたり 19〜25→4〜7・自然な文 3 例は不変・kill で両方止まる・箱で保存 10/10 一致・旗なし／一般／kill は本番と一致。GPT #FUN1-27 GO_WITH_FIXES。診断 stats().smoothed |
 | 598 | SPKU1（LEAN1 の記録係・**手直し版の物語だけ**・kill `v292DfixSPKU1Off='1'`） | `v292DfixLEAN1-lean-sys.js` | A2 では本文に話者の印が無く、未登録の存在（幽霊・用務員）が記録係から見えず、その台詞が登録人物に付いた（100 ターン試験で 20 枚） | LEAN1・fix298・fix307 | 20261211-spku1 | 記録係の system に、準登録（fix298）とロスター（fix307）の呼び名のうちその回の本文に出るもの（名前の表の人は姓名・姓・名の集合で除く）を「名前の表とは別の、登録されていない人・本文での呼び方」として渡し、「名前の表の人の名前を名前の表に無い者の台詞に当てない」1 文を足す。自動登録・自動統合はしない。再生 Eval（14 回×2）: 未登録→登録人物 25→6・正しい 73→83・書かない 0→10。呼び名が本文に出ない回（T91・T92）は既知の限界（GPT #FUN1-28 Q3）。診断 `__v292DfixLEAN1.spku.stats()` |
 | 599 | 464NS（fix464・SPKQ1・**手直し版の物語だけ**・kill `v292Dfix464NsOff='1'`） | `v292Dfix464-say-promote.js`・`v292DfixSPKQ1-speaker-unknown.js` | 黒板のチョークの文字など、書かれた文字の「」が人物の台詞カードになった（100 ターン試験 T21） | fix464・SPKQ1・A2SEND1 | 20261211-spku1 | 「」が 14 字以内で句読点や……が無く、直前の地の文（40 字）に書かれた文字を示す語があり話す語が無いとき、fix464 は話者に昇格させず、SPKQ1 は隣の主語で札を付けない（'???'）。100 ターンの実データ 305「」で該当 10（書かれた文字 8・幽霊の声 2）・普通の台詞 0。箱で T21 の実文を再生:「いそいで」美優→???・ほかのカードは不変。GPT #FUN1-28 Q2 |
@@ -1814,7 +1815,18 @@
 | `v292Dfix89-convlog-cleanup.js` | index.html でコメントアウト → 2026-11-15 の CLEANUP3 でコメントの行も外した（4455 行目付近） | `d8e0b580` | **本番に実体が無い**。手元の配信物の写しは中身が HTML（本番の「無いパスにも index を返す」動作を、2026-10-15 の本番の写し取りで保存してしまったもの） |
 | `worker_r4_prod.js` | どこからも読まれない（コメントの中で行番号として言及されるだけ） | `b6f9b3ab` | 旧 Worker のソースの写し。**本番では配信されていない**（2026-11-01 の本番確認で、無いパスと同じ index の応答だった）。手元の配信物の写しにだけ入っている。GPT #127-QO：次の Pages の束で消す。92-a で消そうとしたが、環境の権限で GitHub の削除が拒否された（台帳 2236）。**93-c のコミット `9ef9cd0` の追跡ファイルには無い**（クローンで確認。いつ・どの出荷で消えたかは台帳の 2232〜2250 の抜粋では未確認） |
 
-- **読み込みを止めた 32 本**（CLEANUP1・CLEANUP2。2026-11-11）：ファイルは GitHub に残っているが、`index.html` が読み込まない＝本番で動いていない。付録 A に「読み込み停止」と書いた行のまま残してあり、一覧と理由は §2.12。
+### 付録 A の抜け（2026-12-22 の棚卸しで、`index.html` の `<script src>` と機械で照合して見つけた 4 本）
+
+どれも `index.html` だけが読む。sha と ?cb= は版 `20261222-w1hint1` の値。
+
+| ファイル | sha256先頭 | ?cb= | 役割 | スイッチ |
+|---|---|---|---|---|
+| `v292DfixEVMEM1-event-memory.js` | `2912faaa` | 20261219-evmem1r43 | 出来事の記憶（この文書の冒頭の EVMEM1 の項） | 既定 OFF・Owner の試用専用。鍵は冒頭の項 |
+| `v292DfixHEROACT1-hero-act-shadow.js` | `503cfb88` | 20261122-acct1r3-allona | 入力に無い主人公の発話・行動を数えるだけ（11-16・`faed897`） | 付録 C の fixHEROACT1 |
+| `v292DfixMEMSTATE1-longmem-state.js` | `c413bc5f` | 20261122-memstate1 | 長期記憶に残る「未経験」などの古い状態を、作り直しのときに書き換えさせ、経験の記録がある人物の古い節を落とす（11-22・`727b987`） | 既定 ON（長期記憶が渡る人だけ）・kill `v292DfixMEMSTATE1Off`。冒頭のコメントの「出荷しない」は古い |
+| `v292DfixSPKNEW1-speaker-new.js` | `548dcecd` | 20261122-spknew1 | 登録の一覧に無い人物の台詞の札を、呼び名で書かせる言い換え（11-22・`727b987`・試験） | 既定 OFF・`v292DfixSPKNEW1On`・kill `v292DfixSPKNEW1Off` |
+
+- **読み込みを止めた 32 本**（CLEANUP1・CLEANUP2。2026-11-11）：`index.html` が読み込まない＝本番で動いていない。ファイルも 29 本は 2026-11-16 の DELETE2 で削除済み（§2.12）。付録 A に「読み込み停止」と書いた行のまま残してあり、一覧と理由は §2.12。
 - このほか：`scripts.txt`（345 行の古い読込一覧。**現行の読込順ではない**）は本番で実際に配信されている（GitHub のルートにもある）。削除予定（近日、単独のコミットで消す）。`_PROVENANCE.txt` は手元の写しにだけあり、本番では配信されていない。どちらも HTML・JS・Worker から参照されていない。
 - 手元の配信物の写し（`pages_full.zip`）は、2026-10-15 に本番をブラウザで取得して組み直した木（prod5、348 本）を土台にしている。上の HTML の写し 6 本・旧 Worker の写し・`_PROVENANCE.txt` はその時から入っている。出荷では変わったファイルだけを GitHub に上げるので、これらは GitHub にも本番にも無い。
 

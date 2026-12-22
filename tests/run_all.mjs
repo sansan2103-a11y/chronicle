@@ -5,11 +5,14 @@
 // exit code: 0 = all PASS, 1 = at least one FAIL, 2 = bad usage.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync as spawnSync0 } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { orderProblems } from './gateorder1.test.mjs';
+import { recorder, judge } from './registry1.test.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const { spawn: spawnSync, ran } = recorder(spawnSync0, here);   // every start of a file in tests/ is recorded (name and exit code)
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
 const site = path.resolve(args.find(a => !a.startsWith('--')) || path.join(here, '..'));
@@ -51,7 +54,8 @@ for (const [p, list] of Object.entries(pages)) {
   check(`${p}: no file loaded twice`, dup.length === 0, dup.join(', '));
   const html = files.filter(f => fs.existsSync(path.join(site, f)) && /^\s*<(!doctype|html)/i.test(fs.readFileSync(path.join(site, f), 'utf8').slice(0, 200)));
   check(`${p}: no loaded .js is actually HTML (SPA-fallback copy)`, html.length === 0, html.join(', '));
-  check(`${p}: the Vault send gate is the first script`, files[0] === 'v292Dvault2-sendgate.js', files[0]);
+  const gp = orderProblems(read(p));
+  check(`${p}: only the two listed parts (STORYOBS1, NDI1) are read before the Vault send gate`, gp.length === 0, gp.join(', '));
 }
 
 // ---------- 2. version label consistency (version.txt == BUILT in index.html == home build label) ----------
@@ -528,12 +532,29 @@ try {
   check('RECUR1: fixture runs in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+// ---------- GATEORDER1 (2026-12-22): nothing that runs before the Vault send gate sends anything by itself ----------
+// ---------- LORECAP1 / OPENTAG1: unit tests that existed but were not run from here ----------
+for (const [f, mark, name] of [
+  ['gateorder1.test.mjs', /^OK gateorder1/m, 'GATEORDER1: the parts and inline scripts before the Vault send gate send nothing at load, in their timers or on page events; an added part, another host or a part that sends is caught'],
+  ['registry1.test.mjs', /^OK registry1/m, 'REGISTRY1: a test counts as run only when it was really started; a name in a comment, a syntax check, a failing or a cut-off start do not pass'],
+  ['lorecap1.test.mjs', /^OK lorecap1/m, 'LORECAP1: its own unit test passes'],
+  ['opentag1.test.mjs', /^OK opentag1/m, 'OPENTAG1: its own unit test passes']]) {
+  const t = spawnSync(process.execPath, [path.join(here, f), site], { encoding: 'utf8', timeout: 120000 }), o = String(t.stdout || '');
+  check(name, mark.test(o) && t.status === 0, (o.match(/^(FAIL|NG).*$/gm) || []).join(' | ').slice(0, 300) || String(t.stderr || '').slice(0, 200));
+}
+// ---------- the list of test files, compared with what was really started above; browser / Worker tests are named as NOT RUN (never counted as PASS) ----------
+const testFiles = fs.readdirSync(here).filter(f => /\.(mjs|cjs|js)$/.test(f) && f !== 'run_all.mjs').sort();
+const { notRun, leftOut, notOk } = judge(testFiles, ran);
+check('every unit test file in tests/ was really started from here', leftOut.length === 0, leftOut.join(', '));
+check('every started test file ended with exit code 0', notOk.length === 0, notOk.join(', '));
+
 // ---------- report ----------
 const fail = results.filter(r => !r.ok);
-const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, results };
+const summary = { site, version: ver, loaded_js: loaded.size, pass: results.length - fail.length, fail: fail.length, not_run: notRun, started: Object.fromEntries(ran), results };
 if (asJson) console.log(JSON.stringify(summary, null, 1));
 else {
   for (const r of results) console.log((r.ok ? 'PASS ' : 'FAIL ') + r.name + (r.detail && !r.ok ? '  -> ' + r.detail : ''));
+  console.log(`\nNOT RUN here: ${notRun.length} (need a browser or a Worker copy; run them on their own): ${notRun.join(', ')}`);
   console.log(`\n${summary.pass} PASS / ${summary.fail} FAIL  (version ${ver}, ${loaded.size} loaded .js)`);
 }
 process.exit(fail.length ? 1 : 0);

@@ -150,7 +150,9 @@ const evAuto = X => { const o = JSON.parse(X.S.data.get(LOGK) || 'null'); return
 // ===================== EVCOOL1 (2026-12-20): a story the server check turned down goes to the back of the line for a while =====================
 const K = 'v292DfixSTORE1b-device-free.js';
 const NEW = Object.assign({}, SHIP0);                                                       // the patched file as it would ship (all accounts ON, 1 story per run)
-const OLD = Object.assign({}, SHIP0, { [K]: execSync('git show HEAD:' + K, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 }) });   // the file in production today
+const BEFORE = 'b0aad630efda2c20d490b6737bc359947bd7ab29';   // the last commit before EVCOOL1 shipped (eaade55). Fixed on purpose: HEAD becomes the changed file as soon as it is committed
+const OLD = Object.assign({}, SHIP0, { [K]: execSync('git show ' + BEFORE + ':' + K, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 }) });
+A(!OLD[K].includes('EVCOOL1'), 'the baseline is the file without EVCOOL1');
 A(NEW[K] !== OLD[K] && NEW[K].includes('EVCOOL1'), 'the working copy carries the EVCOOL1 change');
 // a story with no turn at all (made from a scenario and never played): device and server agree, the server holds a body with 0 turns
 function zero(id, name, age) { const s = story(id, name, { age }); const body = JSON.parse(s.keys['chr6_slot_' + id]); body.turns = []; s.keys['chr6_slot_' + id] = JSON.stringify(body);
