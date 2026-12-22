@@ -13,7 +13,7 @@
   'use strict';
   var G = (typeof window !== 'undefined') ? window : globalThis;
   if (G.__v292DfixHOLDNOTE2) return;
-  var VER = 'holdnote2-20261116-a', KILL = 'v292DfixHOLDNOTE2Off', ID = 'holdnote2';
+  var VER = 'holdnote2-20261222-onenote1', KILL = 'v292DfixHOLDNOTE2Off', ID = 'holdnote2';
   var TEXT = {
     missing: 'この物語をクラウドで読めませんでした（見つからないか、今は開けない状態です）。この画面ではクラウドへ保存しません。ログインしているアカウントを確かめてください。',
     drift: 'この物語のクラウド側の状態が、この画面の想定と一致しません。食い違ったまま上書きしないよう、この画面ではクラウドへ保存しません。ページを開き直すと、状態の確認からやり直します。',
@@ -40,7 +40,7 @@
     var s = document.createElement('span'); s.style.cssText = 'flex:1 1 auto;min-width:0;white-space:normal;word-break:break-word'; s.textContent = TEXT[kind];
     var x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', '閉じる');
     x.style.cssText = 'flex:none;background:none;color:#cba;border:0;cursor:pointer;font-size:16px;line-height:1;padding:4px 6px;min-width:32px;min-height:32px';
-    x.onclick = function () { remove('dismissed'); };
+    x.onclick = function () { remove('dismissed'); try { if (G.localStorage.getItem('v292DfixONENOTE1Off') !== '1' && G.__v292Dfix758 && typeof G.__v292Dfix758._tick === 'function') G.__v292Dfix758._tick(); } catch (eT) {} };   /* ★ONENOTE1 */
     n.appendChild(s); n.appendChild(x); place(n);
     (document.body || document.documentElement).appendChild(n);
     timer = setInterval(function () { try { var cur = $(ID); if (!cur) { clearInterval(timer); timer = null; return; } place(cur); } catch (e) {} }, 1000);
@@ -56,6 +56,7 @@
       if (shown[kind]) { st.repeat++; return false; }
       if (typeof document === 'undefined' || !document.createElement) return false;
       shown[kind] = true; show(kind); st.shown++; st.lastKind = kind;
+      try { if (G.localStorage.getItem('v292DfixONENOTE1Off') !== '1' && G.__v292Dfix758 && typeof G.__v292Dfix758._tick === 'function') G.__v292Dfix758._tick(); } catch (eT) {}   /* ★ONENOTE1: 待機の表示をすぐ下げる（表示だけ・kill v292DfixONENOTE1Off の内側） */
       return true;
     } catch (e) { st.err++; return false; }
   }

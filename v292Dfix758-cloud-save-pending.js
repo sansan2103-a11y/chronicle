@@ -61,6 +61,49 @@
         || k === 'C_GETSTORY_FAIL'
         || k === 'CANONICAL_WRITE_UNSETTLED';
     }
+    /* ★ONENOTE1（GPT #COWORK-3202 S5・表示だけ・kill: v292DfixONENOTE1Off='1' を毎回読む）
+     *   反対のことを同時に言わない: 「クラウドへの保存が停止しています…ページを開き直してください」（HOLDNOTE1）や状態ごとの停止の知らせ
+     *   （HOLDNOTE2）が**実際に画面に出ている**間は、この部品の表示（待っています…再読み込みを避けてください／まだ同期していない変更があります）を重ねない。
+     *   ・「出ている」= DOM につながっていて、display:none・visibility:hidden でなく、大きさがある（非表示のまま残った要素は数えない）。
+     *   ・その知らせを ✕ で閉じた後も、保存が確認されるまでは「再読み込みを避けてください」を出さない（このページでは保存が止まっているので逆の案内になる）。
+     *     かわりに既存の文「この端末に、クラウドへまだ同期していない変更があります（安全のため自動では送っていません）。」を出す（未保存の事実は残す）。
+     *     ログインの失敗（401／403）の文はそのまま。差分バナー・「このままローカル」の通知が出ている間は今までどおり何も重ねない。
+     *   ・保存が確認された（OK の記録が停止の後に来た）ら、今までどおりの表示に戻る。
+     *   通信 0・storage 書込 0・保存の判断・journal・marker に触らない。kill 中はこの節の分岐をどれも通らない（前の版と同じ表示）。
+     *   r2（GPT #COWORK-3214 S1-1／S1-2・表示だけ）:
+     *   ・停止の知らせを見た時刻を 2 つ持つ: holdFirstT ＝ 今回の知らせが出始めた時刻（知らせが見えない見張りを 1 回でも挟めば、次に見えたときが
+     *     新しい出始め）、holdSeenT ＝ 知らせが最後に見えていた時刻。初回の時刻をページの終わりまで持ち越さない。
+     *       知らせが最後に見えた後に保存の成功 → 今までどおりの表示に戻る。
+     *       知らせが出始めてから保存の成功が 1 回も無い → 止まっている: 下の「✕ の後」の表示。
+     *       知らせが出ている間に保存の成功があり（知らせだけが残っていた）、その後は成功が無い → 保存の失敗・応答待ちの記録があるときだけ
+     *         下の「✕ の後」の表示（「再読み込みを避けてください」に戻さない）。記録が無ければ今までどおりの表示。
+     *   ・✕ の後に何を出すかは、端末の印（fix781 の marker・読むだけ）で決める:
+     *       印が CLEAN 以外（端末が先に進んでいる）→「まだ同期していない変更があります」（今までどおり）
+     *       印が CLEAN（端末 ＝ 最後に確認した正本）  → 何も出さない（待つものが無い。「再読み込みを避けてください」も出さない）
+     *       印が読めない（無い・壊れている・部品が無い）→「未同期」と断定しない。保存の失敗・応答待ちの記録があるときだけ、既存の文
+     *         「クラウドに保存できたか確認できていません…」を出す。記録も無ければ、この節は何も出さない（前の版と同じ流れ）。
+     *   ・fix758c の表示（少し遅れて出る）が、停止の知らせの上に重ならないようにする（知らせが出ている間は出さない）。 */
+    var holdSeenT = null, holdFirstT = null, holdPoll = -2, oneStats = { hides: 0, closed: 0, noGround: 0 };
+    function oneGround() {   /* 'AHEAD'（未同期の根拠あり）/ 'CLEAN' / null（根拠を読めない） */
+      try {
+        var G1 = window.__v292Dfix781, m1 = (G1 && typeof G1.marker === 'function') ? G1.marker() : null;
+        if (!m1 || typeof m1.state !== 'string' || !m1.state) return null;
+        return m1.state === 'CLEAN' ? 'CLEAN' : 'AHEAD';
+      } catch (e) { return null; }
+    }
+    function oneNoteOff() { try { return localStorage.getItem('v292DfixONENOTE1Off') === '1'; } catch (e) { return false; } }
+    function reallyShown(el) {
+      try {
+        if (!el || !el.isConnected) return false;
+        var cs = (typeof window.getComputedStyle === 'function') ? window.getComputedStyle(el) : null;
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+        var r = el.getBoundingClientRect();
+        return !!(r && r.width > 0 && r.height > 0);
+      } catch (e) { return false; }
+    }
+    function holdNoteShown() {
+      try { return reallyShown(document.getElementById('holdnote1')) || reallyShown(document.getElementById('holdnote2')); } catch (e) { return false; }
+    }
     function isAuthKind(k) { return AUTH_KIND_RE.test(String(k || '')); }
     var B_OFF = false;
     try { B_OFF = (localStorage.getItem('v292Dfix758bOff') === '1'); } catch (e) { B_OFF = false; }
@@ -185,7 +228,7 @@
             var key = r.s + '|' + r.why + '|' + gen0;
             if (heldKey !== key) { heldKey = key; heldSince = Date.now(); }
             if (Date.now() - heldSince < HELD_MS) return;
-            if (divergedBannerShown() || keepLocalShown()) { if (heldShown) { heldShown = false; hide(); } return; }
+            if (divergedBannerShown() || keepLocalShown() || (!oneNoteOff() && holdNoteShown())) { if (heldShown) { heldShown = false; hide(); } return; }   /* ★ONENOTE1 r2: 停止の知らせが出ている間は重ねない */
             setState(r.s, r.why); heldShown = true; heldStory = String(c.j.storyId);
             showText(r.s === 'UNCONFIRMED' ? MSG_UNCONF : MSG_AHEAD);
           } catch (e2) {}
@@ -269,6 +312,23 @@
           && (lastOkT == null || lastOkT < lastFailT);
 
         if (divergedBannerShown()) { if (!C_OFF) setState('DIVERGED_NOTICE'); heldShown = false; hide(); return; }   /* ★fix758b */
+        /* ★ONENOTE1 */
+        if (!oneNoteOff()) {
+          if (holdNoteShown()) { if (holdPoll !== polls - 1) holdFirstT = now; holdPoll = polls; holdSeenT = now; oneStats.hides++; if (!C_OFF) setState('HOLD_NOTICE'); heldShown = false; hide(); return; }
+          if (holdSeenT != null && (lastOkT == null || lastOkT <= holdSeenT) && !(pendingByFail && isAuthKind(lastFailKind))
+              && (lastOkT == null || lastOkT <= holdFirstT || pendingByMark || pendingByFail)) {
+            var g1 = oneGround();
+            if (g1 === 'CLEAN') { if (!C_OFF) setState('CONFIRMED_SAVED', 'MARKER_CLEAN'); heldShown = false; hide(); return; }
+            if (g1 === 'AHEAD' || pendingByMark || pendingByFail) {
+              if (keepLocalShown()) { if (!C_OFF) setState('KEEP_LOCAL_NOTICE'); heldShown = false; hide(); return; }
+              heldShown = false;
+              if (g1 === 'AHEAD') { oneStats.closed++; if (!C_OFF) setState('LOCAL_AHEAD_HELD', 'HOLD_NOTE_CLOSED'); showText(MSG_AHEAD); }
+              else { oneStats.noGround++; if (!C_OFF) setState('UNCONFIRMED', 'HOLD_NOTE_CLOSED_NO_MARKER'); showText(MSG_UNCONF); }
+              return;
+            }
+          }
+        }
+        if (C_OFF) restoreBaseStyle();   /* ★ONENOTE1: fix758c を止めている端末でも、上の表示の見た目を次の表示へ持ち越さない（上の表示を出していなければ何もしない） */
         if (pendingByMark || pendingByFail) { if (!C_OFF) { setState('UNCONFIRMED', pendingByFail ? ('FAIL:' + lastFailKind) : 'ACK_PENDING'); restoreBaseStyle(); } heldShown = false; show(pendingByFail && isAuthKind(lastFailKind)); return; }
         /* ★fix758c: 既存の表示が何も無い時だけ、送れずに止まっている journal を見る */
         if (!C_OFF) {
@@ -310,6 +370,7 @@
           saveState: C_OFF ? 'OFF' : saveState,   /* ★fix758c read-only: CONFIRMED_SAVED / UNCONFIRMED / LOCAL_AHEAD_HELD / NONE / DIVERGED_NOTICE / KEEP_LOCAL_NOTICE */
           saveWhy: saveWhy,
           heldShown: heldShown,
+          oneNote: { off: oneNoteOff(), holdSeen: holdSeenT != null, hides: oneStats.hides, closed: oneStats.closed, noGround: oneStats.noGround },   /* ★ONENOTE1 read-only */
           text: (function () { try { var el = findBanner(); return el && el.style.display !== 'none' ? String(el.textContent || '') : null; } catch (e) { return null; } })()
         };
       },

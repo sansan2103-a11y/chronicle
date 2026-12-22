@@ -24,7 +24,7 @@
   'use strict';
   var G = (typeof window !== 'undefined') ? window : globalThis;
   if (G.__v292DfixHOLDNOTE1) return;
-  var VER = 'holdnote1-20261115-r2', KILL = 'v292DfixHOLDNOTE1Off', ID = 'holdnote1', ERR_ID = 'errnote1';
+  var VER = 'holdnote1-20261222-onenote1', KILL = 'v292DfixHOLDNOTE1Off', ID = 'holdnote1', ERR_ID = 'errnote1';
   var T_NOTE = 'クラウドへの保存が停止しています。現在の画面では自動で再開できません。端末への保存を確認したうえで、ページを開き直してください。';
   var st = { calls: 0, shown: 0, killed: 0, repeat: 0, dismissed: 0, err: 0, kinds: {}, codes: {}, lastKind: null };
   var once = false, timer = null;
@@ -47,7 +47,7 @@
     s.textContent = textOf(kind);
     var x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', '閉じる');
     x.style.cssText = 'flex:none;background:none;color:#cba;border:0;cursor:pointer;font-size:16px;line-height:1;padding:4px 6px;min-width:32px;min-height:32px';
-    x.onclick = function () { remove('dismissed'); };
+    x.onclick = function () { remove('dismissed'); try { if (G.localStorage.getItem('v292DfixONENOTE1Off') !== '1' && G.__v292Dfix758 && typeof G.__v292Dfix758._tick === 'function') G.__v292Dfix758._tick(); } catch (eT) {} };   /* ★ONENOTE1 */
     n.appendChild(s); n.appendChild(x); place(n);
     (document.body || document.documentElement).appendChild(n);
     /* 表示中だけ、入力欄・ERRNOTE1 の高さに合わせて置き直す（通信・保存なし）。✕ で止まる */
@@ -65,6 +65,7 @@
       if (once) { st.repeat++; return false; }
       if (typeof document === 'undefined' || !document.createElement) return false;
       once = true; show(k); st.shown++; st.lastKind = k;
+      try { if (G.localStorage.getItem('v292DfixONENOTE1Off') !== '1' && G.__v292Dfix758 && typeof G.__v292Dfix758._tick === 'function') G.__v292Dfix758._tick(); } catch (eT) {}   /* ★ONENOTE1: 待機の表示をすぐ下げる（表示だけ・kill v292DfixONENOTE1Off の内側） */
       return true;
     } catch (e) { st.err++; return false; }
   }

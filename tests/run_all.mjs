@@ -546,6 +546,8 @@ for (const [f, mark, name] of [
   ['a4instr1.test.mjs', /^OK a4instr1/m, 'A4INSTR1: the extra instructions reach the request of an A2 story once, in their own section, the last of the settings; their text is never taken for a memory section, setting cards, a GM-only card or an input line, and no real section is removed; blank, the kills and the switch of the instructions leave the request as before; a duplicate is left out only when the same whole text really stays in the request'],
   // ---------- TURNKEEP1 (2026-12-22, GPT #COWORK-3187 A2): an arrived reply is not thrown away by the save-order gates ----------
   ['turnkeep1.test.mjs', /^PASS TURNKEEP1/m, 'TURNKEEP1: an arrived reply refused by a save-order gate is kept in memory and confirmed once by the same gate; dropped with a reason when the account, story or turns changed; nothing stored; the kill = as before'],
+  // ---------- ONENOTE1 (2026-12-22, GPT #COWORK-3202 S5): one save notice at a time ----------
+  ['onenote1.test.mjs', /^PASS ONENOTE1/m, 'ONENOTE1: the stop note and the waiting banner are never shown together; after the note is closed the banner does not say "avoid reloading" and the unsaved fact stays; a hidden note element does not count; a confirmed save clears it; no storage write, no request; the kill = as before; #3214: a second stop after a save is handled like the first, no marker = no "not synced" claim'],
   ['lorecap1.test.mjs', /^OK lorecap1/m, 'LORECAP1: its own unit test passes'],
   ['opentag1.test.mjs', /^OK opentag1/m, 'OPENTAG1: its own unit test passes']]) {
   const t = spawnSync(process.execPath, [path.join(here, f), site], { encoding: 'utf8', timeout: 120000 }), o = String(t.stdout || '');
