@@ -36,7 +36,7 @@
   var f926={ commits:0, bases:0, sameLenOverwriteOk:0, sameLenWithoutRollback:0, postCommitDrift:0, log:[], viol:[] };
   var rolledBackSinceCommit=false;
   function pushLog(a,x){ a.push(x); if(a.length>80) a.shift(); }
-  function prune(L){ Object.keys(snaps).forEach(function(k){ if(L-(+k)>25 || (+k)>L){ delete snaps[k]; delete meta[k]; delete refs[k]; } }); }
+  function prune(L){ Object.keys(snaps).forEach(function(k){ if(L-(+k)>25 || (+k)>L){ delete snaps[k]; delete meta[k]; delete refs[k]; delete own[k]; } }); }
   /* ★SNAP1（2026-11-26・既定 ON・kill v292DfixSNAP1Off）: 「開き直した後の取り消し・やり直しで、キャラの状態が戻らない」（fix926 の KNOWN_RESIDUAL = UNDO_AFTER_RELOAD_NO_SNAPSHOT）。
      実測（2026-11-26 試験_CMD）: ページを読み直した後のやり直し・取り消しで、捨てた回の状態（からだ・こころ・本能）が次の送信にそのまま入った。
      Owner の実プレイ（iPhone・ホームに戻って開き直す）でも、取り違えた展開の状態が残り続けて、生成し直しても同じ方向へ引っ張られる原因になり得る。
@@ -53,11 +53,38 @@
   function snap1Chain(L){ try{ var s0=getS(); if(!s0 || !Array.isArray(s0.turns) || s0.turns.length<L) return null; var a=[String(L)]; for(var i=L-1;i>=0 && i>=L-3;i--) a.push(String(turnId(s0.turns[i]))); return h32(a.join('|')); }catch(e){ return null; } }
   function snap1Sweep(){ try{ if(!snap1On()) return; var ac=snap1Acct(); if(!ac) return; var pre='v292DfixSNAP1_', mine=pre+ac+'_', del=[]; for(var i=0;i<sessionStorage.length;i++){ var k=sessionStorage.key(i); if(k && k.indexOf(pre)===0 && k.indexOf(mine)!==0) del.push(k); } del.forEach(function(k){ try{ sessionStorage.removeItem(k); snap1.swept=(snap1.swept||0)+1; }catch(e2){} }); }catch(e){} }
   var snap1={ saved:0, loaded:0, miss:0, tidMismatch:0, tooBig:0, err:0 };
-  function snap1Save(){
+  /* ★SNAP1FOLLOW1（2026-12-22・GPT #COWORK-3197 J4・#COWORK-3203 T2・既定 ON・kill v292DfixSNAP1FOLLOW1Off='1' → 前の動き）:
+     実測: 過去のターンの本文の頭（400 字まで）や入力を直してからページを読み直すと、控えの目印（その長さの最後のターンの 入力＋本文の頭）が
+     直す前のままなので、読み直した後の取り消し・やり直しで控えが使われず、取り消したターンの状態（けが・居場所など）が残った。
+     直し: 控えを撮った（または照合して読み込んだ）ときの直近 3 ターンの turn オブジェクトと、そのときの持ち主（アカウント＋物語）を覚えておき（own）、
+     同じ持ち主のまま、今の履歴の同じ位置に **同じオブジェクトのまま** あるときだけ（＝同じ履歴の上で中身だけが直された）、控えの目印を今の中身に合わせて書き直す。
+     見るのは目印 2 つ（最後のターン tid・直近 3 ターンの連なり cid）の両方（#COWORK-3221 J2: 4 ターン目だけを直すと、6 ターン時点の控えは連なりだけが変わる）。どちらも変わっていなければ何も書かない。
+     入力を照合から外すことはしない。別のオブジェクト（生成し直し・別の版の読み込み・別の履歴）には追従しない＝目印は前に書いた値のままにし、今までどおり使われない。
+     持ち主が違う・確かめられない・隠した物語（snap1Key が空）では何も書かない（J3）。
+     追従するのは、ページを離れる・隠れるとき（pagehide / visibilitychange）と、入力の編集（INPEDIT1）が保存できたとき。状態の控えの中身（snaps）は変えない。 */
+  function follow1On(){ try{ return localStorage.getItem('v292DfixSNAP1FOLLOW1Off')!=='1'; }catch(e){ return false; } }
+  var own={};    // turnCount -> { a:[その長さの最後のターン, 1 つ前, 2 つ前] の turn object（目印の連なり snap1Chain と同じ範囲）, k:持ち主 }
+  /* 持ち主 = このタブのセッションのアカウント ＋ 端末の「今の人」の印（別のタブで人が変わると先に変わる） ＋ 物語。確かめられなければ ''（追従しない） */
+  function snap1Owner(){ try{ var ac=snap1Acct(), sk=window.__chronicleDocumentStoryKey, m=JSON.parse(localStorage.getItem('v292Dfix837_sess')||'null'); return (ac && sk) ? ac+'|'+(m&&m.sid==='cookie'?String(m.acct||''):'')+'|'+String(sk) : ''; }catch(e){ return ''; } }
+  function ownOf(L){ try{ var s0=getS(), a=[]; if(!s0 || !Array.isArray(s0.turns) || s0.turns.length<L) return null; for(var i=L-1;i>=0 && i>=L-3;i--) a.push(s0.turns[i]); if(meta[L]) meta[L].cid=snap1Chain(L); return { a:a, k:snap1Owner() }; }catch(e){ return null; } }
+  function ownMine(L){ return !!(own[L] && own[L].k && own[L].k===snap1Owner()); }
+  function ownSame(L){ try{ var a=own[L]&&own[L].a, s0=getS(), n=0; if(!a || !ownMine(L) || !s0 || !Array.isArray(s0.turns) || s0.turns.length<L) return false; for(var i=L-1;i>=0 && i>=L-3;i--){ if(!a[n] || a[n]!==s0.turns[i]) return false; n++; } return n===a.length; }catch(e){ return false; } }
+  function snap1Follow(why){
+    try{
+      if(!follow1On() || !snap1On() || off() || off926() || !snap1Key()) return 0;
+      var s0=getS(), L=curLen(), n=0; if(!s0 || L<0 || s0.inFlight) return 0;
+      [L, L-1, L-2].forEach(function(x){ if(x>0 && snaps[x] && meta[x] && ownSame(x)){ var t=turnId(s0.turns[x-1]), c=snap1Chain(x); if(c && (meta[x].tid!==t || meta[x].cid!==c)){ meta[x].tid=t; meta[x].cid=c; n++; } } });
+      if(n){ snap1.followed=(snap1.followed||0)+n; snap1Save(true); }
+      return n;
+    }catch(e){ snap1.err++; return 0; }
+  }
+  try{ window.addEventListener('pagehide', function(){ snap1Follow('pagehide'); }); document.addEventListener('visibilitychange', function(){ try{ if(document.visibilityState==='hidden') snap1Follow('hidden'); }catch(e){} }); }catch(e){}
+  /* fol（追従からの書き込み）: 同じ持ち主の控えだけを、前に決めた目印のまま書く（追従しなかった控えの連なりを、今の別の履歴に合わせて付け直さない）。確定のとき（fol なし）は前のまま */
+  function snap1Save(fol){
     try{
       if(!snap1On() || off() || off926()) return; var k=snap1Key(); if(!k) return;
       var L=curLen(); if(L<0) return; var o={ v:1, at:Date.now(), snaps:{} };
-      [L, L-1, L-2].forEach(function(x){ if(x>=0 && snaps[x] && meta[x]) o.snaps[x]={ s:snaps[x], tid:meta[x].tid||null, h:meta[x].hash||null, cid:snap1Chain(x) }; });
+      [L, L-1, L-2].forEach(function(x){ if(x>=0 && snaps[x] && meta[x] && (!fol || ownMine(x))){ if(!fol) meta[x].cid=snap1Chain(x); o.snaps[x]={ s:snaps[x], tid:meta[x].tid||null, h:meta[x].hash||null, cid:meta[x].cid }; } });
       var js=JSON.stringify(o); if(js.length>300000){ snap1.tooBig++; return; }
       sessionStorage.setItem(k, js); snap1.saved++;
     }catch(e){ snap1.err++; }
@@ -70,7 +97,7 @@
       var s0=getS(); if(!s0 || !Array.isArray(s0.turns) || s0.turns.length<L){ snap1.miss++; return false; }
       var cur=L>0 ? turnId(s0.turns[L-1]) : null;
       if((e.tid||null)!==cur || !e.cid || e.cid!==snap1Chain(L)){ snap1.tidMismatch++; return false; }   /* r2: 最後のターンの目印＋直近 3 ターンの連なりの両方が一致するときだけ */
-      snaps[L]=e.s; meta[L]={ kind:'persist', hash:e.h||null, tid:e.tid||null, t:Date.now() }; delete refs[L]; snap1.loaded++;
+      snaps[L]=e.s; meta[L]={ kind:'persist', hash:e.h||null, tid:e.tid||null, t:Date.now() }; delete refs[L]; own[L]=ownOf(L); snap1.loaded++;   /* ★SNAP1FOLLOW1: いま目印が合った＝この履歴の控え */
       return true;
     }catch(e2){ snap1.err++; return false; }
   }
@@ -83,7 +110,7 @@
       if(rolledBackSinceCommit) f926.sameLenOverwriteOk++;
       else { f926.sameLenWithoutRollback++; pushLog(f926.viol,{ kind:'SAME_LEN_OVERWRITE_WITHOUT_ROLLBACK', len:L, prevHash:prev.hash, hash:h, prevTid:prev.tid, tid:tid }); }
     }
-    snaps[L]=c; meta[L]={ kind:'commit', hash:h, tid:tid, t:Date.now() }; refs[L]=L>0?s.turns[L-1]:null;
+    snaps[L]=c; meta[L]={ kind:'commit', hash:h, tid:tid, t:Date.now() }; refs[L]=L>0?s.turns[L-1]:null; own[L]=ownOf(L);
     prune(L);
     rolledBackSinceCommit=false; f926.commits++;
     snap1Save();
@@ -95,7 +122,7 @@
     if(L<0 || !st || snaps[L]) return;
     var c=clone(st); if(!c) return;
     var s0=getS();
-    snaps[L]=c; meta[L]={ kind:'base', hash:h32(JSON.stringify(c)), tid:(s0&&L>0)?turnId(s0.turns[L-1]):null, t:Date.now() }; refs[L]=(s0&&L>0)?s0.turns[L-1]:null; f926.bases++;
+    snaps[L]=c; meta[L]={ kind:'base', hash:h32(JSON.stringify(c)), tid:(s0&&L>0)?turnId(s0.turns[L-1]):null, t:Date.now() }; refs[L]=(s0&&L>0)?s0.turns[L-1]:null; own[L]=ownOf(L); f926.bases++;
     pushLog(f926.log,{ ev:'base', why:why, len:L, idx:L, hash:meta[L].hash });
     try{ snap1Sweep(); if(L>0) snap1Load(L-1); snap1Save(); }catch(eS1){}
   }
@@ -140,7 +167,7 @@
         var m926=meta[L], s926=getS();
         if(m926 && s926 && Array.isArray(s926.turns) && L>0 && (L in refs) && refs[L]!==s926.turns[L-1]){
           f926.tidMismatch=(f926.tidMismatch||0)+1; pushLog(f926.viol,{ kind:'RESTORE_TID_MISMATCH', len:L, snapTid:m926.tid, curTid:turnId(s926.turns[L-1]) });
-          delete snaps[L]; delete meta[L]; delete refs[L];   /* 古い snapshot は捨てる（直後の post-rollback seed が現 turn で埋め直す） */
+          delete snaps[L]; delete meta[L]; delete refs[L]; delete own[L];   /* 古い snapshot は捨てる（直後の post-rollback seed が現 turn で埋め直す） */
           return false;
         }
       }catch(_t926){}
@@ -211,7 +238,7 @@
             var s2=getS();
             if(s2 && !s2.inFlight && Array.isArray(s2.turns)){
               var L2=s2.turns.length, st2=getStore();
-              if(L2>=0 && st2 && !snaps[L2]){ var c2=clone(st2); if(c2){ snaps[L2]=c2; meta[L2]={ kind:'seed', hash:h32(JSON.stringify(c2)), tid:L2>0?turnId(s2.turns[L2-1]):null, t:Date.now() }; refs[L2]=L2>0?s2.turns[L2-1]:null; f926.seeds=(f926.seeds||0)+1; pushLog(f926.log,{ ev:'seed-after-'+fn, len:L2, hash:meta[L2].hash }); } }
+              if(L2>=0 && st2 && !snaps[L2]){ var c2=clone(st2); if(c2){ snaps[L2]=c2; meta[L2]={ kind:'seed', hash:h32(JSON.stringify(c2)), tid:L2>0?turnId(s2.turns[L2-1]):null, t:Date.now() }; refs[L2]=L2>0?s2.turns[L2-1]:null; own[L2]=ownOf(L2); f926.seeds=(f926.seeds||0)+1; pushLog(f926.log,{ ev:'seed-after-'+fn, len:L2, hash:meta[L2].hash }); } }
             }
           }
         }catch(_s926){}
@@ -238,7 +265,7 @@
   }
   (function w(){ w._n=(w._n||0)+1; if(wrap()) return; if(w._n>120) return; setTimeout(w,500); })();
 
-  window.__v292Dfix302api={ snaps:snaps, restoreTo:restoreTo, curLen:curLen, snap1:function(){ var o={ on:snap1On(), key:!!snap1Key(), acct:!!snap1Acct(), hidden:snap1Hidden() }; for(var k in snap1) o[k]=snap1[k]; return o; },
+  window.__v292Dfix302api={ snaps:snaps, restoreTo:restoreTo, curLen:curLen, snap1Follow:snap1Follow, snap1:function(){ var o={ on:snap1On(), follow:follow1On(), key:!!snap1Key(), acct:!!snap1Acct(), hidden:snap1Hidden() }; for(var k in snap1) o[k]=snap1[k]; return o; },
     /* ★fix926 assertion 面（read-only 診断） */
     f926:{ meta:meta, stats:f926, off:off926,
       verify:function(){ var L=curLen(), st=getStore(), m=meta[L]; var h=st ? h32(JSON.stringify(st)) : null; return { len:L, storeHash:h, snapHash:m ? m.hash : null, kind:m ? m.kind : null, eq:!!m && m.hash===h }; } } };

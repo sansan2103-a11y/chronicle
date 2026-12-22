@@ -549,6 +549,8 @@ for (const [f, mark, name] of [
   ['turnkeep1.test.mjs', /^PASS TURNKEEP1/m, 'TURNKEEP1: an arrived reply refused by a save-order gate is kept in memory and confirmed once by the same gate; dropped with a reason when the account, story or turns changed; nothing stored; the kill = as before'],
   // ---------- ONENOTE1 (2026-12-22, GPT #COWORK-3202 S5): one save notice at a time ----------
   ['onenote1.test.mjs', /^PASS ONENOTE1/m, 'ONENOTE1: the stop note and the waiting banner are never shown together; after the note is closed the banner does not say "avoid reloading" and the unsaved fact stays; a hidden note element does not count; a confirmed save clears it; no storage write, no request; the kill = as before; #3214: a second stop after a save is handled like the first, no marker = no "not synced" claim'],
+  ['inpedit1.test.mjs', /^OK inpedit1/m, 'INPEDIT1: editing a past input changes that text (and the hero card of a SAY turn, only when it is known to be the copy of the input) in one save and nothing else; off, kill, a lock, another account, a changed history, a kept reply, a refused or failed save write nothing'],
+  ['snap1follow1.test.mjs', /^OK snap1follow1/m, 'SNAP1FOLLOW1: after a past turn was edited (input or the head of the text) and the page reloaded, undo restores the state; a regenerated turn, another version, another story or account is never followed; kill and no edit are as before'],
   ['lorecap1.test.mjs', /^OK lorecap1/m, 'LORECAP1: its own unit test passes'],
   ['opentag1.test.mjs', /^OK opentag1/m, 'OPENTAG1: its own unit test passes']]) {
   const t = spawnSync(process.execPath, [path.join(here, f), site], { encoding: 'utf8', timeout: 120000 }), o = String(t.stdout || '');
