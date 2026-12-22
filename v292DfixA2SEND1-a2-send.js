@@ -1930,6 +1930,7 @@
         var err = new Error('A2SEND1_BUILD_FAILED: ' + st.last.why); err.a2send = true; return Promise.reject(err); }
       st.built++; st.last = { t: Date.now(), ok: true, info: b.info };
       diag(1);
+      try { var __B = G.__v292DfixBEAT1, __bb = (__B && typeof __B.after === 'function') ? __B.after(b.body, b.info, rwx) : null; if (typeof __bb === 'string' && __bb) b = { body: __bb, info: b.info }; } catch(_bt){}   /* ★BEAT1（試用専用・既定 OFF・FIX_INDEX 666）: 「続きを書く」の回だけ、user の末尾にメモを 1 つ。null なら今までと同じ body */
       var o2 = {}; for (var k in o) o2[k] = o[k]; o2.body = b.body;
       /* 送ってから返事が来るまで、同じ物語・同じ Owner・同じ印のままか（#FUN1-24 Q1）。変わっていたら返事を使わない */
       var k0 = docKey(), a0 = a2acct();
