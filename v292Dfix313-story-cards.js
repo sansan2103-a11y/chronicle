@@ -738,6 +738,11 @@
   window.__v292Dfix954={ version:VERSION954, last:function(){ return last954; }, presentNow:function(input, sys){ return presentR4c(input, sys); }, presentR4b:function(input){ return presentStrict(input); }, relProfileLimits:{ min:REL_PROF_MIN, max:REL_PROF_MAX }, carryWin:CARRY_WIN, presentR4:function(input){ return presentR4(input); }, isOff:f954off, nameForms:function(n){ return nameForms(n, getCards()); }, usedAsPerson:usedAsPerson,
     classifyStart:function(text, name){ return classifyStart(text, nameForms({ name:name }, [])); }, exactDedup:exactDedup, anchorLimits:{ min:ANCHOR_MIN, max:ANCHOR_MAX }, relMax:REL_MAX };
   window.__v292Dfix951={ version:VERSION951, lastSelection:function(){ return lastSel; }, select:select, isOff:f951off, isCanary:canary951, budget:budget, arm:armName, splitGm:splitGm, sections:sectionsOf, ruleEvidence:ruleEvidence, levelNames:LV_NAME };
+  // ★A4SET1（2026-12-22・GPT #COWORK-3199 N1）: 今回の組み立てで作った札の節（text）と、それをこの包みが実際に system へ足したか（added）の控え。
+  //   A2SEND1（手直し版の送信）が、利用者の文の中の同じ形の文と取り違えずに、本物の節だけを受け取るために読む。包みに入るたびに消すので、札の部品を止めた後・札が無い回に前の控えは残らない。
+  //   包みが二重のとき（外側は見出しがあるので足さない）は、内側が同じ文を足していれば added のまま。足す・足さないの判断と節の文は変えていない。
+  var lastBlk=null, blkDepth=0;
+  window.__v292Dfix951.lastBlock=function(){ return lastBlk ? { text:lastBlk.text, added:lastBlk.added } : null; };
   // 注入はfix309/300/304と同型のPlanner.build最外ラップで行う。
   // (Planner._extensionsは現行の送信経路で適用されないことを実機傍受で確認したため不採用。)
   function installBuild(){
@@ -747,8 +752,10 @@
       if(P.build._v292f313===true) return true; // 既に最外
       var inner=P.build.bind(P);
       var wrapped=function(){
-        var r=inner.apply(this,arguments);
-        try{ if(r&&typeof r.sys==='string'){ var b=buildBlockR4(arguments[1], r); if(b && r.sys.indexOf(MARK)<0) r.sys=r.sys+b; } }catch(e){}
+        if(blkDepth++===0) lastBlk=null;   // ★A4SET1: 前の組み立ての控えを残さない
+        var r; try{ r=inner.apply(this,arguments); } catch(e){ lastBlk=null; throw e; } finally{ blkDepth--; }   // 内側の組み立てが失敗したら控えを消し、例外はそのまま返す（包みが二重で、内側が足した後に間の部品が失敗したときも残さない）
+        try{ if(r&&typeof r.sys==='string'){ var b=buildBlockR4(arguments[1], r), add=!!(b && r.sys.indexOf(MARK)<0); if(add) r.sys=r.sys+b;
+            lastBlk = b ? { text:b, added:(add || !!(lastBlk && lastBlk.added===true && lastBlk.text===b)) } : null; } else lastBlk=null; }catch(e){ lastBlk=null; }
         return r;
       };
       try{ Object.keys(P.build).forEach(function(k){ wrapped[k]=P.build[k]; }) /* fix419c: 全プロパティ継承(9者相互ラップダンスの根治) */; }catch(e){}

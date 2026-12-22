@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261222-firstin1';
+  var VER = 'a2send1-20261222-a4set1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1784,13 +1784,50 @@
     } catch(ignore){}
     return hist;
   }
+  /* ★A4SET1（2026-12-22・GPT #COWORK-3187 A4・#3193 G1・#3194 A1・#3196 H1・既定 ON・まとめの kill localStorage v292DfixA4SETOff='1'＝前の動き）
+     利用者が書いた設定のうち、A2 の組み立てで落ちていた 3 つを、書いたとおりに 1 回だけ user へ渡す（世界のきまり → 設定カードは設定の並びの最後＝控え・直近の本文より前）。
+     ・設定カード: fix313／951／954 が今回の組み立てで作って system に足した節（__v292Dfix951.lastBlock()）を、そのまま使う（ここでは選び直さない・system の中から見出しで探さない）。
+       渡すのは、その節を fix313 が今回実際に足していて（added）、同じ全文が受け取った system にあり、扱いの文（A4_RULE・A4_GM。fix313 の RULE と同じ文）がそろっているときだけ。
+       利用者の文（追加指示・きまり・メモ・本文など）の中に、本物と同じ名前・同じ字数・同じ扱いの文の節があっても、それは使わない。確かめられないとき（選択器の停止・控えが無い・足していない・全文が無い）は渡さない。kill v292DfixA4CardsOff='1'
+     ・世界のきまり: scene.startRules（fix822 が有効なときだけ・毎回）。kill v292DfixA4RulesOff='1'
+     ・始まりの場面: scene.startCondition。物語がまだ 0 回のときだけ、【物語の出発点】の 1 行（fix822 と同じ条件）。kill v292DfixA4StartOff='1'
+     ・AI への追加指示（fix297）は渡さない（実 AI の比較で不合格・#3195）。この部品は追加指示だけの物語の送信を 1 バイトも変えない。
+     守ること: 空なら 1 バイトも足さない／切り詰めない／省くのは「欄の全文どうしが同じ」ときだけ（一部が同じ・空白や改行が違うときは両方残す）／保存・送信先・Vault・所属の判定には触れない。
+     文を変えるのは 2 つだけ: 8 本以上の「―」は 7 本に（控えの差し込みと入力の読み取りの目印）。行頭の「> 」は「＞ 」に（プレイヤーの入力の行の印）。 */
+  var A4_RULE = '・下の設定は物語の内部資料。地の文・セリフで説明として書き写さず、人物の言動・物・場の様子ににじませる。', A4_GM = '・「GM専用」の項目は語り手（あなた）だけが知る裏設定。展開の筋道と伏線の整合のためだけに使う。地の文・セリフ・NPCの独白で直接明かさない。プレイヤーが手がかりを積み上げる前に真相を言い当てる描写をしない。手がかりは一度に一つ、物・痕跡・言い淀みで間接的に示す。';
+  st.a4 = { cards: 0, rules: 0, start: 0, dup: 0, cardsNoSel: 0, cardsNoMatch: 0, err: 0, chars: 0 };
+  function a4On(k){ return ls('v292DfixA4SETOff') !== '1' && ls('v292DfixA4' + k + 'Off') !== '1'; }
+  function a4Nl(t){ return String(t == null ? '' : t).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, ''); }
+  function a4Safe(t){ return a4Nl(t).replace(/―{8,}/g, '―――――――').replace(/^> /gm, '＞ '); }
+  /* 欄の全文 f が、渡る文 have の中に 1 つの欄として（前後が行の切れ目で）入っていて、t がその全文と同じときだけ true */
+  function a4Same(t, f, have){ f = a4Nl(f); return !!f && a4Nl(t) === f && ('\n' + have + '\n').indexOf('\n' + f + '\n') >= 0; }
+  function a4Cards(sys){ var F = G.__v292Dfix951, blk = null;
+    try { if (F && typeof F.isCanary === 'function' && F.isCanary() === true && typeof F.isOff === 'function' && F.isOff() === false && typeof F.lastBlock === 'function') blk = F.lastBlock(); } catch(e){ blk = null; }
+    var M = '【設定カード（常に効く確定設定・事典。参照用。本文に説明書きを混ぜない）】\n';
+    if (!blk || blk.added !== true || typeof blk.text !== 'string'){ if (sys.indexOf(M) >= 0) st.a4.cardsNoSel++; return ''; }
+    var t = blk.text.replace(/^\s+|\s+$/g, ''), H = M + A4_RULE + '\n', p = H.length, gm = t.substr(p, A4_GM.length + 1) === A4_GM + '\n'; if (gm) p += A4_GM.length + 1;
+    if (t.lastIndexOf(H, 0) !== 0 || t.charAt(p) !== '■' || (!gm && t.indexOf('\n■ GM専用：') >= 0) || ('\n' + sys + '\n').indexOf('\n' + t + '\n') < 0){ st.a4.cardsNoMatch++; return ''; }
+    return a4Safe(t); }
+  /* keep: ほかの節として渡る文（世界観メモ・記憶メモ。同じ欄の二重を避ける照合だけに使う） */
+  function a4Blocks(sys, S, keep){ var out = [], sc = (S && S.scene) || {}, add = function(k, head, t, tail){ out.push(head + t + (tail || '')); st.a4[k]++; };
+    var dup = function(t){ return a4Same(t, sc.lore, keep) || a4Same(t, sc.memoryNote, keep); };
+    if (a4On('Rules')) { try { var R = G.__v292Dfix822; if (R && typeof R.rulesText === 'function' && R.rulesText()){ var rules = a4Safe(sc.startRules); if (rules && dup(rules)) st.a4.dup++; else if (rules) add('rules', '【世界のきまり】作者が定めた、この物語全体で守る約束。地の文で説明せず、言動と展開に反映する。これが作者用のきまりであることを NPC の知識にしない。本文だけを根拠に NPC へ新しい知識を与えない。\n', rules); } } catch(e){ st.a4.err++; } }
+    if (a4On('Cards')) { try { var c = a4Cards(a4Bare(sys)); if (c) add('cards', '', c); } catch(e){ st.a4.err++; } }
+    st.a4.chars = out.join('').length; return out; }
+  /* 利用者の文を、元の部品が足した形のまま sys の写しから外す（ちょうど一致するときだけ）。
+     きまり・始まりの場面: 別に丸ごと渡すので、節を拾う前に外す（文の中の行頭の【…】を sections() が別の節と読み違えない。渡さないときは外さない）。
+     追加指示: 渡さないので、節を拾う写しからは外さない（今の送信を変えない）。カードを探す写しからだけ外す。 */
+  function a4Cut(sys, f){ try { var t = typeof f === 'function' ? String(f() || '').replace(/^\s+|\s+$/g, '') : '', i = t ? sys.indexOf(t) : -1; if (i >= 0) sys = sys.slice(0, i) + sys.slice(i + t.length); } catch(e){ st.a4.err++; } return sys; }
+  function a4Strip(sys){ var F = G.__v292Dfix822 || {}; if (a4On('Rules')) sys = a4Cut(sys, F.rulesText); if (a4On('Start')) sys = a4Cut(sys, F.condText); return sys; }
+  function a4Bare(sys){ var F = G.__v292Dfix822 || {}; return a4Cut(a4Cut(a4Cut(sys, F.rulesText), F.condText), G.__v292AiInstr && G.__v292AiInstr.block); }
+  function a4Start(S){ if (!a4On('Start')) return ''; try { var R = G.__v292Dfix822; if (!(R && typeof R.condText === 'function' && R.condText())) return ''; var t = a4Safe(S && S.scene && S.scene.startCondition); if (!t) return ''; st.a4.start++; return '始まりの場面（この状況から始める）: ' + t + '\n'; } catch(e){ st.a4.err++; return ''; } }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
     var cut = usr.indexOf('\n\n━━━'), js = cut >= 0 ? usr.slice(0, cut) : usr, uTail = cut >= 0 ? usr.slice(cut) : '';
     var uo = null; try { uo = JSON.parse(js); } catch(e){ uo = null; }
     var sec = { attr: '', tone: '', stSec: '', keep: [], seen: [], kn: [] };
-    sections(sys, sec); sections(uTail, sec);
+    var a4Sys = a4Strip(sys); sections(a4Sys, sec); sections(uTail, sec);   /* ★A4SET1 */
     if (sec.stSec) sec.stSec = staleStrip(sec.stSec);   /* ★A2STALE1: A2 の写しの中だけ・外すものが無ければ同じ文字列 */
     if (!sec.attr){ var mw = /【whoに使う名前】[^\n]*?書く：([^。\n]+)。/.exec(sys); if (mw) sec.attr = '【キャラ属性】\n' + mw[1].split('／').map(function(n){ return '・' + n.replace(/^\s+|\s+$/g, ''); }).join('\n'); }
     var castTxt = '', sceneTxt = '', hero = '', names = [], seen = {};
@@ -1854,10 +1891,12 @@
       total+=hist.length-beforeManual.length; }
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
+    if (!turns.length) sceneTxt += a4Start(S);   /* ★A4SET1 */
+    var a4 = a4Blocks(a4Sys, S, sec.keep.join('\n'));   /* ★A4SET1 */
     if (hfOn()) st.hf.role++;
     var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
     var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
-      + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
+      + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + (a4.length ? a4.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
       + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。' + firstIn(inp, il))   /* ★A2FIRSTIN1 */
       + ((rwx && rwx.length) ? '\n\n' + rwx.join('\n') : '');   /* ★A2RW1: 拾った指示を「> 入力」の直後に 1 段だけ（無ければ 1 バイトも足さない） */
     j.messages = [{ role: 'system', content: SYS }, { role: 'user', content: USR }];
