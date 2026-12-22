@@ -742,6 +742,14 @@
   //   A2SEND1（手直し版の送信）が、利用者の文の中の同じ形の文と取り違えずに、本物の節だけを受け取るために読む。包みに入るたびに消すので、札の部品を止めた後・札が無い回に前の控えは残らない。
   //   包みが二重のとき（外側は見出しがあるので足さない）は、内側が同じ文を足していれば added のまま。足す・足さないの判断と節の文は変えていない。
   var lastBlk=null, blkDepth=0;
+  // ★CARDMARK1（2026-12-22・GPT #COWORK-3194 A2②・既定 ON・kill localStorage v292DfixCARDMARK1Off='1'＝前の判定）: 札の節が「もう付いているか」の見分け方。
+  //   前は見出しの頭（【設定カード）が system のどこかにあれば付いているとみなしたので、利用者が追加指示・メモ・入力などにその語を書いた回は、本物の札が 1 枚も入らなかった。
+  //   この判定が要るのは、この包みが二重になったとき（内側がもう足している）だけ。そこで、この組み立てで内側の包みが実際に足した節（lastBlk）が system に残っているときだけ「付いている」とみなす。
+  //   利用者の文は見ない。節の文・選び方・足す位置は変えていない。
+  function hasCards(sys){
+    if(lsGet('v292DfixCARDMARK1Off')==='1') return sys.indexOf(MARK)>=0;
+    return !!(lastBlk && lastBlk.added===true && sys.indexOf(lastBlk.text)>=0);
+  }
   window.__v292Dfix951.lastBlock=function(){ return lastBlk ? { text:lastBlk.text, added:lastBlk.added } : null; };
   // 注入はfix309/300/304と同型のPlanner.build最外ラップで行う。
   // (Planner._extensionsは現行の送信経路で適用されないことを実機傍受で確認したため不採用。)
@@ -754,7 +762,7 @@
       var wrapped=function(){
         if(blkDepth++===0) lastBlk=null;   // ★A4SET1: 前の組み立ての控えを残さない
         var r; try{ r=inner.apply(this,arguments); } catch(e){ lastBlk=null; throw e; } finally{ blkDepth--; }   // 内側の組み立てが失敗したら控えを消し、例外はそのまま返す（包みが二重で、内側が足した後に間の部品が失敗したときも残さない）
-        try{ if(r&&typeof r.sys==='string'){ var b=buildBlockR4(arguments[1], r), add=!!(b && r.sys.indexOf(MARK)<0); if(add) r.sys=r.sys+b;
+        try{ if(r&&typeof r.sys==='string'){ var b=buildBlockR4(arguments[1], r), add=!!(b && !hasCards(r.sys)); if(add) r.sys=r.sys+b;
             lastBlk = b ? { text:b, added:(add || !!(lastBlk && lastBlk.added===true && lastBlk.text===b)) } : null; } else lastBlk=null; }catch(e){ lastBlk=null; }
         return r;
       };
