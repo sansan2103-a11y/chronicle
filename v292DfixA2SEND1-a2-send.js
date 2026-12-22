@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261217-twobeat1';
+  var VER = 'a2send1-20261222-firstin1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -247,6 +247,32 @@
   function t0On(){ return ls('v292DfixA2T0IN1Off') !== '1'; }
   var T0_RE = /^物語の幕開け。([\s\S]{1,60})の景色と空気を遠景から描き、ゆっくり[\s\S]{1,40}のいる場面へズームインする[（(]冒頭から[\s\S]{1,40}を出さなくてよい[）)](?:\n?台詞は最初の一言から必ず[\s\S]{0,40}で書く。)?$/;
   function t0Loc(t){ try { if (!t || t.inputType !== 'STORY') return null; var m = T0_RE.exec(String(t.playerText || '').replace(/^\s+|\s+$/g, '')); return m ? m[1] : null; } catch(e){ return null; } }
+  /* ★A2FIRSTIN1（2026-12-22・GPT #COWORK-3187 A3・#COWORK-3190 Q3・#COWORK-3193 F1〜F3・既定 ON・kill localStorage v292DfixA2FIRSTIN1Off='1'＝次の送信から前の動き〔0 ターン目の入力を送らない〕）
+     新しい物語の 1 回目（ターンが 0）では、固定の 1 文「この物語の始まりの場面を書いてください。」だけを送り、入力欄から送った DO／SAY／STORY が AI に届いていなかった（本番 2/2）。
+     → 固定の 1 文の後ろに、2 回目以降と同じ inLine の行を 1 回だけ足す。新しい指示文は足さない。保存・ターンが 1 以上の送信は 1 バイトも変えない。
+     足さないのは「物語を始める」の内部の演出の文だけ（#COWORK-3193 F2: 開始の例のボタンで選んだ文は本人の入力として足す）。
+     演出の文かどうかは、入力欄の文がどの操作で入ったかで決める（後の操作が優先。このページのメモリだけ・保存も送信もしない・kill と A2 の対象外では控えない）:
+       start ＝G.startScene が G.submit を呼ぶ瞬間の入力欄の文 → 足さない。失敗して入力欄に戻った文の送り直し・生成し直しも同じ。
+       typed ＝入力欄に人が書いた（isTrusted の input: キー・貼り付け・変換・音声入力）→ 足す。演出と同じ文でも、人が書いたなら足す。
+     操作の記録が無い文（開始の例・開き直した後の生成し直し・下書きや控えから戻った文）: startScene が作り得ない文なら足す。作り得る形（FI_FORM）なら、だれが入れたか分からないので足さない（form）。 */
+  function fiOn(){ return ls('v292DfixA2FIRSTIN1Off') !== '1'; }
+  function fiLive(){ return fiOn() && rwTurns() === 0 && active(true); }   /* 控えるのは、この直しが効く回だけ */
+  st.first = { hook: 0, sent: 0, start: 0, form: 0 };
+  var fiBy = {}, fiKeys = [], fiTyped = '';
+  var FI_FORM = /^物語の幕開け。[\s\S]*の景色と空気を遠景から描き、ゆっくり[\s\S]*のいる場面へズームインする[（(]冒頭から[\s\S]*を出さなくてよい[）)]/;
+  function fiKey(t){ return String(docKey()) + '|' + String(t == null ? '' : t).replace(/\s+/g, ''); }
+  function fiSet(t, by){ var k = fiKey(t); if (by !== 'typed' && k === fiTyped) fiTyped = ''; if (!fiBy[k]){ fiKeys.push(k); if (fiKeys.length > 12) delete fiBy[fiKeys.shift()]; } fiBy[k] = by; }
+  function firstIn(inp, il){ if (!il || !fiOn()) return ''; var k = fiKey(inp), by = k === fiTyped ? 'typed' : (fiBy[k] || (FI_FORM.test(inp) ? 'form' : ''));
+    if (by === 'start' || by === 'form'){ st.first[by]++; return ''; }
+    if (by === 'typed') fiSet(inp, by);   /* 生成し直すときのために残す */
+    st.first.sent++; return '\n\n' + il; }
+  function fiHook(){ try { var A = (0, eval)('typeof G!=="undefined"?G:null'); if (!A || typeof A.startScene !== 'function') return false; if (A.startScene.__a2first) return true;
+      var orig = A.startScene, w = function(){ var self = this || A, real = self.submit, taken = false; if (typeof real !== 'function' || !fiLive()) return orig.apply(this, arguments);
+        self.submit = function(){ self.submit = real; taken = true; try { fiSet(G.document.getElementById('inp').value, 'start'); } catch(e){} return real.apply(this, arguments); };   /* FLW3 と同じ包み方: startScene の同期区間だけ */
+        try { return orig.apply(this, arguments); } finally { if (!taken) self.submit = real; } };
+      Object.keys(orig).forEach(function(p){ w[p] = orig[p]; }); w.__a2first = true; A.startScene = w; st.first.hook++; return true; } catch(e){ return false; } }
+  (function fiPoll(n){ if (fiHook() || n > 120) return; setTimeout(function(){ fiPoll(n + 1); }, 250); })(0);
+  try { G.document.addEventListener('input', function(ev){ try { if (ev.isTrusted === true && ev.target && ev.target.id === 'inp' && fiLive()) fiTyped = fiKey(ev.target.value); } catch(e){} }, true); } catch(e){}
   /* ★A2STALE1（2026-12-14・GPT #FUN1-89 Q1 GO_WITH_FIXES・既定 ON・kill localStorage v292DfixA2STALE1Off='1'＝前の動き〔古い本能も送る〕）
      手直し版（A2）の記録係は 本能 を書かない（LEAN1 fillOne が足すのは からだ・こころ・傷・続き・手・服 だけ）。それでも fix77 の保存に残った本能が、
      状態の行（fix192 の【各キャラの現在の状態】）として毎ターン「今の様子」のように届いていた（A2STATE）。→ A2 の送信の写しの中だけ、
@@ -1832,7 +1858,7 @@
     var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
     var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
       + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
-      + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。')
+      + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。' + firstIn(inp, il))   /* ★A2FIRSTIN1 */
       + ((rwx && rwx.length) ? '\n\n' + rwx.join('\n') : '');   /* ★A2RW1: 拾った指示を「> 入力」の直後に 1 段だけ（無ければ 1 バイトも足さない） */
     j.messages = [{ role: 'system', content: SYS }, { role: 'user', content: USR }];
     j.temperature = 0.7; j.frequency_penalty = 0; j.presence_penalty = 0; j.max_tokens = 900; j.stop = ['\n> '];
@@ -1880,7 +1906,7 @@
   try { G.addEventListener('load', function(){ frontInstall(); }); } catch(e){}
   G.__v292DfixA2SEND1 = { ver: VER, active: active, a2acct: a2acct, herofree: { on: hfOn, active: hfActive, lines: function(){ return [HF_L1, HF_L2]; } }, stats: function(){ return JSON.parse(JSON.stringify(st)); }, build: build, budget: function(){ return RECENT_BUDGET; },
     rw: { on: rwOn, detect: rwDetect, templates: function(){ return RW_T.map(function(x){ return x.k; }).concat(RW_R.map(function(x){ return x.k; })); } },
-    t0: { on: t0On, loc: t0Loc }, f333: { on: f333On, parse: f333Parse, input: f333In, hooked: function(){ var Z = G.__v292DfixSCENE1; return !!(Z && Z.begin && Z.begin.__a2raw); } }, castApp: { on: castAppOn }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
+    t0: { on: t0On, loc: t0Loc }, first: { on: fiOn }, f333: { on: f333On, parse: f333Parse, input: f333In, hooked: function(){ var Z = G.__v292DfixSCENE1; return !!(Z && Z.begin && Z.begin.__a2raw); } }, castApp: { on: castAppOn }, front: { on: frontOn, install: frontInstall }, stale: { on: staleOn, strip: staleStrip, stripHo: stripHo, mode: function(){ return JSON.parse(JSON.stringify(sendMode)); } },
     punct2: { on: punct2On, level: punct2Level, ownerGo: P2_OWNER_GO, smooth2: function(t){ return smooth2(t, null); }, tailLike: tailLike },
     punct: { line: smoothLine, smooth: smooth, untag: untag, consts: function(){ return { PC: JSON.parse(JSON.stringify(PC)), PART: PART, NEXT_END: NEXT_END, SEG_END: SEG_END, rule: 'B' }; } } };   /* ★A2READ1: 規則は 1 つ（smoothLine）。smooth は PUNCT1 そのもの（kill v292DfixPUNCT1Off を見る） */
 })();
