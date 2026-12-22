@@ -21,7 +21,7 @@
 (function () {
   'use strict';
   if (window.__v292DfixTURNKEEP1) return;
-  var VER = 'turnkeep1-20261222-r2', KILL = 'v292DfixTURNKEEP1Off', JOURNAL = 'v292Dfix750_matTxn', SESS = 'v292Dfix837_sess', NOTE = 'v292DfixTURNKEEP1-note';
+  var VER = 'turnkeep1-20261222-r4', KILL = 'v292DfixTURNKEEP1Off', JOURNAL = 'v292Dfix750_matTxn', SESS = 'v292Dfix837_sess', NOTE = 'v292DfixTURNKEEP1-note';
   var TICK = 300, LONG = 15000, ASK_LIMIT = 10000,   /* 確認と再入場 1 回の期限。過ぎたら無効にして、後で新しく聞き直す */
       BACKOFF = [1000, 2000, 5000, 10000], PLAY = { beta: 1, paid: 1, owner: 1 };   /* PLAY = fix893 と同じ */
   var CUR = null, st = { waits: 0, passed: 0, dropped: {}, asks: 0, unsure: {}, maxMs: 0, last: null };
@@ -31,15 +31,42 @@
   function journal() { try { return localStorage.getItem(JOURNAL) != null; } catch (e) { return true; } }
   function bump(o, k) { k = String(k).slice(0, 40); o[k] = (o[k] || 0) + 1; }
   function storyId() { var k = null; try { k = window.__chronicleDocumentStoryKey || null; } catch (e) {} return k ? (String(k).indexOf('chr6_slot_') === 0 ? String(k).slice(10) : 'default') : null; }
-  /* 全部のターンの指紋（M2）。入力の種類・入力文は 1 字でも違えば変更。本文は、句読点・空白・タグだけの違い（自動の表記の直し）は変更としない。
-     会話カードの話者の訂正・人物の設定・要約などは見ない（続きの位置は変わらないため）。文字列は参照で持つ（変わらなければ比較は一瞬） */
+  /* 全部のターンの比べ方（M2・r4 = GPT #COWORK-3209 Z2）。入力の種類・入力文は 1 字でも違えば変更。本文は、次の「消してよいもの」だけの違いなら変更としない。ほかは 1 字でも違えば変更:
+       ・空白・改行・句読点「、」「。」・三点リーダー「…」「‥」・2 つ以上続くダッシュ「——」「――」（自動の表記の直し fix458・fix555・fix648・A2READ1 が足し引きする字だけ）
+         ただし両側が数字（漢数字も）か英字のときは、そこに区切りがあったことを残す（「1、2時間」と「12時間」・「a way」と「away」は別）
+       ・表示の飾りのタグ（下の INLINE・BLOCK）
+     消さないもの（＝変更とみなす）: 長音「ー」・小数点・符号・範囲の「〜」・疑問符と感嘆符・中黒・かっこ・「っ」「ゃ」・濁点・全角と半角の違い・1 つだけのダッシュ。
+     飾り以外のタグは名前と属性を比べる。属性は外側の引用符と並び順・空白だけをそろえ、値の中の字は 1 字も変えない。
+     利用者が会話ログで話者を直した記録（SFL1 の _sflCorrections の有効な分）も比べる。時刻・版などは見ない。自動の話者の付け直し（_convSays・_convSayMeta）・人物の設定・要約などは見ない。
+     文字列は参照で持つ（変わらなければ比較は一瞬） */
   function txt(v) { return typeof v === 'string' ? v : (v == null ? '' : JSON.stringify(v)); }
-  function bare(v) { return txt(v).replace(/<[^<>]*>/g, '').replace(/[\s\u3000、。，．,.!！?？・…‥―—–\-ー〜~「」『』（）()"'“”]/g, ''); }
-  function printOf(S) { return S.turns.map(function (t) { return t ? [txt(t.inputType), txt(t.playerText), txt(t.narrative)] : null; }); }
+  function prose(v) { return Array.isArray(v) && v.every(function (x) { return typeof x === 'string'; }) ? v.join('\n') : txt(v); }
+  var INLINE = /^(b|i|em|strong|u|mark|span|font)$/, BLOCK = /^(br|p|div)$/, TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9_:-]*)((?:\s(?:"[^"]*"|'[^']*'|[^<>"'])*)?)(\/?)>|<(\/?)([a-zA-Z][a-zA-Z0-9_:-]*)([^<>]*)>/g;
+  var EDGE = '[0-9０-９〇零一二三四五六七八九十百千万億兆A-Za-zＡ-Ｚａ-ｚ]', SOFT = '(?:[\\s\\u3000、。…‥]|[—―─]{2,}(?![—―─]))+', GAP = new RegExp('(' + EDGE + ')' + SOFT + '(?=' + EDGE + ')', 'g'), SOFTS = new RegExp(SOFT, 'g');
+  function attrsOf(s) { var out = [], re = /([^\s=\/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))?/g, m, left = s;
+    while ((m = re.exec(s))) { out.push([m[1].toLowerCase(), m[2] != null ? m[2] : m[3] != null ? m[3] : m[4] != null ? m[4] : null]); left = left.replace(m[0], ''); }
+    return left.replace(/[\s\/]/g, '') ? ['?', s] : out.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); }   /* 読み切れない書き方は、そのままの字で比べる */
+  /* 意味を持つ字と印だけの列にする。印は U+0000 で始め、本文に元からある U+0000 は別の印に逃がす（取り違えない） */
+  function bare(v) {
+    var tags = [], s = prose(v); try { s = s.normalize('NFC'); } catch (e) {}
+    s = s.replace(/\u0000/g, '\u0000z').replace(TAG, function (m, c1, n1, a1, e1, c2, n2, a2) { var name = (n1 || n2).toLowerCase(), close = c1 || c2 || '', at = n1 ? a1 : a2;
+      if (INLINE.test(name)) return ''; if (BLOCK.test(name)) return ' '; tags.push([close, name, close ? '' : attrsOf(at.replace(/\/\s*$/, ''))]); return '\u0000t'; });
+    s = s.replace(GAP, '$1\u0000n').replace(SOFTS, '');
+    return JSON.stringify([s, tags]);
+  }
+  function printOf(S) { return S.turns.map(function (t) { return t ? [txt(t.inputType), txt(t.playerText), prose(t.narrative), fixes(t)] : null; }); }
+  /* 話者の訂正: [どの札か, 直した先]。sid は札の番号で、番号だけが付け直されたとき（同じ台詞の中で同じ順番の札を指している）は同じとみなす */
+  function fixes(t) {
+    var c = t._sflCorrections, cs = Array.isArray(t._convSays) ? t._convSays : []; if (c == null) return []; if (!Array.isArray(c)) return [{ odd: JSON.stringify(c) }];
+    return c.filter(function (r) { return r && r.eff !== false; }).map(function (r) { var at = -1, nth = null, k = 0; for (var i = 0; i < cs.length; i++) if (cs[i] && r.sid && cs[i]._sid === r.sid) { at = i; break; }
+      if (at >= 0) { nth = 0; for (; k < at; k++) if (cs[k] && cs[k].say === cs[at].say) nth++; nth = nth + '/' + txt(cs[at].say); }
+      return { same: JSON.stringify([r.ci, r.key, r.to, r.toId || null]), sid: r.sid == null ? null : String(r.sid), nth: nth }; });
+  }
+  function sameFixes(a, b) { return a.length === b.length && a.every(function (x, i) { var y = b[i]; return x.odd === y.odd && x.same === y.same && (x.sid === y.sid || (x.nth !== null && x.nth === y.nth)); }); }
   function sameTurns(S, p) {
     if (S.turns.length !== p.length) return false;
     for (var i = 0; i < p.length; i++) { var t = S.turns[i], q = p[i]; if (!t || !q) { if (!t && !q) continue; return false; }
-      if (txt(t.inputType) !== q[0] || txt(t.playerText) !== q[1]) return false; var n = txt(t.narrative); if (n !== q[2] && bare(n) !== bare(q[2])) return false; }
+      if (txt(t.inputType) !== q[0] || txt(t.playerText) !== q[1] || !sameFixes(fixes(t), q[3])) return false; var n = prose(t.narrative); if (n !== q[2] && bare(n) !== bare(q[2])) return false; }
     return true;
   }
   /* 別のタブで同じ物語が進んだか（fix945）→ '' | 'drop:…' | 'wait:…'。M1: 有効なのに答えが得られない（例外・真偽でない答え・部品が無い）ときは保留 */
