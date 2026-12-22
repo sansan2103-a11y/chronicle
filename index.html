@@ -289,6 +289,7 @@
 <script src="v292Dfix745-gws-lock.js?cb=20260830-fix756"></script>
 <script src="v292Dfix746-slot-isolation-authority.js?cb=20260829-fix748"></script>
 <script src="v292Dfix748-class-d-admission.js?cb=20260829-fix748"></script>
+<script src="v292DfixTURNKEEP1-turn-keep.js?cb=20261222-turnkeep1"></script><!-- ★TURNKEEP1（GPT #COWORK-3187 A2・B2 の修正）: 届いた応答を持ったまま同じ関門に入り直す。kill v292DfixTURNKEEP1Off=1 -->
 <script src="v292Dfix698-mutation-bus.js?cb=20260908-fix837"></script>
 <!-- v292Dfix705(STEP3E): canonical read authority。既知 storyId の document で
      canonical 判定が終わるまで **その story の body / aiInstr への書込だけ**を保留する。
@@ -368,7 +369,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261222-hvopt1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261222-turnkeep1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -2737,6 +2738,9 @@ const G = {
     if (!A || typeof A.run !== 'function') return Promise.resolve({ ran:true, result: fn(), legacy:true });
     return A.run(label, fn);
   },
+  /* ★TURNKEEP1（GPT #COWORK-3187 A2・kill v292DfixTURNKEEP1Off='1'）: 応答が届いた後の関門だけが使う。断られても応答を捨てず、持ったまま同じ関門に入り直す。部品なし・kill = 従来の _dadmRun そのもの */
+  _dadmKeep(label, fn, c) { let K = null; try { K = window.__v292DfixTURNKEEP1 || null; } catch(e){} return (K && typeof K.runKeep === 'function' && !K.off()) ? K.runKeep((l, f) => this._dadmRun(l, f), label, fn, c) : this._dadmRun(label, fn); },
+  _tkWait() { try { const K = window.__v292DfixTURNKEEP1; return !!(K && K.waiting()); } catch(e){ return false; } },
   /* admission に入れなかったときの唯一の出口。入力を戻し、成功に見せない。 */
   _dadmHold(x, inputEl, text) {
     const A = this._dadm();
@@ -2754,7 +2758,8 @@ const G = {
         if (m827 && m827.text) msg = m827.text;
       }
     } catch(e){}
-    try { if (inputEl && text && !inputEl.value.trim()) inputEl.value = text; } catch(e){}
+    if (x && x.keepText) msg = x.keepText;   /* ★TURNKEEP1: 届いていた応答を使わなかった理由 */
+    try { if (inputEl && text && !(x && x.keepNoInput) && !inputEl.value.trim()) inputEl.value = text; } catch(e){}   /* ★TURNKEEP1: アカウントが変わったときは、前の人の入力文を戻さない */
     try { UI.setStatus(msg, true); } catch(e){}
     try { showToast(msg, true); } catch(e){}
     try { console.warn('[v292Dfix748]', 'class D hold', x && x.label, x && x.reason, x && x.isolation); } catch(e){}
@@ -2816,7 +2821,7 @@ const G = {
     var _e64 = null;   /* ★E6-4 r2: finally からも見えるようにここで宣言（OFF では null のまま） */
     var _e65aId = 0;   /* ★E65-A: このターンの送信の予算の印（finally で閉じる） */
     var _pp797 = null, _done797 = false, _a797 = null;   /* ★E65-D r3（laneE65AD・Local）: fix797 が parse の前に棄却を決めたターンの採った書き直しの plan／fix797 を呼んだ印／中断の印 */
-    if (S.inFlight) return;
+    if (S.inFlight || this._tkWait()) return;   /* ★TURNKEEP1 */
     try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('submit'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     /* ★fix546(2026-07-25・おしん裁定「直るまで遊べなくてもいい」): 直前のターンが保存できていない間は
@@ -2874,6 +2879,7 @@ const G = {
       const _cp1Call = (s, u) => (_cp1Att ? Api.call(s, u, undefined, { __cp1Att: _cp1Att }) : Api.call(s, u));   /* ★r5: 送信・fix265 の再送・書き直しは同じ試行を引き継ぐ（CP1 の包みが内側へ渡す前に取り除く） */
       const _cp1Wrap = (fn) => (_cp1Att ? () => _cp1A.within(_cp1Att, fn) : fn);   /* ★r5: parse と確定の同期区間をこの試行に結び付ける */
       try { window.__v292Dfix797 && __v292Dfix797.beginTurnContext(S); } catch(_e797b){} /* ★v292Dfix797 Rev4: 今回の生成が始まる前の fix77 状態を 1 回だけ写す（ephemeral／書込 0）。未 load / flag OFF で no-op */
+      const _tkC = { state: () => S, alive: () => !(_cp1Att && _cp1A && _cp1A.superseded(_cp1Att)), setMode: (m) => this.setMode(m), held: () => { try { if (this.__p888) { clearTimeout(this.__p888); this.__p888 = null; } } catch(e){} UI.setStatus('文章は届いています。保存の順番を待っています。'); } };   /* ★TURNKEEP1 */
       let result; try { result = await _cp1Call(sys, user); } catch (_e265) { var _m269 = String((_e265 && _e265.message) || _e265); var _is429 = /HTTP 429/.test(_m269); /* ★RETRY1（GPT #127-TR 4・P0）: 503 LEDGER_UNHEALTHY は送り直さない・別モデルへも切り替えない（そのまま下の失敗の枝＝入力を戻す・ERRNOTE1 の知らせ）。kill: v292DfixRETRY1Off='1' */ if (/HTTP 503\b/.test(_m269) && /"errorCode"\s*:\s*"LEDGER_UNHEALTHY"/.test(_m269) && (function(){ try { return localStorage.getItem('v292DfixRETRY1Off') !== '1'; } catch(_r1k){ return true; } })()) { try { window.__v292DfixRETRY1 = window.__v292DfixRETRY1 || { VER: 'retry1-20261114-a', failFast: 0, submitFast: 0 }; window.__v292DfixRETRY1.submitFast++; } catch(_r1c){} throw _e265; } /* ★RETRY2（GPT #127-TT）: 呼び直し（fix265）も別モデルへの切替（dscmf-1）も RETRY2 の判定に聞く。判定が返れば呼び直さない（429 の限られた送り直しは fix80 が同じ中身で済ませている）。切替は鍵 v292DfixRETRY2CmfOn='1' のときに 429・使える本文なし だけ。部品なし・kill v292DfixRETRY2Off='1' → 下の土台の動き */ var _r2p = null; try { var _r2m = window.__v292DfixRETRY2; if (_r2m && typeof _r2m.submitPlan === 'function') _r2p = _r2m.submitPlan(_e265); } catch(_r2x){ _r2p = null; } if (_r2p) { if (_r2p.cmf) { result = await this._cmfTry(sys, user, _e265, 1, _cp1Att); } else { throw _e265; } } else if (_is429 || /HTTP 5\d\d|Failed to fetch|NetworkError|load failed/i.test(_m269)) { UI.setStatus(_is429 ? '混み合っています。少し待って自動でもう一度試します…' : 'うまくつながりませんでした。自動でもう一度試します…'); await new Promise(function(_r){ setTimeout(_r, _is429 ? 8000 : 2000); }); try { result = await _cp1Call(sys, user); } catch (_e2cmf) { result = await this._cmfTry(sys, user, _e2cmf, 2, _cp1Att); } } else { result = await this._cmfTry(sys, user, _e265, 1, _cp1Att); } } /* v292Dfix269: 429(レート制限)はレート明けを8秒待って再試行 */ /* v292Dfix265: 5xx/ネットワーク一過性エラーは1回だけ透過リトライ。2回目失敗はfix263aトーストへ */ /* ★dscmf-1: 同一モデル retry を **使い切った最終段だけ** に cross-model fallback を足す（CF-1）。_cmfTry は gate OFF / 非対象なら受け取った err をそのまま throw するので、既定では throw _e265 と完全同値。commit 済み response には到達しない（この行は result 取得前）。 */
       if (!result) { if (_cp1Att && _cp1A.superseded(_cp1Att)) return; try { if (text && !inputEl.value.trim()) inputEl.value = text; UI.setStatus('応答が得られませんでした。もう一度お試しください', true); } catch(_){} return; } /* v292Dfix263a2 */
       /* ★LEAK1（laneLEAK1・GPT #127-SW 2）: 生の応答の検査。影（鍵なし）= 数えるだけで result.text は変えない。適用（v292DfixLEAK1Apply='1'・既定 OFF）= 内部ラベルだけの行・タグ領域の後ろの作業メモを parse の前に除く。
@@ -2893,11 +2899,11 @@ const G = {
          r5（GPT #127-MY Q3）: <state> の無い書き直しは中断せずに採る（このターンは状態が動かない応答）。それ以外のターンは従来の経路そのもの。 */
       try { if (window.__v292Dfix797 && typeof window.__v292Dfix797.willRewrite === 'function' && window.__v292DfixE64 && typeof window.__v292DfixE64.restoreIfRejected === 'function' && window.__v292Dfix797.willRewrite(result.text, S)) {   /* ★E65-D r4（GPT #127-MX）: E64 ON・OFF とも。E64 ON では 1 回目を parse しないので E64 の first/hold/alt は動かない（保存の保留だけが end() まで続く） */
         _done797 = true; let _r797p = null;
-        try { _r797p = await window.__v292Dfix797.turnHook({ text: result.text, plan: null, sys: sys, user: user, api: (_cp1Att ? _cp1A.api(_cp1Att) : Api), state: S, abortable: true, parse: (t) => this._dadmRun('TURN_PARSE_REWRITE', _cp1Wrap(() => window.__v292DfixE64.restoreIfRejected(() => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(t, S.mode)) : Planner.parsePlan(t, S.mode))))) }); } catch(_e797p){ _r797p = null; }
+        try { _r797p = await window.__v292Dfix797.turnHook({ text: result.text, plan: null, sys: sys, user: user, api: (_cp1Att ? _cp1A.api(_cp1Att) : Api), state: S, abortable: true, parse: (t) => this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(() => window.__v292DfixE64.restoreIfRejected(() => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(t, S.mode)) : Planner.parsePlan(t, S.mode)))), _tkC) }); } catch(_e797p){ _r797p = null; }
         if (_r797p && _r797p.adopted) { _pp797 = _r797p.plan; result = _r797p.result; } else if (_r797p && _r797p.abort) { _a797 = _r797p; }
       } } catch(_e797q){}
       if (_a797) { const _x797 = new Error('書き直した文章を確かめられなかったため、このターンは取りやめました。もう一度送ってください。'); _x797.code = 'FIX797_ABORT'; throw _x797; }   /* ★E65-D r3: 棄却した 1 回目へ戻さない＝既存の失敗の経路。1 回目は parse していないので戻すものは無い */
-      const _p748 = _pp797 ? { ran: true, result: _pp797 } : await this._dadmRun('TURN_PARSE', _cp1Wrap(_e64 ? () => _e64.first(() => Planner.parsePlan(result.text, S.mode)) : () => Planner.parsePlan(result.text, S.mode)));
+      const _p748 = _pp797 ? { ran: true, result: _pp797 } : await this._dadmKeep('TURN_PARSE', _cp1Wrap(_e64 ? () => _e64.first(() => Planner.parsePlan(result.text, S.mode)) : () => Planner.parsePlan(result.text, S.mode)), _tkC);
       if (!_p748.ran) { this._dadmHold(_p748, inputEl, text); return; }
       let plan = _p748.result;
       if (!plan) throw new Error('うまく物語を組み立てられませんでした。もう一度お試しください');
@@ -2927,14 +2933,14 @@ const G = {
           try { if (!_e64 && result2 && result2.text && !_rj797 && window.__v292Dfix797 && typeof window.__v292Dfix797.noStateKeepFirst === 'function' && window.__v292Dfix797.noStateKeepFirst(result2.text, 'rw235')) _rj797 = true; } catch(_nk797e){}   /* ★E65-D r7（GPT #127-ND Q4）: E64 OFF では 1 回目はもう parse 済みで、その取り込み（fix77/fix190 の state・要約・fix27 の行・準登録台帳）が残っている（実測 D235F）。<state> の無い書き直しを採ると「書き直しの本文＋1 回目の状態」になるので採らず、1 回目をそのまま採る（本文と状態が同じ応答に由来・D235C／D235NI と同じ流れ）。E64 ON は E64 の alt が戻すので従来どおり。kill・fix797 OFF では noStateKeepFirst が null＝従来どおり */
           if (result2 && result2.text && !_rj797){
             /* ★fix748 D1(C7a): 書き直し経路も同じ Class D admission を通す */
-            const _p2748 = await this._dadmRun('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('rw216', () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, S.mode)) : Planner.parsePlan(result2.text, S.mode)), (_q) => !!(_q && Array.isArray(_q.narrative) && _q.narrative.join('').length > 40)) : () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, S.mode)) : Planner.parsePlan(result2.text, S.mode))));   /* ★E6-4: 採る条件は直後の if と同じ式 */
+            const _p2748 = await this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('rw216', () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, S.mode)) : Planner.parsePlan(result2.text, S.mode)), (_q) => !!(_q && Array.isArray(_q.narrative) && _q.narrative.join('').length > 40)) : () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, S.mode)) : Planner.parsePlan(result2.text, S.mode))), _tkC);   /* ★E6-4: 採る条件は直後の if と同じ式 */
             if (!_p2748.ran) { this._dadmHold(_p2748, inputEl, text); return; }
             const plan2 = _p2748.result;
             if (plan2 && Array.isArray(plan2.narrative) && plan2.narrative.join('').length > 40){ plan = plan2; result = result2; }
           }
         }
       } catch(_e216){}
-      try { if (window.__v292Dfix797 && !_done797) { const _r797 = await window.__v292Dfix797.turnHook({ text: result.text, plan: plan, sys: sys, user: user, api: (_e64 ? _e64.api(_cp1Att ? _cp1A.api(_cp1Att) : Api) : (_cp1Att ? _cp1A.api(_cp1Att) : Api)), state: S, parse: (t) => this._dadmRun('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('fix797', () => Planner.parsePlan(t, S.mode), (_q) => !!_q) : () => Planner.parsePlan(t, S.mode))) }); if (_r797 && _r797.adopted) { plan = _r797.plan; result = _r797.result; } } } catch(_e797){} /* ★v292Dfix797: 4A Layer2 v1. 既存 rewrite 入口の直後だけ。本 file 未 load / flag OFF で no-op（出力 byte 同一）*/
+      try { if (window.__v292Dfix797 && !_done797) { const _r797 = await window.__v292Dfix797.turnHook({ text: result.text, plan: plan, sys: sys, user: user, api: (_e64 ? _e64.api(_cp1Att ? _cp1A.api(_cp1Att) : Api) : (_cp1Att ? _cp1A.api(_cp1Att) : Api)), state: S, parse: (t) => this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('fix797', () => Planner.parsePlan(t, S.mode), (_q) => !!_q) : () => Planner.parsePlan(t, S.mode)), _tkC) }); if (_r797 && _r797.adopted) { plan = _r797.plan; result = _r797.result; } } } catch(_e797){} /* ★v292Dfix797: 4A Layer2 v1. 既存 rewrite 入口の直後だけ。本 file 未 load / flag OFF で no-op（出力 byte 同一）*/
 
       try { if (_e64) _e64.settle(); } catch(_e64s){} if (_e64 && _e64.aborted()) throw _e64.abortError();   /* ★E6-4 r2: 書き直しを parse しなかったときだけ端末キーを 1 回目の値へ戻す */
       // 心理エンジンで NPC 状態を更新
@@ -3237,7 +3243,7 @@ const G = {
       /* ★fix748 D4(C9): turn commit。S.turns.push + branches + S.save() が 1 つの logical transaction。
          S.save は fix30 wrapper 経由で chr6_slot_<id>（本体）を書く Class D writer。
          ★BUSY / isolation HOLD なら **push もしない**（turn を成立させない = silent success 禁止）。 */
-      const _c748 = await this._dadmRun('TURN_COMMIT', _cp1Wrap(() => {
+      const _c748 = await this._dadmKeep('TURN_COMMIT', _cp1Wrap(() => {
         S.turns.push(turn);
         /* ★CL1-b: 保留していた fix240 の引っ越し（前ターンの _rv カードを外す）を、このターンの確定と同じ transaction で行う。
            _convSayMeta は _convSays と同じ添字の並行配列（fix616）なので、長さが揃っている時は同じ位置を外す。 */
@@ -3256,7 +3262,7 @@ const G = {
         try { _sv240 = S.save(); } catch(_es240){ _rb240(); throw _es240; }
         try { var _f543 = window.__v292Dfix543; if ((_sv240 && _sv240.hold) || (_f543 && typeof _f543.unsaved === 'function' && _f543.unsaved() && _f543.unsaved().active)) _rb240(); } catch(_ec240){}
         return true;
-      }));
+      }), _tkC);
       if (!_c748.ran) { this._dadmHold(_c748, inputEl, text); return; }
       UI.appendTurn(turn, S.turns.length - 1);
       UI.renderBranches(plan.branchCandidates);
@@ -3302,7 +3308,7 @@ const G = {
   },
 
   async cont() {
-    if (S.inFlight || S.turns.length === 0) return;
+    if (S.inFlight || S.turns.length === 0 || this._tkWait()) return;   /* ★TURNKEEP1 */
     try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('cont'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     document.getElementById('inp').value = '続きを自然に進めてください。';
@@ -3323,7 +3329,7 @@ const G = {
     return last;
   },
   async retry() {
-    if (S.inFlight) return;
+    if (S.inFlight || this._tkWait()) return;   /* ★TURNKEEP1 */
     try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     /* ★RETRYKEEP1（既定 ON・2026-11-30 から全端末。kill v292DfixRETRYKEEP1Off='1'。部品なし・kill なら従来と同じ流れ）:
        前の「生成し直す」で消したターンがまだ確定していない（生成が止まった）ときに、もう一度押されても、さらに 1 つ前のターンまで消さない。

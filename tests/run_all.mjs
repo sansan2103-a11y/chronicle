@@ -541,6 +541,8 @@ for (const [f, mark, name] of [
   ['registry1.test.mjs', /^OK registry1/m, 'REGISTRY1: a test counts as run only when it was really started; a name in a comment, a syntax check, a failing or a cut-off start do not pass'],
   ['a2firstin1.test.mjs', /^OK a2firstin1/m, 'A2FIRSTIN1: the first input of a new story (typed, or picked from the sample buttons) reaches the request once, also when it is sent again; the opening text of "start", blank input, the kill, a story that is not A2 and the later turns are as before'],
   ['hvopt1.test.mjs', /^OK hvopt1/m, 'HVOPT1: "how much does the hero talk" offers two choices; a stored C is read as B on the screen, in the request and in the clean-up after the reply, the stored value is never rewritten; the kill, HVA1Off, Force and HEROVOICE1Off give C back'],
+  // ---------- TURNKEEP1 (2026-12-22, GPT #COWORK-3187 A2): an arrived reply is not thrown away by the save-order gates ----------
+  ['turnkeep1.test.mjs', /^PASS TURNKEEP1/m, 'TURNKEEP1: an arrived reply refused by a save-order gate is kept in memory and confirmed once by the same gate; dropped with a reason when the account, story or turns changed; nothing stored; the kill = as before'],
   ['lorecap1.test.mjs', /^OK lorecap1/m, 'LORECAP1: its own unit test passes'],
   ['opentag1.test.mjs', /^OK opentag1/m, 'OPENTAG1: its own unit test passes']]) {
   const t = spawnSync(process.execPath, [path.join(here, f), site], { encoding: 'utf8', timeout: 120000 }), o = String(t.stdout || '');
