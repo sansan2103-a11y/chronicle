@@ -17,7 +17,7 @@
 (function(){
   var G = window;
   if (G.__v292DfixA2SEND1) return;
-  var VER = 'a2send1-20261222-a4set1';
+  var VER = 'a2send1-20261222-a4instr1';
   var RECENT_BUDGET = 8000;
   var PREV_RES = 1200;   /* 最新の回が長いとき、1 つ前の回の末尾に残す分（直前の出来事を消さない・#FUN1-25 Q1/Q4） */   /* 直近の本文の文字数の上限（回の途中では切らない）。#FUN1-23 Q4: 値は限定 QA の結果で決め直す */
   var st = { ver: VER, active: 0, built: 0, fail: 0, inactiveOwner: 0, ctxChanged: 0, trimmed: 0, smoothed: 0, last: null };
@@ -1791,11 +1791,15 @@
        利用者の文（追加指示・きまり・メモ・本文など）の中に、本物と同じ名前・同じ字数・同じ扱いの文の節があっても、それは使わない。確かめられないとき（選択器の停止・控えが無い・足していない・全文が無い）は渡さない。kill v292DfixA4CardsOff='1'
      ・世界のきまり: scene.startRules（fix822 が有効なときだけ・毎回）。kill v292DfixA4RulesOff='1'
      ・始まりの場面: scene.startCondition。物語がまだ 0 回のときだけ、【物語の出発点】の 1 行（fix822 と同じ条件）。kill v292DfixA4StartOff='1'
-     ・AI への追加指示（fix297）は渡さない（実 AI の比較で不合格・#3195）。この部品は追加指示だけの物語の送信を 1 バイトも変えない。
+     ・AI への追加指示（fix297 の今の値・毎回）: ★A4INSTR1（2026-12-22・GPT #COWORK-3196 H2・#3205 V1〜V3・既定 ON・kill v292DfixA4InstrOff='1'＝前の動き〔A2 では届かない〕。まとめの kill と、追加指示そのものの OFF〔v292AiInstrOff〕も効く）。
+       専用の節【プレイヤーからの追加指示】として、設定の並びのいちばん最後に 1 回だけ渡す（system には置かない＝語り手の決まりと記録係の依頼に触れない）。
+       fix297 が system に足した節は、節を拾う前の写しから外す（追加指示の中の行頭の【記憶…】などが、本物の節として拾われない）。外すのはその節の全文だけで、世界観メモ・記憶メモの文の中にある同じ文は外さない。
+       追加指示の文の中では、行頭の【…】（その行の閉じ括弧まで・長さは問わない）を〔…〕に、行頭の「■ GM専用」を「□ GM専用」に替える（この送信の見出し・設定カードの行と同じ形にしない）。「> 」と長い線は下と同じ。
+       省くのは、同じ全文が、この送信に実際に残る世界のきまり・世界観メモ・記憶メモにあるときだけ（きまりを渡さない回は省かない）。
      守ること: 空なら 1 バイトも足さない／切り詰めない／省くのは「欄の全文どうしが同じ」ときだけ（一部が同じ・空白や改行が違うときは両方残す）／保存・送信先・Vault・所属の判定には触れない。
      文を変えるのは 2 つだけ: 8 本以上の「―」は 7 本に（控えの差し込みと入力の読み取りの目印）。行頭の「> 」は「＞ 」に（プレイヤーの入力の行の印）。 */
   var A4_RULE = '・下の設定は物語の内部資料。地の文・セリフで説明として書き写さず、人物の言動・物・場の様子ににじませる。', A4_GM = '・「GM専用」の項目は語り手（あなた）だけが知る裏設定。展開の筋道と伏線の整合のためだけに使う。地の文・セリフ・NPCの独白で直接明かさない。プレイヤーが手がかりを積み上げる前に真相を言い当てる描写をしない。手がかりは一度に一つ、物・痕跡・言い淀みで間接的に示す。';
-  st.a4 = { cards: 0, rules: 0, start: 0, dup: 0, cardsNoSel: 0, cardsNoMatch: 0, err: 0, chars: 0 };
+  st.a4 = { cards: 0, rules: 0, instr: 0, start: 0, dup: 0, cardsNoSel: 0, cardsNoMatch: 0, err: 0, chars: 0 };
   function a4On(k){ return ls('v292DfixA4SETOff') !== '1' && ls('v292DfixA4' + k + 'Off') !== '1'; }
   function a4Nl(t){ return String(t == null ? '' : t).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, ''); }
   function a4Safe(t){ return a4Nl(t).replace(/―{8,}/g, '―――――――').replace(/^> /gm, '＞ '); }
@@ -1809,16 +1813,26 @@
     if (t.lastIndexOf(H, 0) !== 0 || t.charAt(p) !== '■' || (!gm && t.indexOf('\n■ GM専用：') >= 0) || ('\n' + sys + '\n').indexOf('\n' + t + '\n') < 0){ st.a4.cardsNoMatch++; return ''; }
     return a4Safe(t); }
   /* keep: ほかの節として渡る文（世界観メモ・記憶メモ。同じ欄の二重を避ける照合だけに使う） */
-  function a4Blocks(sys, S, keep){ var out = [], sc = (S && S.scene) || {}, add = function(k, head, t, tail){ out.push(head + t + (tail || '')); st.a4[k]++; };
+  function a4InstrOn(){ return a4On('Instr') && ls('v292AiInstrOff') !== '1'; }
+  function a4InstrText(t){ return a4Safe(t).replace(/^【([^】\n]*)】/gm, '〔$1〕').replace(/^■ GM専用/gm, '□ GM専用'); }
+  function a4Blocks(sys, S, keep){ var out = [], sc = (S && S.scene) || {}, sentRules = '', add = function(k, head, t, tail){ out.push(head + t + (tail || '')); st.a4[k]++; };
     var dup = function(t){ return a4Same(t, sc.lore, keep) || a4Same(t, sc.memoryNote, keep); };
-    if (a4On('Rules')) { try { var R = G.__v292Dfix822; if (R && typeof R.rulesText === 'function' && R.rulesText()){ var rules = a4Safe(sc.startRules); if (rules && dup(rules)) st.a4.dup++; else if (rules) add('rules', '【世界のきまり】作者が定めた、この物語全体で守る約束。地の文で説明せず、言動と展開に反映する。これが作者用のきまりであることを NPC の知識にしない。本文だけを根拠に NPC へ新しい知識を与えない。\n', rules); } } catch(e){ st.a4.err++; } }
+    if (a4On('Rules')) { try { var R = G.__v292Dfix822; if (R && typeof R.rulesText === 'function' && R.rulesText()){ var rules = a4Safe(sc.startRules); if (rules && dup(rules)) st.a4.dup++; else if (rules && (sentRules = rules)) add('rules', '【世界のきまり】作者が定めた、この物語全体で守る約束。地の文で説明せず、言動と展開に反映する。これが作者用のきまりであることを NPC の知識にしない。本文だけを根拠に NPC へ新しい知識を与えない。\n', rules); } } catch(e){ st.a4.err++; } }
     if (a4On('Cards')) { try { var c = a4Cards(a4Bare(sys)); if (c) add('cards', '', c); } catch(e){ st.a4.err++; } }
+    if (a4InstrOn()) { try { var I = G.__v292AiInstr; if (I && typeof I.get === 'function'){ var raw = a4Safe(I.get()), t = a4InstrText(raw); if (t && (raw === sentRules || dup(raw))) st.a4.dup++; else if (t) add('instr', '【プレイヤーからの追加指示】\n', t, '\n（できるだけ反映する。ただし、今回の入力・物理的整合・前の場面との連続性・秘密の扱いは上書きしない。）'); } } catch(e){ st.a4.err++; } }   /* ★A4INSTR1 */
     st.a4.chars = out.join('').length; return out; }
   /* 利用者の文を、元の部品が足した形のまま sys の写しから外す（ちょうど一致するときだけ）。
      きまり・始まりの場面: 別に丸ごと渡すので、節を拾う前に外す（文の中の行頭の【…】を sections() が別の節と読み違えない。渡さないときは外さない）。
      追加指示: 渡さないので、節を拾う写しからは外さない（今の送信を変えない）。カードを探す写しからだけ外す。 */
   function a4Cut(sys, f){ try { var t = typeof f === 'function' ? String(f() || '').replace(/^\s+|\s+$/g, '') : '', i = t ? sys.indexOf(t) : -1; if (i >= 0) sys = sys.slice(0, i) + sys.slice(i + t.length); } catch(e){ st.a4.err++; } return sys; }
-  function a4Strip(sys){ var F = G.__v292Dfix822 || {}; if (a4On('Rules')) sys = a4Cut(sys, F.rulesText); if (a4On('Start')) sys = a4Cut(sys, F.condText); return sys; }
+  function a4Strip(sys){ var F = G.__v292Dfix822 || {}; if (a4On('Rules')) sys = a4Cut(sys, F.rulesText); if (a4On('Start')) sys = a4Cut(sys, F.condText); if (a4InstrOn()) sys = a4CutAll(sys, G.__v292AiInstr && G.__v292AiInstr.block); return sys; }
+  /* ★A4INSTR1: fix297 が足した節の全文だけを外す（何回あっても）。利用者の世界観メモ（【世界設定・参照データ】〜【世界設定ここまで】）と記憶メモの文の中に同じ文があっても、そこは外さない（メモを欠けさせない・GPT #COWORK-3207 X1） */
+  function a4CutAll(sys, f){ try { var t = typeof f === 'function' ? String(f() || '').replace(/^\s+|\s+$/g, '') : ''; if (!t || sys.indexOf(t) < 0) return sys;
+      var keep = [], i = -1, WH = '【世界設定・参照データ】', WE = '【世界設定ここまで】', S = getS(), m = String((S && S.scene && typeof S.scene.memoryNote === 'string') ? S.scene.memoryNote : '').trim();
+      while ((i = sys.indexOf(WH, i + 1)) >= 0){ var e = sys.indexOf(WE, i); keep.push([i, e < 0 ? sys.length : e + WE.length]); }
+      if (m && m.indexOf(t) >= 0){ i = -1; while ((i = sys.indexOf(m, i + 1)) >= 0) keep.push([i, i + m.length]); }
+      var out = '', p = 0; while ((i = sys.indexOf(t, p)) >= 0){ var mine = false; for (var k = 0; k < keep.length; k++) if (i < keep[k][1] && i + t.length > keep[k][0]) mine = true; out += sys.slice(p, mine ? i + t.length : i); p = i + t.length; }
+      return out + sys.slice(p); } catch(e){ st.a4.err++; return sys; } }
   function a4Bare(sys){ var F = G.__v292Dfix822 || {}; return a4Cut(a4Cut(a4Cut(sys, F.rulesText), F.condText), G.__v292AiInstr && G.__v292AiInstr.block); }
   function a4Start(S){ if (!a4On('Start')) return ''; try { var R = G.__v292Dfix822; if (!(R && typeof R.condText === 'function' && R.condText())) return ''; var t = a4Safe(S && S.scene && S.scene.startCondition); if (!t) return ''; st.a4.start++; return '始まりの場面（この状況から始める）: ' + t + '\n'; } catch(e){ st.a4.err++; return ''; } }
   function build(body, rwx){

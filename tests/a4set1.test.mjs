@@ -10,7 +10,7 @@ let bad = 0, n = 0; const A = (ok, m) => { n++; if (!ok) { bad++; console.log('F
 const HEAD = '【設定カード（常に効く確定設定・事典。参照用。本文に説明書きを混ぜない）】', RULEH = '【世界のきまり】';
 
 function world({ scene = {}, turns, instr = '', ls = {}, order = 'cardsLast', canary = true, edit = null } = {}) {
-  const store = new Map(Object.entries(ls)), sent = [], iv313 = [], ivAll = [], quiet = { log() {}, warn() {}, error() {} };
+  const store = new Map(Object.entries({ v292DfixA4InstrOff: '1', ...ls })), sent = [], iv313 = [], ivAll = [], quiet   /* the extra instructions (A4INSTR1) are stopped here and tested in a4instr1.test.mjs: this file is about the three A4SET1 items */ = { log() {}, warn() {}, error() {} };
   class Storage { getItem(k) { return store.has(k) ? store.get(k) : null; } setItem(k, v) { store.set(k, String(v)); } removeItem(k) { store.delete(k); } }
   if (instr) store.set('v292aiInstr_slot_made0001', instr);
   const S = { cast: { hero: { name: '透', desc: '園芸部の一年生' }, npcs: [{ name: '灯里', desc: '園芸部の先輩' }] }, scene: { loc: '学校の温室', a2send: 1, cards: [], ...scene }, turns: turns || [{ inputType: 'DO', playerText: '水をくむ', narrative: '透は如雨露に水をくんだ。灯里が振り向いて、静かに笑った。' }], mode: 'DO', cfg: {} };
@@ -37,7 +37,7 @@ for (const turns of [[], undefined]) { const T0 = !!turns, r = await one({ turns
 // ---- KEEP
 { const a = await one({ ls: { v292DfixA4SETOff: '1' } }), b = await one({}); A(a.all === b.all, 'KEEP: no settings = the same request'); const c = { startRules: RULE, startCondition: COND, cards: [CARD] };
   A((await one({ scene: c, ls: { v292DfixA4SETOff: '1' } })).all === b.all.replace(/^/, ''), 'KEEP: the main kill = the request before the fix');
-  const i = '比喩を使わない。\n【記憶】昔の話は省かない。\n【設定カード（例）】'; for (const turns of [[], undefined]) { const x = await one({ turns, instr: i }), y = await one({ turns, instr: i, ls: { v292DfixA4SETOff: '1' } }); A(x.all === y.all && !x.all.includes('比喩を使わない'), 'KEEP: a story with only extra instructions is not changed by one byte (they are not sent by this part)'); }
+  const i = '比喩を使わない。\n【記憶】昔の話は省かない。\n【設定カード（例）】'; for (const turns of [[], undefined]) { const x = await one({ turns, instr: i }), y = await one({ turns, instr: i, ls: { v292DfixA4SETOff: '1' } }); A(x.all === y.all && !x.all.includes('比喩を使わない'), 'KEEP: with the extra instructions stopped (v292DfixA4InstrOff) a story with only extra instructions is not changed by one byte'); }
   for (const [k, gone, stay] of [['v292DfixA4RulesOff', RULE, CARD.entry], ['v292DfixA4CardsOff', CARD.entry, RULE], ['v292DfixA4StartOff', COND, RULE], ['v292Dfix822Off', RULE, CARD.entry], ['v292Dfix313Off', CARD.entry, RULE], ['v292Dfix951Off', CARD.entry, RULE]]) { const r = await one({ turns: [], scene: c, ls: { [k]: '1' } }); A(!r.all.includes(gone) && r.all.includes(stay), 'KEEP: ' + k + ' stops only its own part'); }
   A(!(await one({ scene: c, canary: false })).all.includes(CARD.entry), 'KEEP: the card selector is off = no cards');
   const h = world({ scene: c }); await h.send(); h.S.scene.cards = []; delete h.S.scene.startRules; delete h.S.scene.startCondition; const r = await h.send(); A(r.all === b.all, 'KEEP: after the settings are removed nothing old is left'); }

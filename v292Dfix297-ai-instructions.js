@@ -85,7 +85,9 @@
       ta.style.cssText='width:100%;box-sizing:border-box;background:var(--s2,#1a1a24);border:1px solid var(--border,#444);border-radius:8px;color:var(--tx,#eee);padding:9px;font-size:13px;line-height:1.6;resize:vertical;min-height:70px;';
       ta.value=getInstr();
       var hint=document.createElement('div'); hint.style.cssText='font-size:11px;color:var(--dim,#888);margin-top:4px;';
-      function updHint(){ hint.textContent='毎ターンAIに渡されます（'+ta.value.length+'/'+MAX+'字）。物理的な整合・前の場面との繋がりは保たれます。'; }
+      /* ★A4INSTR1（2026-12-22・GPT #COWORK-3205 V3・表示だけ・kill localStorage v292DfixA4InstrHintOff='1'＝前の文）: 書き方の案内を 1 文足す */
+      var tip=''; try{ if(localStorage.getItem('v292DfixA4InstrHintOff')!=='1') tip='キャラクターの呼び方や文章の書き出しなど、具体的に指定すると反映されやすくなります。指示の内容によっては反映されないことがあります。'; }catch(e){}
+      function updHint(){ hint.textContent='毎ターンAIに渡されます（'+ta.value.length+'/'+MAX+'字）。物理的な整合・前の場面との繋がりは保たれます。'+tip; }
       ta.addEventListener('input',function(){ if(ta.value.length>MAX) ta.value=ta.value.slice(0,MAX); setInstr(ta.value); updHint(); });
       updHint();
       wrap.appendChild(lbl); wrap.appendChild(ta); wrap.appendChild(hint);
