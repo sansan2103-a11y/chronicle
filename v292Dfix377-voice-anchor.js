@@ -64,9 +64,75 @@
     return true;
   }
 
+  // ---------- 話者の出どころ（★VOICESRC1・2026-12-22・GPT #COWORK-3198 L5①・#COWORK-3205 U2・kill v292DfixVOICESRC1Off='1'＝前の動き） ----------
+  // 記録係が失敗した回などに推定で付いた話者（fix464 の昇格・裸の「」の推定）の台詞が、別の人物の一人称として保存され、口調の見本として
+  // 次の送信に入っていた。一人称の学習と見本の両方で、話者が確かめられた台詞だけを使う。確かめられた台詞＝次のどれか:
+  //   (a) 人が直した札: 訂正の台帳（SFL1・同じ _sid の最新の記録）が有効で、訂正先が今の札と同じ。訂正先と今の札が違えば使わない。
+  //   (b) 本文の <say who> の札（記録係・本文 AI）: 由来の記録（fix616）が say-tag・対応が exact / normalized・後からの付け替えなし・fix464 の昇格でない・
+  //       記録の名前が今の札と同じ人（同じ文字列か、登録人物の中で 1 人に決まる呼び名どうし）・いまの本文にも、その台詞の印がその人の名前で残っている（fix606 で読めるとき）。
+  //   (c) プレイヤーの SAY 入力: 札が主人公で、そのターンの入力が SAY、台詞が入力の全文（か入力の中の最初の「」の中身）と一致する。
+  //   (d) react の声: 札に react の印（_rv）が残っている。
+  // 由来の記録が無い・枚数が合わないターンの台詞は使わない。保存済みの voice には触らない（消さない・書き換えない）。
+  function srcOn(){ try { return localStorage.getItem('v292DfixVOICESRC1Off') !== '1'; } catch(e){ return true; } }
+  function nmKey(x){ return String(x == null ? '' : x).replace(/[\s　・=＝]/g, ''); }
+  function txKey(x){ return String(x == null ? '' : x).replace(/[\s　。、，．！？!?…‥・「」『』]/g, ''); }
+  function srcCtx(fixA){ var names = castNames(), tk = []; try { var X = window.__v292Dfix462x; if (X && typeof X.tokensOf === 'function') tk = X.tokensOf(names) || []; } catch(e){ tk = []; }
+    var hero = ''; try { var S = getS(); hero = String((S.cast.hero && S.cast.hero.name) || ''); } catch(e2){}
+    return { names: names, keys: names.map(nmKey), tk: tk, hero: hero, fixA: fixA || function(n){ return n; }, t: null, tags: null }; }
+  /* 登録人物の中で 1 人に決まるときだけ、その登録名（決まらなければ ''）。前方・後方の一致では決めない: 登録名そのもの／別名の表（fix277）／fix462 の呼び名の表（他の登録名と重なる呼び名は入っていない） */
+  function personOf(x, ctx){
+    var k = nmKey(x), a = k, hit = '', n = 0, i; if (!k) return '';
+    for (i = 0; i < ctx.keys.length; i++){ if (ctx.keys[i] && ctx.keys[i] === k){ n++; hit = ctx.names[i]; } }
+    if (n === 1) return hit; if (n > 1) return '';   /* 登録名そのもの（別名の表より先。r3・M4） */
+    try { a = nmKey(ctx.fixA(String(x).trim())); } catch(e){ a = k; }
+    if (a && a !== k){ for (i = 0; i < ctx.keys.length; i++){ if (ctx.keys[i] && ctx.keys[i] === a){ n++; hit = ctx.names[i]; } } if (n === 1) return hit; if (n > 1) return ''; }
+    var c = []; for (i = 0; i < ctx.tk.length; i++){ if (ctx.tk[i] && ctx.tk[i].tok === k && c.indexOf(ctx.tk[i].canon) < 0) c.push(ctx.tk[i].canon); }
+    return c.length === 1 ? c[0] : '';
+  }
+  /* 学習する先の名前（r3・M4）: 札の名前が登録名そのものなら、その登録人物（別名の表が別の登録人物へ寄せていても従わない）。登録名でなければ、今までどおり別名の表で正名へ。 */
+  function learnTarget(w, ctx){ var k = nmKey(w), hit = '', n = 0, i; for (i = 0; i < ctx.keys.length; i++){ if (ctx.keys[i] && ctx.keys[i] === k){ n++; hit = ctx.names[i]; } }
+    if (n === 1) return String(hit); if (n > 1) return ''; try { return String(ctx.fixA(String(w))); } catch(e){ return String(w); } }
+  function sameWho(a, b, ctx){ var x = nmKey(a), y = nmKey(b); if (!x || !y) return false; if (x === y) return true; var p = personOf(a, ctx); return !!p && p === personOf(b, ctx); }
+  /* 1: 人が直した先が今の札 / -1: 人が直した先と今の札が違う / -2: 訂正は取り消されている / 0: 訂正の記録なし */
+  function manualOf(t, c){
+    var cr = t._sflCorrections, last = null, k;
+    if (Array.isArray(cr) && c._sid != null) for (k = 0; k < cr.length; k++){ if (cr[k] && cr[k].sid === c._sid && (!last || (+cr[k].ts || 0) >= (+last.ts || 0))) last = cr[k]; }
+    if (!last) return 0; if (last.eff === false) return -2;
+    return (nmKey(last.to) && nmKey(last.to) === nmKey(c.who)) ? 1 : -1;
+  }
+  /* いまの本文に、その台詞の <say who> がその人の名前で残っているか。true / false / null（fix606 が無く確かめられない） */
+  function tagBacks(t, c, ctx){
+    try {
+      var P = window.__v292Dfix606; if (!P || typeof P.evidenceSource !== 'function' || typeof P.listSayTags !== 'function' || typeof P.loose !== 'function') return null;
+      if (ctx.t !== t){ ctx.t = t; ctx.tags = P.listSayTags(P.evidenceSource(t).text) || []; }
+      var sl = P.loose(c.say), hit = 0, ok = 0; if (!sl) return false;
+      for (var i = 0; i < ctx.tags.length; i++){ if (P.loose(ctx.tags[i].text) === sl){ hit++; if (sameWho(ctx.tags[i].who, c.who, ctx)) ok++; } }
+      return hit > 0 && ok === hit;
+    } catch(e){ return null; }
+  }
+  function confirmedSay(t, j, ctx, ti){
+    try {
+      var cs = t._convSays, c = cs[j], mt = t._convSayMeta; if (!c || typeof c.who !== 'string' || !nmKey(c.who) || typeof c.say !== 'string' || !txKey(c.say)) return false;
+      var mv = manualOf(t, c); if (mv === 1) return true; if (mv === -1) return false;
+      if (!Array.isArray(mt) || mt.length !== cs.length) return false;
+      var m = mt[j]; if (!m || typeof m !== 'object') return false;
+      if (m.sourceKind === 'manual') return mv !== -2 && !!(m.manual && nmKey(m.manual.to) && nmKey(m.manual.to) === nmKey(c.who));   /* 台帳が無い札は、記録の訂正先と今の札を照らす */
+      if (m.promotedBy || (+m.speakerRevision || 0) > 0) return false;
+      try { var F = window.__v292Dfix464, pa = (F && typeof F.promotedAs === 'function') ? F.promotedAs(c.say, ti) : []; for (var q = 0; q < pa.length; q++){ if (sameWho(pa[q], c.who, ctx)) return false; } } catch(eP){}   /* このページで fix464 が、このターンの本文で昇格させた台詞（由来の記録が後から作り直されても通さない。別のターンの同じ台詞は巻き込まない＝r3・M7） */
+      if (m.sourceKind === 'hero-utterance'){ var a = txKey(c.say), pt = String(t.playerText == null ? '' : t.playerText), pq = /「([^「」]{1,200})」/.exec(pt);   /* r3・M5: 入力の全文（か、入力の中の最初の「」の中身）と一致するときだけ。部分一致では通さない */
+        return !!ctx.hero && sameWho(c.who, ctx.hero, ctx) && String(t.inputType || '').toUpperCase() === 'SAY' && !!a && (a === txKey(pt) || (!!pq && a === txKey(pq[1]))); }
+      if (m.sourceKind === 'react-voice') return c._rv === 1;
+      if (m.sourceKind !== 'say-tag' && m.sourceKind !== 'say-tag-renamed') return false;
+      if (m.tagMappingConfidence !== 'exact' && m.tagMappingConfidence !== 'normalized') return false;
+      if (!sameWho(m.sourceWhoRaw, c.who, ctx)) return false;
+      return tagBacks(t, c, ctx) !== false;
+    } catch(e){ return false; }
+  }
+
   // ---------- セリフ横断（別名は正名へ名寄せしてから照合） ----------
   function eachSay(cb){
     var S = getS(); if (!S || !Array.isArray(S.turns)) return;
+    var only = srcOn(), ctx = null;
     var fixA = window.__v292AliasFix || function(n){ return n; };
     for (var ti = 0; ti < S.turns.length; ti++){
       var t = S.turns[ti]; if (!t) continue;
@@ -75,7 +141,12 @@
         var e = cs[j]; if (!e) continue;
         var w = e.who || e.name, tx = e.text || e.say || '';
         if (!w || !tx) continue;
-        try { if (cb(String(fixA(String(w))), String(tx), ti) === false) return; } catch(e2){}
+        var who = '';
+        if (only){   /* ★VOICESRC1: 確かめた札だけ。学習に使うのは、確かめた who と say そのもの（r3・M6: 別の欄の text / name は使わない） */
+          if (cs !== t._convSays) continue; if (!ctx) ctx = srcCtx(fixA); if (!confirmedSay(t, j, ctx, ti)) continue;
+          tx = e.say; who = learnTarget(e.who, ctx); if (!who) continue;
+        } else who = String(fixA(String(w)));
+        try { if (cb(who, String(tx), ti) === false) return; } catch(e2){}
       }
     }
   }
@@ -537,6 +608,7 @@
     absorb: absorbAliases,
     estimate: updateEstimates,
     fpCounts: fpCounts,
+    confirmedSay: function(t, j){ var ti = -1; try { ti = getS().turns.indexOf(t); } catch(e){} return confirmedSay(t, j, srcCtx(window.__v292AliasFix), ti >= 0 ? ti : undefined); },   /* ★VOICESRC1（診断・試験） */
     status: function(){
       var S = getS();
       var out = { on: on(), cOff: cOff(), cast: [], quasi: {} };
