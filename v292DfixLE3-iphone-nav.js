@@ -113,6 +113,86 @@
     css += '}';
   }
   // UX72 が提供する 3 択だけをボタンにする。仕様が異なる場合は select のまま。
+  var wide = true;
+  try { wide = localStorage.getItem('v292DfixPCMENU1Off') !== '1'; } catch(e){}
+  function desktop(){ return wide && window.matchMedia && window.matchMedia('(min-width:768px)').matches; }
+  if (modern && wide) {
+    css += `@media(min-width:768px){
+&{display:flex;flex-flow:row wrap;reading-flow:flex-visual;gap:0 4px!important;align-items:center;padding:0 clamp(12px,1.5vw,22px)!important;box-sizing:border-box;background:#171725!important;border-bottom:1px solid #35334a!important;box-shadow:0 5px 20px #04040c21;color:#dfddef;overflow:visible!important;position:relative;z-index:12}
+&>[hidden]{display:none!important}
+&>h1{order:0;display:flex;align-items:center;gap:9px;letter-spacing:0;font-size:0!important;margin:0!important;flex:0 0 auto!important;height:48px}
+&>h1::after{content:"CHRONICLE";font:700 16px Arial,sans-serif;letter-spacing:.14em;color:#f1efff}
+& #topStatus{min-width:0;margin:0!important;flex:0 1 auto;max-width:14%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+& #topStatus:empty{display:none}
+&>#v292-health{order:1!important;margin:0 0 0 13px!important;min-height:0;flex-direction:row!important;display:inline-flex;align-items:center;gap:7px;font:500 12px system-ui!important;padding:3px 0 3px 15px!important;border:none!important;border-left:1px solid #413e58!important;border-radius:0!important;background:none!important;color:var(--le3-health,#aca7c9)!important;white-space:nowrap}
+& #v292-health::before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
+&>:is(#v527-home,#v243-toggle,.v292Dfix145-charlist-btn,#v313-btn,#v314-btn,.le3-set,#v315-btn){
+display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto!important;height:38px;box-sizing:border-box;margin:0!important;padding:0 clamp(8px,1vw,16px)!important;background:transparent!important;font-size:0!important;border:0!important;box-shadow:none!important;border-radius:9px!important;color:#cfcbdf!important;white-space:nowrap;cursor:pointer}
+&>:is(#v527-home,#v243-toggle,.v292Dfix145-charlist-btn,#v313-btn,#v314-btn,.le3-set,#v315-btn)::after{content:attr(aria-label);font:500 14px/1.2 system-ui,sans-serif;letter-spacing:.02em}
+&>:is(#v527-home,#v243-toggle,.v292Dfix145-charlist-btn,#v313-btn,#v314-btn,.le3-set,#v315-btn):hover{color:#f6f4ff!important;background:#29283d!important}
+& #v527-home{order:2!important;margin-left:auto!important}
+& #v243-toggle .v243-caret{display:none}
+&:not(.v243-collapsed) #v243-toggle{background:#342d53!important;color:#d8c6ff!important}
+& #v243-toggle::after{padding-right:18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 16 16'%3E%3Cpath d='M3 10l5-5 5 5' stroke='%23ccb9ff' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center right no-repeat}
+&.v243-collapsed #v243-toggle::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%23ccb9ff' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")}
+&:not(.v243-collapsed)::after{content:"";flex:0 0 100%;order:11;border-top:1px solid #363349;height:0}
+&>:is(#hv1-adj,#v292-artpreset-wrap,#ux72-icon-wrap){order:12!important;flex:1 1 1px!important;max-width:none!important;min-width:0!important;position:relative;box-sizing:border-box;gap:10px!important;height:48px;align-items:center!important;flex-direction:row!important;justify-content:flex-start;white-space:nowrap;margin:0!important;color:#c2bed8!important;padding:0!important}
+&>#hv1-adj{flex-grow:1.16!important}
+&>#v292-artpreset-wrap{order:13!important;flex-grow:.83!important;justify-content:center}
+&>#ux72-icon-wrap{order:14!important;flex-grow:1.86!important;justify-content:flex-end}
+& #hv1-adj .hv1-cap,& #v292-artpreset-wrap>span:first-child{font-size:0!important;opacity:1}
+& #hv1-adj .hv1-cap::after,& #v292-artpreset-wrap>span:first-child::after{content:"主人公の台詞";font:500 13px system-ui;color:#cac6df}
+& #v292-artpreset-wrap>span:first-child::after{content:"画風"}
+& :is(#hv1-adj,#v292-artpreset-wrap) select{font:600 13px system-ui!important;appearance:none;-webkit-appearance:none;height:34px;box-sizing:border-box;min-width:0;flex:0 1 auto;width:auto!important;padding:0 28px 0 11px!important;color:#e4dafd!important;border:1px solid #494262!important;border-radius:8px!important;background:#26243a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%23ccb9ff' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center right 9px no-repeat!important}
+& #hv1-adj .hv1-note,& #v292-artpreset-note{position:absolute;top:calc(100% - 6px);left:0;opacity:0!important;pointer-events:none;z-index:2;width:290px!important;max-width:85vw!important;margin:0!important;padding:10px 14px!important;border:1px solid #494360;border-radius:10px;white-space:normal!important;color:#e1dcf1!important;text-align:left;font:13px/1.6 system-ui!important;background:#25233a;box-shadow:0 6px 18px #03030a77}
+& :is(#hv1-adj,#v292-artpreset-wrap):is(:hover,:focus-within) :is(.hv1-note,#v292-artpreset-note):not(:empty){opacity:1!important}
+& #ux72-icon-wrap.le3-choices>span:first-child,& #ux72-icon-wrap.le3-choices select{display:none!important}
+& #ux72-icon-wrap .ux72-row{gap:clamp(10px,1.8vw,28px);width:100%;align-items:center;justify-content:flex-end}
+& .le3-choice{display:flex;align-items:center;gap:10px;color:#cac6df;font:500 13px system-ui}
+& .le3-options{display:flex;background:#10101e;border:1px solid #3d3956;border-radius:9px;padding:2px}
+& .le3-options button{margin:0!important;min-width:clamp(29px,3vw,40px);color:#c6c2d9!important;font:500 13px system-ui!important;padding:0 6px!important;box-sizing:border-box;line-height:1;border-radius:6px!important;background:transparent!important;height:28px!important;border:1px solid transparent!important;cursor:pointer}
+& .le3-options button:hover{background:#2c2942!important}
+& .le3-options button[aria-pressed=true]{background:#574582!important;border-color:#9574de!important;color:white!important}
+& :is(button,select):focus-visible{outline:2px solid #ccb4ff;outline-offset:2px}
+& select option{color:#eeeafb;background:#1e1c2e}
+& :is(button,select):disabled{opacity:.52;cursor:default}
+}
+@media(min-width:768px) and (max-width:1080px){
+& .le3-choice{gap:5px;font-size:12px}
+& #ux72-icon-wrap .ux72-row{gap:10px}
+& .le3-options button{padding-inline:4px!important;font-size:12px!important}
+& #hv1-adj .hv1-cap::after{content:"主人公"}
+& #hv1-adj,& #v292-artpreset-wrap{gap:6px!important}
+& #v292-health{margin-left:6px!important;padding-left:10px!important}
+}
+@media(min-width:768px) and (max-width:899px){
+& {padding-inline:10px!important;gap:0!important}
+&>h1{gap:4px}
+&>h1::after{font-size:14px;letter-spacing:.07em}
+& #v292-health{padding-left:6px!important}
+&>:is(#v527-home,#v243-toggle,.v292Dfix145-charlist-btn,#v313-btn,#v314-btn,.le3-set,#v315-btn){gap:4px!important;padding-inline:7px!important}
+&>:is(#v527-home,#v243-toggle,.v292Dfix145-charlist-btn,#v313-btn,#v314-btn,.le3-set,#v315-btn)::after{font-size:13px}
+&>:is(#hv1-adj,#v292-artpreset-wrap,#ux72-icon-wrap){height:72px!important;justify-content:center;align-items:center}
+&>:is(#hv1-adj,#v292-artpreset-wrap){flex-direction:column!important;gap:5px!important}
+& #hv1-adj .hv1-cap::after{content:"主人公の台詞"}
+& .le3-choice{flex-direction:column;gap:5px}
+& .le3-options button{min-width:37px}
+& #ux72-icon-wrap .ux72-row{justify-content:space-evenly;gap:5px}
+& .le3-choice,& #ux72-icon-wrap .ux72-row{flex:1 1 auto}
+}
+`.replace(/&/g,pre + '.le3-wide.le3-modern');
+    css += '@media(min-width:768px){';
+    items.forEach(function(item,i){
+      if (i===2) return;
+      var key = pre + '.le3-wide.le3-modern > ' + item[0], size = i===0?23:18;
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 '+(i ? 24 : 26)+'" stroke="black" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none">'+item[2]+'</svg>';
+      var mask = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") center/contain no-repeat';
+      if (i>=3) css+=key+'{order:'+(i+1)+'!important}';
+      css += key + '::before{content:"";width:'+size+'px;height:'+size+'px;flex:none;background:'+(i ? 'currentColor' : '#bca7ff')+';-webkit-mask:'+mask+';mask:'+mask+'}';
+    });
+    css+='}';
+  }
+
   function choices(w){
     var row = w.querySelector('.ux72-row');
     if (!row) return;
@@ -155,7 +235,9 @@
   var labelled = new Map();
   function decorate(b){
     if (!modern) return;
-    if (!isOpen() || !phone() || !b.querySelector('#v243-toggle')){
+    var pc=desktop();
+    b.classList.toggle('le3-wide',!!pc);
+    if ((!pc && (!isOpen() || !phone())) || !b.querySelector('#v243-toggle')){
       if (!b.classList.contains('le3-modern')) return;
       b.classList.remove('le3-modern');
       labelled.forEach(function(old,el){
@@ -171,7 +253,7 @@
       return;
     }
     items.forEach(function(item){
-      if (!item[1]) return;
+      if (!item[1] || (pc && item[0]==='#le3-menu-btn')) return;
       var el = b.querySelector(item[0]); if (!el) return;
       if (!labelled.has(el)) labelled.set(el,[el.getAttribute('aria-label'),el.getAttribute('aria-expanded')]);
       if (el.getAttribute('aria-label') !== item[1]) el.setAttribute('aria-label',item[1]);
@@ -231,8 +313,9 @@
     if (!tag()){ setTimeout(arm, 400); return; }
     var b = bar();
     if (modern){
-      new MutationObserver(function(){ if (isOpen()) fit(); }).observe(b, {attributes:true,attributeFilter:['class']});
-      b.addEventListener('change',function(){ if (isOpen()) fit(); });
+      new MutationObserver(function(){ if (isOpen() || desktop()) fit(); }).observe(b, {attributes:true,childList:true,attributeFilter:['class']});
+      fit();
+      b.addEventListener('change',function(){ if (isOpen() || desktop()) fit(); });
       // iOS の本文など click が生じない場所。スクロール開始時は pointercancel になる。
       document.addEventListener('pointerup', function(e){
         if (e.pointerType !== 'touch' || !e.isPrimary || !b.classList.contains('le3-modern') || b.contains(e.target)) return;

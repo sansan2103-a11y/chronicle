@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**679 PCMENU1**（20261224-pcmenu1、既定 ON）　v292DfixLE3-iphone-nav.js の幅768px以上で上段と調整欄を整列。既存の選択欄と利用条件を維持。診断用 v292DfixPCMENU1Off=1 で再読込するとPC装飾のみ停止。既存のPHMENU1停止時も無効。
+
 **678 UNDOGUARD1**（20261223-undoguard1、既定 ON、#3265・#3267）　取消と再生成の巻き戻し時に保存先と全履歴を照合。不一致時に当該ページの進行と共通保存を止め、再保存の誘導を抑制。人物状態の復旧・再読込後の保護は対象外。停止前の window.__chrUndoGuardOff=true で従来動作、window.__chrUndoNoticeOff=true で追加の案内調整のみ停止。
 
 **677 PHMENU1**（20261223-phmenu1、既定 ON、#3252）　幅520px以下で LE3 のメニューを開いた時だけ整列し、UX72の3択は既存の選択欄を通して変更。画風の利用条件と保存先は維持。v292DfixPHMENU1Off=1 で従来表示。

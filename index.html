@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261223-undoguard1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261224-pcmenu1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4891,7 +4891,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix138-continue.js?cb=20260929-ac18"></script>
 <script src="v292Dfix145-charlist.js?cb=20261214-clreg1"></script>
 <script src="v292Dfix777-icon-lightbox.js?cb=20261021-laneE-a"></script>
-<script src="v292DfixLE3-iphone-nav.js?cb=20261223-phmenu1"></script>
+<script src="v292DfixLE3-iphone-nav.js?cb=20261224-pcmenu1"></script>
 <script src="v292DfixLE4-relock-follow.js?cb=20261022-bundle40-b"></script>
 <script src="v292DfixIS1-icon-size.js?cb=20261022-bundle41-a"></script>
 <script src="v292DfixUX72-adjust-icon.js?cb=20261031-bundle72-ux-a"></script><!-- v292DfixUX72(bundle72): アイコンの大きさ・顔の寄せを「🎛 調整」からも選べる（設定の中の本物の欄の写し・保存キーは IS1 / LE2 のまま）。停止 = localStorage v292DfixUX72Off=1 -->
