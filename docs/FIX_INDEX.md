@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**675 RWPAIR**（20261223-rwpair1、既定 ON、#3250）　通常の fix216/235 で候補ごとに人物、準登録、要約、行履歴を分け、採用案を確定時に反映。書き直しの採否基準と既存の E64 alt は維持。v292DfixRWPAIROff=1 で従来経路へ。既知の別件 P0「確定時の人物状態とターン本体の保存整合性」あり。端末への複数書込の途中で強制終了すると本文と記録がずれることがある。
+
 **674 ALRETRY**（20261223-alretry1、既定 ON、#3242）　673 の読み上げに対する例外。index.html の fix216/235 が直後の書き直しを長さだけで見送り、同じ掲示・発話・話者を確認した場合に限り、最初の応答の根拠を使う。v292DfixLEAN1-lean-sys.js の弱参照から確定前に根拠を取り除かない。v292DfixALRETRYOff=1 で673に戻る。
 
 **673 RESAY・READALOUD**（20261223-dialogue1、既定 ON、#3241）　features.js fix26 と index.html で、既知話者の明示発話の反復と最終本文の行を照合。v292DfixRESAYOff=1 で停止。v292DfixLEAN1-lean-sys.js と index.html fix213 で、同じ要求内の非発話と実名発話の一意な組だけを読み上げとして保持。v292DfixREADALOUDOff=1 で停止。隣接連呼、曖昧な引用、要求番号が進んだ後の救済は対象外。保存形式・指示・AI呼び出しは変更なし。

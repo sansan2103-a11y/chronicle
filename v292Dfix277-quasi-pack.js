@@ -277,7 +277,8 @@
     if (!qDirty || !qStore) return;
     /* ★qDirty は書けたときにだけ落とす。飛ばされた場合は次の build で必ずもう一度書く。 */
     return f748PersistC('fix277.saveQ', function(){
-      try { var _qk = qKeyLoaded || QK(); if (!_qk) return; localStorage.setItem(_qk, JSON.stringify(qStore)); qDirty = false; } catch(e){}
+      try { var _qk = qKeyLoaded || QK(); if (!_qk) return; if(window.__v292DfixE64?.stageWrite?.(_qk,qStore))return;
+        localStorage.setItem(_qk, JSON.stringify(qStore)); qDirty = false; } catch(e){}
     });
   }
 
@@ -409,7 +410,7 @@
            メモリ側のマージ結果は残るので、次の Planner.build 時に
            （まだ別名が残っていればもう一度マージされ）必ず書かれる。 */
         f748PersistC('fix277.mergeAliasStates', function(){
-          try { localStorage.setItem('v292Dfix77States', JSON.stringify(st)); } catch(e){} /* fix246がスロット接尾辞へ自動リダイレクト */
+          try { if(!window.__v292DfixE64?.stageWrite?.('v292Dfix77States',st)) localStorage.setItem('v292Dfix77States', JSON.stringify(st)); } catch(e){} /* fix246がスロット接尾辞へ自動リダイレクト */
           try { console.log(TAG, '別名状態を正名へマージ:', moved, '件'); } catch(e){}
         });
       }
@@ -1609,6 +1610,11 @@
   }
 
   window.__v292QuasiPack = {
+    retryDirty: function(ref,value){
+      if(ref!==qStore || qKeyLoaded!==QK())throw Error('RWPAIR_QUASI_CHANGED');
+      if(typeof value==='boolean')qDirty=value;
+      return qDirty;
+    },
     store: loadQ, key: QK, surgery: surgery, aliasMap: aliasMap, aliasFix: aliasFix,
     noteAppear: noteAppear, quasiRecent: quasiRecent, syncConv: syncConv, unifyCards: unifyCards,
     detectSelfNaming: detectSelfNaming, /* ★fix537 検証口(実経路はparsePlanラップ) */

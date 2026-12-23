@@ -3176,7 +3176,7 @@
           if (g && g.hold) return g;                  /* ★write 0 */
         }
       } catch(e){}
-      try { localStorage.setItem(LSKEY, JSON.stringify(store())); } catch(e){}
+      try { if(!window.__v292DfixE64?.stageWrite?.(LSKEY,store())) localStorage.setItem(LSKEY, JSON.stringify(store())); } catch(e){}
       return true;
     }
 

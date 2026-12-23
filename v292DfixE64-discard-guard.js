@@ -335,7 +335,175 @@
     return p;
   }
 
+  // #3247. Only synchronous candidate parsing may defer a write. No storage hooks.
+  var activeParse=null;
+  function stageWrite(k,ref){
+    if(!activeParse)return false;
+    return activeParse(k,ref);
+  }
+  function retryPair(owns){
+    try { if(localStorage.getItem('v292DfixRWPAIROff')==='1')return null; }catch(e){return null;}
+    var S=getS(), rows=S && S.turns, len=rows && rows.length, last=rows && rows[len-1];
+    var story=docKey(), account=acctNow(), base, chosen, firstLines, done=false, dirty;
+    function quasiFlag(value){
+      var q=window.__v292QuasiPack;
+      if(q && q.retryDirty)return q.retryDirty(base.quasi.ref,value);
+    }
+    var keys=['store','quasi'];
+    function live(){
+      return S && S===getS() && S.turns===rows && rows && rows.length===len && rows[len-1]===last &&
+        story===docKey() && account===acctNow() && owns();
+    }
+    function requireOk(value){
+      if(!value)throw new Error('物語の更新が重なったため、確定を止めました。');
+    }
+    function complete(x){
+      return ALL.every(function(n){return x[n] && (!T[n].ls || x[n].ls!==undefined);}) &&
+        (x.sum.v==null || typeof x.sum.v==='string') && x.f27.a.every(function(t){return typeof t==='string';});
+    }
+    function same(x,y){return ALL.every(function(n){return T[n].same(x[n],y[n]);});}
+    function ready(){requireOk(!done && !activeParse && live() && same(base,snapAll()) && quasiFlag()===dirty);}
+    function applyMem(x,from){
+      keys.forEach(function(n){if(from[n].j!==x[n].j)T[n].putMem(from[n],x[n].j);});
+      if(!T.sum.same(from.sum,x.sum))T.sum.putVal(x.sum);
+      if(!T.f27.same(from.f27,x.f27))T.f27.putArr(from.f27,x.f27.a);
+    }
+    function parseOne(parse,again){
+      ready();
+      var wrote={}, invalid=false, hist=base.f27.ref, cap=window.__v292Dfix27History.cap||60;
+      var added=[], installed=false, plan,out;
+      activeParse=function(k,ref){
+        var n=k===base.store.k?'store':k===base.quasi.k?'quasi':null;
+        // Inside a parse, 'true' also suppresses a rejected write. Never fall through.
+        try{
+          if(!n || ref!==base[n].ref || !live()){invalid=true;keys.forEach(function(i){if(ref===base[i].ref)wrote[i]=json(ref);});return true;}
+          wrote[n]=json(ref);
+          if(wrote[n]===undefined)invalid=true;
+        }catch(e){invalid=true;}
+        return true;
+      };
+      try{
+        if(again){
+          T.f27.putArr(base.f27,firstLines);
+          requireOk(!Object.prototype.hasOwnProperty.call(hist,'push') && hist.push===Array.prototype.push);
+          Object.defineProperty(hist,'push',{configurable:true,value:function(){
+            var size=Array.prototype.push.apply(this,arguments);
+            if(this===hist)Array.prototype.push.apply(added,arguments);
+            return size;
+          }});
+          installed=true;
+        }
+        plan=parse();
+        out=snapAll();
+        requireOk(!invalid && complete(out) && live());
+        keys.forEach(function(n){
+          var a=base[n], b=out[n];
+          requireOk(a.ref===b.ref && a.k===b.k && a.ls===b.ls && (a.j===b.j || wrote[n]));
+        });
+        if(again){
+          requireOk(json(out.f27.a)===json(firstLines.concat(added).slice(-cap)));
+          out.f27.a=base.f27.a.concat(added).slice(-cap);
+        }
+        return {plan:plan,values:out,wrote:wrote};
+      } finally {
+        activeParse=null;
+        if(installed)delete hist.push;
+        try{
+          var now=snapAll();
+          var ok=true;
+          // A cancelled turn can still clean up its own objects. Never refill a replacement.
+          ALL.forEach(function(n){
+            try{
+              var a=base[n],b=now[n];
+              if(!b || b.ref!==a.ref || b.k!==a.k){ok=false;return;}
+              if(T[n].same(a,b))return;
+              if(T[n].ls){
+                if(b.j!==a.j){
+                  if(b.j!==wrote[n] && (wrote[n]!==undefined || !live() || invalid)){ok=false;return;}
+                  T[n].putMem(a,a.j);
+                }
+              }else if(n==='sum')T.sum.putVal(a);
+              else T.f27.putArr(a,a.a);
+            }catch(e){ok=false;}
+          });
+          try{if(now.quasi && now.quasi.ref===base.quasi.ref)quasiFlag(dirty);}catch(e){ok=false;}
+          if(!ok || !same(base,snapAll())){stop('RWPAIR_CLEANUP_FAILED');requireOk(false);}
+          requireOk(!invalid && live());
+        }catch(failed){pair.failed=failed;throw failed;}
+      }
+    }
+    function write(k,expected,value,attempt){
+      requireOk(live() && lsGet(k)===expected);
+      if(attempt)attempt();
+      lsPut(k,value);
+      requireOk(lsGet(k)===value);
+    }
+    var pair={
+      failed:null,
+      first:function(fn){
+        requireOk(!activeParse && !base && live());
+        base=snapAll();
+        requireOk(complete(base));
+        dirty=quasiFlag();
+        chosen=parseOne(fn,false);
+        firstLines=chosen.values.f27.a;
+        return chosen.plan;
+      },
+      retry:function(fn,take){
+        var alt=parseOne(fn,true);
+        if(take(alt.plan)){chosen=alt;return alt.plan;}
+        var a=alt.plan && alt.plan.narrative;
+        return Array.isArray(a) && a.every(function(x){return typeof x==='string';})?{narrative:a.slice()}:null;
+      },
+      uncertain:function(){stop("RWPAIR_SAVE_UNCERTAIN");},
+      commit:function(plan){
+        ready();
+        requireOk(chosen && chosen.plan===plan);
+        done=true;
+        var changed=[], x=chosen.values;
+        function rollback(){
+          var ok=true;
+          changed.reverse().forEach(function(n){
+            try{
+              var k=base[n].k, v=lsGet(k);
+              if(v===base[n].ls)return;
+              requireOk(v===x[n].j);
+              write(k,x[n].j,base[n].ls);
+            }catch(e){ok=false;}
+          });
+          var now=snapAll();
+          ALL.forEach(function(n){
+            try{
+              var b=now[n],a=base[n];
+              if(!b || b.ref!==a.ref || b.k!==a.k){ok=false;return;}
+              if(T[n].ls){
+                if(b.j===x[n].j && b.j!==a.j)T[n].putMem(a,a.j);
+              }else if(T[n].same(x[n],b) && !T[n].same(a,b)){
+                if(n==='sum')T.sum.putVal(a);else T.f27.putArr(a,a.a);
+              }
+            }catch(e){ok=false;}
+          });
+          try{if(quasiFlag()===false && chosen.wrote.quasi)quasiFlag(dirty);}catch(e){ok=false;}
+          if(!ok || !same(base,snapAll()) || quasiFlag()!==dirty){
+            stop('RWPAIR_ROLLBACK_FAILED');requireOk(false);
+          }
+        }
+        try{
+          applyMem(x,base);
+          keys.forEach(function(n){
+            if(!chosen.wrote[n] || x[n].j===base[n].ls)return;
+            write(base[n].k,base[n].ls,x[n].j,function(){changed.push(n);});
+          });
+          if(chosen.wrote.quasi)quasiFlag(false);
+          return rollback;
+        } catch(e){rollback();throw e;}
+      }
+    };
+    return pair;
+  }
+
   window.__v292DfixE64 = {
+    retryPair: retryPair, stageWrite: stageWrite,
     restoreIfRejected: restoreIfRejected, rirStats: function(){ return JSON.parse(JSON.stringify(rirStats)); },
     VER: VER, GATE_VER: GATE_VER, begin: begin, gate: gate, on: function(){ return gate() === 'owner'; },
     last: function(){ try { return JSON.parse(JSON.stringify(last)); } catch(e){ return null; } },

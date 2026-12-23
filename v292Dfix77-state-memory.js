@@ -157,7 +157,7 @@
           return;
         }
       }
-      localStorage.setItem(LSKEY, JSON.stringify(store));
+      if(!window.__v292DfixE64?.stageWrite?.(LSKEY,store)) localStorage.setItem(LSKEY, JSON.stringify(store));
     } catch(e){}
   }
   /* ■fix901b（SA-2 C4-1・kill は fix901 と共通 v292Dfix901Off）
