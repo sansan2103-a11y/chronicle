@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261223-rwpair1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261223-rwlen1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -2959,13 +2959,34 @@ const G = {
           if (result2 && result2.text && !_rj797){
             /* ★fix748 D1(C7a): 書き直し経路も同じ Class D admission を通す */
             const parseRetry = () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, S.mode)) : Planner.parsePlan(result2.text, S.mode));
-            const takeRetry = (_q) => !!(_q && Array.isArray(_q.narrative) && _q.narrative.join('').length > 40);
+            // Length of a normal recorded line, excluding its speaker metadata.
+            const countSpeech = (() => {
+              try { return localStorage.getItem('v292DfixRWLENOff')!=='1'; }
+              catch(_rwLen){ return false; }
+            })();
+            const retryLength = (rows) => {
+              const raw=rows.join('');
+              if(!countSpeech || !/<\/?say\b/i.test(raw))return raw.length;
+              let size=0;
+              for(const row of rows){
+                if(typeof row!=='string')return raw.length;
+                if(!/<\/?say\b/i.test(row)){size+=row.length;continue;}
+                const m=/^<say who="([^"<>\r\n]+)">([^<>\r\n]+)<\/say>$/.exec(row);
+                if(!m)return raw.length;
+                const who=m[1].trim(),line=m[2].trim();
+                if(!who || !line || /^(?:不明|話者不明|なし|unknown|[?？]+)$/i.test(who) ||
+                   /[（(]/.test(who) || /^(?:（.*）|\(.*\))$/.test(line))return raw.length;
+                size+=line.length+(/^(?:「[^「」]*」|『[^『』]*』)$/.test(line)?0:2);
+              }
+              return size;
+            };
+            const takeRetry = (_q) => !!(_q && Array.isArray(_q.narrative) && retryLength(_q.narrative) > 40);
             const _p2748 = await this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('rw216', parseRetry, takeRetry) : _rwPair ? () => _rwPair.retry(parseRetry, takeRetry) : parseRetry), _tkC);   /* ★E6-4: 採る条件は直後の if と同じ式 */
             if (!_p2748.ran) { this._dadmHold(_p2748, inputEl, text); return; }
             const plan2 = _p2748.result;
             if (takeRetry(plan2)){ plan = plan2; result = result2; }
             else if(aloudFirst && result2!==result && result2.fin==='stop' && plan2 && Array.isArray(plan2.narrative)
-              && plan2.narrative.join('').trim() && plan2.narrative.join('').length<=40){
+              && plan2.narrative.join('').trim() && retryLength(plan2.narrative)<=40){
               // Only a normally recorded, corroborating retry may attest completion.
               try{
                 var secondProof=window.__chrAloudTake(result2);
