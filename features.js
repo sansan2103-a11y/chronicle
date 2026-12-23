@@ -5197,6 +5197,26 @@
   Planner._parseExtensions.push(function(plan, meta){
     try {
       if (!plan || !Array.isArray(plan.narrative)) return plan;
+      // RESAY / 3239 A: independent, attributed speech only. Keep legacy handling of objects.
+      var rsOn=false, rsCast=new Set(), rsLast=new Map();
+      try {
+        if (localStorage.getItem('v292DfixRESAYOff')!=='1' && plan.narrative.every(function(l){return typeof l==='string';})){
+          var rsC=meta.state.cast;
+          [rsC.hero].concat(rsC.npcs||[]).forEach(function(n){if(n&&n.name)rsCast.add(n.name);});
+          rsOn=!!rsCast.size;
+        }
+      } catch(_rs){}
+      function rsSpoken(k){
+        var m=/^\uE000([^\uE000-\uE002\n]{1,24})\uE001([^\uE000-\uE002\n<>]+)\uE002$/u.exec(k);
+        return !!(m && rsCast.has(m[1]) && !/^(?:なし|無し|不明|[?？]+)$/.test(m[1]) && m[2].trim());
+      }
+      function rsBetween(k){
+        for(var a=rsLast.get(k)+1;a<out.length;a++){
+          var r=out[a].trim();
+          if(rsSpoken(r)||(!/[<>\uE000-\uE002]/u.test(r)&&!/^(?:【|\[|#|>|[a-z_]+\s*=)/i.test(r)&&/[\p{L}\p{N}]/u.test(r)))return true;
+        }
+        return false;
+      }
       const seenText = new Set();
       const out = [];
       const structured = [];
@@ -5205,10 +5225,11 @@
         if (typeof el === 'string') {
           const norm = el.trim();
           if (!norm) return;
-          if (seenText.has(norm)) {
+          if (seenText.has(norm) && !(rsOn && rsSpoken(norm) && rsBetween(norm))) {
             console.log('[v292Dfix26] dedup string:', norm.slice(0,30));
             return;
           }
+          if(rsOn)rsLast.set(norm,out.length);
           seenText.add(norm);
           out.push(el);
           structured.push({type:'prose', text: el});

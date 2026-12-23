@@ -1536,7 +1536,57 @@
       return { list: n0 ? out : base, gone: gone };
     } catch(e){ return { list: base, gone: {} }; }
   }
+  // READALOUD / 3239 B: proof travels with this response only; never in JSON or persistence.
+  var aloudProof=new WeakMap();
+  function aloudContext(){
+    try{
+      if(G.localStorage.getItem('v292DfixREADALOUDOff')==='1')return null;
+      var S=G.__chronicleGetState('readaloud'), key=recFailKey();
+      return S && S.turns && Number.isSafeInteger(S.reqId) && S.reqId>0 && key && key.split('|')[0] ? {state:S,story:key,turn:S.turns.length,id:S.reqId} : null;
+    }catch(_e){return null;}
+  }
+  function aloudSame(a){
+    var b=aloudContext();
+    return !!(a && b && a.state===b.state && a.story===b.story && a.id===b.id && a.turn===b.turn);
+  }
+  function aloudRecord(response,ctx,body,tagged,quotes,result,finish){
+    try{
+      if(!aloudSame(ctx)||finish!=='stop'||typeof result!=='string'||quotes.length<2||quotes.length>=24||/<say\b/.test(body))return;
+      var tags=result.match(/<q\b[^>]*>/g)||[],labels=new Map();
+      if(tags.length!==quotes.length)return;
+      for(var tag of tags){
+        var z=/^<q\s+n="([1-9]\d?)"\s+who="([^"<>]{1,24})"\s*\/>$/.exec(tag);
+        if(!z||labels.has(+z[1])||+z[1]>quotes.length)return;
+        labels.set(+z[1],z[2]);
+      }
+      var cast=ctx.state.cast, known=[cast.hero].concat(cast.npcs||[]).map(function(n){return n&&n.name;});
+      var proof=[], norm=function(x){return x.replace(/[\s　。、！？!?…・「」『』]/g,'');};
+      for(var i=0;i<quotes.length;i++){
+        var q=quotes[i],name=labels.get(i+1);
+        if(!known.includes(name)||/^(?:なし|無し|不明|[?？]+)$/.test(name)||q.q!==q.q.trim())continue;
+        var pair=quotes.filter(function(v){return v.q===q.q;});
+        var clean=norm(q.q);
+        if(!clean||pair.length!==2||quotes.filter(function(v){return norm(v.q)===clean;}).length!==2)continue;
+        if(((body.match(/「[^」]*」/g)||[]).filter(function(v){return norm(v)===clean;})).length!==2)continue;
+        var other=pair[0]===q?pair[1]:pair[0];
+        if(!/^(?:なし|無し)$/.test(labels.get(quotes.indexOf(other)+1)))continue;
+        var line=function(at){return body.slice(body.lastIndexOf('\n',at-1)+1).split('\n')[0].trim();};
+        var bare='「'+q.q+'」', written=line(other.s), spoken='<say who="'+name+'">'+q.q+'</say>';
+        if(line(q.s)!==bare||written===bare||!written.includes(bare))continue;
+        if(!tagged.split('\n').some(function(x){return x.trim()===spoken;}))continue;
+        proof.push({clean:clean,written:written,spoken:spoken,first:other.s<q.s});
+      }
+      if(proof.length)aloudProof.set(response,{ctx:ctx,proof:proof});
+    }catch(_e){}
+  }
+  G.__chrAloudTake=function(obj,link){
+    var p=aloudProof.get(obj);aloudProof.delete(obj);
+    if(!p||!aloudSame(p.ctx))return null;
+    if(link){aloudProof.set(link,p);return null;}
+    return p.proof;
+  };
   function fillOne(self, u, o, reqBody, resp){
+    var aloudCtx=aloudContext();
     var rfSent = recFailKey();   /* ★RECFAIL1: この送信がどの物語・アカウントのものか */
     var a2Fb = null;   /* ★A2REC1 r4: 読み取りが失敗したときの手当て（A2 の物語で、印の無い台詞があるときだけ入る） */
     return resp.clone().text().then(function(txt){
@@ -1681,7 +1731,9 @@
           msg.content = cW.replace(/\s+$/, '') + (tags.length ? '\n' + tags.join('\n') : '');
           if (tags.length) fs1.filled++; fs1.last = { why: 'filled', n: tags.length, spk: nW };
           var h = {}; try { var ct = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct) h['content-type'] = ct; } catch(_){}
-          return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h });
+          var aloudResponse=new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h });
+          if(A2)aloudRecord(aloudResponse,aloudCtx,c,cW,bq,c2,a2Fin);
+          return aloudResponse;
         });
       });
     }).catch(function(e){ fs1.err++; fs1.last = { why: 'err', m: String(e && e.message || e).slice(0, 80) }; recFailNote('err', 0, rfSent);   /* ★RECFAIL1 */ if (a2Fb) { try { return a2Fb('err'); } catch(_f){} } return resp; });
