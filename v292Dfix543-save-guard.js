@@ -125,6 +125,7 @@
       try { s = (typeof window.__chronicleGetState === 'function') ? window.__chronicleGetState('fix545') : null; } catch(e){}
       if (!s || typeof s.save !== 'function'){ toast('再保存できませんでした（状態を取得できません）', true); return; }
       try { (typeof s.saveD==='function'?s.saveD('fix543.retrySave'):s.save()); } catch(e){ /* 失敗すれば note() が拾ってバナーは残る */ }
+      if (document.documentElement.hasAttribute('data-undo-notice')) return;
       if (!unsaved.active) toast('保存できました');
       else toast('まだ保存できません。古い控えを整理してから、もう一度お試しください。', true);
     } catch(e){}
@@ -145,6 +146,7 @@
       btn.textContent = '再保存';
       btn.style.cssText = 'background:#fff;color:#7f1d1d;border:0;border-radius:6px;padding:5px 12px;'
         + 'font-size:13px;font-weight:700;cursor:pointer';
+      if (document.documentElement.hasAttribute('data-undo-notice')) btn.disabled = true;
       btn.onclick = retrySave;
       d.appendChild(msg); d.appendChild(btn);
       document.body.appendChild(d);

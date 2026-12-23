@@ -205,6 +205,7 @@
       if(typeof g[fn]!=='function') return;
       var orig=g[fn].bind(g);
       g[fn]=function(){
+        if(window.__chrUndoGuard?.blocked()) return;
         try{ if(window.__v292DfixSC1) window.__v292DfixSC1.beforeRollback(fn); }catch(_sc1b){}   /* ★v292DfixSC1: 取消前の sidecar 保存値（本文の保存失敗時に戻す） */
         // popされる前に「巻き戻り先=現ターン数-1」の状態へ先に復元(retryの再生成にも効く)
         /* ★fix748: 復元が hold されたら **上位操作も成功させない**（pop も save もしない）。 */

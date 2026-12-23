@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261223-phmenu1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261223-undoguard1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -606,6 +606,11 @@ html:not(.para1-off) .narr-block p:last-child { margin-bottom: 0 !important; }
   (document.head || document.documentElement).appendChild(st);
 } catch (e) {} })();
 </script>
+<style>
+/* 既に出た帯と、後着する控え通知の両方に適用。未保存の印は残す。 */
+html[data-undo-notice] #v292-fix545-unsaved button,
+html[data-undo-notice] #v292-fix545-unsaved [data-saveq1-state="ok"] { display:none !important; }
+</style>
 </head>
 <body>
 
@@ -2215,6 +2220,59 @@ narrativeの注意: 各要素は「〜した」「〜と言った」形式の完
 window.__chrSaveLabel = function(){ var OLD = '保存してゲーム開始'; try { if (localStorage.getItem('v292DfixUI4aOff') === '1') return OLD; } catch(e){ return OLD; }
   var n = 0; try { n = (S && S.turns && S.turns.length) || 0; } catch(e){ n = 0; } var L = n >= 1 ? '保存して物語に戻る' : OLD;
   try { var b = document.getElementById('cfgSaveBtn'); if (b && b.textContent !== '✔ ' + L) b.textContent = '✔ ' + L; } catch(e){} return L; };
+// 取消時の保存を検証。停止はこの文書だけで維持し、自動解除しない。
+window.__chrUndoGuard = (() => {
+  let stopped = false, ticket = null, used = false, target = null, expected = null;
+  const blocked = () => stopped || ticket !== null;
+  function allow(arg) {
+    if (stopped) return false;
+    if (!ticket) return true;
+    if (used || !target || arg !== ticket) return false;
+    if (target !== window.__chr6WriteKey() || expected !== JSON.stringify(S.turns)) return false;
+    used = true;
+    return true;
+  }
+  function save() {
+    if (blocked()) return false;
+    if (window.__chrUndoGuardOff === true) { S.save(); return true; }
+    ticket = {};
+    used = false;
+    let ok = false;
+    try {
+      const key = window.__chronicleDocumentStoryKey;
+      const planned = JSON.stringify(S.turns);
+      target = key;
+      expected = planned;
+      if (!key || key !== window.__chr6WriteKey()) throw new Error('保存先を確認できません');
+      const result = S.save(ticket);
+      if (used && key === window.__chronicleDocumentStoryKey && key === window.__chr6WriteKey() && !result?.hold &&
+          !window.__v292Dfix543?.unsaved?.()?.active) {
+        const saved = JSON.parse(localStorage.getItem(key));
+        ok = Array.isArray(saved?.turns) && JSON.stringify(saved.turns) === planned &&
+             JSON.stringify(S.turns) === planned;
+      }
+    } catch (_) { ok = false; }
+    stopped = !ok;
+    ticket = target = expected = null;
+    if (stopped) {
+      const notice = document.createElement('div');
+      notice.setAttribute('role','alert');
+      if (window.__chrUndoNoticeOff !== true) {
+        document.documentElement.setAttribute('data-undo-notice', '');
+        const retry = document.querySelector('#v292-fix545-unsaved button');
+        if (retry) retry.disabled = true;
+      }
+      notice.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483646;background:#452127;color:white;padding:12px;font-size:16px;line-height:1.5';
+      notice.textContent = document.documentElement.hasAttribute('data-undo-notice')
+        ? '取り消し後の保存を確認できませんでした。上書きを防ぐため、この画面での操作を停止しています。未保存の文章は別の場所に控えてください。'
+        : '取り消し後の保存を確認できません。上書きを防ぐため、この画面での進行を停止しました。未保存の文章は別の場所に控えてください。';
+      document.body.appendChild(notice);
+    }
+    return ok;
+  }
+  return Object.freeze({ blocked, allow, save });
+})();
+
 const UI = {
   esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); },
 
@@ -2577,12 +2635,14 @@ const UI = {
 
   // ── Edit ──
   openEdit(idx) {
+    if (window.__chrUndoGuard.blocked()) return;
     S.editIdx = idx;
     document.getElementById('editTa').value = S.turns[idx]?.narrative || '';
     document.getElementById('editOv').classList.add('open');
   },
   closeEdit() { document.getElementById('editOv').classList.remove('open'); S.editIdx = -1; },
   saveEdit() {
+    if (window.__chrUndoGuard.blocked()) return;
     if (S.editIdx < 0) return;
     /* ★fix748(C9 = Class D): 本文の手編集はユーザーの確定操作。書けなければ
        編集画面を閉じず、入力も保持したままにする（silent success 禁止）。 */
@@ -2736,6 +2796,12 @@ const G = {
        （silent success 禁止 = 裁定 Class D contract）。 */
   _dadm() { try { return window.__v292DfixDAdm || null; } catch(e){ return null; } },
   _dadmRun(label, fn) {
+    // 待機中に停止していたら、応答を確定する前に中断。
+    const run = fn;
+    fn = (...args) => {
+      if (window.__chrUndoGuard.blocked()) throw new Error('取り消し後の保存が未確認です');
+      return run(...args);
+    };
     const A = this._dadm();
     if (!A || typeof A.run !== 'function') return Promise.resolve({ ran:true, result: fn(), legacy:true });
     return A.run(label, fn);
@@ -2819,6 +2885,7 @@ const G = {
   },
 
   async submit() {
+    if (window.__chrUndoGuard.blocked()) return;
     var _cp1A = null, _cp1Att = null;   /* ★bundle43-a r5（GPT #127-LI G5）: CP1 を使う試行のときだけ値が入る。OFF・kill・非 Owner では null のまま＝以下はすべて従来の経路 */
     var _e64 = null;   /* ★E6-4 r2: finally からも見えるようにここで宣言（OFF では null のまま） */
     var _e65aId = 0;   /* ★E65-A: このターンの送信の予算の印（finally で閉じる） */
@@ -3467,6 +3534,7 @@ const G = {
   },
 
   async cont() {
+    if (window.__chrUndoGuard.blocked()) return;
     if (S.inFlight || S.turns.length === 0 || this._tkWait()) return;   /* ★TURNKEEP1 */
     try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('cont'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
@@ -3483,11 +3551,15 @@ const G = {
      fix302 はこの名前を wrap するので、restoreTo（v292Dfix77States_slot_ への persist）は
      必ず下の retry() が取る Class D admission の内側で走る。★同期のまま。 */
   retryRollback() {
+    if (window.__chrUndoGuard.blocked()) return;
     const last = S.turns[S.turns.length - 1];
-    S.turns.pop(); S.save(); UI.renderAll(); UI.renderBranches([]);
+    S.turns.pop();
+    if (!window.__chrUndoGuard.save()) return;
+    UI.renderAll(); UI.renderBranches([]);
     return last;
   },
   async retry() {
+    if (window.__chrUndoGuard.blocked()) return;
     if (S.inFlight || this._tkWait()) return;   /* ★TURNKEEP1 */
     try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     /* ★RETRYKEEP1（既定 ON・2026-11-30 から全端末。kill v292DfixRETRYKEEP1Off='1'。部品なし・kill なら従来と同じ流れ）:
@@ -3509,6 +3581,7 @@ const G = {
        network（submit の Api.call）は **lock を離してから**。 */
     const _r748 = await this._dadmRun('RETRY_ROLLBACK', () => this.retryRollback());
     if (!_r748.ran) { this._dadmHold(_r748, null, null); return; }
+    if (window.__chrUndoGuard.blocked()) return;
     const last = _r748.result;
     /* ★RETRYKEEP1: 消したターンを、新しいターンが確定するまでメモリに預ける（保存しない）。生成が止まったままのときだけ「前の文章を戻す」の知らせが出る。 */
     if (_rk1) { try { const _rkG = this, _rkLen = S.turns.length, _rkPrev = _rkLen ? S.turns[_rkLen - 1] : null; _rk1.arm({ len: _rkLen, prev: _rkPrev, playerText: last.playerText, inputType: last.inputType, getLen: () => S.turns.length, getPrev: () => (S.turns.length ? S.turns[S.turns.length - 1] : null), inFlight: () => !!S.inFlight, restore: () => _rkG.retryRestore(last, _rkLen, _rkPrev) }); } catch(_rk1a){} }
@@ -3525,6 +3598,7 @@ const G = {
      同じ turn オブジェクトを push（fix926 は参照の一致で照合する）・分岐・人物の状態（fix302 の確定時の写し）・保存 を行う。
      状況が変わっていれば何もしない。順番待ちに入れなければ何もしない（呼び出し側が「いまは戻せません」と出す）。 */
   async retryRestore(turn, len, prev) {
+    if (window.__chrUndoGuard.blocked()) return;
     const same = () => !!turn && !S.inFlight && S.turns.length === len && (len ? S.turns[len - 1] : null) === prev;
     if (!same()) return { ok: false, why: 'changed' };
     const r = await this._dadmRun('RETRY_RESTORE', () => {
@@ -3546,6 +3620,7 @@ const G = {
      ★fix33 は origUndo() を同期で呼び、直後に S.turns.length を見て redo スタックへ積む。
        ここを Promise 化すると redo が黙って壊れるため、undo() は同期のままにする。 */
   async undoGws() {
+    if (window.__chrUndoGuard.blocked()) return;
     if (S.turns.length === 0) return;
     if (!confirm('直前のターンを取り消しますか？')) return;
     const _u748 = await this._dadmRun('UNDO', () => { this.undo(); return true; });
@@ -3554,10 +3629,12 @@ const G = {
   /* ★fix748: confirm は undoGws が済ませている（lock 保持中にユーザー待ちを作らない）。
      この関数は同期契約を維持する（fix33 / fix302 が wrap する対象）。 */
   undo() {
+    if (window.__chrUndoGuard.blocked()) return;
     if (S.turns.length === 0) return;
     S.turns.pop();
     S.scene.branches = S.turns.length ? (S.turns[S.turns.length-1].plan?.branchCandidates || []) : [];
-    S.save(); UI.renderAll(); UI.renderBranches(S.scene.branches); UI.setStatus('取り消しました');
+    if (!window.__chrUndoGuard.save()) return;
+    UI.renderAll(); UI.renderBranches(S.scene.branches); UI.setStatus('取り消しました');
   },
 
   resetStory() {
@@ -4501,7 +4578,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 </script>
 <!-- v292Dfix246: per-storyストア(fix77状態/longmem/会話キャッシュ)をスロット単位に分離。features.js等の前に設置。OFF=v292StoreSlotIsoOff -->
 <script src="v292Dfix246-store-slot-isolation.js?cb=20260901-fix783"></script>
-<script src="v292Dfix543-save-guard.js?cb=20261211-saveq1"></script>
+<script src="v292Dfix543-save-guard.js?cb=20261223-undoguard1"></script>
 <!-- v292Dfix802: 3C-3B Refresh Orchestrator (telemetry / write-0). default OFF (opt-in=v292Dfix802On / kill=v292Dfix802Off / story=v292Dfix802Story).
      fix697 (LANDED) / fix670 (RAW_READY) の one-line notify 先なので両者より前に置く。timer 0 / retry 0 / materialize() 0 -->
 <script src="v292Dfix802-refresh-orchestrator.js?cb=20260930-ac24"></script>
@@ -4564,7 +4641,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
        fix659 は別 id + __f527 マーカーを立てるので干渉しない、という関係をこの並びで示す。
      読出=window.__v292Dfix659.status()/.selfTest() / OFF=v292Dfix659Off -->
 <script src="v292Dfix659-fork-choice.js?cb=v292Dfix680"></script>
-<script src="features.js?cb=20261223-rwpair1"></script>
+<script src="features.js?cb=20261223-undoguard1"></script>
 <script>
 /* ============================================================================
  * v292DfixP0-inline : シナリオテンプレ適用の緊急封鎖（L2 + L2b）
@@ -4838,9 +4915,9 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
   -->
   <script src="v292Dfix65-dialogue-rescue.js?cb=v292Dfix65b"></script>
   <script src="v292Dfix74-ext-dedup-and-say.js?cb=20260912-q119s4"></script>
-  <script src="v292DfixSFL1-speaker-correct.js?cb=20261126-press1b"></script><!-- v292DfixSFL1(SFL-01): ✎ 編集パネル内の話者 <select>＋訂正台帳(turn._sflCorrections)。既定OFF・opt-in v292DfixSFL1On=1 / kill v292DfixSFL1Off=1（OFF/kill は新しい訂正だけを止め、保存済みの訂正の保護は常に効く・r3）。fix66 より前に置く(起動時 migrate の保護判定が参照する) -->
+  <script src="v292DfixSFL1-speaker-correct.js?cb=20261223-undoguard1"></script><!-- v292DfixSFL1(SFL-01): ✎ 編集パネル内の話者 <select>＋訂正台帳(turn._sflCorrections)。既定OFF・opt-in v292DfixSFL1On=1 / kill v292DfixSFL1Off=1（OFF/kill は新しい訂正だけを止め、保存済みの訂正の保護は常に効く・r3）。fix66 より前に置く(起動時 migrate の保護判定が参照する) -->
   <script src="v292Dfix66-renderhook-repair.js?cb=20261213-sameline1"></script>
-  <script src="v292DfixEDIT01-edit-reconcile.js?cb=20261126-same1"></script><!-- v292DfixEDIT01: 本文を編集したら会話ログを本文に合わせる(フェーズ1) + カード✕。OFF=localStorage v292DfixEdit01Off=1 -->
+  <script src="v292DfixEDIT01-edit-reconcile.js?cb=20261223-undoguard1"></script><!-- v292DfixEDIT01: 本文を編集したら会話ログを本文に合わせる(フェーズ1) + カード✕。OFF=localStorage v292DfixEdit01Off=1 -->
 <script src="v292DfixPTAP1-para-tap.js?cb=20261215-editread1"></script><!-- ★PTAP1（2026-11-28）: 段落を押す →「✎ ここを直す」→ その段落の先頭から本文を編集する。kill v292DfixPTAP1Off -->
 <script src="v292DfixINPEDIT1-input-edit.js?cb=20261223-inpedit1"></script><!-- ★INPEDIT1（既定 ON・kill v292DfixINPEDIT1Off=1）: 自分の入力（DO／SAY／STORY）の行を押すと「✎ 入力を直す」が出て、その文だけ直せる -->
   <script src="v292DfixSFLTap-card-correct.js?cb=20261216-sayfix1"></script><!-- v292DfixSFLTap(bundle65): 会話ログのカードをタップして、その場で話者を直す（SFL の ✎ と同じ保存経路・同じ守り・同じ記録）。SFL が使えるとき（uiEnabled）だけ。停止 = localStorage v292DfixSFLTapOff=1（常に勝つ）・SFL の kill v292DfixSFL1Off=1 でも止まる -->
@@ -4912,7 +4989,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix297-ai-instructions.js?cb=20261222-a4instr1"></script>
 <script src="v292Dfix300-readability.js?cb=v292Dfix419c"></script>
 <script src="v292Dfix301-longmem-stale-guard.js?cb=v292Dfix301"></script>
-<script src="v292Dfix302-undo-state-rollback.js?cb=20261223-inpedit1"></script>
+<script src="v292Dfix302-undo-state-rollback.js?cb=20261223-undoguard1"></script>
 <script src="v292Dfix732-session-turn-scope.js?cb=v292Dfix732"></script>
 <script src="v292Dfix303-speaker-backref.js?cb=20261115-owneron1"></script>
 <script src="v292Dfix304-emotion.js?cb=v292Dfix419c"></script>
@@ -4927,7 +5004,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- v292DfixRC(GPT #127-BS/BT/BU): キャラ一覧の ↻ を「候補 → 明示採用」に。採用は物語・人物ごとのキーへ CAS。kill: localStorage v292DfixRCOff=1 -->
 <script src="v292DfixRC-regen-candidate.js?cb=20261019-bundle31-a"></script>
 <script src="v292Dfix307-npc-roster.js?cb=20261211-castshadow2"></script>
-<script src="v292DfixSC1-sidecar-eligibility.js?cb=20261009-bh1"></script>
+<script src="v292DfixSC1-sidecar-eligibility.js?cb=20261223-undoguard1"></script>
 <!-- v292DfixRC1 r2 (QUOTE-01 / GPT #127-JS・#127-KA): 想起を求める入力のときだけ、この物語の実入力・話者の確かな台詞を user JSON の playerInputs（storySoFar の直後）に足す。既定 OFF・Owner だけの opt-in（localStorage v292DfixRC1On=1 かつ /auth/me で owner・active）/ kill v292DfixRC1Off=1 -->
 <script src="v292DfixRC1-recall-inputs.js?cb=20261107-ready1"></script>
 <!-- CP1-R6b + Owner ゲート r5 (CONT-02 / GPT #127-KK→#127-KQ→#127-KW→#127-LA→#127-LC→#127-LG→#127-LI): 今の場面に誰がいるかの最小正本。既定 OFF・Owner だけの opt-in（localStorage v292DfixCP1On='1' かつ /auth/me で owner・active・匿名でない）/ kill v292DfixCP1Off='1'。読み込み時に opt-in なし・kill なら何も装着しない（ON への切り替えは reload 後に有効）。生成の開始ごとに適用可否とアカウント・物語を確定し、同じターンはそれに揃える。途中で側が変わった・kill されたら送らない・保存しない（止めたターンは自動で送り直さない）。中断した回の結果は正式なターンとして採用しない（その回が足したものだけを撤回）。試行は build ごとの in-memory の印で見分け、G.submit が送信・再送・parse・確定へ引き継ぐ。採用前の仮の state は保存先へ書かず、安全に戻せないときはこの物語の生成と保存を止める（fail-closed）。fix333 の受け口・tap のガードが揃わない（混在キャッシュ）なら CP1 全体 OFF。ON: fix192/fix277 の装着後に最後にラップ・30 秒で揃わなければ無効化・送信直前の観測（記録のみ）・fix333 の前面化から ABSENT を外す -->

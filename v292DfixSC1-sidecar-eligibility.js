@@ -317,6 +317,7 @@
   function refuse(what, msg){
     if (msg) stats.refusedDiverged = (stats.refusedDiverged || 0) + 1; else stats.refusedBusy++;
     note({ ev: msg ? 'refused-diverged' : 'refused-busy', what: what });
+    if (msg === DIVERGED_MSG && document.documentElement.hasAttribute('data-undo-notice')) return;
     msg = msg || BUSY_MSG;
     try { var U = window.UI || (0,eval)('typeof UI!=="undefined"?UI:null'); if (U && typeof U.setStatus === 'function') U.setStatus(msg, true); } catch(e){}
     try { if (typeof window.showToast === 'function') window.showToast(msg, true); } catch(e){}

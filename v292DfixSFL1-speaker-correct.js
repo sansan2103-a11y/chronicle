@@ -511,6 +511,7 @@
   /* 保存: EDIT-01b の包み（inner）のさらに外側。inner が同期的に呼ぶ S.saveD を 1 回だけ包んで結果を見る。 */
   function makeSaveEdit(inner) {
     return function saveEdit() {
+      if (root.__chrUndoGuard?.blocked()) return;
       var self = this, args = arguments;
       if (!uiEnabled()) { removeList(); return inner.apply(self, args); }
       var S = getS(); if (!S || !(S.editIdx >= 0) || !S.turns || !S.turns[S.editIdx]) { removeList(); return inner.apply(self, args); }
@@ -561,6 +562,7 @@
     if (!UI.saveEdit.__edit01) { try { if (E.status && E.status().reason === 'signature-mismatch') { ST.reason = 'edit01-signature-mismatch'; return 'stop'; } } catch (e) {} ST.reason = 'wait-edit01'; return false; }
     var w = makeSaveEdit(UI.saveEdit); w.__sfl1 = true; w.__edit01 = true; w.__inner = UI.saveEdit; UI.saveEdit = w;
     var oo = UI.openEdit; UI.openEdit = function (idx) {
+      if (root.__chrUndoGuard?.blocked()) return;
       try { if (uiEnabled()) { var g = guardOf(); if (g) { ST.holdBlocked++; ST.openBlocked = (ST.openBlocked || 0) + 1; ST.lastBlock = g; removeList(); showNote(GUARD_MSG[g] || HOLD_MSG); return; } } } catch (e0) {}   /* r5/r6: CP1 HOLD・E64 の保留・E64Stop の間はパネルを開かない */
       var r = oo.apply(this, arguments); try { if (uiEnabled()) { ST.opens++; buildList(idx);
           var P = pendingGet(); if (P && P.story === curSid() && P.idx === idx) { if (pendingValid(getS(), P)) { keepPicks(idx, P.changes); ST.pendRestored = (ST.pendRestored || 0) + 1; showNote(PEND_BACK_MSG); } else { pendingClear(); ST.pendDropped = (ST.pendDropped || 0) + 1; showNote(PEND_STALE_MSG); } }   /* r6 */

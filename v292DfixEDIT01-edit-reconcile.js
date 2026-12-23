@@ -464,6 +464,7 @@
   var SKIP_MSG = '本文を保存しました。かぎかっこ「」の対応が取れないため、直した台詞は会話ログに入れていません（消した・直した行のカードは外しました）。「」を閉じると次の編集から合わせます';
   function makeSaveEdit(orig) {
     return function saveEdit() {
+      if (root.__chrUndoGuard?.blocked()) return;
       if (off()) return orig.apply(this, arguments);
       var UI = this, S = getS();
       if (!S || !(S.editIdx >= 0) || !S.turns || !S.turns[S.editIdx]) return orig.apply(this, arguments);

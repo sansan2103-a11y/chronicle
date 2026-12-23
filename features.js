@@ -6389,6 +6389,8 @@
       return true;
     }
     S.save = function(){
+      if (window.__chrUndoGuard && !window.__chrUndoGuard.allow(arguments[0]))
+        return { hold:true, code:'UNDO_SAVE_UNCONFIRMED', wrote:0, mutated:false };
       f748Note();
       try {
         var A748 = window.__v292DfixDAdm;
@@ -7424,6 +7426,7 @@
       var lenBefore = S.turns.length;
       var snapshot = deepClone(S.turns[lenBefore - 1]);
       origUndo();
+      if (window.__chrUndoGuard?.blocked()) return;
       if (S.turns.length < lenBefore){
         undoStack.push(snapshot);
         if (undoStack.length > MAX_UNDO) undoStack.shift();
@@ -7436,6 +7439,7 @@
     return true;
   }
   function actRedo(){
+    if (window.__chrUndoGuard?.blocked()) return;
     if (!undoStack.length){ showToast('戻すターンがありません', true); return; }
     if (typeof S === 'undefined' || !S || !Array.isArray(S.turns)){ showToast('S 未初期化', true); return; }
     var turn = undoStack.pop();
