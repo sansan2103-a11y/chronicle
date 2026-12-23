@@ -8,7 +8,7 @@
 <script src="v292Dvault2-sendgate.js?cb=20261122-vaultsend1r2"></script>
 <script src="v292Dvault2-copygate.js?cb=20261203-restore1"></script>
 <script src="v292DfixF0S-nonspeech-shadow.js?cb=20261211-castshadow2"></script>
-<script src="v292DfixLEAN1-lean-sys.js?cb=20261223-dialogue1"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
+<script src="v292DfixLEAN1-lean-sys.js?cb=20261223-alretry1"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
 <script src="v292DfixPUNCTR-rule.js?cb=20261212-punct2o"></script><!-- ★PUNCTR: 読点の規則（純関数） -->
 <script src="v292DfixPUNCTVIEW1-punct-view.js?cb=20261214-vg1b"></script><!-- ★PUNCTVIEW1: 表示だけ・既定 OFF -->
 <script src="v292DfixA2SEND1-a2-send.js?cb=20261223-beat1"></script>
@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261223-dialogue1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261223-alretry1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -2925,9 +2925,28 @@ const G = {
            OFF: localStorage v292ShortGateOff='1' */
         const _recap235 = (_sents216.length >= 2 && _dup216 / _sents216.length > 0.6);
         const _short235 = (function(){ try { if (localStorage.getItem('v292ShortGateOff') === '1') return false; const lk = localStorage.getItem('v100_outputLen') || 'standard'; return lk !== 'short' && _sents216.length > 0 && _sents216.length < 4; } catch(e){ return false; } })();
+        // #3241 READALOUD retry: a receipt lives only inside this submit.
+        var aloudRetry=null;
         if (_recap235 || _short235){
           UI.setStatus((_recap235 ? '前ターンの再掲' : '短すぎる応答') + 'を検知 → 書き直し中…');
           try { if (_e64) _e64.hold(); } catch(_e64h){}   /* ★E6-4 r2: 書き直しを待つ間、採用前の 1 回目の state を端末キーに置かない（OFF では _e64=null） */
+          var aloudFirst=null;
+          try{
+            var aloudGate=function(){
+              var rk=window.__v292DfixRETRYKEEP1.status(),op=Api.__e65aTurn;
+              if(!rk.on||rk.armed||!_tkC.alive()||S.inFlight||!op||!op.live||op.holders!==1||
+                 op.id!==_e65aId||!op.story||op.story!==window.__chronicleDocumentStoryKey||
+                 localStorage.getItem('v292DfixREADALOUDOff')==='1'||localStorage.getItem('v292DfixALRETRYOff')==='1')return null;
+              var acct=window.__v292Dfix893.serverMe()?.accountId;
+              return typeof acct==='string'&&acct?acct:null;
+            };
+            var acct0=aloudGate(), op0=Api.__e65aTurn;
+            if(acct0 && op0.sent===1 && result.fin==='stop' && result.text && plan.narrative.length){
+              var proof0=window.__chrAloudPrepare(result);
+              if(proof0)aloudFirst={proof:proof0,res:result,raw:result.text,plan:plan,body:plan.narrative.join('\n'),
+                state:S,rows:S.turns,len:S.turns.length,prev:S.turns[S.turns.length-1],id:S.reqId,story:op0.story};
+            }
+          }catch(_ar0){}
           const result2 = await _cp1Call(sys, user + '\n\n【重要・書き直し】直前のあなたの出力は' + (_recap235 ? '前ターンの内容のほぼ再掲だった。' : '') + (_short235 ? '短すぎた(数文で切り上げていた)。最低でも8文以上で場面を最後まで描き切ること。' : '') + '同じ場面・同じ文を繰り返さず、時間と状況を必ず前へ進めて、新しい出来事・発見・反応を描くこと。');
           try { const _L1b = window.__v292DfixLEAK1; if (_L1b && typeof _L1b.pre === 'function' && result2) _L1b.pre(result2, 'rw'); } catch(_eL1b){}   /* ★LEAK1: 書き直しの応答にも同じ検査（影=数えるだけ／適用=明らかな行を除く。ここでは hold しない＝採否は従来の条件のまま） */
           let _rj797 = false; try { _rj797 = !!(result2 && result2.text && window.__v292Dfix797 && typeof window.__v292Dfix797.willRewrite === 'function' && window.__v292Dfix797.willRewrite(result2.text, S)); } catch(_rj797e){ _rj797 = false; }   /* ★E65-D r4: fix216/235 の書き直しが同じターンの矛盾を持つなら、parse に渡さずに採らない（1 回目は fix797 の detect に当たっていない＝棄却されていない応答なのでそのまま採る） */
@@ -2939,6 +2958,18 @@ const G = {
             if (!_p2748.ran) { this._dadmHold(_p2748, inputEl, text); return; }
             const plan2 = _p2748.result;
             if (plan2 && Array.isArray(plan2.narrative) && plan2.narrative.join('').length > 40){ plan = plan2; result = result2; }
+            else if(aloudFirst && result2!==result && result2.fin==='stop' && plan2 && Array.isArray(plan2.narrative)
+              && plan2.narrative.join('').trim() && plan2.narrative.join('').length<=40){
+              // Only a normally recorded, corroborating retry may attest completion.
+              try{
+                var secondProof=window.__chrAloudTake(result2);
+                if(secondProof){
+                  var confirmed=aloudFirst.proof(secondProof);
+                  if(confirmed){aloudFirst.proof=confirmed;aloudRetry=aloudFirst;}
+                  confirmed=null;
+                }
+              }catch(_ar1){}finally{secondProof=null;}
+            }
           }
         }
       } catch(_e216){}
@@ -2953,14 +2984,22 @@ const G = {
       var aloudAllow=new Set();
       try{
         var aloudRows=narr.split('\n').map(x=>x.trim());
-        for(var pair of window.__chrAloudTake?.(result)||[]){
+        var aloudPairs=window.__chrAloudTake?.(result);
+        if(!aloudPairs && aloudRetry){
+          var ar=aloudRetry;
+          if(result===ar.res && result.text===ar.raw && plan===ar.plan && narr===ar.body &&
+             S===ar.state && S.turns===ar.rows && S.turns.length===ar.len && S.turns[ar.len-1]===ar.prev &&
+             Number.isSafeInteger(S.reqId) && S.reqId===ar.id+1 && Api.__e65aTurn===op0 && op0.sent===2 &&
+             op0.story===ar.story && aloudGate()===acct0)aloudPairs=ar.proof;
+        }
+        for(var pair of aloudPairs||[]){
           var w=aloudRows.indexOf(pair.written),v=aloudRows.indexOf(pair.spoken);
           if(w<0||v<0||w===v||w!==aloudRows.lastIndexOf(pair.written)||v!==aloudRows.lastIndexOf(pair.spoken)||(w<v)!==pair.first)continue;
           var bareAloud=narr.replace(/<say\b[^>]*>[\s\S]*?<\/say>/gi,'');
           var sameAloud=(bareAloud.match(/「[^」]*」/g)||[]).filter(x=>x.replace(/[\s　。、！？!?…・「」『』]/g,'')===pair.clean);
           if(sameAloud.length===1 && narr.split(pair.spoken).length===2)aloudAllow.add(pair.spoken);
         }
-      }catch(_al){aloudAllow.clear();}
+      }catch(_al){aloudAllow.clear();}finally{aloudRetry=aloudFirst=proof0=aloudPairs=ar=null;}
 
       // v292Dfix195: 会話ログをモデル自身の <say who="名前"> タグから作る（話者＝その台詞を
       //   書いた本人＝正解）。genConvLog の話者推測は誤割り当ての温床だったため、<say>タグが

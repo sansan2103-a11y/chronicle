@@ -1579,6 +1579,16 @@
       if(proof.length)aloudProof.set(response,{ctx:ctx,proof:proof});
     }catch(_e){}
   }
+  // T8: validate now, consume only after a matching, completed rewrite.
+  G.__chrAloudPrepare=function(obj){
+    var p=aloudProof.get(obj);
+    if(!p||!aloudSame(p.ctx))return null;
+    return function(second){
+      if(!second||aloudProof.get(obj)!==p||JSON.stringify(second)!==JSON.stringify(p.proof))return null;
+      aloudProof.delete(obj);
+      return p.proof;
+    };
+  };
   G.__chrAloudTake=function(obj,link){
     var p=aloudProof.get(obj);aloudProof.delete(obj);
     if(!p||!aloudSame(p.ctx))return null;
