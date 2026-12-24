@@ -813,9 +813,17 @@
   function start(){
     try{
       var obs=new MutationObserver(function(muts){
+        // A delivery already sees the DOM after all insertions in this batch.
+        var scanned=false, combine=false;
+        if(muts.length>1){
+          try { combine=localStorage.getItem('v292DfixAVBATCH1Off')!=='1'; } catch(_){}
+        }
         for(var i=0;i<muts.length;i++){ var m=muts[i];
           if(m.type==='attributes' && m.target && m.target.tagName==='IMG'){ fixImg(m.target); }
-          else if(m.addedNodes && m.addedNodes.length){ sweep(); }
+          else if(m.addedNodes && m.addedNodes.length && (!combine || !scanned)){
+            scanned=true;
+            sweep();
+          }
         }
       });
       obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
