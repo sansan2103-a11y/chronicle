@@ -8,6 +8,8 @@ const of=function(u,o){ sent.push(o.body); const b=JSON.parse(o.body); const isF
   return Promise.resolve(new Response(JSON.stringify({choices:[{message:{content}}]}),{status:200,headers:{'content-type':'application/json'}})); };
 const Planner={_parseExtensions:[Object.assign(function(p){return p;},{__v292Dfix77:true})]};
 const win={fetch:of,localStorage:{getItem:k=>(k in L)?L[k]:null,setItem:(k,v)=>{L[k]=String(v)},removeItem:k=>{delete L[k]}},console,Response,setTimeout,setInterval:()=>0,Promise,Planner,
+  // CONT2PAIR1　この模型では解析外を再現する。E64 が解析外だけで返す false を明示する。
+  __v292DfixE64:{stageWrite:()=>false},
   __v292Dfix77Store:store,__v292Dfix697:{status:()=>({storyId:'smtest0001'})},__chronicleGetState:()=>({turns:new Array(turns),cast:{hero:{name:'日野 蓮'}}}),
   __v292DfixDAdm:{syncGuard:()=>hold?{hold:true}:null}};
 win.window=win; L.v292DfixCONT2Off='1'; vm.createContext(win); vm.runInContext('var Planner=window.Planner;'+fs.readFileSync(require('path').join(__dirname,'..','v292DfixLEAN1-lean-sys.js'),'utf8'),win);
@@ -157,6 +159,20 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
     L.v292DfixCONT2W2Off='1'; reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。'); ok('W2 kill / no key: byte-identical to the default',JSON.stringify(u)===dflt); delete L.v292DfixCONT2W2Off; delete L.v292DfixCONT2W2On;
     reset(); u=await send('三段目の土が崩れた。冴の右足首が段の角と板の間に挟まれ、骨がずれる嫌な音がした。'); ok('no test key at all: the default send again',JSON.stringify(u)===dflt);
     Object.keys(store).forEach(n=>{ ['c2c','c2ct','c2co','c2cp','c2h','c2ht','c2w','c2wt','kizu'].forEach(k=>delete store[n][k]); }); store['霧島 冴'].karada='立つ'; store['瀬名 律'].karada='座る'; }
+  // true は保留と拒否の両方。欠落・例外・不明値でも直接保存に進まない。
+  const save=win.localStorage.setItem, guard=win.__v292DfixE64;
+  let writes=0;
+  win.localStorage.setItem=(k,v)=>{if(k==='v292Dfix77States')writes++;save(k,v)};
+  for(const [name,e] of [['missing',undefined],['no method',{}],['throw',{stageWrite(){throw Error('test')}}],
+    ...[true,undefined,null,0,false].map(v=>[String(v),{stageWrite:()=>v}])]){
+    win.__v292DfixE64=e;
+    const n=C.stats().set, count=C.stats().persist||0;
+    writes=0;
+    cap('<state who="瀬名 律" 手="青い封筒"/>');
+    const expected=name==='false'?1:0;
+    ok('CONT2PAIR1 direct '+name,C.stats().set===n+1&&writes===expected&&(C.stats().persist||0)===count+expected);
+  }
+  win.localStorage.setItem=save; win.__v292DfixE64=guard;
   // legacy key cleanup
   L['v292DfixCONT2_smtest0001']='{}'; turns=9; C.block(''); ok('legacy device key removed',!('v292DfixCONT2_smtest0001' in L));
   L.v292DfixCONT2Off='1';

@@ -1,5 +1,7 @@
 # FIX_INDEX — Chronicle fix 辞典（開発担当向け）
 
+**681 CONT2PAIR1**（20261224-cont2pair1）　LEAN1 の自動 CONT2 で記録を E64 に預け、本文の採用前に人物状態だけを書き込むことによる進行停止を防ぐ。既定 ON。v292DfixCONT2PAIR1Off=1 は次回の画面起動から旧動作に戻るため、先行保存が再発し得る。既停止の救済、取消を戻す操作の状態復元は対象外。
+
 **680 AVBATCH1**（20261224-avbatch1）　fix197 の同一通知内で追加に伴う全画像の確認を一度にまとめる。src 変更は個別確認。既定 ON。v292DfixAVBATCH1Off=1 で旧動作。
 
 **679 PCMENU1**（20261224-pcmenu1、既定 ON）　v292DfixLE3-iphone-nav.js の幅768px以上で上段と調整欄を整列。既存の選択欄と利用条件を維持。診断用 v292DfixPCMENU1Off=1 で再読込するとPC装飾のみ停止。既存のPHMENU1停止時も無効。

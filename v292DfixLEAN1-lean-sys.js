@@ -222,6 +222,8 @@
   }
   /* 本文の解析のとき（Planner._parseExtensions・fix77／fix190 の後）に、<state> の 続き／手／服 を store へ書く。
      admission の外・物語の切り替わりの途中では何も触らない（fix190 の persist と同じ決まり）。fix77 が受け取らなかった名前（store に無い名前）には書かない。 */
+  /* CONT2PAIR1　同じ画面で書込み方式が途中で変わらないよう、起動時に固定する。 */
+  var cont2PairOff = ls('v292DfixCONT2PAIR1Off') === '1';
   function cont2Capture(plan, ctx){
     try {
       if (!cont2On()) return plan;
@@ -249,6 +251,8 @@
       Object.keys(st).forEach(function(n){ var e2 = st[n]; if (!e2 || typeof e2 !== 'object') return;   /* 期限を過ぎた控えは、保存からも外す（r6: この回に書くものが無くても外す） */
         ['c', 'h', 'w'].forEach(function(k){ var f = C2F[k]; if (e2[f[0]] != null && (typeof e2[f[1]] !== 'number' || turn - e2[f[1]] > cont2Ttl(k, e2) + 1 || (k === 'c' && typeof e2.c2cp === 'number' && turn - e2.c2cp > 3))) { delete e2[f[0]]; delete e2[f[1]]; if (k === 'c') { delete e2.c2co; delete e2.c2cp; } ct2.expire++; ch++; } }); });
       if (!ch) return plan;
+      /* 本文解析中は採否を E64 に委ねる。解析外を示す false のときだけ直接保存する。 */
+      if (!cont2PairOff && G.__v292DfixE64.stageWrite('v292Dfix77States', st) !== false) return plan;
       try { G.localStorage.setItem('v292Dfix77States', JSON.stringify(st)); ct2.persist = (ct2.persist || 0) + 1; } catch(_p){}   /* fix190 と同じ書き方（物語ごとの鍵へは fix246 が振り分ける） */
     } catch(e){}
     return plan;
