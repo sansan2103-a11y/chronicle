@@ -26,6 +26,93 @@
   var F71DLG = { VER: '20261024-laneE61-b', s: { calls: 0, kept: 0 } };
   function f71DlgOn(){ try { if (localStorage.getItem('v292Dfix71DlgOff') === '1') return false; if (DLG_DEFAULT_ON) return true; return localStorage.getItem('v292Dfix71DlgOn') === '1'; } catch(e){ return false; } }
   try { window.__v292Dfix71Dlg = { VER: F71DLG.VER, defaultOn: DLG_DEFAULT_ON, on: f71DlgOn, stats: function(){ return { calls: F71DLG.s.calls, kept: F71DLG.s.kept }; } }; } catch(_d){}
+  /* ★RECDEDUP1（#COWORK-3324・隔離実装）: crossTurnDedup と同じ削除判定を副作用なしで公開する純関数。
+     既存の crossTurnDedup・F71DLG・DEDUPQ1 の動作・診断件数は 1 バイトも変えない。
+     localStorage 読取例外時は null（呼出側が現行動作へフォールバック）。 */
+  function dedupRaw(text, state){
+    try {
+      if (typeof text !== 'string') return null;
+      var turns = (state && Array.isArray(state.turns)) ? state.turns : null;
+      if (!turns) return null;
+      var off1g = localStorage.getItem('v292DfixCL1gOff') === '1';
+      var dlgOff = localStorage.getItem('v292Dfix71DlgOff') === '1';
+      var dlgOn = dlgOff ? false : (DLG_DEFAULT_ON || localStorage.getItem('v292Dfix71DlgOn') === '1');
+      var dlgFix = !off1g && dlgOn;
+      var q1Off = localStorage.getItem('v292DfixDEDUPQ1Off') === '1';
+      var _q1 = window.__v292DfixDEDUPQ1, q1on = !q1Off && !!(_q1 && typeof _q1.isDlg === 'function' && _q1.on());
+      var prev = Object.create(null), prevLast = Object.create(null);
+      for (var ti = 0; ti < turns.length; ti++){
+        var ss = splitSentences(String(turns[ti] && turns[ti].narrative || ''));
+        for (var si = 0; si < ss.length; si++){
+          var pk = norm(ss[si]);
+          if (pk.length >= 8){ prev[pk] = 1; if (ti === turns.length - 1) prevLast[pk] = 1; }
+        }
+      }
+      var lines = text.split('\n'), outLines = [], spans = [], dropped = 0, lineStart = 0, outLen = 0;
+      for (var li = 0; li < lines.length; li++){
+        var line = lines[li], nextLineStart = lineStart + line.length + 1;
+        if (/^\s*<(?:state|react)\b/.test(line)){
+          if (line.trim().length > 0){
+            var recTagStart = outLines.length ? outLen + 1 : 0;
+            spans.push({ origS: lineStart, origE: lineStart + line.length, recS: recTagStart, recE: recTagStart + line.length });
+            outLines.push(line); outLen = recTagStart + line.length;
+          }
+          lineStart = nextLineStart; continue;
+        }
+        var depth = 0, sayOpen = 0, kept = [], scanPos = 0, parts = splitSentences(line);
+        for (var pi = 0; pi < parts.length; pi++){
+          var s = parts[pi], at = line.indexOf(s, scanPos);
+          if (at < 0) at = scanPos;
+          scanPos = at + s.length;
+          var k = norm(s), dlg = !off1g && /[「」『』]|<\/?say\b/.test(s), inner = false;
+          if (dlgFix){
+            inner = depth > 0 || sayOpen > 0;
+            var m = s.match(/[「『]/g); depth += m ? m.length : 0;
+            m = s.match(/[」』]/g); depth -= m ? m.length : 0; if (depth < 0) depth = 0;
+            m = s.match(/<say\b/g); sayOpen += m ? m.length : 0;
+            m = s.match(/<\/say\s*>/g); sayOpen -= m ? m.length : 0; if (sayOpen < 0) sayOpen = 0;
+            inner = inner || depth > 0 || sayOpen > 0 || /^\s*[「『][^「『」』]*[」』]\s*$/.test(s);
+          }
+          var hit = k.length >= 8 && (dlg ? prevLast[k] : prev[k]);
+          if (inner || (q1on && hit && (dlg || _q1.isDlg(s, text))) || !hit){
+            kept.push({ s: s, origS: lineStart + at, origE: lineStart + at + s.length });
+          } else {
+            dropped++;
+          }
+        }
+        var joined = kept.map(function(x){ return x.s; }).join('');
+        var trimmed = joined.trim();
+        if (trimmed.length > 1){
+          var lead = joined.length - joined.replace(/^\s+/, '').length;
+          var recLineStart = outLines.length ? outLen + 1 : 0;
+          var acc = 0;
+          for (var ki = 0; ki < kept.length; ki++){
+            var seg = kept[ki], segLen = seg.s.length;
+            var visS = Math.max(acc, lead), visE = Math.min(acc + segLen, lead + trimmed.length);
+            if (visE > visS){
+              var ns = seg.origS + (visS - acc), ne = seg.origS + (visE - acc);
+              var rs = recLineStart + (visS - lead), re = recLineStart + (visE - lead);
+              var prevSp = spans.length ? spans[spans.length - 1] : null;
+              if (prevSp && prevSp.origE === ns && prevSp.recE === rs) {
+                prevSp.origE = ne; prevSp.recE = re;
+              } else {
+                spans.push({ origS: ns, origE: ne, recS: rs, recE: re });
+              }
+            }
+            acc += segLen;
+          }
+          outLines.push(trimmed);
+          outLen = recLineStart + trimmed.length;
+        }
+        lineStart = nextLineStart;
+      }
+      return { text: outLines.join('\n'), dropped: dropped, keptLines: outLines.length, spans: spans };
+    } catch (e) {
+      return null;
+    }
+  }
+  try { window.__v292Dfix71 = { dedupRaw: dedupRaw }; } catch (_f71){}
+
   function crossTurnDedup(plan, ctx){
     try {
       if (!plan || !Array.isArray(plan.narrative)) return plan;
