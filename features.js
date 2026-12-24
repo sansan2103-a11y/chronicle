@@ -7420,6 +7420,7 @@
   function wrapUndo(){
     if (typeof G === 'undefined' || !G || typeof G.undo !== 'function') return false;
     if (G.__v292Dfix33Wrapped) return true;
+    if (paired) return true;
     var origUndo = G.undo.bind(G);
     G.undo = function(){
       if (typeof S === 'undefined' || !S || !Array.isArray(S.turns) || S.turns.length === 0) return origUndo();
@@ -7438,7 +7439,113 @@
     G.__v292Dfix33Wrapped = true;
     return true;
   }
-  function actRedo(){
+  // REDOSTATE1　10件の本文と人物記録は文字列の控え。前史と保存値は先頭の照合用に1組だけ持つ。
+  var restoring = null, paired = true, base = null, busy = false;
+  try { paired = localStorage.getItem('v292DfixREDOSTATE1Off') !== '1'; } catch (_) {}
+  var stateKey = 'v292Dfix77States';
+  function clearStack(){ undoStack.length = 0; base = null; updateRedoButton(); }
+  function identity(){
+    var w = window, sc = w.__v292DfixSC1, route = w.__v292Dfix532;
+    var key = w.__chr6WriteKey(), acct = w.__v292Dfix893.serverMe()?.accountId;
+    if (!key || !acct || key !== w.__chronicleDocumentStoryKey || !route.curSfx() || route.curSfx() !== route.loadedSfx() ||
+        !w.__v292Dfix77Store || w.__chrUndoGuardOff || S.inFlight || S.editIdx >= 0 || G._tkWait() ||
+        w.__v292Dfix543?.unsaved?.()?.active || w.__v292DfixE64.stopped() ||
+        sc._busy() || sc._pending() || sc._diverged() || w.__v292DfixDAdm.syncGuard('redo')?.hold)
+      throw Error('hold');
+    return JSON.stringify([key,acct,route.curSfx(),localStorage.getItem('chr6_epoch'),S.reqId]);
+  }
+  function current(){
+    var id = identity(), rows = S.turns, ref = window.__v292Dfix77Store;
+    var body = localStorage.getItem(window.__chr6WriteKey()), disk = JSON.parse(body);
+    var data = JSON.stringify(ref), prev = localStorage.getItem(stateKey);
+    if (!disk || JSON.stringify(disk.turns) !== JSON.stringify(rows) ||
+        (data !== prev && !(prev === null && data === '{}'))) throw Error('different');
+    return {id:id,rows:rows,last:rows[rows.length-1],ref:ref,data:data,prev:prev,body:body,
+      scene:JSON.stringify([S.cast,S.scene.branches])};
+  }
+  function same(a,b){
+    return !!a && !!b && a.id===b.id && a.rows===b.rows && a.last===b.last && a.ref===b.ref &&
+      a.body===b.body && a.prev===b.prev && a.scene===b.scene;
+  }
+  function captureUndo(run){
+    var pre, turn, n = S.turns.length;
+    try {
+      pre = current();
+      if (!same(pre,base)) clearStack();
+      turn = JSON.stringify(S.turns[n-1]);
+    } catch(_){ clearStack(); }
+    run();
+    if (S.turns.length !== n-1 || window.__chrUndoGuard.blocked()) return;
+    try {
+      var after = current();
+      if (!turn || pre.id!==after.id || pre.rows!==after.rows || pre.ref!==after.ref) throw Error('changed');
+      undoStack.push({text:turn,data:pre.data,back:after.data});
+      if (undoStack.length>MAX_UNDO) undoStack.shift();
+      base = after; lastTurnsLen = S.turns.length; updateRedoButton();
+    } catch(_){ clearStack(); showToast('人物記録を確認できないため、この取消は戻せません。',true); }
+  }
+  function applyRedo(item,prior){
+    var w=window, api=w.__v292Dfix302api;
+    if (!item || base!==prior || undoStack[undoStack.length-1]!==item || !same(prior,current()) ||
+        item.back!==prior.data || !w.__chrUndoGuard.redoPair || !api?.redoReady?.() || w.__chrUndoGuard.blocked()) return false;
+    var turn=JSON.parse(item.text), target=JSON.parse(item.data), ref=prior.ref;
+    var rows=prior.rows, n=rows.length, scene=S.scene, before=scene.branches;
+    var next=turn.plan?.branchCandidates || [], key=w.__chr6WriteKey();
+    if (!key || key!==w.__chronicleDocumentStoryKey) return false;
+    var marker={turn:turn,rows:rows,n:n+1,key:key,state:S}, ok;
+    function stage(){
+      restoring=marker;
+      rows.push(turn);
+      scene.branches=next;
+      if (!restoringTurn(S,turn) || scene!==S.scene || scene.branches!==next) throw Error('changed');
+    }
+    function discard(){
+      // 保存呼出前に限り、自分の変更だけを取り消す。異常時の停止は維持。
+      if (!restoringTurn(S,turn) || scene!==S.scene ||
+          localStorage.getItem(key)!==prior.body || localStorage.getItem(stateKey)!==prior.prev) return;
+      rows.pop();
+      if (scene.branches===next) scene.branches=before;
+    }
+    try { ok=w.__chrUndoGuard.save(function(body){
+      if (identity()!==prior.id || ref!==w.__v292Dfix77Store || prior.rows!==S.turns ||
+          JSON.stringify(ref)!==prior.data || localStorage.getItem(window.__chr6WriteKey())!==body || localStorage.getItem(stateKey)!==prior.prev) return false;
+      if (item.data!==prior.prev) localStorage.setItem(stateKey,item.data);
+      if (localStorage.getItem(stateKey)!==item.data || identity()!==prior.id || ref!==w.__v292Dfix77Store ||
+          JSON.stringify(ref)!==prior.data || S.turns[S.turns.length-1]!==turn) return false;
+      Object.keys(ref).forEach(function(k){ delete ref[k]; });
+      Object.keys(target).forEach(function(k){ Object.defineProperty(ref,k,{value:target[k],configurable:true,enumerable:true,writable:true}); });
+      var after=current();
+      if (after.body!==body || after.data!==item.data || after.id!==prior.id || after.rows!==prior.rows || !api.redoCommit(turn)) return false;
+      base=after;
+      return true;
+    },stage,discard); } finally { restoring=null; }
+    if (!ok) return false;
+    undoStack.pop();
+    if (!undoStack.length) base=null;
+    lastTurnsLen=S.turns.length;
+    return true;
+  }
+  function restoringTurn(state,turn){
+    return !!restoring && restoring.state===state && restoring.turn===turn &&
+      restoring.rows===state.turns && restoring.n===state.turns.length &&
+      state.turns[restoring.n-1]===turn && restoring.key===window.__chronicleDocumentStoryKey;
+  }
+  async function redoPair(){
+    if (busy || !undoStack.length || window.__chrUndoGuard.blocked()) return;
+    var item=undoStack[undoStack.length-1], prior=base, result;
+    busy=true;
+    try { result=await G._dadmRun('REDO',function(){ return applyRedo(item,prior); }); }
+    catch(_){} finally { busy=false; updateRedoButton(); }
+    if (window.__chrUndoGuard.blocked()) return;
+    if (!result?.ran || result.result!==true) {
+      showToast('保存先や記録の一致を確認できません。変更を守るため、取消を戻しませんでした。',true);
+      return;
+    }
+    UI.renderAll(); UI.renderBranches(S.scene.branches); UI.setStatus('戻しました');
+    showToast('↪ 1 ターン戻した');
+  }
+  function actRedo(event){
+    if (paired) { if (!(event && event.detail>1)) return redoPair(); return; }
     if (window.__chrUndoGuard?.blocked()) return;
     if (!undoStack.length){ showToast('戻すターンがありません', true); return; }
     if (typeof S === 'undefined' || !S || !Array.isArray(S.turns)){ showToast('S 未初期化', true); return; }
@@ -7496,11 +7603,13 @@
     btn.title = hasStack ? 'やり直した内容を戻す (' + undoStack.length + ' ターン分 保持)' : '戻すターンがありません';
   }
   function pollNewTurn(){
+    // 保存を確認できず停止した復元を、新しい分岐として消費しない。
+    if (paired && (busy || window.__chrUndoGuard?.blocked())) return;
     if (typeof S === 'undefined' || !S || !Array.isArray(S.turns)) return;
     var len = S.turns.length;
     if (lastTurnsLen < 0){ lastTurnsLen = len; return; }
     if (len > lastTurnsLen && undoStack.length > 0){
-      undoStack.length = 0; updateRedoButton();
+      clearStack();
       console.log(TAG, 'new turn — cleared redo');
     }
     lastTurnsLen = len;
@@ -7522,7 +7631,8 @@
       if (typeof G !== 'undefined' && G && typeof G.undo === 'function' && !G.__v292Dfix33Wrapped){ if (wrapUndo()) console.log(TAG, 'G.undo re-wrapped'); }
     }
   }, 5000);
-  window.__v292Dfix33 = { redo: actRedo, getStack: function(){ return undoStack.slice(); }, clear: function(){ undoStack.length = 0; updateRedoButton(); }, getStackSize: function(){ return undoStack.length; } };
+  window.__v292Dfix33 = { redo: actRedo, restoringTurn: restoringTurn, capture: paired ? captureUndo : null,
+    getStack: function(){ return paired ? undoStack.map(function(x){return JSON.parse(x.text);}) : undoStack.slice(); }, clear: clearStack, getStackSize: function(){ return undoStack.length; } };
   init();
 })();
 

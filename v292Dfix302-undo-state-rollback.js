@@ -266,7 +266,14 @@
   }
   (function w(){ w._n=(w._n||0)+1; if(wrap()) return; if(w._n>120) return; setTimeout(w,500); })();
 
-  window.__v292Dfix302api={ snaps:snaps, restoreTo:restoreTo, curLen:curLen, snap1Follow:snap1Follow, snap1:function(){ var o={ on:snap1On(), follow:follow1On(), key:!!snap1Key(), acct:!!snap1Acct(), hidden:snap1Hidden() }; for(var k in snap1) o[k]=snap1[k]; return o; },
+  function redoReady(){ return !off() && !off926() && !admissionHold()?.hold; }
+  function redoCommit(turn){
+    var s=getS(), L=curLen();
+    if (!redoReady() || !s || L<1 || s.turns[L-1]!==turn) return false;
+    commitSnap();
+    return refs[L]===turn && JSON.stringify(snaps[L])===JSON.stringify(getStore());
+  }
+  window.__v292Dfix302api={ redoReady:redoReady, redoCommit:redoCommit, snaps:snaps, restoreTo:restoreTo, curLen:curLen, snap1Follow:snap1Follow, snap1:function(){ var o={ on:snap1On(), follow:follow1On(), key:!!snap1Key(), acct:!!snap1Acct(), hidden:snap1Hidden() }; for(var k in snap1) o[k]=snap1[k]; return o; },
     /* ★fix926 assertion 面（read-only 診断） */
     f926:{ meta:meta, stats:f926, off:off926,
       verify:function(){ var L=curLen(), st=getStore(), m=meta[L]; var h=st ? h32(JSON.stringify(st)) : null; return { len:L, storeHash:h, snapHash:m ? m.hash : null, kind:m ? m.kind : null, eq:!!m && m.hash===h }; } } };

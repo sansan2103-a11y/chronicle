@@ -553,6 +553,8 @@
     _lastLen = S.turns.length;
     var t = S.turns[S.turns.length - 1];
     if (!t || t.__f445) return;
+    // REDOSTATE1　同期保存中の復元対象だけは、新しい発話として再処理しない。
+    if (window.__v292Dfix33?.restoringTurn?.(S,t)) return;
     t.__f445 = 1;
     var cs = t._convSays;
     if (!Array.isArray(cs) || !cs.length) return;
