@@ -152,7 +152,7 @@
      ターン番号: fix77 captureState は parse 時（S.turns.push の前）に entry.turn = S.turns.length を書く＝そのターンの index。
        次の組み立て時は S.turns.length = entry.turn + 1 なので、経過 = S.turns.length - turn。1 = 直前のターン。
      項目ごとの経過: entry.turn は「その人の <state> が出たターン」だけなので、この画面のメモリに「値と最初に見たターン」を持つ
-       （保存しない・物語が変われば捨てる）。読込直後に初めて見る値は entry.turn とみなす（＝従来寄り）。 */
+       （保存しない・物語が変われば捨てる）。体・心の確認回がない場合は読込直後に初めて見る値を entry.turn とみなす（＝従来寄り）。 */
   function offAGE1(){ try { return localStorage.getItem('v292DfixSTATEAGE1Off') === '1'; } catch(e){ return true; } }
   var AGE1_POSE = /(保持|抱え|抱き|持っ|持ち|握|掴|つか[まみん]|しがみ|支え|背負|おぶ|担い|担が|手を引|肩を貸|腕の中|胸の中|膝の上|手を取|押さえ|引っ張|吊|ぶら下|寄りかか|もたれ)/;
   var _age1 = { sk: undefined, m: {} };
@@ -169,13 +169,17 @@
      「同じ値のまま書き直された」と分かるときは、そのターンを最新の更新として数える（記録が無い＝読込直後は従来どおり）。 */
   var AGE1_FK = { ka: 'からだ', ko: 'こころ', ho: '本能', mo: '目的', kn: '関係', mi: '未解決' };
   function age1Ft(n, f){ try { var Q = window.__v292DfixSTATEQ1; if (!Q || typeof Q.fieldTurn !== 'function' || !AGE1_FK[f]) return null; return Q.fieldTurn(n, AGE1_FK[f]); } catch(e){ return null; } }
+  function ageAt(n,f,v,et,len,r,write){
+    var q=window.__v292DfixSTATEQ1, t=q && q.confirmedAt && q.confirmedAt(n,f,v,et,len);
+    var base=r && r.v===v ? r.t : et, ft=age1Ft(n,f);
+    if(typeof ft==='number' && ft>base && ft<=et) base=ft;
+    if(write && (!r || r.v!==v || r.t!==base)) write[f]={v:v,t:base};
+    return len-(typeof t==='number' ? t : Math.min(base,et));
+  }
   function age1Of(ac, n, f, v, et){   /* 戻り値: 経過ターン数（1 = 直前のターンで更新）。不明は 0 */
     if (!ac || !v || typeof et !== 'number') return 0;
     var mn = _age1.m[n] || (_age1.m[n] = {}), r = mn[f];
-    if (!r || r.v !== v){ r = mn[f] = { v: v, t: et }; }
-    var ft = age1Ft(n, f); if (typeof ft === 'number' && ft > r.t && ft <= et) r.t = ft;   /* ★STATEQ1 SREP1 */
-    var t = Math.min(r.t, et);
-    return ac.cur - t;
+    return ageAt(n,f,v,et,ac.cur,r,mn);
   }
   /* 読むだけ（記録を変えない）: fix851 POSE1 が状態ブロックと同じ数え方で からだ の経過を知るため */
   function age1Peek(n, f, v, et){
@@ -184,9 +188,7 @@
       var S = getS(); if (!S || !Array.isArray(S.turns)) return null;
       var sk = null; try { sk = window.__chronicleDocumentStoryKey || null; } catch(_k){}
       var r = (sk === _age1.sk && _age1.m[n]) ? _age1.m[n][f] : null;
-      var t0 = (r && r.v === v) ? r.t : et;
-      var ft = age1Ft(n, f); if (typeof ft === 'number' && ft > t0 && ft <= et) t0 = ft;
-      return S.turns.length - Math.min(t0, et);
+      return ageAt(n,f,v,et,S.turns.length,r,null);
     } catch(e){ return null; }
   }
   try { window.__v292DfixSTATEAGE1 = { v: 1, off: offAGE1, peek: age1Peek, status: function(){ return { off: offAGE1(), names: Object.keys(_age1.m).length }; } }; } catch(_a1){}

@@ -471,6 +471,24 @@
     _sq1.cache = { raw: ck, res: list };
     return list;
   }
+  // Body / mind confirmation times. Check the pre-update record, including alias and old-client changes.
+  function ageOn(){ try { return localStorage.getItem('v292DfixSTATEAGE1Off')!=='1'; } catch(e){ return false; } }
+  function ageStamp(n,s,t){
+    var v=JSON.stringify([n,s.karada,s.kokoro,t[0],t[1],t[2]]), a=5381,b=0;
+    for(var i=0;i<v.length;i++){ var c=v.charCodeAt(i); a=(a*33+c)|0; b=(b*65599+c)|0; }
+    return (a>>>0).toString(36)+'.'+(b>>>0).toString(36);
+  }
+  function agePair(n,s,limit){
+    var t=s && s._at2;
+    function valid(i,v){ return (v==null || typeof v==='string') && (t[i]===null || (!!v && !!v.trim() && Number.isSafeInteger(t[i]) && t[i]>=0 && t[i]<=t[0])); }
+    return Array.isArray(t) && t.length===4 && Number.isSafeInteger(t[0]) && t[0]>=0 && t[0]<=limit && t[0]===s.turn &&
+      valid(1,s.karada) && valid(2,s.kokoro) && t[3]===ageStamp(n,s,t) ? t : null;
+  }
+  function confirmedAt(n,f,v,et,len){
+    if((f!=='ka' && f!=='ko') || offSREP1()) return null;
+    var s=store[n], t=agePair(n,s,len-1), body=f==='ka';
+    return t && et===s.turn && v===(body?s.karada:s.kokoro) ? t[body?1:2] : null;
+  }
   function sq1Record(list, turn, st){
     try {
       sq1Sk();
@@ -495,6 +513,7 @@
       v: 1, offPH1: offPH1, offSREP1: offSREP1, isPlaceholder: isPlaceholder, offST4: offST4, st4Why: st4Why, st4Fix: st4Fix,   /* ★STATE4 */ phWho: phWho, parseTag: sq1Parse, parseRaw: sq1ParseRaw,
       last: function(){ return _sq1.ring.length ? JSON.parse(JSON.stringify(_sq1.ring[_sq1.ring.length - 1])) : null; },
       ring: function(){ return JSON.parse(JSON.stringify(_sq1.ring)); },
+      confirmedAt: confirmedAt,
       fieldTurn: function(who, k){ if (offSREP1()) return null; sq1Sk(); var f = _sq1.ft[who]; return (f && typeof f[k] === 'number') ? f[k] : null; },
       stats: function(){ return JSON.parse(JSON.stringify(_sq1.stats)); },
       _reset: function(){ _sq1.cache = { raw: null, res: null }; _sq1.ring = []; _sq1.ft = {}; }
@@ -546,11 +565,21 @@
           var _f = _sqOn ? _sqP.fields : null;
           var ka = _sqOn ? (_f['からだ'] || '') : attr(tag,'からだ'), ko = _sqOn ? (_f['こころ'] || '') : attr(tag,'こころ'), ho = _sqOn ? (_f['本能'] || '') : attr(tag,'本能');
           if (!_sqOn && !offPH1()){ if (isPlaceholder(ka)) ka = ''; if (isPlaceholder(ko)) ko = ''; if (isPlaceholder(ho)) ho = ''; }   /* ★STATEQ1 PH1 */
+          var st=getS77(), at=(st&&st.turns)?st.turns.length:0;
+          var track=_sqOn && ageOn();
+          var prev=track && agePair(who,cur,at);
           if (ka) cur.karada = ka;
           if (ko) cur.kokoro = ko;
           if (ho) cur.honno = ho;
           var mo = _sqOn ? (_f['目的'] || '') : attr(tag,'目的'); if (!_sqOn && !offPH1() && isPlaceholder(mo)) mo = ''; if (mo) cur.mokuteki = mo; /* v292Dfix223b: いまの目的(瞬間・毎ターン更新可) */
-          cur.turn = (function(){ var st=getS77(); return (st&&st.turns)?st.turns.length:0; })();   /* ★fix539 */
+          cur.turn = at;
+          if(track && (ka || ko || prev)){
+            var times=[at,ka ? (ka==='不明'?null:at) : prev && prev[1],ko ? (ko==='不明'?null:at) : prev && prev[2]];
+            if(times[1]!==null || times[2]!==null){
+              times.push(ageStamp(who,cur,times));
+              cur._at2=times;
+            } else delete cur._at2;
+          } else if(cur._at2!==undefined) delete cur._at2;
           store[who] = cur;
           found++;
         }
