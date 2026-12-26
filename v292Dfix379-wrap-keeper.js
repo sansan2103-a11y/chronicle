@@ -162,5 +162,5 @@
   setInterval(ensure, 2000);
   try { console.log(TAG, 'loaded v4 (off=' + (off() ? '1' : '0') + ', v4=' + (v4on() ? '1' : '0') + ', budget=' + (v4on() ? BUDGET_V4 : BUDGET_LEGACY) + ')'); } catch(e){}
   // 検証用（node単体テストからも参照可能）
-  try { window.__f379x = { budgetSelect: budgetSelect, v4on: v4on, BUDGET_V4: BUDGET_V4, BUDGET_LEGACY: BUDGET_LEGACY, reg: reg }; } catch(e){}
+  try { window.__f379x = { ensure: ensure, budgetSelect: budgetSelect, v4on: v4on, BUDGET_V4: BUDGET_V4, BUDGET_LEGACY: BUDGET_LEGACY, reg: reg }; } catch(e){}
 })();
