@@ -1743,8 +1743,10 @@
       /* r2（実機 fill1: 30 ターンで補完 7 回のうち 4 回が本文に無い内容。うち 2 回は参考に渡した前の状態の写し、2 回は本能の作文）→ 前の状態は渡さない。名前の表だけ渡す。 */
       /* r4: 「名前の表に無い」で判定する（実機 fill3: 宮下 誠は入力の文として system に出ていたため「登録済み」と誤って扱われ、読み取りの対象に入らなかった） */
       var extra = Object.keys(sayWho).filter(function(n){ return names.indexOf(n) < 0; });   /* 登録されていないが、この回に話した人（名前のある新しい人） */
-      var rpr = prev ? recPresent(prev, cRec.replace(/<[^>]+>/g, ''), sayWho) : { list: [], gone: {} };   /* ★RECPRES1 */
-      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(cRec.replace(/<[^>]+>/g, '')) + cont2Ask() : '') + (bqAsk.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bqAsk.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(cRec.replace(/<[^>]+>/g, ''), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
+      var noTags;
+      function plainText(){ return noTags == null ? (noTags = cRec.replace(/<[^>]+>/g, '')) : noTags; }
+      var rpr = prev ? recPresent(prev, plainText(), sayWho) : { list: [], gone: {} };   /* ★RECPRES1 */
+      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(plainText()) + cont2Ask() : '') + (bqAsk.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bqAsk.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(plainText(), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
                          { role: 'user', content: '本文:\n' + (function(){
                            /* r5: 台詞の印を消すと、誰が話したかが本文から消える（実機 fill3 r4: 宮下 誠は say の印で 2 回話したのに、読み取りに 1 行も出なかった。地の文では姓や役割でしか呼ばれない）。
                               印は「名前「台詞」」の形に直して渡す。<react> と <state> の行は渡さない。 */
@@ -1766,7 +1768,7 @@
           var a2L = { len: typeof c2 === 'string' ? c2.length : -1, fin: (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null };
           var hTagsRaw = (typeof c2 === 'string' ? (c2.match(/<state\b[^>]*\/>/g) || []) : []), hPlans = {};
           var hNorm = function(x){ try { var stn0 = Object.keys(G.__v292Dfix77Store || {}).filter(function(k){ return k !== x && k.split(/[ 　]+/).indexOf(x) >= 0; }); if (stn0.length === 1) x = stn0[0]; } catch(_n){} if (A2 && /^(?:あなた|主人公|プレイヤー)$/.test(x)) x = cont2Hero() || ''; return x; };   /* ★WOUNDHEAL1 r3: 下の who の直し方と同じ */
-          var tags = (typeof c2 === 'string' ? (c2.match(/<state\b[^>]*\/>/g) || []) : []).map(function(tg){
+          var tags = hTagsRaw.map(function(tg){
             var w = /\bwho\s*=\s*"([^"]{1,24})"/.exec(tg); if (!w) return ''; var w0raw = w[1];
             /* r6: 姓だけ・名だけの who は、記録にあるフルネームがちょうど 1 人なら、その名前に直す（実機 fill3 r5: 「宮下」の行が「宮下 誠」と別の項目になり、宮下 誠 が古いまま残った） */
             try { var stn = Object.keys(G.__v292Dfix77Store || {}).filter(function(k){ return k !== w[1] && k.split(/[ 　]+/).indexOf(w[1]) >= 0; }); if (stn.length === 1) w[1] = stn[0]; } catch(_){}
@@ -1813,7 +1815,7 @@
               (c2.match(/<keep\b[^>]*\/?>/g) || []).slice(0, 12).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"([^"<>]{1,4})"/.exec(tg), v9 = /\bv\s*=\s*"([^"<>]{1,8})"/.exec(tg); if (!w9 || !k9 || !v9) return; ct2.keep = (ct2.keep || 0) + 1; var kk = c2K(k9[1]); if (kk && /^(?:終わり|終了|終わった)$/.test(v9[1].trim())) c2Off(w9[1], kk, 'ended'); else if (kk === 'c' && /^続く$/.test(v9[1].trim())) c2Res(w9[1]); });
               (c2.match(/<end\b[^>]*\/?>/g) || []).slice(0, 6).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"(続き|手|服)"/.exec(tg); if (w9 && k9) c2Off(w9[1], c2K(k9[1]), 'ended'); });
             }
-            var c2In = c2In0, c2Txt = cRec.replace(/<[^>]+>/g, '') + '\n' + c2In;
+            var c2In = c2In0, c2Txt = plainText() + '\n' + c2In;
             var c2DropHand = Object.keys(c2L).filter(function(n9){
               var e9 = c2L[n9];
               if (!e9 || !e9.h || (c2Set[n9] && c2Set[n9].h) || !cont2Released(e9.h.v,c2Txt)) return false;
@@ -1823,13 +1825,13 @@
             });
             c2DropHand.forEach(function(n9){ c2Off(n9,'h','rel'); });
             if (c2In && CONT2_STOP.test(c2In)) Object.keys(c2L).forEach(function(n9){ if (c2L[n9] && c2L[n9].c) c2Off(n9, 'c', 'stop'); });
-            if (ls('v292DfixCONT2Dbg') === '1') { try { var d9 = ct2Dbg; d9.push({ turn: c2Now + 1, ask: cont2Ask().slice(0, 500), trig: cont2Trig(cRec.replace(/<[^>]+>/g, '')).length, reply: String(c2 == null ? '' : c2).slice(0, 900), fin: (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null }); if (d9.length > 4) d9.shift(); } catch(_d9){} }
+            if (ls('v292DfixCONT2Dbg') === '1') { try { var d9 = ct2Dbg; d9.push({ turn: c2Now + 1, ask: cont2Ask().slice(0, 500), trig: cont2Trig(plainText()).length, reply: String(c2 == null ? '' : c2).slice(0, 900), fin: (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null }); if (d9.length > 4) d9.shift(); } catch(_d9){} }
           } catch(_c4){} }
           /* ★SPKFILL1: <q n who> を読み、印の無い台詞を <say who> で包む（後ろから置き換える・元の本文 cOrig を維持） */
           var cW = cOrig, nW = 0;
           if (bqAsk.length && typeof c2 === 'string') {
             var qs = {}; (c2.match(/<q\b[^>]*\/?>/g) || []).forEach(function(tg){ var n1 = /\bn\s*=\s*"(\d{1,2})"/.exec(tg), w1 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg); if (n1 && w1) qs[+n1[1]] = w1[1].trim(); });
-            var bodyTxt = cRec.replace(/<[^>]+>/g, '');
+            var bodyTxt = plainText();
             var a2Done = {};
             for (var q9 = bqAsk.length - 1; q9 >= 0; q9--) {
               var origI = rdActive ? bqAsk[q9].origIdx : q9, bqItem = bq[origI];
@@ -1849,7 +1851,7 @@
             /* ★A2REC1 r4: 返事が不完全なら、答えの無い台詞に手当て（a2Unsure）。完全な返事で答えが無いだけの台詞は今までどおり（後段に任せる） */
             var a2Fin = (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null;
             /* 不完全の判定は形を優先（#FUN1-22）: 返事が無い・空・finish_reason が stop 以外・state も話者の答えも 0。短さは補助（100 字未満で、しかも閉じた state が 0）。 */
-            if (A2 && (typeof c2 !== 'string' || !c2.trim() || (a2Fin && a2Fin !== 'stop') || (!tags.length && !Object.keys(qs).length) || (c2.length < 100 && !(c2.match(/<state\b[^>]*\/>/g) || []).length))) {
+            if (A2 && (typeof c2 !== 'string' || !c2.trim() || (a2Fin && a2Fin !== 'stop') || (!tags.length && !Object.keys(qs).length) || (c2.length < 100 && !hTagsRaw.length))) {
               try { var r8 = a2Unsure(cW, bareQuotes(cW), null); a2s.part++; a2L.part = 'short'; if (r8.n) { cW = r8.c; nW += r8.n; a2s.partWrap += r8.n; a2L.pw = r8.n; } } catch(_p){} }
           } else if (A2 && bq.length) {
             try { var r7 = a2Unsure(cW, bq, null); a2s.part++; a2L.part = 'nostr'; if (r7.n) { cW = r7.c; nW += r7.n; a2s.partWrap += r7.n; a2L.pw = r7.n; } } catch(_p2){}
