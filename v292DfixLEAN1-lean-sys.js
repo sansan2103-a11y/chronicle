@@ -334,39 +334,33 @@
     if (CONT2_WEAR.test(txt)) t += '\n・この回の本文には、服を脱ぐ・着る・変える記述がある。だれの服がどうなったかを、その人の行の 服="…" に必ず書く（例: 服="上着を脱いでシャツ姿"）。';
     return t;
   }
-  function cont2Released(v, txt){   /* 持ち物の名前のすぐ後ろに、手放す言い方があるか */
+  function cont2Released(v, txt, accept){   /* 持ち物の名前のすぐ後ろに、手放す言い方があるか */
     try { v = String(v || ''); var cores = [v], k = v.lastIndexOf('の'); if (k >= 0 && v.length - k - 1 >= 2) cores.push(v.slice(k + 1));
-      return cores.some(function(c){ if (c.length < 2) return false; return new RegExp(c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^。\\n「」]{0,14}' + CONT2_REL).test(txt); });
+      return cores.some(function(c){
+        if (c.length < 2) return false;
+        var re = new RegExp(c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^。\\n「」]{0,14}' + CONT2_REL,'g'), m;
+        while ((m = re.exec(txt))) { if (!accept || accept(m.index,m[0])) return true; re.lastIndex = m.index + c.length; }
+        return false;
+      });
     } catch(e){ return false; }
   }
-  /* HOLDITEM1: 同じ品名を持つ二人のうち、手放した人を本文で特定でき、
-     記録係にも両者を提示して継続と終了が分かれた場合のみ、継続側の自動解除を抑える。 */
-  function cont2OtherHand(who, L, item, txt, asked, reply){
+  /* HOLDITEM1: 照会済みの継続回答を、別人が手放したという本文だけで覆さない。 */
+  function cont2OtherHand(who, item, txt, asked, reply){
     try {
-      if (ls('v292DfixHoldItem1Off') === '1' || typeof reply !== 'string' ||
-          !/^[ぁ-んァ-ヶー一-龠々]{2,24}$/.test(item)) return false;
-      var pair = Object.keys(L).filter(function(n){return L[n].h && L[n].h.v === item;});
-      if (pair.length !== 2 || pair.indexOf(who) < 0) return false;
-      var other = pair[0] === who ? pair[1] : pair[0];
-      var rows = asked.split('\n'), ks = reply.match(/<keep\b[^>]*>/g) || [];
-      if (ks.length > 12 || /<end\b/.test(reply)) return false;
-      function told(n, val){
-        if (!/^[ぁ-んァ-ヶー一-龠々 　]{1,24}$/.test(n) || rows.indexOf('・'+n+'｜手: '+item) < 0) return false;
-        var hits = ks.filter(function(k){return k.indexOf('who="'+n+'"') >= 0 && k.indexOf('k="手"') >= 0;});
-        return hits.length === 1 && hits[0] === '<keep who="'+n+'" k="手" v="'+val+'"/>';
-      }
-      if (!told(who,'続く') || !told(other,'終わり')) return false;
-      // 台詞、疑問、仮定、二人が手放す記述を根拠にしない。曖昧なときは従来通り。
-      if (/[「」『』“”"？?]/.test(txt)) return false;
-      var lines = txt.split(/[。\n]/).map(function(x){return x.trim();});
-      var gone = lines.filter(function(x){return cont2Released(item,x);});
-      if (gone.length !== 1 || gone[0].indexOf(who) >= 0 || gone[0].indexOf(other) !== 0) return false;
-      var lead = gone[0].slice(other.length);
-      if (!/^[はが]/.test(lead) || (lead.indexOf(item+'を') !== 1 && lead.indexOf('自分の'+item+'を') !== 1)) return false;
-      var act = lead.slice(lead.indexOf(item+'を') + item.length + 1);
-      if (!/^(?:[一-龠々ぁ-んァ-ヶー]{1,10}[にへ])?(?:置いた|渡した|返した|預けた|戻した|しまった|手放した|落とした)$/.test(act)) return false;
-      return lines.some(function(x){
-        return x.indexOf(who) === 0 && /^[はが]/.test(x.slice(who.length)) && x.indexOf(item,who.length+1) >= 0;
+      if (ls('v292DfixHoldItem1Off') === '1' || typeof reply !== 'string' || /<end\b/.test(reply)) return false;
+      var row = '・'+who+'｜手: '+item;
+      if (asked.split('\n').filter(function(x){return x === row;}).length !== 1) return false;
+      var N = waNames(cont2Hero()), mine = N.keys.filter(function(n){return N.al[n] === who;});
+      if (!mine.length) return false;
+      function own(t){return mine.some(function(n){return t.indexOf(n) >= 0;});}
+      var lines = txt.replace(/[ 　]/g,'').split(/[。\n「」！？]/).filter(own);
+      if (!lines.some(function(t){return t.indexOf(item) >= 0;}) &&
+          lines.some(function(t){return /を/.test(t) && new RegExp(CONT2_REL).test(t.slice(t.indexOf('を')+1));})) return false;
+      // 品名直前の主題・主格を引く。本人・不詳・共同動作が混じれば保護しない。
+      return !cont2Released(item,txt,function(at, hit){
+        var pre = txt.slice(0,at).split(/[。\n「」！？、，,]/).pop().replace(/[ 　]/g,'');
+        var m = /^(.*)[はがも][^はがも]*$/.exec(pre);
+        return !m || own(pre + hit) || !N.keys.some(function(n){return m[1].endsWith(n) && N.al[n] !== who;});
       });
     } catch(_hi){ return false; }
   }
@@ -1823,17 +1817,21 @@
             var c2Off = function(who, kk, why){ var e9 = c2L[who]; if (!e9 || !e9[kk] || (c2Set[who] && c2Set[who][kk] === 1)) return; var v9x = (kk === 'c' && e9.c.o && why !== 'stop' && !c2Stop0) ? '中断' : C2E[kk]; tags.push('<state who="' + who + '" ' + C2N[kk] + '="' + v9x + '"/>'); (c2Set[who] || (c2Set[who] = {}))[kk] = 1; ct2[why] = (ct2[why] || 0) + 1; };
             var c2Res = function(who){ var e9 = c2L[who]; if (!e9 || !e9.c || e9.c.p == null || (c2Set[who] && c2Set[who].c)) return; tags.push('<state who="' + who + '" 続き="' + e9.c.v + '"/>'); (c2Set[who] || (c2Set[who] = {})).c = 1; ct2.resume = (ct2.resume || 0) + 1; };   /* 中断していた頼みが、本文でまた続いた */
             var c2K = function(x){ return x === '続き' ? 'c' : (x === '手' ? 'h' : (x === '服' ? 'w' : '')); };
+            var c2Hands = Object.create(null);
             if (typeof c2 === 'string') {
-              (c2.match(/<keep\b[^>]*\/?>/g) || []).slice(0, 12).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"([^"<>]{1,4})"/.exec(tg), v9 = /\bv\s*=\s*"([^"<>]{1,8})"/.exec(tg); if (!w9 || !k9 || !v9) return; ct2.keep = (ct2.keep || 0) + 1; var kk = c2K(k9[1]); if (kk && /^(?:終わり|終了|終わった)$/.test(v9[1].trim())) c2Off(w9[1], kk, 'ended'); else if (kk === 'c' && /^続く$/.test(v9[1].trim())) c2Res(w9[1]); });
+              var c2Keeps = c2.match(/<keep\b[^>]*\/?>/g) || [];
+              c2Keeps.slice(0, 12).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"([^"<>]{1,4})"/.exec(tg), v9 = /\bv\s*=\s*"([^"<>]{1,8})"/.exec(tg); if (!w9 || !k9 || !v9) return; ct2.keep = (ct2.keep || 0) + 1; var kk = c2K(k9[1]);
+                if (kk === 'h' && c2Keeps.length <= 12) c2Hands[w9[1]] = w9[1] in c2Hands ? null : v9[1].trim();
+                if (kk && /^(?:終わり|終了|終わった)$/.test(v9[1].trim())) c2Off(w9[1], kk, 'ended'); else if (kk === 'c' && /^続く$/.test(v9[1].trim())) c2Res(w9[1]); });
               (c2.match(/<end\b[^>]*\/?>/g) || []).slice(0, 6).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"(続き|手|服)"/.exec(tg); if (w9 && k9) c2Off(w9[1], c2K(k9[1]), 'ended'); });
             }
             var c2In = c2In0, c2Txt = plainText();
             var c2DropHand = Object.keys(c2L).filter(function(n9){
               var e9 = c2L[n9];
               if (!e9 || !e9.h || (c2Set[n9] && c2Set[n9].h) || !cont2Released(e9.h.v,c2Txt)) return false;
-              return !(A2 && a2sOn() && a2L.fin === 'stop' && !c2In &&
-                (cont2OtherHand(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2) ||
-                 cont2NonRelease(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2)));
+              return !(a2L.fin === 'stop' &&
+                ((c2Hands[n9] === '続く' && ls('v292DfixA2REC1Off') !== '1' && cont2OtherHand(n9,e9.h.v,c2Txt,body2.messages[0].content,c2)) ||
+                 (A2 && a2sOn() && !c2In && cont2NonRelease(n9,c2L,e9.h.v,c2Txt,body2.messages[0].content,c2))));
             });
             c2DropHand.forEach(function(n9){ c2Off(n9,'h','rel'); });
             if (c2In && CONT2_STOP.test(c2In)) Object.keys(c2L).forEach(function(n9){ if (c2L[n9] && c2L[n9].c) c2Off(n9, 'c', 'stop'); });
