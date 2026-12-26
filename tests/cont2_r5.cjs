@@ -2,9 +2,9 @@
 const fs=require('fs'),vm=require('vm');
 const L={}; let turns=4; let hold=false; const sent=[];
 const store={'霧島 冴':{karada:'立つ',turn:3},'瀬名 律':{karada:'座る',turn:3},'日野 蓮':{karada:'主人公',turn:3}};
-let fillReply='';
+let fillReply='', sceneEnd='';
 const of=function(u,o){ sent.push(o.body); const b=JSON.parse(o.body); const isFill=b.messages.length===2&&String(b.messages[1].content).indexOf('本文:\n')===0;
-  const content=isFill?fillReply:'冴は律の肩に手を置いた。<say who="霧島 冴">「力を抜いて」</say>\n律は万年筆を握ったまま、上着を椅子の背に掛けた。窓の外では雨が強くなり、廊下の時計が九時を打った。冴の指が肩の骨に沿ってゆっくり動く。律は帳面の数字を目で追い、三行目で止まった。蓮は戸口に立ったまま、二人を見ていた。';
+  const content=isFill?fillReply:'冴は律の肩に手を置いた。<say who="霧島 冴">「力を抜いて」</say>\n律は万年筆を握ったまま、上着を椅子の背に掛けた。窓の外では雨が強くなり、廊下の時計が九時を打った。冴の指が肩の骨に沿ってゆっくり動く。律は帳面の数字を目で追い、三行目で止まった。蓮は戸口に立ったまま、二人を見ていた。'+sceneEnd;
   return Promise.resolve(new Response(JSON.stringify({choices:[{message:{content}}]}),{status:200,headers:{'content-type':'application/json'}})); };
 const Planner={_parseExtensions:[Object.assign(function(p){return p;},{__v292Dfix77:true})]};
 const win={fetch:of,localStorage:{getItem:k=>(k in L)?L[k]:null,setItem:(k,v)=>{L[k]=String(v)},removeItem:k=>{delete L[k]}},console,Response,setTimeout,setInterval:()=>0,Promise,Planner,
@@ -82,12 +82,24 @@ const body=()=>JSON.stringify({model:'m',messages:[{role:'system',content:sys},{
     const ask6=JSON.parse(sent[1]).messages[0].content;
     ok('r6: the reader is asked a closed question per carried note',ask6.indexOf('<keep who="名前" k="続き" v="続く"/>')>0&&ask6.indexOf('・霧島 冴｜続き: 律の肩を揉んでいる')>0&&ask6.indexOf('手="…" に必ず書く')>0&&ask6.indexOf('服="…" に必ず書く')<0);
     ok('r6: keep=終わり ends that note only',c6.indexOf('<state who="霧島 冴" 続き="終わり"/>')>0&&c6.indexOf('服="元どおり"')<0&&c6.indexOf('手="なし"')<0);
-    // put-back wording ends the held item even if the reader says nothing; stop words end the ongoing action
+    // The input alone is not evidence of a completed release. Explicit stops still apply.
     fillReply='<state who="瀬名 律" からだ="立つ"/>';
     r6=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub('鍵束を机に戻す')}); c6=(await r6.json()).choices[0].message.content;
-    ok('r6: put-back in the input ends the held item',c6.indexOf('<state who="日野 蓮" 手="なし"/>')>0&&c6.indexOf('続き="終わり"')<0);
+    ok('input only: no release',!c6.includes('手="なし"')&&!c6.includes('続き="終わり"'));
+    const recorded=async()=> (await (await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub('窓を見る')})).json()).choices[0].message.content;
+    sceneEnd='蓮は鍵束を机に戻した。';
+    ok('narrated release still clears the item',(await recorded()).includes('<state who="日野 蓮" 手="なし"/>'));
+    sceneEnd='';
+    const prior=JSON.stringify(store);
+    fillReply='<state who="日野 蓮" 手="不明"/><state who="霧島 冴" 服="不明" 続き="不明"/>';
+    const unknown=await recorded();
+    fillReply+='<keep who="日野 蓮" k="手" v="終わり"/>';
+    ok('explicit end overrides unknown',(await recorded()).includes('<state who="日野 蓮" 手="なし"/>'));
+    fillReply='<state who="瀬名 律" からだ="立つ"/>';
     r6=await win.fetch('https://x.workers.dev/v1',{method:'POST',body:ub('「もういい、手を止めて」')}); c6=(await r6.json()).choices[0].message.content;
     ok('r6: stop words in the input end the ongoing action',c6.indexOf('<state who="霧島 冴" 続き="終わり"/>')>0&&c6.indexOf('手="なし"')<0);
+    cap(unknown);
+    ok('unknown preserves all prior fields and timestamps',JSON.stringify(store)===prior);
     // expired notes are removed from the saved state at the next turn even when nothing new is written
     store['瀬名 律'].c2h='万年筆'; store['瀬名 律'].c2ht=2; cap('<state who="瀬名 律" からだ="立つ"/>');
     ok('r6: expired note is dropped from the store',!('c2h' in store['瀬名 律'])&&JSON.parse(L.v292Dfix77States)['瀬名 律'].c2h===undefined);

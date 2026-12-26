@@ -175,7 +175,7 @@
     + '\n　服="…"：脱いだ・着た・はだけた・濡れた・破れた など、服の状態が変わったと書かれているときの今の状態（例: 服="上着を脱いでシャツ姿"）。元どおりに着直したと書かれていれば 服="元どおり"。';
   function cont2Sid(){ try { var F = G.__v292Dfix697, x = F && typeof F.status === 'function' ? F.status() : null; var id = x && x.storyId; return (typeof id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(id)) ? id : null; } catch(e){ return null; } }
   function cont2Turns(){ try { var S = typeof G.__chronicleGetState === 'function' ? G.__chronicleGetState() : null; return (S && Array.isArray(S.turns)) ? S.turns.length : null; } catch(e){ return null; } }
-  var CONT2_TTL = { c: 6, h: 3, w: 30 }, CONT2_END = { c: /^(?:終わり|終了|なし|無し|やめた|止めた|不明)$/, h: /^(?:なし|無し|何も持っていない|不明|空)$/, w: /^(?:元どおり|元通り|着直した|着た|なし|無し|不明|普段どおり)$/ };
+  var CONT2_TTL = { c: 6, h: 3, w: 30 }, CONT2_END = { c: /^(?:終わり|終了|なし|無し|やめた|止めた)$/, h: /^(?:なし|無し|何も持っていない|空)$/, w: /^(?:元どおり|元通り|着直した|着た|なし|無し|普段どおり)$/ };
   function cont2Prune(L, now){   /* 取り消しで戻った先の控え・期限切れを外す */
     Object.keys(L).forEach(function(n){ var e = L[n]; if (!e || typeof e !== 'object') { delete L[n]; return; }
       ['c', 'h', 'w'].forEach(function(k){ var x = e[k]; if (!x) return; if (typeof x.t !== 'number' || x.t > now || now - x.t > CONT2_TTL[k])   /* r2: 読み取りは本文が積まれる前に走る（その回の番号＝本数＋1）。取り消し・生成し直しで捨てた回の控え（番号が今の本数より大きい）は使わない */ { delete e[k]; ct2.expire++; } });
@@ -183,10 +183,9 @@
     return L;
   }
   function cont2Take(L, who, tg, turn){   /* 読み取りの 1 行から控えを直す */
-    var map = { c: '続き', h: '手', w: '服' }, ch = 0;
-    Object.keys(map).forEach(function(k){
-      var m = new RegExp('(?:^|[\\s"])' + map[k] + '\\s*=\\s*"([^"<>]{1,40})"').exec(tg); if (!m) return;
-      var v = m[1].replace(/[\r\n]/g, ' ').trim(); if (!v || /^[…\.。\s—-]*$/.test(v)) return;
+    var ch = 0;
+    Object.keys(C2N).forEach(function(k){
+      var v = cont2Value(tg, k); if (!v || v === '不明') return;
       var e = L[who] || (L[who] = {});
       if (CONT2_END[k].test(v)) { if (e[k]) { delete e[k]; ct2.clear++; ch++; } }
       else { e[k] = { v: v, t: turn }; ct2.set++; ch++; }
@@ -195,11 +194,16 @@
     return ch;
   }
   var C2N = { c: '続き', h: '手', w: '服' }, C2E = { c: '終わり', h: 'なし', w: '元どおり' }, C2F = { c: ['c2c', 'c2ct'], h: ['c2h', 'c2ht'], w: ['c2w', 'c2wt'] };
-  function cont2Attrs(tg){   /* <state …> の 1 行から 続き／手／服 を読む（終わりの語は決まった 1 語にそろえる） */
+  function cont2Value(tg, k){
+    var m = new RegExp('(?:^|[\\s"])' + C2N[k] + '\\s*=\\s*"([^"<>]{1,40})"').exec(tg);
+    var v = m ? m[1].replace(/[\r\n]/g, ' ').trim() : '';
+    return /^[…\.。\s—-]*$/.test(v) ? '' : v;
+  }
+  function cont2Attrs(tg, prior){
     var o = {};
     ['c', 'h', 'w'].forEach(function(k){
-      var m = new RegExp('(?:^|[\\s"])' + C2N[k] + '\\s*=\\s*"([^"<>]{1,40})"').exec(tg); if (!m) return;
-      var v = m[1].replace(/[\r\n]/g, ' ').replace(/\s+/g, ' ').trim(); if (!v || /^[…\.。\s—-]*$/.test(v)) return;
+      var v = cont2Value(tg, k).replace(/\s+/g, ' ');
+      if (!v || (v === '不明' && !(prior && prior[k]))) return;   /* 既存欄の不明は送出枠だけ保ち、反映時は無更新 */
       o[k] = CONT2_END[k].test(v) ? C2E[k] : v;
       if (k === 'w' && o[k] !== C2E.w && /着直|着た|着ている|を着る|羽織り直|袖を通し|元どおり|元通り|身に着け直/.test(v) && !/脱|はだけ|破|裂|濡|裸|下着|半|片|乱/.test(v)) o[k] = C2E.w;   /* r8（実機 C8）: 「上着を着た」は元どおりと読む */
     });
@@ -1796,26 +1800,29 @@
                   if (hpv) hpv = blKeep(w[1], stw.kizu, hpv, (hReq && healReqOk(hReq) && hReq.story) || '', cRec);   /* ★BLEED1 */
                   if (hpv) { out += ' 傷="' + hpv + '"'; n++; hs1.partial++; } else a2s.kKeep++; } }
               else if (mk) { wf1.skip++; if (A2) a2s.kSkip++; } } catch(_){} }
-            if (c2L) { try { ct2.take++; var a2 = cont2Attrs(tg), e2 = c2L[w[1]] || {};   /* ★CONT2 r5: 続き／手／服 を同じ行に足す（書くのは解析のときの cont2Capture） */
+            if (c2L) { try { ct2.take++; var e2 = c2L[w[1]] || {}, a2 = cont2Attrs(tg, e2);   /* ★CONT2 r5: 続き／手／服 を同じ行に足す（書くのは解析のときの cont2Capture） */
               ['c', 'h', 'w'].forEach(function(k){ if (a2[k] == null) return; if (a2[k] === C2E[k] && !e2[k]) return; var v2 = a2[k];
                 if (k === 'c' && v2 === C2E.c && e2.c && e2.c.o && !c2Stop0) v2 = '中断';   /* r7: 頼みの動作は、プレイヤーが止めていなければ「中断」 */
-                out += ' ' + C2N[k] + '="' + v2 + '"'; n++; (c2Set[w[1]] || (c2Set[w[1]] = {}))[k] = 1;
+                out += ' ' + C2N[k] + '="' + v2 + '"'; n++;
+                var seen = c2Set[w[1]] || (c2Set[w[1]] = {});
+                if (v2 === '不明') { seen[k] = seen[k] || -1; return; }   /* 推測だけを抑制。明示終了・停止は通す */
+                seen[k] = 1;
                 if (k === 'c' && v2 !== C2E.c && v2 !== '中断' && cont2Asked(c2In0, w[1])) { out += ' 頼み="1"'; ct2.asked = (ct2.asked || 0) + 1; } }); } catch(_c2){} }
             return n ? out + '/>' : '';
           }).filter(Boolean).slice(0, 5);
           trDone(trQ);   /* #3183 */
           try { if (hReq) healReqDone(hReq); } catch(_d){}   /* ★WOUNDHEAL1 r4・r5 */
           /* r4〜r6: 前の回からの控えのうち、終わったもの・手放したものに、終わりの行を足す（この回に同じ項目が新しく書かれていれば足さない）。
-             (a) 読み取りの答え <keep … v="終わり"/>（r6）・<end …/>（r4） (b) 持ち物の名前のすぐ後ろの 戻す・置く 等（入力か本文） (c) 入力の やめて・止めて・もういい → 続き */
+             (a) 読み取りの答え <keep … v="終わり"/>（r6）・<end …/>（r4） (b) 持ち物の名前のすぐ後ろの 戻す・置く 等（本文） (c) 入力の やめて・止めて・もういい → 続き */
           if (c2L) { try {
-            var c2Off = function(who, kk, why){ var e9 = c2L[who]; if (!e9 || !e9[kk] || (c2Set[who] && c2Set[who][kk])) return; var v9x = (kk === 'c' && e9.c.o && why !== 'stop' && !c2Stop0) ? '中断' : C2E[kk]; tags.push('<state who="' + who + '" ' + C2N[kk] + '="' + v9x + '"/>'); (c2Set[who] || (c2Set[who] = {}))[kk] = 1; ct2[why] = (ct2[why] || 0) + 1; };
+            var c2Off = function(who, kk, why){ var e9 = c2L[who]; if (!e9 || !e9[kk] || (c2Set[who] && c2Set[who][kk] === 1)) return; var v9x = (kk === 'c' && e9.c.o && why !== 'stop' && !c2Stop0) ? '中断' : C2E[kk]; tags.push('<state who="' + who + '" ' + C2N[kk] + '="' + v9x + '"/>'); (c2Set[who] || (c2Set[who] = {}))[kk] = 1; ct2[why] = (ct2[why] || 0) + 1; };
             var c2Res = function(who){ var e9 = c2L[who]; if (!e9 || !e9.c || e9.c.p == null || (c2Set[who] && c2Set[who].c)) return; tags.push('<state who="' + who + '" 続き="' + e9.c.v + '"/>'); (c2Set[who] || (c2Set[who] = {})).c = 1; ct2.resume = (ct2.resume || 0) + 1; };   /* 中断していた頼みが、本文でまた続いた */
             var c2K = function(x){ return x === '続き' ? 'c' : (x === '手' ? 'h' : (x === '服' ? 'w' : '')); };
             if (typeof c2 === 'string') {
               (c2.match(/<keep\b[^>]*\/?>/g) || []).slice(0, 12).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"([^"<>]{1,4})"/.exec(tg), v9 = /\bv\s*=\s*"([^"<>]{1,8})"/.exec(tg); if (!w9 || !k9 || !v9) return; ct2.keep = (ct2.keep || 0) + 1; var kk = c2K(k9[1]); if (kk && /^(?:終わり|終了|終わった)$/.test(v9[1].trim())) c2Off(w9[1], kk, 'ended'); else if (kk === 'c' && /^続く$/.test(v9[1].trim())) c2Res(w9[1]); });
               (c2.match(/<end\b[^>]*\/?>/g) || []).slice(0, 6).forEach(function(tg){ var w9 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg), k9 = /\bk\s*=\s*"(続き|手|服)"/.exec(tg); if (w9 && k9) c2Off(w9[1], c2K(k9[1]), 'ended'); });
             }
-            var c2In = c2In0, c2Txt = plainText() + '\n' + c2In;
+            var c2In = c2In0, c2Txt = plainText();
             var c2DropHand = Object.keys(c2L).filter(function(n9){
               var e9 = c2L[n9];
               if (!e9 || !e9.h || (c2Set[n9] && c2Set[n9].h) || !cont2Released(e9.h.v,c2Txt)) return false;
