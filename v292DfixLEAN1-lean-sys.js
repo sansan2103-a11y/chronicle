@@ -273,13 +273,18 @@
       var e = st[String(name || '')]; if (!e || typeof e !== 'object') return { ok: false, code: 'NOENTRY' };
       try { var A = G.__v292DfixDAdm; if (A && typeof A.syncGuard === 'function') { var g = A.syncGuard('lean1.cont2.manual'); if (g && g.hold) return { ok: false, code: 'HOLD' }; } } catch(_a){ return { ok: false, code: 'HOLD' }; }
       try { var F5 = G.__v292Dfix532; if (F5 && typeof F5.curSfx === 'function' && !(F5.off && F5.off()) && F5.curSfx() !== F5.loadedSfx()) return { ok: false, code: 'HOLD' }; } catch(_s){}
-      var ch = 0; vals = vals || {};
+      var ch = 0, prior = Object.assign({}, e); vals = vals || {};
       ['c', 'h', 'w'].forEach(function(k){ if (!Object.prototype.hasOwnProperty.call(vals, k)) return; var f = C2F[k];
         var v = String(vals[k] == null ? '' : vals[k]).replace(/[<>"\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
         if (!v) { if (e[f[0]] != null) { delete e[f[0]]; delete e[f[1]]; if (k === 'c') { delete e.c2co; delete e.c2cp; } ch++; } return; }
         e[f[0]] = v; e[f[1]] = now; if (k === 'c') { e.c2co = 1; delete e.c2cp; } ch++; });
       if (!ch) return { ok: true, changed: 0 };
-      try { G.localStorage.setItem('v292Dfix77States', JSON.stringify(st)); } catch(_p){ return { ok: false, code: 'SAVE' }; }
+      try { G.localStorage.setItem('v292Dfix77States', JSON.stringify(st)); }
+      catch(_p){   /* 保存できなければ同じ参照を入力前に戻し、再試行できるようにする */
+        Object.keys(e).forEach(function(k){ if (!Object.prototype.hasOwnProperty.call(prior, k)) delete e[k]; });
+        Object.assign(e, prior);
+        return { ok: false, code: 'SAVE' };
+      }
       ct2.manual = (ct2.manual || 0) + 1;
       return { ok: true, changed: ch };
     } catch(e){ return { ok: false, code: 'ERR' }; }

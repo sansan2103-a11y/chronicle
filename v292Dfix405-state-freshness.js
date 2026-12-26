@@ -138,6 +138,7 @@
       var curLen = s.turns.length;
       if (lastLen405 >= 0 && curLen > lastLen405){
         if (document.querySelector('.v292Dfix145-modal') && window.__charlist && typeof window.__charlist.open === 'function'){
+          if (document.querySelector('.v292Dfix145-modal [data-note1="row"]')) return; // 編集が終わるまで次の確認に回す
           window.__charlist.open();
         }
       }

@@ -588,9 +588,23 @@
   }
   var NOTE1_MSG = { NOENTRY: 'この人物は、まだ状態の記録がありません。物語を 1 回進めてから入れてください。', HOLD: 'いまは保存できません。少し待ってから、もう一度押してください。', OFF: 'この機能は止まっています。', NOSTATE: 'いまは保存できません。物語を開き直してから試してください。', SAVE: '保存できませんでした。', ERR: '保存できませんでした。' };
   var __note1Note = null;
+  function note1Working(){
+    try {
+      var s = getState(), b = document.getElementById('sendBtn'), t = window.__v292DfixTURNKEEP1;
+      return !s || s.inFlight || !b || b.disabled || (t && typeof t.waiting === 'function' && t.waiting());
+    } catch(e){ return true; }
+  }
+  var NOTE1_WAIT = '物語の生成が終わってから、もう一度押してください。';
   function note1Open(col, c){
     try {
       var old = col.querySelector('[data-note1="row"]'); if (old) { old.parentNode.removeChild(old); return; }
+      var wait = col.querySelector('[data-note1="wait"]');
+      if (note1Working()){
+        if (!wait) { wait = document.createElement('div'); wait.setAttribute('data-note1','wait'); wait.setAttribute('role','status'); col.appendChild(wait); }
+        wait.textContent = NOTE1_WAIT; return;
+      }
+      if (wait) wait.remove();
+      var story = window.__chronicleDocumentStoryKey, name = c.name;
       var a = note1Api(); if (!a) return; var cur = a.forName(c.name) || { c: '', h: '', w: '' };
       var row = document.createElement('div'); row.setAttribute('data-note1', 'row');
       row.style.cssText = 'margin-top:8px; padding:10px; border:1px solid #6fa58f; border-radius:8px; background:#18261f;';
@@ -610,8 +624,20 @@
       ng.style.cssText = 'background:none; border:1px solid #555; color:#ccc; border-radius:8px; padding:8px 14px; font-size:13px; min-height:44px; margin-top:8px; cursor:pointer;';
       ng.onclick = function(e){ e.stopPropagation(); if (row.parentNode) row.parentNode.removeChild(row); };
       ok.onclick = function(e){ e.stopPropagation(); if (ok.disabled) return; ok.disabled = true;
-        var r = a.manual(c.name, { c: ins.c.value, h: ins.h.value, w: ins.w.value });
-        if (!r || !r.ok) { ok.disabled = false; msg.textContent = NOTE1_MSG[(r && r.code) || 'ERR'] || NOTE1_MSG.ERR; return; }
+        var r, changes = {};
+        try {
+          if (note1Working()) { msg.textContent = 'まだ保存していません。' + NOTE1_WAIT; return; }
+          if (!row.isConnected || !story || story !== window.__chronicleDocumentStoryKey || c.name !== name) { msg.textContent = '人物一覧を開き直してください。'; return; }
+          var live = a.forName(name) || {};
+          for (var k of Object.keys(ins)){
+            var v = ins[k].value;
+            if (v === cur[k] || v === (live[k] || '')) continue;
+            if ((live[k] || '') !== cur[k]) { msg.textContent = '編集中に記録が変わりました。開き直して確認してください。'; return; }
+            changes[k] = v;
+          }
+          r = a.manual(name, changes);
+        } finally { ok.disabled = false; }
+        if (!r || !r.ok) { msg.textContent = NOTE1_MSG[(r && r.code) || 'ERR'] || NOTE1_MSG.ERR; return; }
         __note1Note = { name: c.name, text: r.changed ? '✓ 控えを保存しました（次の回から AI に渡します）' : '変更はありません' };
         __anchorName = null; renderModal();
       };
