@@ -178,6 +178,15 @@
       var initial = document.getElementById('story');
       if (initial && typeof S !== 'undefined' && Array.isArray(S.turns))
         initial.querySelectorAll('.turn').forEach(function(node){ remember(node, S.turns[node.dataset.idx]); });
+      // 初回描画が段組みより早いと本文が先頭に残る。読者の操作・再描画で予約を解除。
+      if (initial && !disabled() && document.readyState === 'loading' && initial.querySelector('.turn')) {
+        const cancelFirst = pending = function(){ pending = null; };
+        document.addEventListener('DOMContentLoaded', function(){
+          if (pending !== cancelFirst) return;
+          pending = null;
+          if (!rawTop(initial)) align(initial, null, 0, true);
+        }, { once:true });
+      }
       function userMove(){ placed = null; if (pending) pending(); }
       if (initial) ['pointerdown','wheel','touchstart'].forEach(function(name){
         initial.addEventListener(name, userMove, { passive:true });
