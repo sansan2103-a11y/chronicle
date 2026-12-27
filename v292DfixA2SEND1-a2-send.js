@@ -531,6 +531,29 @@
       out.splice(at, 0, add); return out;
     } catch(e){ return lines; }
   }
+  // 過去の人物照合。空文字を候補から外す経路と、文字列として扱う経路を分ける。
+  function uniqueNonemptyName(lists,name){
+    return lists.every(function(list){
+      if (!Array.isArray(list)) return false;
+      var hits=list.filter(function(p){return p && p.name && (p.name.indexOf(name)>=0 || name.indexOf(p.name)>=0);});
+      return hits.length===1 && hits[0].name===name;
+    });
+  }
+  function uniqueStringName(lists,name){
+    return lists.every(function(list){
+      if (!Array.isArray(list)) return false;
+      var hits=list.filter(function(p){return p && typeof p.name==='string' && (p.name.indexOf(name)>=0 || name.indexOf(p.name)>=0);});
+      return hits.length===1 && hits[0].name===name;
+    });
+  }
+  function uniqueFullName(list,name){
+    var hits=list.filter(function(p){return p && typeof p.name==='string' &&
+      p.name.split(/[ 　・]+/).concat(p.name.replace(/[ 　・]/g,'')).some(function(part){
+        return part && (name.indexOf(part)>=0 || part.indexOf(name)>=0);
+      });
+    });
+    return hits.length===1 && hits[0].name===name ? hits[0] : null;
+  }
   /* HEARSAY1: 名前と話題を指定して出所を尋ねた時の過去の発言。目撃・真偽は決めない。 */
   function pastSource(lines, u, S, turns, from, hist, hero){
     if (ls('v292DfixHearsay1Off') === '1' || ls('v292DfixFACTS1Off') === '1' ||
@@ -546,11 +569,7 @@
       function known(name){
         if (!name || hero.indexOf(name) >= 0 || name.indexOf(hero) >= 0 ||
           /^(?:先生|少女|少年|みんな|全員|誰か|あの子|あの人|彼女|彼氏|不明|あなた|主人公|自分|店員|女の子|男の子)$/.test(name)) return false;
-        return [u.cast.npcs, S.cast.npcs].every(function(list){
-          if (!Array.isArray(list)) return false;
-          var found = list.filter(function(n){ return n && n.name && (n.name.indexOf(name) >= 0 || name.indexOf(n.name) >= 0); });
-          return found.length === 1 && found[0].name === name;
-        });
+        return uniqueNonemptyName([u.cast.npcs,S.cast.npcs],name);
       }
       if (!core || !known(who) || /^(?:昨日|今日|明日|約束|時間|記憶|前日|事件|学校|自分|二人|理由|相手|場所|本当|当時)$/.test(topic) ||
           S.cast.npcs.some(function(n){ return n && n.name && topic.indexOf(n.name) >= 0; }) ||
@@ -656,11 +675,7 @@
       function named(n){
         if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 ||
             /^(?:あなた|主人公|先生|みんな|彼女|彼氏|あの人|自分|不明|全員|誰か|あの子|女の子|男の子|少女|少年|店主|店員)$/.test(n)) return false;
-        return [saved.npcs,cast.npcs].every(function(a){
-          if (!Array.isArray(a)) return false;
-          var hits=a.filter(function(v){return v && v.name && (v.name.indexOf(n)>=0 || n.indexOf(v.name)>=0);});
-          return hits.length===1 && hits[0].name===n;
-        });
+        return uniqueNonemptyName([saved.npcs,cast.npcs],n);
       }
       var who=ask[1], prev=0, old=lines.join('\n'), summary=u.storySoFar||'';
       if (!named(who) || old.length>600 || /約束/.test(old+summary+hist)) return lines;
@@ -841,11 +856,7 @@
         : /^(?:で、?(?:踏ん張れる|立てる|歩ける|踏み出せる)|に(?:は)?、?体重をかけられる)(?:の|かな|かい)?$/;
       if (!condition && !motion.test(topic)) return lines;
       if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 || /^(?:あなた|主人公|あの子|彼女|誰か|自分|不明|みんな|全員)$/.test(n) ||
-          hist.indexOf(n)<0 || ![S.cast.npcs,u.cast.npcs].every(function(a){
-            if (!Array.isArray(a)) return false;
-            var h=a.filter(function(p){ return p && typeof p.name==='string' && (p.name.indexOf(n)>=0 || n.indexOf(p.name)>=0); });
-            return h.length===1 && h[0].name===n;
-          })) return lines;
+          hist.indexOf(n)<0 || !uniqueStringName([S.cast.npcs,u.cast.npcs],n)) return lines;
       var row=-1, pos=0, prev=0;
       for (var i=0;i<lines.length;i++){
         var m=/^・([1-9]\d*)ターン目・/.exec(lines[i]);
@@ -897,11 +908,7 @@
       if (!ask && !source && !recall) return lines;
       function named(n){
         if (hero.indexOf(n)>=0 || n.indexOf(hero)>=0 || /^(?:あなた|主人公|先生|みんな|あの人|彼女|店主|誰か|自分|不明|全員|あの子)$/.test(n)) return false;
-        return [S.cast.npcs,u.cast.npcs].every(function(a){
-          if (!Array.isArray(a)) return false;
-          var hits=a.filter(function(x){ return x && typeof x.name==='string' && (x.name.indexOf(n)>=0 || n.indexOf(x.name)>=0); });
-          return hits.length===1 && hits[0].name===n;
-        });
+        return uniqueStringName([S.cast.npcs,u.cast.npcs],n);
       }
       if ((ask && !named(ask[1])) ||
           (recall && !/^(?:店主|店長|館長|先生|管理人|受付係|係員|校長|部長|寮長|村長|責任者|案内人)$/.test(recall[2]) && !named(recall[2]))) return lines;
@@ -1031,11 +1038,7 @@
       var listener=m[1], day=m[2], who=m[3];
       function unique(name){
         return !/^(?:あなた|主人公|みんな|あの子|あの人|彼女|彼氏|全員|不明|先生|生徒|友達|自分)$/.test(name) &&
-          hero.indexOf(name)<0 && name.indexOf(hero)<0 && [S.cast.npcs,u.cast.npcs].every(function(list){
-            if (!Array.isArray(list)) return false;
-            var hit=list.filter(function(x){return x && x.name && (x.name.indexOf(name)>=0 || name.indexOf(x.name)>=0);});
-            return hit.length===1 && hit[0].name===name;
-          });
+          hero.indexOf(name)<0 && name.indexOf(hero)<0 && uniqueNonemptyName([S.cast.npcs,u.cast.npcs],name);
       }
       if (!unique(who) || (listener && (!unique(listener) || listener===who))) return lines;
       var when = /^(?:文化祭|体育祭|運動会|始業式|終業式|入学式|卒業式|合唱祭|球技大会|学園祭|合唱コンクール|参観日)の日|^(?:[1-9]|1[0-2])月(?:[1-9]|[12][0-9]|3[01])日/;
@@ -1340,13 +1343,7 @@
       if (/^(?:あなた|主人公|不明|誰か|自分|みんな|全員|あの人|あの子|彼女|店員|店主|先生)$/.test(n) ||
           hero.indexOf(n)>=0 || n.indexOf(hero)>=0 || n.indexOf(obj)>=0 ||
           (u.storySoFar||'').indexOf(obj)>=0 || hist.indexOf(obj)>=0) return lines;
-      function named(list){
-        var hits=list.filter(function(p){return p && typeof p.name==='string' && p.name.split(/[ 　・]+/).concat([p.name.replace(/[ 　・]/g,'')]).some(function(x){
-          return x && (x.indexOf(n)>=0 || n.indexOf(x)>=0);
-        });});
-        return hits.length===1 && hits[0].name===n ? hits[0] : null;
-      }
-      var npc=named(S.cast.npcs), sent=named(u.cast.npcs);
+      var npc=uniqueFullName(S.cast.npcs,n), sent=uniqueFullName(u.cast.npcs,n);
       if (!npc || !sent || ((sent.id||sent.character_id) && (sent.id||sent.character_id)!==(npc.id||npc.character_id))) return lines;
       // 誰が受け取ったかの訂正や別の受け渡しと競合する場合は補わない。
       var reversal=/と(?:見|み)え|見せかけ|思われ|思え|思っ|錯覚|幻|まぼろし|見誤|見せた|見まちが|見間違|見違|勘ちが|事実|否認|気[がを]変|気変わ|気持ちを変|翻意|やめ|やり直|結局|つもり|ふり|振り|代役|身代わり|まね|演じ|芝居|偽|本当|真実|前言|なかったこと/;
@@ -1407,17 +1404,10 @@
         return /渡[すさせそっ]|渡した|渡して|渡し直|渡ら|わたし[たて]|わた[すさっ]|受け[取と]|受取|うけと|もら[いうえっ]|貰|譲|返した|返して|手放|預け|預か|あげた|くれた|逆|反対|違[うえっ]|違いだ|ちが[うえっ]|間違|誤解|誤認|誤記|じゃな|じゃね|じゃあり|でな[いくか]|ではな|ではあり|でなく|のものだ|の物だ|からのもの|のだった|のだよ|のほうだ|本当は|正しくは|別の|訂[正せ]|勘違|記憶が|覚え違|言い直|あれは|あれを|それは|それを/.test(s);
       }
       if (conflict(u.storySoFar||'') || lines.some(conflict)) return lines;
-      function unique(list,name){
-        var hits=list.filter(function(c){return c && typeof c.name==='string' &&
-          c.name.split(/[ 　・]+/).concat(c.name.replace(/[ 　・]/g,'')).some(function(p){
-            return p && (name.indexOf(p)>=0 || p.indexOf(name)>=0);
-          });});
-        return hits.length===1 && hits[0].name===name ? hits[0] : null;
-      }
       function actor(n){
         if (/^(?:あなた|主人公|私たち|不明|誰か|自分|みんな|全員|あの人|あの子|彼女|店員|店主|先生|二人|男の子|女の子)$/.test(n) ||
             n.indexOf(hero)>=0 || hero.indexOf(n)>=0 || n.indexOf(item)>=0) return false;
-        var p=unique(S.cast.npcs,n), c=unique(u.cast.npcs,n);
+        var p=uniqueFullName(S.cast.npcs,n), c=uniqueFullName(u.cast.npcs,n);
         return p && c && (!(c.id||c.character_id) || (c.id||c.character_id)===(p.id||p.character_id));
       }
       for (var i=0;i<turns.length;i++){
