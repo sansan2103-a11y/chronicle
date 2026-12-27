@@ -9505,34 +9505,27 @@
       return out.filter(function(n){ return !!n; });
     } catch(_){ return []; }
   }
-  function extractBrokenDialogues(text){
+  function roster(){
+    var names = castNames(); if (!names.length) return null;
+    var set = {}; names.forEach(function(n){ set[n] = true; });
+    return set;
+  }
+  function extract(text, set, broken){
     if (!text || typeof text !== 'string') return [];
-    var names = castNames(); if (!names.length) return [];
-    var nameSet = {}; names.forEach(function(n){ nameSet[n] = true; });
-    var out = [];
-    var rx = /\{\s*\\?"\\?"\s*:\s*\\?"([^"\\]*?)\\?"\s*,\s*\\?"\\?"\s*:\s*\\?"([^"\\]+?)\\?"\s*,\s*\\?"\\?"\s*:\s*\\?"([^"]+?)\\?"\s*\}/g;
-    var m;
+    if (set === undefined) set = roster();
+    if (!set) return [];
+    var rx = broken ? /\{\s*\\?"\\?"\s*:\s*\\?"([^"\\]*?)\\?"\s*,\s*\\?"\\?"\s*:\s*\\?"([^"\\]+?)\\?"\s*,\s*\\?"\\?"\s*:\s*\\?"([^"]+?)\\?"\s*\}/g
+                    : /\{[^{}]*?speaker\s*:\s*\\?"([^"\\]+?)\\?"[^{}]*?text\s*:\s*\\?"([^"]+?)\\?"[^{}]*?\}/g;
+    var i = broken ? 2 : 1, m, out = [];
     while ((m = rx.exec(text))){
-      var sp = (m[2] || '').trim();
-      var tx = (m[3] || '').trim().replace(/\\n/g, '\n');
-      if (sp && tx && nameSet[sp]) out.push({ speaker: sp, text: tx });
+      var sp = (m[i] || '').trim();
+      var tx = (m[i+1] || '').trim().replace(/\\n/g, '\n');
+      if (sp && tx && set[sp]) out.push({ speaker: sp, text: tx });
     }
     return out;
   }
-  function extractRobustDialogues(text){
-    if (!text || typeof text !== 'string') return [];
-    var names = castNames(); if (!names.length) return [];
-    var nameSet = {}; names.forEach(function(n){ nameSet[n] = true; });
-    var out = [];
-    var rx = /\{[^{}]*?speaker\s*:\s*\\?"([^"\\]+?)\\?"[^{}]*?text\s*:\s*\\?"([^"]+?)\\?"[^{}]*?\}/g;
-    var m;
-    while ((m = rx.exec(text))){
-      var sp = (m[1] || '').trim();
-      var tx = (m[2] || '').trim().replace(/\\n/g, '\n');
-      if (sp && tx && nameSet[sp]) out.push({ speaker: sp, text: tx });
-    }
-    return out;
-  }
+  function extractBrokenDialogues(text){ return extract(text, undefined, true); }
+  function extractRobustDialogues(text){ return extract(text, undefined, false); }
   function getNarrText(narrative){
     if (typeof narrative === 'string') return narrative;
     if (Array.isArray(narrative)){
@@ -9572,12 +9565,14 @@
   function rescueBrokenJsonDialogues(){
     var stream = document.getElementById('dialogue-stream'); if (!stream) return 0;
     var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !Array.isArray(st.turns) || !st.turns.length) return 0;
-    var allFragments = [];
+    var allFragments = [], set;
     st.turns.forEach(function(t){
       if (!t || !t.narrative) return;
       var txt = getNarrText(t.narrative);
-      var f1 = extractBrokenDialogues(txt);
-      var f2 = extractRobustDialogues(txt);
+      if (!txt) return;
+      if (set === undefined) set = roster();
+      var f1 = extract(txt, set, true);
+      var f2 = extract(txt, set, false);
       f1.concat(f2).forEach(function(f){ allFragments.push(f); });
     });
     if (!allFragments.length) return 0;
