@@ -164,9 +164,35 @@
       + (punctOff() ? '' : '・読点は意味の切れ目にだけ打ちます。単語の途中や助詞の前では区切りません。\n')
       + (hfOn() ? (hvB() ? HF_L2B : HF_L2) : '・骨が折れる・肉を裂かれる・深く斬られるほどの強い痛みを受けた人物は、その最初の一瞬だけ、抑えきれない叫びを「」の台詞に音のまま書きます（こらえる性格の人物は唸りや短い声）。それ以外の場面には当てません。'); }
   /* 見出しで分けて、残す見出しだけ拾う（タグの書き方に触れる文は落とす） */
-  function sections(text, out){
-    var parts = String(text || '').split(/\n+(?=【[^】\n]{1,90}】)/), inW = false, inK = false;
-    parts.forEach(function(p){ var hd = (p.match(/^【[^】\n]{1,90}】/) || [''])[0]; if (!hd) return;
+  var sectionBreak = /\n+(?=【[^】\n]{1,90}】)/;
+  /* 記憶欄の全文と前後の境界が一致する場合だけ小見出しを保つ。 */
+  function memorySection(text, hd){
+    try {
+      var sc = (getS() || {}).scene || {}, n = String(sc.memoryNote || '').trim(), F = G.__v292Dfix459, I = G.__v292AiInstr;
+      if (!sectionBreak.test('\n' + n) || /[<>]|^■ GM専用/m.test(n) || !F || F.isOff() || !G.__v292Dfix314api) return '';
+      var b = G.__v292Dfix314api.buildBlock().trim(), i = text.indexOf(b);
+      if (b !== hd + '\n' + n || b.length > 2000 || i < 0 || (i && text[i-1] !== '\n') || text.indexOf(hd) !== text.lastIndexOf(hd) || text.indexOf(n) !== text.lastIndexOf(n)) return '';
+      var end = i + b.length, tail = text.slice(end), control = /^【(?:話者|出力の掟|展開|文体)】/;
+      var outside = text.slice(0, i) + tail, heads = n.match(/【[^】\n]{1,90}】/g) || [];
+      if (heads.some(function(h){
+        return control.test(h) || outside.indexOf(h) >= 0 || KEEP.some(function(k){ return h.indexOf(k) === 0; }) ||
+          /^【(?:世界設定|参考知識|各キャラの現在の状態|設定カード|身体状態・正史|これより前の出来事)/.test(h) ||
+          /^【(?:キャラ属性|口調|プレイヤーからの追加指示|世界のきまり|再生成|重要・書き直し|行動裁定|行動裁定・書き直し|物語の出発点|登場人物|発言直前の位置|この一手で前面に出す人物|whoに使う名前)】$/.test(h);
+      })) return '';
+      if (a4Nl(sc.lore) === n || a4Safe(sc.startRules) === n || (I && a4Safe(I.get()) === n)) return '';
+      var gap = /^(?:\s*$|\n+(?=【[^】\n]{1,90}】))/.exec(tail);
+      if (!gap) return '';
+      var next = end + gap[0].length;
+      if (F.parse(text).blocks.some(function(x){
+        return x.at === i && x.mk === hd && (x.end === next || (x.end > next && control.test(text.slice(next))));
+      })) return text.slice(i, end);
+    } catch(e){}
+    return '';
+  }
+  function sections(text, out, system){
+    var parts = String(text || '').split(sectionBreak), inW = false, inK = false, skip = 0;
+    parts.forEach(function(p){ if (skip){ skip--; return; } var hd = (p.match(/^【[^】\n]{1,90}】/) || [''])[0]; if (!hd) return;
+      if (system && !inW && !inK && hd.indexOf('【記憶') === 0){ var b = memorySection(text, hd); if (b){ p = b; skip = b.split(sectionBreak).length - 1; } }
       p = p.replace(/<say who>もこの一覧から選ぶ。/g, '').replace(/[^。\n]*<(say|react|state)\b[^。\n]*。/g, '').replace(/[^\n]*<(say|react|state)\b[^\n]*\n?/g, '').replace(/\s+$/, '');
       if (hd.indexOf('【キャラ属性】') === 0){ out.attr = out.attr || p; return; }
       if (hd.indexOf('【口調】') === 0){ out.tone = out.tone || p; return; }
@@ -1845,7 +1871,7 @@
     var cut = usr.indexOf('\n\n━━━'), js = cut >= 0 ? usr.slice(0, cut) : usr, uTail = cut >= 0 ? usr.slice(cut) : '';
     var uo = null; try { uo = JSON.parse(js); } catch(e){ uo = null; }
     var sec = { attr: '', tone: '', stSec: '', keep: [], seen: [], kn: [] };
-    var a4Sys = a4Strip(sys); sections(a4Sys, sec); sections(uTail, sec);   /* ★A4SET1 */
+    var a4Sys = a4Strip(sys); sections(a4Sys, sec, true); sections(uTail, sec);   /* ★A4SET1 */
     if (sec.stSec) sec.stSec = staleStrip(sec.stSec);   /* ★A2STALE1: A2 の写しの中だけ・外すものが無ければ同じ文字列 */
     if (!sec.attr){ var mw = /【whoに使う名前】[^\n]*?書く：([^。\n]+)。/.exec(sys); if (mw) sec.attr = '【キャラ属性】\n' + mw[1].split('／').map(function(n){ return '・' + n.replace(/^\s+|\s+$/g, ''); }).join('\n'); }
     var castTxt = '', sceneTxt = '', hero = '', names = [], seen = {};
