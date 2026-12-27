@@ -6,10 +6,8 @@
  * ■やること: 要約 AI へ渡す NEW TURNS の各ターンの本文（1500 字に切った後）の「」の前に、確かめられた話し手の名前だけを付ける（例: 千景「…」）。
  *   ★GPT #127-WX: 札を無条件に信用しない。付けるのは次を全部満たすカードだけ（今ある部品の判定を使う・新しい名寄せは作らない）:
  *     ・who が登録人物（主人公を含む）
- *     ・主人公の入力の写し（_convSayMeta.sourceKind 'hero-utterance' で who が主人公）か、
- *       SPKCHK1 の analyze がそのカードを「X 側の根拠あり」（P1 名乗り・P2 直前直後の発話の文や声・P3 直前の主語）で残したもの
- *       （no-strong-evidence・W1-only・not-say-tag など、話し手を確かめられないカードには付けない）
- *     ・主人公の入力の写し以外は、そのターンの地の文（「」の外）にその人の名前の形（SPKCHK1 の formsOf）が出る
+ *     ・SPKCHK1 が P1〜P3 の根拠で残し、地の文にも名前の形が出る
+ *   入力の写しは PLAYER に残す。本文の同じ文を誰が言ったかの根拠にはしない。
  *   未登録・「???」・不明の札は付けない（登録名へ置き換えない）。照らせない台詞もそのまま。
  *   保存データ・画面・本番の本文は変えない（要約の依頼の文字列だけ）。送信の経路は fix135 のまま（VAULTGATE2 などの関門もそのまま）。
  * ■発言と事実の区別（別の鍵 v292DfixMEMSPK1FactOn='1'・既定 OFF・kill は v292DfixMEMSPK1Off と共通）: 要約の依頼の NEW TURNS の直後に 1 句（FACT_LINE）。
@@ -40,8 +38,6 @@
       var who = String((c && c.who) || '').trim();
       if (!who || NO.test(who)) return 'unknown';
       if (cast.map(nrm).indexOf(nrm(who)) < 0) return 'not-registered';
-      var m = meta ? meta[i] : null;
-      if (m && m.sourceKind === 'hero-utterance' && nrm(who) === nrm(hero)) return true;
       if (!an) return 'no-check';
       if (!/^P[123]/.test(String(why[i] || ''))) return 'not-verified:' + (why[i] || 'none');
       var forms = [nrm(who)]; try { if (typeof C.formsOf === 'function') forms = C.formsOf(who, cast, narr); } catch (e2) {}

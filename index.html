@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261227-roster47';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261227-speaker3561';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4899,7 +4899,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixMEMSTATE1-longmem-state.js?cb=20261122-memstate1"></script>
 <!-- ★MEMFIX1（既定 ON・kill v292DfixMEMFIX1Off）: 長期記憶の作り直しが止まり続ける穴（途中で切れた応答・やり直しの上限・summary の長さ） -->
 <script src="v292DfixMEMFIX1-longmem-robust.js?cb=20261122-memfix1r2"></script>
-<script src="v292DfixMEMSPK1-memory-speaker.js?cb=20261123-unseen1"></script><!-- ★MEMSPK1（既定 OFF・鍵 v292DfixMEMSPK1On・kill v292DfixMEMSPK1Off）: 要約 AI へ渡す台詞に話し手の札 -->
+<script src="v292DfixMEMSPK1-memory-speaker.js?cb=20261227-speaker3561"></script><!-- ★MEMSPK1（既定 OFF・鍵 v292DfixMEMSPK1On・kill v292DfixMEMSPK1Off）: 要約 AI へ渡す台詞に話し手の札 -->
 <script src="v292Dfix135-longmem.js?cb=20261123-memspk1"></script>
 <script src="v292DfixMEM2-longmem-wire.js?cb=20261128-quiet1"></script>
 <script src="v292Dfix138-continue.js?cb=20260929-ac18"></script>
