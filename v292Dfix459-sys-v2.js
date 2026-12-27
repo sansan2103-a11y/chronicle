@@ -411,6 +411,7 @@
     parse: parse,
     last: function(){ return last; },
     last958: function(){ return last958; },
+    memoryLimit: function(){ return !off() && mem958On() ? MEM958_CAP : 0; },
     beat2: { line: beat2Line, A: BEAT2A, B: BEAT2B },   // ★BEAT2 検証口
     isOff: off
   };

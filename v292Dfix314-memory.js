@@ -24,10 +24,11 @@
     try{ if(window.S&&typeof window.S.save==='function') window.S.save(); }catch(e){} }
 
   // ---- (A) 注入: Planner.build最外ラップ ----
+  var noteHeader=MARK+'。常に踏まえ、本文に説明書きとして混ぜない）】\n';
   function buildBlock(){
     if(off()) return '';
     var n=getNote(); if(!n||!n.trim()) return '';
-    return '\n\n'+MARK+'。常に踏まえ、本文に説明書きとして混ぜない）】\n'+n.trim();
+    return '\n\n'+noteHeader+n.trim();
   }
   function installBuild(){
     try{
@@ -111,9 +112,9 @@
     // (A) editable memory
     html.push('<div class="v314-sec">');
     html.push('<h3>✏️ 編集できる記憶</h3>');
-    html.push('<div class="v314-hint">この物語で<b>確定している事実</b>を書いておくと、毎ターン必ずAIに渡され、自動要約で薄れても消えません。AIが事実を取り違えたらここで直してください。（例：「主人公の弟は3年前に死んでいる」「街の名はノクサス」）</div>');
-    html.push('<textarea class="v314-note" id="v314-note" placeholder="例：主人公カイトは記憶を失っている。相棒のレンは本当はカイトの正体を知っている。">'+esc(getNote())+'</textarea>');
-    html.push('</div>');
+    html.push('<div class="v314-hint" id="v314-help">この物語で確定した事実を書いてください。長い場合は冒頭などが省略されることがあります。</div>');
+    html.push('<textarea class="v314-note" id="v314-note" aria-describedby="v314-help v314-room" placeholder="例：主人公カイトは記憶を失っている。相棒のレンは本当はカイトの正体を知っている。">'+esc(getNote())+'</textarea>');
+    html.push('<div class="v314-hint" id="v314-room"></div></div>');
     // (B) read-only context
     html.push('<div class="v314-sec" id="v314-ctxsec">');
     html.push('<button class="v314-reload" id="v314-reload">↻ 再読込</button>');
@@ -127,7 +128,15 @@
   function bind(modal){
     var x=modal.querySelector('#v314-x'); if(x) x.addEventListener('click', close);
     var note=modal.querySelector('#v314-note');
-    if(note) note.addEventListener('input', function(){ setNote(note.value); });
+    var room=modal.querySelector('#v314-room');
+    function updateRoom(){
+      var f=window.__v292Dfix459, cap=f && f.memoryLimit && f.memoryLimit();
+      if(off() || !cap){ room.textContent=''; return; }
+      var left=cap-noteHeader.length-note.value.trim().length;
+      room.textContent=left<0 ? '目安を'+(-left)+'字超過。AIに内容が届かない場合があります。' : '入力の目安　あと'+left+'字';
+      room.style.color=left<0 ? '#ffc483' : '';
+    }
+    if(note){ note.addEventListener('input', function(){ setNote(note.value); updateRoom(); }); updateRoom(); }
     var rl=modal.querySelector('#v314-reload');
     if(rl) rl.addEventListener('click', function(){ var c=modal.querySelector('#v314-ctx'); if(c) c.innerHTML=ctxHtml(); });
   }
