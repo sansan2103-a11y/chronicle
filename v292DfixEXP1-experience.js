@@ -516,7 +516,7 @@
   function section(wi, cleanFn) {
     FGWI = null;
     if (!Array.isArray(wi) || !on()) return '';
-    FGWI = wi;   /* r13: 前面の 1 行が読む（この関数が門を通った回の記録だけ） */
+    var key = storyKey(); if (key) FGWI = { key: key, wi: wi };
     var lines = [], used = HEAD.length, cl = typeof cleanFn === 'function' ? cleanFn : function (s) { return String(s || ''); };
     if (r10On()) {                                      /* ★r10 (3): 起きた順・1 行 1 件 */
       var all = [];
@@ -557,14 +557,32 @@
   var FGWI = null, FG_MAX = 160;
   function fgOn() { return lsg('v292DfixEXP1FgOff') !== '1'; }   /* 20261124-r13on: 全員 既定 ON（長期記憶が ON の人）。実 AI 2 対 2: 正答 OFF 3/8 → ON 7/8・経験の作り話 OFF 5 → ON 1。GPT #127-XK (d) */
   function factOn() { return lsg('v292DfixEXP1FactOff') !== '1' && lsg('v292DfixEXP1FactOn') === '1'; }
+  function storyKey() {
+    try {
+      var id = sid(), key = root.__chronicleDocumentStoryKey;
+      return id && /^[A-Za-z0-9_-]{1,80}$/.test(id) && key === 'chr6_slot_' + id ? key : null;
+    } catch (e) { return null; }
+  }
+  /* 物語が変われば参照を破棄。同名は経験が空の人も数える。 */
+  function sameStory() {
+    if (FGWI && FGWI.key !== storyKey()) FGWI = null;
+    return !!FGWI;
+  }
+  function experiences(name) {
+    if (typeof name !== 'string' || !strip(name)) return [];
+    var cast = root.__chronicleGetState('EXP1').cast;
+    function named(p) { return p && p.name === name; }
+    if (!cast || !Array.isArray(cast.npcs) || [cast.hero].concat(cast.npcs).filter(named).length !== 1) return [];
+    var rows = FGWI.wi.filter(function (w) { return named(w) && w.type === 'character'; });
+    if (rows.length !== 1 || !Array.isArray(rows[0].exp)) return [];
+    return rows[0].exp.filter(function (x) { return x && KINDS[x.k] && x.s; });
+  }
   function fgLine(names) {
     try {
-      if (!fgOn() || !Array.isArray(names) || !names.length || !Array.isArray(FGWI) || !on()) return '';
+      if (!sameStory() || !fgOn() || !Array.isArray(names) || !names.length || !on()) return '';
       var parts = [], used = 0;
       names.forEach(function (n) {
-        var w = null; FGWI.forEach(function (z) { if (!w && z && z.type === 'character' && z.name && strip(z.name) === strip(n) && Array.isArray(z.exp) && z.exp.length) w = z; });
-        if (!w) return;
-        var xs = w.exp.filter(function (x) { return x && KINDS[x.k] && x.s && x.k !== 'failed'; }).slice().sort(function (a, b) { return ((b.k === 'taught') - (a.k === 'taught')) || ((+b.t || 0) - (+a.t || 0)); }).slice(0, 2)
+        var xs = experiences(n).filter(function (x) { return x.k !== 'failed'; }).sort(function (a, b) { return ((b.k === 'taught') - (a.k === 'taught')) || ((+b.t || 0) - (+a.t || 0)); }).slice(0, 2)
           .sort(function (a, b) { return (+a.t || 0) - (+b.t || 0); });
         if (!xs.length) return;
         var seg = String(n) + '＝' + xs.map(function (x) {
@@ -579,7 +597,12 @@
     } catch (e) { return ''; }
   }
   /* ★CONTRACT1 の EXPQ（GPT #127-XZ 案 D＋E）が読む: 前面の 1 行と同じ門を通った記録（FGWI）から、その人物の経験の写しを返す。門を通っていなければ空 */
-  function expOf(name) { try { if (!on() || !Array.isArray(FGWI)) return []; var w = null; FGWI.forEach(function (z) { if (!w && z && z.type === 'character' && z.name && strip(z.name) === strip(name) && Array.isArray(z.exp)) w = z; }); if (!w) return []; return w.exp.filter(function (x) { return x && KINDS[x.k] && x.s; }).map(function (x) { return { k: x.k, s: String(x.s), t: +x.t || 0 }; }); } catch (e) { return []; } }
+  function expOf(name) {
+    try {
+      if (!sameStory() || !on()) return [];
+      return experiences(name).map(function (x) { return { k: x.k, s: String(x.s), t: +x.t || 0 }; });
+    } catch (e) { return []; }
+  }
   var api = { VER: VER, on: on, why: why, prompt: prompt, wiLine: wiLine, merge: merge, section: section, fgLine: fgLine, expOf: expOf, checkItem: checkItem, checkLoc: checkLoc, parseT: parseT, last: function () { return JSON.parse(JSON.stringify(LAST)); }, KINDS: KINDS, NOTE_MAX: NOTE_MAX, PER: PER,
     stats: function () { return JSON.parse(JSON.stringify(ST)); } };
   try { Object.defineProperty(root, '__v292DfixEXP1', { value: Object.freeze(api), configurable: false, enumerable: false, writable: false }); } catch (e) { root.__v292DfixEXP1 = api; }
