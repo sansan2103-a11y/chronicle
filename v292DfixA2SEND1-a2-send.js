@@ -482,7 +482,7 @@
           if (!add) at = i + 1;
           continue;
         }
-        if (kind === 'DO' && /^(?:様子を見る|見守る|周囲を見回す|見回す|黙って見ている|話を聞く|耳を澄ます)。?$/.test(text)) continue;
+        if (observationInput(kind,text)) continue;
         if (add || k - anchor > 4 || kind !== 'SAY' || text.indexOf(addr + '、') !== 0 ||
             text.length <= addr.length + 1 || /…$/.test(text)) return lines;
         /* 動作だけでは選ばない。同じ文の連続した手掛かりを順に照合し、
@@ -749,6 +749,10 @@
     if (tail.length>=2 && s.indexOf(tail)>=0 && /[「『]|(?:を|は|に|が|で)(?:する|し[たまて]|代わ|出る|入る|受け|終え|行く|続け|外れ|決ま|決め)/.test(s)) return true;
     return /(?:^|[「『\n])(?:はい|うん|わかった|分かっ|わかっ|よし|無理|いいえ|いいです|やだ|いや|いえ|ダメ|オーケー|OK|お断り|任せ|まかせ)|請け|受諾|受託|請負|請合|快諾|承[知諾認]|了承|合意|同意|応じ|了解|成約|決ま|決め|まかせ|任[すせ]|や[らりるれろ]|やって|します|しましょう|しよう|私が|僕が|俺が|自分が|引き取|引取|引継|引き継|手配|引渡|引き渡|交替|移管|委[任託ね]|譲|交代|代行|後任|代役|発注|外注|回[すしさ]|他の|別の|受け持|持ち場|役目|仕事|引き受け|引受|手伝|やめ|中止|お願い|変わっ|預か|担当|別件|その件|この件|契約|解消|解除|解約|解任|破談|を降[りろ]|から降[りろ]|下りた|辞[退任職]|辞め|退い|手を引|取り消|見送|取止|中断|断念|撤退|撤回|おしまい|終わりに|もう済|済ませ|気が変|勘違|同姓|なりすま|偽名|別の日/.test(s);
   }
+  // 観察だけの入力でも、その間に本文で起きた担当変更は照合する。
+  function observationInput(kind,text){
+    return kind === 'DO' && /^(?:様子を見る|見守る|周囲を見回す|見回す|黙って見ている|話を聞く|耳を澄ます)。?$/.test(text);
+  }
   /* REPLYKEEP1: 本人と用件を名指しした問いだけ。控えから依頼ごと落ちた
      場合も、同じ回の明記された返事と対で検証できなければ一切補わない。 */
   function keepReply(lines, u, S, turns, from, hist, hero){
@@ -764,7 +768,7 @@
         var t=turns[i];
         if (!t || typeof t.playerText!=='string' || typeof t.narrative!=='string' ||
             t.playerText.length>500 || t.narrative.length>4500) return lines;
-        if (hit && replyShift(a[2],t.playerText+'\n'+t.narrative)) return lines;
+        if (hit && replyShift(a[2],observationInput(t.inputType,t.playerText) ? t.narrative : t.playerText+'\n'+t.narrative)) return lines;
         if (t.playerText.indexOf(a[2])<0 && t.narrative.indexOf(a[2])<0) continue;
         if (hit || i>=from || t.inputType!=='SAY' || t.playerText.indexOf(start)!==0 ||
             !/^(?:お願いできる|頼める|代わってくれる|お願い|やってくれる|引き受けてくれる)[？?]$/.test(t.playerText.slice(start.length)) ||
@@ -943,7 +947,7 @@
         if(!z || typeof z.narrative!=='string' || z.narrative.length>4500 ||
             typeof z.playerText!=='string' || z.playerText.length>500) return lines;
         var both=z.narrative+'\n'+z.playerText;
-        if(checkShift && replyShift(key,both)){
+        if(checkShift && replyShift(key,observationInput(z.inputType,z.playerText) ? z.narrative : both)){
           /* 原文が一文、本人・用件・回番号が揃う後の受諾・辞退はその回にだけ添える。
              関係を推測して「現在の返事」に変換しない。 */
           if (shift || k>=from || z.inputType!=='DO' || z._edited || z._sflCorrections || z._rv ||
