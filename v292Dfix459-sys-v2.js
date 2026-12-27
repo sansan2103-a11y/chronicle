@@ -151,10 +151,16 @@
   var last958 = null;
   function mem958On(){ return !flag('v292Dfix958Off'); }
   function capMem958(text){
+    var r=selectMem958(text), rec=last958=r.rec;
+    rec.at=Date.now();
+    if (rec.droppedChars) try { console.log(TAG, 'fix958 記憶 ' + rec.chars + '→' + rec.charsAfter + '字（古い側の ' + rec.droppedLines + '行を予算で省略）'); } catch(e){}
+    return r.text;
+  }
+  function selectMem958(text){
     var tail = /\s*$/.exec(text)[0];
     var body = text.slice(0, text.length - tail.length);
-    var rec = { at: Date.now(), chars: body.length, cap: MEM958_CAP, dropFrom: 'head', droppedLines: 0, droppedChars: 0, keptLines: 0 };
-    if (body.length <= MEM958_CAP){ rec.keptLines = body.split('\n').length - 1; last958 = rec; return text; }
+    var rec = { at: 0, chars: body.length, cap: MEM958_CAP, dropFrom: 'head', droppedLines: 0, droppedChars: 0, keptLines: 0 };
+    if (body.length <= MEM958_CAP){ rec.keptLines = body.split('\n').length - 1; return {text:text,rec:rec}; }
     var lines = body.split('\n');
     var head = lines[0];                      // 見出し行は必ず残す
     var used = head.length, keep = [];
@@ -168,9 +174,8 @@
       keep = [lines[lines.length - 1].slice(0, room)]; used = head.length + 1 + keep[0].length; rec.cutLastLine = true;
     }
     rec.keptLines = keep.length; rec.droppedLines = (lines.length - 1) - keep.length + (rec.cutLastLine ? 1 : 0);
-    rec.droppedChars = body.length - used; rec.charsAfter = used; last958 = rec;
-    try { console.log(TAG, 'fix958 記憶 ' + body.length + '→' + used + '字（古い側の ' + rec.droppedLines + '行を予算で省略）'); } catch(e){}
-    return [head].concat(keep).join('\n') + tail;
+    rec.droppedChars = body.length - used; rec.charsAfter = used;
+    return {text:[head].concat(keep).join('\n') + tail,rec:rec};
   }
 
   function detOn459(){ try { return localStorage.getItem('v292Dfix190Det') === '1'; } catch(e){ return false; } }
@@ -412,6 +417,11 @@
     last: function(){ return last; },
     last958: function(){ return last958; },
     memoryLimit: function(){ return !off() && mem958On() ? MEM958_CAP : 0; },
+    memoryLines: function(text){
+      if (off() || !mem958On()) return '';
+      var r=selectMem958(text);
+      return r.rec.cutLastLine ? '' : r.text;
+    },
     beat2: { line: beat2Line, A: BEAT2A, B: BEAT2B },   // ★BEAT2 検証口
     isOff: off
   };

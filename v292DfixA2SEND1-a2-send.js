@@ -170,8 +170,14 @@
     try {
       var sc = (getS() || {}).scene || {}, n = String(sc.memoryNote || '').trim(), F = G.__v292Dfix459, I = G.__v292AiInstr;
       if (!sectionBreak.test('\n' + n) || /[<>]|^■ GM専用/m.test(n) || !F || F.isOff() || !G.__v292Dfix314api) return '';
-      var b = G.__v292Dfix314api.buildBlock().trim(), i = text.indexOf(b);
-      if (b !== hd + '\n' + n || b.length > 2000 || i < 0 || (i && text[i-1] !== '\n') || text.indexOf(hd) !== text.lastIndexOf(hd) || text.indexOf(n) !== text.lastIndexOf(n)) return '';
+      var b = G.__v292Dfix314api.buildBlock().trim();
+      if (b !== hd + '\n' + n) return '';
+      if (b.length > 2000) {
+        b = F.memoryLines && F.memoryLines(b);
+        if (!b || text.indexOf(n) >= 0) return '';
+      }
+      var kept = b.slice(hd.length+1), i = text.indexOf(b);
+      if (!kept || i < 0 || (i && text[i-1] !== '\n') || text.indexOf(hd) !== text.lastIndexOf(hd) || text.indexOf(kept) !== text.lastIndexOf(kept)) return '';
       var end = i + b.length, tail = text.slice(end), control = /^【(?:話者|出力の掟|展開|文体)】/;
       var outside = text.slice(0, i) + tail, heads = n.match(/【[^】\n]{1,90}】/g) || [];
       if (heads.some(function(h){
@@ -179,7 +185,7 @@
           /^【(?:世界設定|参考知識|各キャラの現在の状態|設定カード|身体状態・正史|これより前の出来事)/.test(h) ||
           /^【(?:キャラ属性|口調|プレイヤーからの追加指示|世界のきまり|再生成|重要・書き直し|行動裁定|行動裁定・書き直し|物語の出発点|登場人物|発言直前の位置|この一手で前面に出す人物|whoに使う名前)】$/.test(h);
       })) return '';
-      if (a4Nl(sc.lore) === n || a4Safe(sc.startRules) === n || (I && a4Safe(I.get()) === n)) return '';
+      if ([a4Nl(sc.lore),a4Safe(sc.startRules),I && a4Safe(I.get())].some(function(s){return s === n || s === kept;})) return '';
       var gap = /^(?:\s*$|\n+(?=【[^】\n]{1,90}】))/.exec(tail);
       if (!gap) return '';
       var next = end + gap[0].length;
