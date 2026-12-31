@@ -8,7 +8,7 @@
 <script src="v292Dvault2-sendgate.js?cb=20261122-vaultsend1r2"></script>
 <script src="v292Dvault2-copygate.js?cb=20261203-restore1"></script>
 <script src="v292DfixF0S-nonspeech-shadow.js?cb=20261211-castshadow2"></script>
-<script src="v292DfixLEAN1-lean-sys.js?cb=20261226-endrow1"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
+<script src="v292DfixLEAN1-lean-sys.js?cb=20261231-dialogue2"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
 <script src="v292DfixPUNCTR-rule.js?cb=20261212-punct2o"></script><!-- ★PUNCTR: 読点の規則（純関数） -->
 <script src="v292DfixPUNCTVIEW1-punct-view.js?cb=20261214-vg1b"></script><!-- ★PUNCTVIEW1: 表示だけ・既定 OFF -->
 <script src="v292DfixA2SEND1-a2-send.js?cb=20261227-memtail1"></script>
@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261227-exp3565';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261231-dialogue2';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4930,7 +4930,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
   <script src="v292Dfix65-dialogue-rescue.js?cb=v292Dfix65b"></script>
   <script src="v292Dfix74-ext-dedup-and-say.js?cb=20260912-q119s4"></script>
   <script src="v292DfixSFL1-speaker-correct.js?cb=20261223-undoguard1"></script><!-- v292DfixSFL1(SFL-01): ✎ 編集パネル内の話者 <select>＋訂正台帳(turn._sflCorrections)。既定OFF・opt-in v292DfixSFL1On=1 / kill v292DfixSFL1Off=1（OFF/kill は新しい訂正だけを止め、保存済みの訂正の保護は常に効く・r3）。fix66 より前に置く(起動時 migrate の保護判定が参照する) -->
-  <script src="v292Dfix66-renderhook-repair.js?cb=20261213-sameline1"></script>
+  <script src="v292Dfix66-renderhook-repair.js?cb=20261231-dialogue2"></script>
   <script src="v292DfixEDIT01-edit-reconcile.js?cb=20261223-undoguard1"></script><!-- v292DfixEDIT01: 本文を編集したら会話ログを本文に合わせる(フェーズ1) + カード✕。OFF=localStorage v292DfixEdit01Off=1 -->
 <script src="v292DfixPTAP1-para-tap.js?cb=20261215-editread1"></script><!-- ★PTAP1（2026-11-28）: 段落を押す →「✎ ここを直す」→ その段落の先頭から本文を編集する。kill v292DfixPTAP1Off -->
 <script src="v292DfixINPEDIT1-input-edit.js?cb=20261223-inpedit1"></script><!-- ★INPEDIT1（既定 ON・kill v292DfixINPEDIT1Off=1）: 自分の入力（DO／SAY／STORY）の行を押すと「✎ 入力を直す」が出て、その文だけ直せる -->
@@ -5055,7 +5055,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix324-show-dont-tell.js?cb=v292Dfix419c"></script>
 <script src="v292Dfix325-state-rederive.js?cb=20261125-rd0on"></script>
 <script src="v292Dfix326-story-scroll.js?cb=20261226-readopen1"></script>
-<script src="v292DfixJMP-jump-latest.js?cb=20261031-bundle76-jmp-a"></script><!-- v292DfixJMP(bundle76): 展開の描写・会話ログをさかのぼっているときだけ、パネルの下に丸い「↓ 最新へ」ボタン（押すと一番下までスクロール。読むだけ・保存/通信なし）。停止 = localStorage v292DfixJMPOff=1 -->
+<script src="v292DfixJMP-jump-latest.js?cb=20261231-dialogue2"></script><!-- v292DfixJMP(bundle76): 展開の描写・会話ログをさかのぼっているときだけ、パネルの下に丸い「↓ 最新へ」ボタン（押すと一番下までスクロール。読むだけ・保存/通信なし）。停止 = localStorage v292DfixJMPOff=1 -->
 <script src="v292Dfix327-turn-counter.js?cb=v292Dfix327"></script>
 <script src="v292Dfix328-google-login.js?cb=20260908-fix837"></script>
 <script src="v292Dfix298-roster.js?cb=20261001-ac34"></script>
@@ -5088,7 +5088,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix372-gender-radio-guard.js?cb=v292Dfix372"></script>
 <script src="v292Dfix374-default-style-guard.js?cb=20260901-fix783"></script>
 <script src="v292Dfix376-speaker-guard.js?cb=20260902-fix800"></script>
-<script src="v292Dfix377-voice-anchor.js?cb=20261223-voicesrc1"></script>
+<script src="v292Dfix377-voice-anchor.js?cb=20261231-dialogue2"></script>
 <script src="v292Dfix378-species-judge.js?cb=v292Dfix378"></script>
 <script src="v292Dfix379-wrap-keeper.js?cb=20261226-voiceready1"></script>
 <!-- v292Dfix822: START_RULES_V1（GPT 裁定 2026-09-06(20)(21)）。keeper prio1 で【開始ルール】(毎turn)・【開始時の状況】(T0のみ) を

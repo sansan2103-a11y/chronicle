@@ -1272,6 +1272,25 @@
 
   // v292Dfix125: heuristic-path quality (used when the LLM extraction isn't cached).
   // (a) a quote that's an onomatopoeia/sound ("カサッ" + という音/物音/声) is NOT speech.
+  function stateCard(text,turns,at,ci){
+    if(!looksStateDescriptionCard(text))return false;
+    try{
+      if(typeof at==='object'){
+        ci=at.getAttribute('data-ci');at=at.getAttribute('data-t66');
+      }
+      const t=turns[at], c=t?._convSays?.[ci];
+      if(!c||c.say!==text||c._rv)return true;
+      if(window.__v292DfixSFL1?.protects(t,+ci,'fix66'))return false;
+      if(isOnomatopoeiaQuote('',text)||!strongTag922(t,+ci))return true;
+      const p=window.__v292Dfix606, es=p.evidenceSource(t), tm=p.turnMapping(t,es);
+      const m=t._convSayMeta[ci], tag=tm.tags[m.tagOrdinal];
+      if(!tm.ok||es.field!=='plan'||tag?.text!==text||tag.who!==c.who||
+         es.text.indexOf('>',tag.at)+1!==m.charOffset||p.paraIndexOf(es.parts,tag.at)!==m.paragraphIndex)return true;
+      const marked=es.parts[m.paragraphIndex].replace(/<say\b[^>]*>([^<\n]*)<\/say>/g,'「$1」');
+      const raw=p.textOf(t.narrative), key='「'+text+'」';
+      return c.who==='???'||marked!==key||raw.split(key).length!==2||raw.split('\n')[m.paragraphIndex]!==key;
+    }catch{return true}
+  }
   function isOnomatopoeiaQuote(pre, text, qi){   // qi: ★F66P の表（pre と同じ本文から作ったもの・無ければ従来の indexOf）
     if (!text) return false;
     try {
@@ -1582,7 +1601,7 @@
             continue;
           }
           // v292Dfix164: 状態描写がセリフ化されたカードを会話ログから除外
-          if (looksStateDescriptionCard(__tx.textContent || '') && __c.parentNode){
+          if (stateCard(__tx.textContent || '',turns,__c) && __c.parentNode){
             __c.parentNode.removeChild(__c);
             continue;
           }
@@ -1665,7 +1684,7 @@
           // v292Dfix166b: 状態描写(地の文)がセリフ化されたものは、ここ(可視カードの実追加パス
           //   =repair内 extractFromTurn ループ)でカード化をスキップする。DOM除去でなく未生成なので
           //   fix128 regression detectorと衝突せずスクロールも安定。
-          if (looksStateDescriptionCard(String(d.text || ''))) continue;
+          if (stateCard(String(d.text || ''),turns,i,d._ci)) continue;
           /* ★INNER1（2026-12-13・kill localStorage v292DfixINNER1Off='1' → 前の動き）: 内心の独白（本文の X(心)「…」）と同じ台詞が _convSays にもあると、
              ここで足し、上の消す処理と sweepConvLogCards（fix158）が消す、を 1.2 秒ごとに繰り返していた（会話ログのカードが出たり消えたり）。
              足す側でも fix158 と同じ判定で足さない（「会話ログには出さない」に統一）。 */

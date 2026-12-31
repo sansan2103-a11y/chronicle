@@ -35,7 +35,7 @@
     { key: 'dlg', col: 'dialogue-col', sc: 'dialogue-stream', id: 'v292DfixJMP-dlg' }
   ];
   var ST = { taps: { narr: 0, dlg: 0 }, shows: { narr: 0, dlg: 0 }, placed: false, checks: 0 };
-  var CSS = ''
+  var CSS = "#v292DfixJMP-prev-speech{margin-left:8px;min-height:31px;padding:2px 10px;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;touch-action:manipulation;cursor:pointer;color:var(--tx,#e0def0);background:var(--s2,#17172a);border:1px solid rgba(139,118,240,.55);border-radius:999px}#v292DfixJMP-prev-speech[hidden],body.ui1-dlg-collapsed #v292DfixJMP-prev-speech{display:none!important}@media(max-width:405px){#dialogue-col .col-hdr .col-hdr-sub[data-cg1read]::after{content:\"TURN \" attr(data-cg1read)}}@media(max-width:350px){#v292DfixJMP-prev-speech{margin-left:5px;padding-inline:5px}#dialogue-col .col-hdr .col-hdr-sub[data-cg1read]::after{content:\"T\" attr(data-cg1read)}}\n"
     + '#narrative-col,#dialogue-col{position:relative}\n'
     + '.v292DfixJMP-btn{position:absolute;left:50%;bottom:12px;z-index:6;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin:0 0 0 -22px;padding:0;'
     +   'display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid rgba(139,118,240,.45);'
@@ -71,11 +71,41 @@
     P.btn.setAttribute('data-jmp-on', v ? '1' : '0');   /* 自分のボタンの data 属性だけ（class / style は変えない） */
     if (v) ST.shows[P.key]++;
   }
+  function prevSpeech(P, sc, ok) {
+    var b = P.prevSpeech;
+    if (!root.matchMedia || !root.matchMedia('(max-width:760px)').matches) {
+      if (b) { b.remove(); P.prevSpeech = null; }
+      return;
+    }
+    var cards = sc.getElementsByClassName('v292-dlg-card');
+    var show = ok && sc.scrollTop > 1 && cards.length > 1 && cards[0].getBoundingClientRect().top < sc.getBoundingClientRect().top - 1;
+    if (show && (!b || !b.isConnected)) {
+      var toggle = d.getElementById('ui1-dlg-toggle'); if (!toggle) return;
+      b = P.prevSpeech = d.createElement('button');
+      b.type = 'button'; b.id = 'v292DfixJMP-prev-speech'; b.textContent = '↑ 前の発言';
+      b.setAttribute('aria-controls', P.sc);
+      b.onclick = function () {
+        var el = P.scEl, list = el.getElementsByClassName('v292-dlg-card');
+        var top = el.getBoundingClientRect().top, lo = 0, hi = list.length - (dist(el) <= 2 ? 1 : 0);
+        while (lo < hi) {
+          var mid = (lo + hi) >> 1;
+          if (list[mid].getBoundingClientRect().top < top - 1) lo = mid + 1; else hi = mid;
+        }
+        if (!lo) return;
+        if (P.jump) P.jump.user = true;
+        el.scrollTop += Math.round(list[lo - 1].getBoundingClientRect().top - top);
+      };
+      toggle.after(b);
+    }
+    if (b && b.hidden === show) b.hidden = !show;
+  }
   function update(P) {
     P.raf = 0;
     var sc = P.scEl; if (!P.btn || !sc) return;
     ST.checks++;
-    if (!usable(sc)) { P.jump = null; setOn(P, false); return; }
+    var ok = usable(sc);
+    if (P.key === 'dlg') prevSpeech(P, sc, ok);
+    if (!ok) { P.jump = null; setOn(P, false); return; }
     var dd = dist(sc), T = thr(sc);
     if (P.jump) {   /* 押した直後: 落ち着くまで出したまま（連打が下のカードへ抜けない） */
       var now = Date.now();

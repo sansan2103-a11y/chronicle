@@ -683,6 +683,13 @@
     while ((m = re.exec(c))) { if (m[1] != null) out.push({ s: m.index, e: m.index + m[0].length, q: m[1] }); }
     return out.slice(0, 24);
   }
+  function speakerGuide(names){
+    const h=cont2Hero(), hero=h&&names.split('\n').includes('・'+h)?'（'+h+'）':''
+    return '\n\n【話者の印】本文の【番号】ごとに、声を出した人を1行 <q n="番号" who="名前"/>。\n'
+      +'・地の文の「あなた」は主人公'+hero+'。会話中の「あなた」は呼びかけ先。主人公の台詞にも本人の名前を書く。\n'
+      +'・前後の描写と問い・応答から各発言を個別に判断。同じ人が続くこともある。名前は表か本文の表記、無名なら本文の呼び名。\n'
+      +'・紙に書いた文、引用、内心は who="なし"。声に出した独り言は話者を記す。声だけ確かで誰か不明なら who="???"。発話かも曖昧なら省く。'
+  }
   var SPK_SYS = '\n\n【話者の印】本文の中で【番号】が付いている「」は、誰の台詞かの印がまだ無い。番号ごとに、その台詞を口に出した人を 1 行ずつ書く: <q n="番号" who="名前"/>\n'
     + '・本文を読んで話者がはっきり分かるものだけ書く。どちらとも取れるものは書かない。\n・声に出した台詞ではない「」（看板や書類の文字・題名・呼び名の引用・心の中の言葉）は who="なし"。\n'
     + '・名前は、名前の表か本文に出てくる形のまま書く（主人公の台詞は主人公の名前）。名前の分からない人は、本文での呼び方（「フードの男」「老人」など）で書く。前に出た別の人の名前を当てない。';
@@ -1755,7 +1762,7 @@
       var noTags;
       function plainText(){ return noTags == null ? (noTags = cRec.replace(/<[^>]+>/g, '')) : noTags; }
       var rpr = prev ? recPresent(prev, plainText(), sayWho) : { list: [], gone: {} };   /* ★RECPRES1 */
-      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(plainText()) + cont2Ask(batch) : '') + (bqAsk.length ? SPK_SYS + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bqAsk.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(plainText(), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
+      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(plainText()) + cont2Ask(batch) : '') + (bqAsk.length ? (A2?speakerGuide(names):SPK_SYS) + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bqAsk.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(plainText(), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
                          { role: 'user', content: '本文:\n' + (function(){
                            /* r5: 台詞の印を消すと、誰が話したかが本文から消える（実機 fill3 r4: 宮下 誠は say の印で 2 回話したのに、読み取りに 1 行も出なかった。地の文では姓や役割でしか呼ばれない）。
                               印は「名前「台詞」」の形に直して渡す。<react> と <state> の行は渡さない。 */

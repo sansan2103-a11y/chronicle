@@ -121,16 +121,24 @@
       try { var F = window.__v292Dfix464, pa = (F && typeof F.promotedAs === 'function') ? F.promotedAs(c.say, ti) : []; for (var q = 0; q < pa.length; q++){ if (sameWho(pa[q], c.who, ctx)) return false; } } catch(eP){}   /* このページで fix464 が、このターンの本文で昇格させた台詞（由来の記録が後から作り直されても通さない。別のターンの同じ台詞は巻き込まない＝r3・M7） */
       if (m.sourceKind === 'hero-utterance'){ var a = txKey(c.say), pt = String(t.playerText == null ? '' : t.playerText), pq = /「([^「」]{1,200})」/.exec(pt);   /* r3・M5: 入力の全文（か、入力の中の最初の「」の中身）と一致するときだけ。部分一致では通さない */
         return !!ctx.hero && sameWho(c.who, ctx.hero, ctx) && String(t.inputType || '').toUpperCase() === 'SAY' && !!a && (a === txKey(pt) || (!!pq && a === txKey(pq[1]))); }
+      const checker=window.__v292DfixMEMSPK1;
+      if(checker&&ctx.hero&&sameWho(c.who,ctx.hero,ctx)||t.inputType==='SAY'&&txKey(c.say)===txKey(t.playerText))return false
       if (m.sourceKind === 'react-voice') return c._rv === 1;
       if (m.sourceKind !== 'say-tag' && m.sourceKind !== 'say-tag-renamed') return false;
       if (m.tagMappingConfidence !== 'exact' && m.tagMappingConfidence !== 'normalized') return false;
       if (!sameWho(m.sourceWhoRaw, c.who, ctx)) return false;
-      return tagBacks(t, c, ctx) !== false;
+      if(tagBacks(t,c,ctx)===false)return false
+      if (!checker) return true; // 追加照合が未読込のときは上記の従来の本文と記録の照合まで。
+      if(ctx.checked!==t){
+        ctx.verified=checker.verdicts(t,ctx.speakers??=ctx.names.concat(recentQuasi()))
+        ctx.checked=t
+      }
+      return ctx.verified[j]===true
     } catch(e){ return false; }
   }
 
   // ---------- セリフ横断（別名は正名へ名寄せしてから照合） ----------
-  function eachSay(cb){
+  function eachSay(cb,name,fp){
     var S = getS(); if (!S || !Array.isArray(S.turns)) return;
     var only = srcOn(), ctx = null;
     var fixA = window.__v292AliasFix || function(n){ return n; };
@@ -143,10 +151,15 @@
         if (!w || !tx) continue;
         var who = '';
         if (only){   /* ★VOICESRC1: 確かめた札だけ。学習に使うのは、確かめた who と say そのもの（r3・M6: 別の欄の text / name は使わない） */
-          if (cs !== t._convSays) continue; if (!ctx) ctx = srcCtx(fixA); if (!confirmedSay(t, j, ctx, ti)) continue;
-          tx = e.say; who = learnTarget(e.who, ctx); if (!who) continue;
+          if (cs !== t._convSays) continue; if (!ctx) ctx = srcCtx(fixA); tx=e.say
+          if(typeof tx!=='string')continue
+          who=learnTarget(e.who,ctx)
+          if(!who || (who!==name && !(fp && t._sflCorrections?.length)))continue
+          FP_RE.lastIndex=0
+          if(!(fp && tx.includes(fp)) && !FP_RE.test(tx))continue
+          if(!confirmedSay(t,j,ctx,ti))continue
         } else who = String(fixA(String(w)));
-        try { if (cb(who, String(tx), ti) === false) return; } catch(e2){}
+        try { if (cb(who, String(tx), ti, j) === false) return; } catch(e2){}
       }
     }
   }
@@ -165,7 +178,7 @@
       if (guard){ tx=plainSay(tx); if (!tx) return; }
       var m; FP_RE.lastIndex = 0;
       while ((m = FP_RE.exec(tx))){ if (lp1eSkip(m[1], tx, m.index)) continue; counts[m[1]] = (counts[m[1]] || 0) + 1; }
-    });
+    },name);
     return counts;
   }
   function learnFp(name, gender){
@@ -181,11 +194,36 @@
   /* ★VOICEEX1（試作・v3・kill v292DfixVOICEEX1Off）: 口調の見本の台詞が、物語の後で古くなる状態の申告（教わる前の「一度も触ったことない」など）を
      毎ターン sys に送り続け、AI がそれを写していた（selfcopy の rig・実 AI の E2 T12／K2 T15）。見本の選び方だけを変える（文言・置き場所は同じ） */
   var VX_CLAIM = /一度も|初めて|はじめて|ことな[くいか]|ことがな|知らな|しらな|分から|わから|持ってな|もってな|覚えてな|見たことな|会ったことな|聞いたことな|できな|でき(ませ|ず)|苦手|下手/;
-  function exampleFor(name, fp){
+  function exampleFor(name, fp, actor){
     var vx = true; try { vx = localStorage.getItem('v292DfixVOICEEX1Off') !== '1'; } catch(eVx){}
     var guard=quoteGuard();
     var out = '', cand = [], S0 = getS(), nT = (S0 && Array.isArray(S0.turns)) ? S0.turns.length : 0;
-    eachSay(function(w, tx, ti){
+    var check=actor&&vx&&guard&&srcOn(), backed=false, newer='', first=-1, twice=false;
+    eachSay(function(w, tx, ti, ci){
+      if(check&&!backed){
+        if(w===name&&tx.indexOf(fp)>=0) backed=true;
+        else if(!twice&&first!==ti){
+          const t=S0.turns[ti], c=t._convSays[ci], own=actor===S0.cast.hero, F=window.__v292DfixSFL1;
+          const relevant=own ? (w===name&&t.inputType==='SAY'&&t._convSayMeta?.[ci]?.sourceKind==='hero-utterance'&&txKey(tx)===txKey(t.playerText)) :
+            (w!==name&&c._sid&&tx.includes(fp)&&t._sflCorrections?.length&&F?.isManual?.(t,ci));
+          if(relevant){
+            const text=plainSay(tx);
+            FP_RE.lastIndex=0;
+            const m=FP_RE.exec(text);
+            if(m&&!lp1eSkip(m[1],text,m.index)&&!FP_RE.exec(text)){
+              let match=own&&m[1]!==fp&&fpValidFor(m[1],normGender(actor.gender));
+              if(!own&&m[1]===fp){
+                const rows=t._sflCorrections.filter(x=>x&&x.sid===c._sid), r=rows[0];
+                const target=[S0.cast.hero,...S0.cast.npcs].filter(p=>p&&nmKey(p.name)===nmKey(w));
+                match=rows.length===1&&r.eff===true&&r.src==='manual'&&!r.idAmbiguous&&r.orig===name&&r.from===name&&
+                  r.fromId&&r.fromId===(actor.character_id||actor.id)&&r.to===w&&(r.toId||target[0]===S0.cast.hero)&&r.say===tx&&r.key===F.sayKey(tx)&&
+                  target.length===1&&(target[0].character_id||target[0].id||null)===r.toId&&t._convSays.filter(v=>v?._sid===c._sid).length===1;
+              }
+              if(match){ if(first<0){first=ti;newer=m[1]}else if(newer===m[1])twice=true; }
+            }
+          }
+        }
+      }
       if (w !== name) return;
       if (tx.indexOf(fp) < 0) return;
       var s;
@@ -202,7 +240,8 @@
         s = s.slice(Math.max(0, i), i + 20);
       }
       if (s.length >= fp.length + 2){ if (!out) out = s; cand.push({ s: s, ti: ti }); }
-    });
+    },name,fp);
+    if (twice&&!backed&&castNames().filter(n=>nmKey(n)===nmKey(name)).length===1) return null;
     if (!vx) return out;
     var ok = cand.filter(function(c){ return !VX_CLAIM.test(c.s); });
     var old = ok.filter(function(c){ return c.ti < nT - 2; });
@@ -426,7 +465,8 @@
         var line = name + '=' + body;
         var noEx = false; try { noEx = localStorage.getItem('v292DfixVOICEEX1NoExOn') === '1'; } catch(eNx){}   /* ★VOICEEX1 C（比較用・既定 OFF）: 例文を付けない（一人称と登録の口調の設定だけ） */
         if (fp && !noEx){
-          var ex = exampleFor(String(p.name), fp);
+          var ex = exampleFor(String(p.name), fp, v.auto===1&&!v.manual&&!v.style&&!v.raw?p:null);
+          if (ex===null) return;
           line += ' 例:「' + (ex || (fp + 'は…')) + '」';
         }
         lines.push(line);
