@@ -1578,6 +1578,8 @@
     return '';
   }
   function authReady755(){
+    // A cached login can precede /auth/me. Wait before consuming the one-time HOME open.
+    if (window.__v292Dfix893?.active && !evkMe() && window.__v292Dfix697?.qaHeads?.opening?.(STORY_ID)) return false;
     try { if ((lsg('v292ProxyPass') || '').replace(/^\s+|\s+$/g,'')) return true; } catch(e){}
     try { if (typeof window.__chronicleGoogleId === 'function' && window.__chronicleGoogleId()) return true; } catch(e){}
     try { if (f841Sess755()) return true; } catch(e){}          /* ★fix841 */
