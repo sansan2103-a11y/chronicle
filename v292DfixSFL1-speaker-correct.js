@@ -207,7 +207,7 @@
     if (!pendingValid(S, P)) { pendingClear(); stopWatch(); ST.pendDropped = (ST.pendDropped || 0) + 1; showNote(PEND_STALE_MSG); return; }
     if (ov && ov.classList.contains('open') && S && S.editIdx === P.idx && box && +box.getAttribute('data-ti') === P.idx) {
       keepPicks(P.idx, P.changes); pendingClear(); stopWatch(); ST.retries = (ST.retries || 0) + 1;
-      try { var U = getUI(); if (U && typeof U.saveEdit === 'function') U.saveEdit(); } catch (e) { try { console.warn(TAG, 'retry save err', e && e.message); } catch (_) {} }
+      try { var U = getUI(); U?.confirmEdit(); } catch (e) { try { console.warn(TAG, 'retry save err', e && e.message); } catch (_) {} }
       return;
     }
     if (!P.notified) { P.notified = true; pendingPut(P); showNote(PEND_READY_MSG); }
@@ -306,7 +306,7 @@
     var cs = turn && turn._convSays;
     if (!Array.isArray(cs) || !Array.isArray(changes)) return res;
     res.applicable = true;
-    var L0 = ledgerOf(turn) || [], L = L0.slice(), aligned = metaAligned(turn), usedCi = {};
+    var L0 = ledgerOf(turn) || [], L = L0.slice(), aligned = metaAligned(turn), usedCi = {}, cm = null;
     for (var i = 0; i < changes.length; i++) {
       var ch = changes[i]; if (!ch) continue;
       var ci = +ch.ci, to = String(ch.to == null ? '' : ch.to).trim();
@@ -314,14 +314,14 @@
       var c = cs[ci];
       if (!c || typeof c !== 'object' || !c.say) { res.skipped.push({ ci: ci, why: 'no-card' }); continue; }
       if (!to || (to !== UNKNOWN && isUnknown(to))) to = UNKNOWN;
-      var cm0 = ctx.cast ? castIdMap({ cast: ctx.cast }) : null, chId = ch.toId ? String(ch.toId) : null;
-      if (chId && cm0 && !castHasId(ctx.cast, chId, to)) { res.skipped.push({ ci: ci, why: 'unknown-id' }); continue; }
-      if (!chId && to !== UNKNOWN && cm0 && cm0.amb[canon(to)]) { res.skipped.push({ ci: ci, why: 'ambiguous-name' }); continue; }   /* r4: 同名の人物を名前だけで決めない */
+      if (!cm && ctx.cast) cm = castIdMap({ cast: ctx.cast });
+      var chId = ch.toId ? String(ch.toId) : null;
+      if (chId && cm && !castHasId(ctx.cast, chId, to)) { res.skipped.push({ ci: ci, why: 'unknown-id' }); continue; }
+      if (!chId && to !== UNKNOWN && cm && cm.amb[canon(to)]) { res.skipped.push({ ci: ci, why: 'ambiguous-name' }); continue; }   /* r4: 同名の人物を名前だけで決めない */
       if (canon(to) === canon(c.who) && !(chId && (function () { var o = recBySid(turn, c._sid); return !o || o.toId !== chId; })())) { res.skipped.push({ ci: ci, why: 'same' }); continue; }
       usedCi[ci] = 1;
       var sid = c._sid || newSid(), sidNew = !c._sid, old = recBySid(turn, sid);
       var m = aligned ? turn._convSayMeta[ci] : null;
-      var cm = ctx.cast ? castIdMap({ cast: ctx.cast }) : null;
       var rec = { v: 1, sid: sid, ci: ci, say: String(c.say).slice(0, 60), key: sayKey(c.say),
         orig: old ? old.orig : String(c.who == null ? '' : c.who), from: String(c.who == null ? '' : c.who), to: to,
         ts: ctx.ts || Date.now(), src: 'manual', rev: (ctx.rev == null ? null : ctx.rev), build: ctx.build || null,
@@ -527,11 +527,11 @@
       var plan = planCorrections(turn, rd.changes, { ts: Date.now(), rev: curRev(), build: curBuild(), cast: S.cast || null });
       if (!plan.applicable || !plan.items.length) { removeList(); return inner.apply(self, args); }
       var g0 = null; try { if (!f781Killed()) { var mb = m781(); g0 = mb ? (+mb.localGeneration || 0) : null; } } catch (_) {}   /* r7c: 保存の直前の世代 */
-      var revert = applyPlan(turn, plan), done = false, seq = ++_seq;   /* r7: 保存の番号 */
+      var revert = applyPlan(turn, plan), undoMark, done = false, seq = ++_seq;   /* r7: 保存の番号 */
       ST.lastResult = { idx: idx, items: plan.items.map(function (it) { return { ci: it.ci, from: it.from, to: it.to, sid: it.sid, n: it.rec.n }; }), skipped: plan.skipped, outcome: 'pending' };
       var res = ST.lastResult;
       var fail = function (why) { if (done) return; done = true; if (seq !== _seq) { res.outcome = 'stale-ignored:' + why; ST.staleIgnored = (ST.staleIgnored || 0) + 1; return; }   /* r7: 新しい保存の後に届いた古い失敗では戻さない */
-        revert(); ST.reverted++; ST.lastResult.outcome = 'reverted:' + why; try { console.warn(TAG, 'save failed -> reverted', why); } catch (_) {}
+        revert(); undoMark?.(); ST.reverted++; ST.lastResult.outcome = 'reverted:' + why; try { console.warn(TAG, 'save failed -> reverted', why); } catch (_) {}
         showNote(SAVE_FAIL_MSG); try { if (!root.document.getElementById(LIST_ID) && S.editIdx === idx) buildList(idx); keepPicks(idx, rd.changes); } catch (_) {} };   /* r5: 知らせる・欄と選んだ値を残す */
       var ok = function () { if (done) return; done = true; ST.saves++; ST.applied += plan.items.length; res.outcome = 'saved-local:pending'; res.cloud = 'pending'; if (seq === _seq) removeList();
         var gen = null; try { if (!f781Killed()) { var m0 = m781(); gen = m0 ? (+m0.localGeneration || 0) : null; } } catch (_) {} res.gen = gen; res.gen0 = g0;
@@ -542,7 +542,7 @@
       var restore = function () { try { if (S.saveD === oneShot) { if (hadOwn) S.saveD = orig; else delete S.saveD; } } catch (e) {} };
       var oneShot = function () {
         called = true; restore();
-        var p; try { p = orig.apply(this === undefined ? S : this, arguments); } catch (e) { fail('saveD-throw'); throw e; }
+        var p; try { undoMark=root.__v292Dfix636?.stage?.(S,turn,idx); p = orig.apply(this === undefined ? S : this, arguments); } catch (e) { fail('saveD-throw'); throw e; }
         Promise.resolve(p).then(function (x) { if (!x || x.ran !== true) fail('ran-false'); else if (x.result && typeof x.result === 'object' && x.result.hold === true && root.__v292DfixSAVEUI && root.__v292DfixSAVEUI.on()) fail('hold'); else ok(); }, function () { fail('rejected'); });   /* ★SAVEUI（GPT #127-SC (B)）: 書かずに hold が返ったら成功扱いにしない。kill v292DfixSAVEUIOff */
         return p;
       };

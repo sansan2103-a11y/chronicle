@@ -62,7 +62,7 @@
       if (el.children && el.children.length > 0) return 0;
       if (el.getAttribute && el.getAttribute('data-f415done') === '1') return 0;
       var raw = el.textContent;
-      if (!raw) return 0;
+      if (!raw || raw.trimStart()[0] !== NORM_HEAD[0]) return 0;
       var t = normWs(raw);
       // 早期return: 先頭が「物語の幕開け」でなければ即棄却
       if (t.lastIndexOf(NORM_HEAD, 0) !== 0) return 0;
@@ -84,6 +84,7 @@
     try {
       var story = document.getElementById ? document.getElementById('story') : null;
       if (!story || !story.querySelectorAll) return null;
+      if (!story.querySelector('.mbadge.STORY')) return null;
       var turns = story.querySelectorAll('.turn');
       for (var i = 0; i < turns.length; i++){
         var tn = turns[i];
@@ -103,11 +104,10 @@
     if (!rootNode) return 0;
     try {
       if (rootNode.nodeType === 1 && maskEl(rootNode)) return 1;
-      if (rootNode.querySelectorAll){
-        var all = rootNode.querySelectorAll('*');
-        for (var i = 0; i < all.length; i++){
-          if (maskEl(all[i])) return 1;
-        }
+      // 分割されたテキストも親の全文で判定。一致しうる葉だけを DOM 順に調べる。
+      var walker = document.createTreeWalker(rootNode, 4), node;
+      while ((node = walker.nextNode())) {
+        if (node.data.includes(NORM_HEAD[0]) && maskEl(node.parentElement)) return 1;
       }
     } catch(e){}
     return 0;
@@ -173,10 +173,7 @@
   // 1回だけ実行(対象は主対象 or 最初の1要素なので軽量。マスク後は
   // NORM_HEAD 不一致で no-op になりループしない)。
   try {
-    var mo = new MutationObserver(function(){
-      if (off()) return;
-      applyMask();
-    });
+    var mo = new MutationObserver(applyMask);
     mo.observe(document.documentElement, { childList:true, subtree:true, characterData:true });
   } catch(e){}
 

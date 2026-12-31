@@ -73,7 +73,9 @@
       if (!t || String(t.inputType || '') !== 'SAY') continue;     /* SAY ターン限定 */
       var pt = norm(t.playerText); if (!pt || pt.length < 2) continue;
       var cs = t._convSays || [], mm = t._convSayMeta || [];
+      if(cs[0]?.who===hero&&norm(cs[0].say)===pt)continue
       for (var j = 0; j < cs.length; j++){
+        if(window.__v292DfixSFL1?.protects?.(t,j,'fix681'))continue
         var c = cs[j];
         if (!c || !c.say) continue;
         if (norm(c.say) !== pt) continue;                          /* 完全一致のみ */

@@ -99,6 +99,7 @@
   }
   /* fix445 の rawWiChars 相当（:243-253 と同じ条件。type==='character' のみ） */
   function wiChars(){
+    if(window.__v292Dfix697?.checkChanges)return window.__longmem?.characterNames?.()||[]
     try{
       var slot=''; try{ slot=str(localStorage.getItem('chr6_active_slot')||'').replace(/"/g,''); }catch(e){}
       var raw=null;

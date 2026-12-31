@@ -312,7 +312,7 @@
     /* ★ORIGIN1（2026-11-24・既定 OFF・鍵 v292DfixORIGIN1On・kill v292DfixORIGIN1Off）: 筋書きから始めた物語は body.origin = {scenarioId, scenarioRev}（fix819・FLW5 が書く 2 つだけ）を持ち、
        これが「知らない欄」と数えられて、削除済みでも端末の本体が空き容量に出なかった（実機 3 本）。この 2 つの欄だけ・文字か数だけの origin は、知っている欄として通す。 */
     var or1 = false; try { or1 = lsg('v292DfixORIGIN1Off') !== '1';   /* 20261124: 全員 既定 ON（実機: 残っていた 3 本が通常の欄に出て削除・ほかの行は不変） */ } catch (eO1) {}
-    function or1Ok(o) { if (o === null) return true; if (!o || typeof o !== 'object' || isArr(o)) return false; for (var q in o) { if (!ztHas(o, q)) continue; if (q !== 'scenarioId' && q !== 'scenarioRev') return false; var tq = typeof o[q]; if (o[q] !== null && tq !== 'string' && tq !== 'number') return false; } return true; }
+    function or1Ok(o) { if (o === null) return true; if (!o || typeof o !== 'object' || isArr(o)) return false; for (var q in o) { if (!ztHas(o, q)) continue; if (q !== 'scenarioId' && q !== 'scenarioRev' && !(q === 'synced' && o[q] === 1)) return false; var tq = typeof o[q]; if (o[q] !== null && tq !== 'string' && tq !== 'number') return false; } return true; }
     for (var k in b) if (ztHas(b, k) && ZT_TOP[k] !== 1 && !(or1 && k === 'origin' && or1Ok(b[k]))) return 'top:unknown';
     var c = b.cfg, nT = isArr(b.turns) ? b.turns.length : -1;
     if (c != null) {
@@ -2039,7 +2039,7 @@
     return null;
   }
   function evOriginOk(o) { if (o === null) return true; if (!o || typeof o !== 'object' || isArr(o)) return false;
-    for (var q in o) { if (!ztHas(o, q)) continue; if (q !== 'scenarioId' && q !== 'scenarioRev') return false; var tq = typeof o[q]; if (o[q] !== null && tq !== 'string' && tq !== 'number') return false; } return true; }
+    for (var q in o) { if (!ztHas(o, q)) continue; if (q !== 'scenarioId' && q !== 'scenarioRev' && !(q === 'synced' && o[q] === 1)) return false; var tq = typeof o[q]; if (o[q] !== null && tq !== 'string' && tq !== 'number') return false; } return true; }
   /* ★r1c（2026-12-01・実機 E1 の結果）: 筋書きの印 body.origin = {scenarioId, scenarioRev} は schema 2 の正本に入らない
      （Worker chrCanonicalStoryContentV2 の body に origin は無い。fix871 が載せるのは schema 1 の projection だけ）。
      この端末で筋書きから始めた物語だけが持ち、別の端末で開いた写しにはもともと無い＝外して取り直すと「別の端末で開いたとき」と同じになる。
@@ -3660,6 +3660,10 @@
     evictAuto: function (opt) { if (!evOnGet(lsg)) return Promise.resolve({ ok: false, code: 'off' }); return evAutoGo({ force: !!(opt && opt.force === true) }); },
     evictAutoAll: EV_AUTO_ALL,   /* fix562 の evict1Acct が読む（全員 ON かどうか） */
     /* ★EVICT1 第 3 段 (3): HOME の openStory が、開く直前に呼ぶ。null = 今までどおり開く / Promise<{ go }> = 答えを待ってから（go:false は開かない・知らせは出し済み） */
+    qaFits(n) {
+      if (!evOpenR6()||lsg(KILL)==='1'||lsg(EV_OFF)==='1'||root.localStorage.getItem(EV_PROBE)!==null) return null
+      return evFits(root.localStorage,Math.min(n,200*1024)-EV_PROBE.length)
+    },
     evictOpenCheck: function (id) { try { return evOpenCheck(id); } catch (e) { return null; } },
     census: function () { try { return census1(); } catch (e) { return { v: 1, err: 'threw' }; } },
     /* ★ARCHIVE1（GPT #127-ZE）: 控えの移動の判定（読むだけ）と、移してよい時か */

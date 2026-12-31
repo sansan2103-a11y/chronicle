@@ -111,7 +111,6 @@
   var GC1_OTHER = '別の操作をしたため、「続きを書く」は取りやめました。';
   var GC1_AWAY = '画面を離れたため、「続きを書く」は取りやめました。もう一度押してください。';
   var GC1_RETRY = '続けられませんでした。もう一度お試しください。';   /* ■GC1b（laneP0C・GPT #127-SQ GC1）: 発火したのに始められなかったとき。無言にしない */
-  var GC1_SENT = '続きを自然に進めてください。';                       /* G.cont が入力欄に置く決まり文句（index.html と同じ文字列） */
   var GC1_MAX_MS = 60000, GC1_NOTE = 'v292DfixGC1-note', GC1_RUN_MS = 20000;
   var gc1P = null, gc1Bypass = false;
   /* ■GC1b: 発火した G.cont が終わるまでの「実行中」の印（メモリだけ）。
@@ -166,16 +165,17 @@
     try { Promise.resolve(ret).then(function(){ gc1After(run, 'settled'); }, function(){ gc1After(run, 'rejected'); }); } catch(eP){ gc1After(run, 'no-promise'); }
   }
   /* ■GC1b: fix912 の入口で、この呼び出しが「発火した cont」か「その中の submit」かを見分ける。違えば null（従来どおり）。 */
-  function gc1RunFor(name){
+  function gc1RunFor(name, choice){
     var r = gc1Run; if (!r || r.done || !gc1On()) return null;
     if (name === 'cont' && !r.contIn){ r.contIn = true; return r; }
-    if (name === 'submit' && r.contPass && !r.subIn && gc1Inp() === GC1_SENT && gc1Mode() === 'STORY'){ r.subIn = true; return r; }
+    if (name === 'submit' && r.contPass && !r.subIn && choice === 'cont'){ r.subIn = true; return r; }
     return null;
   }
   /* ■GC1b: 通してよいか（null = 通す）。読むだけ。 */
   function gc1RunCheck(r, id){
     try {
       if (r.cancel) return r.cancel;
+      if (gc1Inp()!==r.p.inp || gc1Mode()!==r.p.mode) return 'input-changed';
       if (!id || String(id) !== r.p.id) return 'story-changed';
       if (document.visibilityState === 'hidden') return 'hidden';
       if (gc1Turns() !== r.p.turns) return 'turns-changed';
@@ -188,14 +188,9 @@
       return null;
     } catch(e){ return 'threw'; }
   }
-  function gc1RestoreInp(p){   /* G.cont が空にした／決まり文句を置いた入力欄を、押したときの文字へ戻す（ほかの文字が入っていれば触らない） */
-    try { var i = document.getElementById('inp'); if (!i || p.inp == null) return; var v = String(i.value);
-          if (v !== p.inp && (v === '' || v === GC1_SENT)) i.value = p.inp; } catch(e){}
-  }
   function gc1Drop(run, why, msg, err){
     stats.gc1Dropped = (stats.gc1Dropped || 0) + 1; stats.gc1Drop = stats.gc1Drop || {}; stats.gc1Drop[why] = (stats.gc1Drop[why] || 0) + 1;
     stats.gc1Last = { act: 'drop', why: why, ms: Date.now() - run.p.t0 };
-    gc1RestoreInp(run.p);
     if (msg){ try { var el = document.getElementById('topStatus'); if (el && (el.textContent === '' || el.textContent === GC1_WAIT)) gc1Top(msg, !!err); } catch(e){} gc1Note(msg); }
     try { console.log(TAG, 'GC1 fired but not started', why); } catch(e){}
   }
@@ -211,7 +206,6 @@
     if (why === 'story-changed'){ stats.gc1Drop = stats.gc1Drop || {}; stats.gc1Drop[why] = (stats.gc1Drop[why] || 0) + 1; return; }   /* 別の物語の画面には何も出さない・何も送らない */
     if (why === 'dirty' && !p.rearm && !off() && gc1On() && String(sid()) === p.id && (Date.now() - p.t0) < GC1_MAX_MS){
       /* 1 回だけ預かり直す（保存が終わるのをもう一度待つ）。期限は最初に押した時刻から 60 秒のまま。 */
-      gc1RestoreInp(p);
       if (gc1Inp() === p.inp && gc1Mode() === p.mode && gc1Turns() === p.turns && !gc1P){
         p.rearm = 1; p.away = false; p.clean = 0; p.routed0 = gc1Save(p.id).routed;
         stats.gc1Rearm = (stats.gc1Rearm || 0) + 1; stats.gc1Last = { act: 'rearm', ms: Date.now() - p.t0 };
@@ -307,7 +301,7 @@
         /* ■GC1b: 発火した cont／その中の submit は、ここで今の状態を確かめる。CLEAN なら通す。そうでなければ送らない（結果は gc1After が表示／預かり直し）。
            実行中に来た別の「続きを書く」は吸収する（二重に始めない）。v292DfixGC1Off のときはこの分岐に入らない。 */
         if (gc1Run && !gc1Run.done && gc1On()){
-          var run = gc1RunFor(name);
+          var run = gc1RunFor(name, args[0]);
           if (run){
             var whyNot = gc1RunCheck(run, id);
             if (whyNot){ run.blocked = whyNot; stats.gc1Blocked = stats.gc1Blocked || {}; stats.gc1Blocked[name + ':' + whyNot] = (stats.gc1Blocked[name + ':' + whyNot] || 0) + 1; return; }
@@ -340,20 +334,21 @@
            保存の失敗・時間切れ・入力の変更・他の送信・タブを離れた → 預かりを取りやめて表示する（生成しない）。 */
         if (name === 'cont' && gc1On() && !gc1Bypass){ gc1Hold(self, args); return; }
         preflightBusy = true; stats.preflights++;
-        F.s2Preflight(id, function(r){
-          preflightBusy = false;
-          try {
-            if (!r || r.skip){ stats.preflightSkip++; return orig.apply(self, args); }
-            if (r.error){ stats.preflightError++; return orig.apply(self, args); }
-            if (!r.remoteAhead){ stats.preflightNoAhead++; return orig.apply(self, args); }
+        return new Promise(resolve=>F.s2Preflight(id,resolve)).finally(()=>{preflightBusy=false}).then(r=>{
+          if (!r || r.skip) stats.preflightSkip++
+          else if (r.error) stats.preflightError++
+          else if (!r.remoteAhead) stats.preflightNoAhead++
+          else {
             if (r.safe){
-              stats.preflightSafe++;
-              if (request(id, r.srvRev, 'preflight')) return;          /* 送信しない（入力は退避して reload 後に戻す） */
-            } else stats.preflightUnsafe++;
-            stats.holds++;                                             /* unsafe / loop guard: 自動 merge しない */
-            try { F.s2HoldNow(id, r, 'preflight'); } catch(eH){}
-          } catch(e){}
-        });
+              stats.preflightSafe++
+              if (request(id,r.srvRev,'preflight'))return
+            }else stats.preflightUnsafe++
+            stats.holds++
+            try{F.s2HoldNow(id,r,'preflight')}catch{}
+            return
+          }
+          return orig.apply(self,args)
+        })
       };
       w.__f912 = true; w.__orig = orig;
       g[name] = w;

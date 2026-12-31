@@ -26,10 +26,8 @@
   var rawGet = Storage.prototype.getItem.bind(localStorage);
   var rawSet = Storage.prototype.setItem.bind(localStorage);
   var rawDel = Storage.prototype.removeItem.bind(localStorage);
-  var rawKey = Storage.prototype.key.bind(localStorage);
 
   function off(){ try { return rawGet('v292Dfix721Off') === '1'; } catch(e){ return false; } }
-  function allKeys(){ var out = [], n = localStorage.length; for (var i = 0; i < n; i++){ var k = rawKey(i); if (k != null) out.push(k); } return out; }
   function fnv(s){ var h = 0x811c9dc5; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = (h + ((h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24))) >>> 0; } return h.toString(16) + '-' + s.length; }
 
   // ---- 分類（fix562の規約を再利用。restore専用のDENYを優先判定） ----
@@ -202,7 +200,21 @@
     return out;
   }
   // ---- journal（bounded metadata のみ。story本文・secret 0） ----
-  function readJournal(){ try { var j = JSON.parse(rawGet(JOURNAL_KEY) || 'null'); return (j && typeof j === 'object') ? j : null; } catch(e){ return null; } }
+  function readJournal(){
+    try{
+      const value = rawGet(JOURNAL_KEY);
+      if (value === null) return null;
+      const j = JSON.parse(value);
+      if (j?.v === 1 && typeof j.restoreId === 'string' && j.restoreId && Number.isSafeInteger(j.at) && j.at > 0 &&
+          ['PREPARED','APPLYING','VERIFIED'].includes(j.phase) && Array.isArray(j.removes) && !j.removes.length &&
+          j.snapshots && typeof j.snapshots === 'object' && !Array.isArray(j.snapshots) &&
+          (j.preMeta === null ? j.preMetaHash === null : typeof j.preMeta === 'string' && fnv(j.preMeta) === j.preMetaHash) &&
+          Array.isArray(j.writes) && j.writes.every(k => typeof k === 'string' && classifyForRestore(k,'',[storyIdOfKey(k)]).allow))
+        return j;
+    } catch(e){}
+    return {phase:'UNVERIFIED'};
+  }
+  function holdActive(){ const j = readJournal(); return !!j && j.phase !== 'VERIFIED'; }
   function writeJournal(j){ rawSet(JOURNAL_KEY, JSON.stringify(j)); }
   /* ★RULING31 §12 JOURNAL_DURABLE_BEFORE_MUTATION: 書込→読返し一致まで確認。失敗＝durableでない */
   function writeJournalDurable(j){
@@ -251,7 +263,6 @@
                               （=バックアップは欠けている分だけ埋める。データ喪失0でrollback可能） */
         var sid2 = c.slotId || null;
         var covered = !!(sid2 && sid2 !== 'default' && rawGet('chr6_slot_' + sid2) != null);
-        if (!covered && sid2 && sid2 !== 'default'){ covered = false; }        // 新slot=create-only(自然に不在)
         var mode = covered ? 'overwrite' : 'create-only';
         writes.push({ k: k, family: c.family, slotId: sid2, mode: mode });
         bytes += String(data[k]).length;
@@ -305,9 +316,12 @@
 
   // ---- preflight: 影響slotをfix564で退避（complete必須） + journal PREPARED ----
   function preflight(plan){
+    if (readJournal()) return { ok:false, code:'RESTORE_HOLD_ACTIVE' };
     if (!plan || !plan.ok) return { ok: false, code: 'NO_PLAN' };
     var snap = window.__v292Dfix564;
     if (!snap || typeof snap.create !== 'function') return { ok: false, code: 'SNAPSHOT_PRIMITIVE_UNAVAILABLE' };
+    if (!window.__v292DfixKEY1?.enabled() && plan.affectedSlots.some(sid =>
+        snap._partKeys(sid).some(k => storyIdOfKey(k) !== sid))) return {ok:false, code:'SCOPE_UNCERTAIN'};
     var snaps = {}, failed = null;
     for (var i = 0; i < plan.affectedSlots.length; i++){
       var sid = plan.affectedSlots[i];
@@ -378,29 +392,24 @@
         if (opts.crashAfterRemoves != null && (r + 1) >= opts.crashAfterRemoves)
           throw { name: 'SimulatedCrash', atRemove: r + 1 };      // ★test専用crash注入
       }
-      var actuallyWritten = [];
-      var wlist = plan.effWrites || plan.writes;
-      for (var w = 0; w < wlist.length; w++){
-        var k = wlist[w].k;
-        rawSet(k, String(plan.data[k]));
-        actuallyWritten.push(k);
-        if (opts.crashAfterWrites != null && actuallyWritten.length >= opts.crashAfterWrites)
-          throw { name: 'SimulatedCrash', atWrite: actuallyWritten.length };  // ★test専用crash注入
+      for (const [index, key] of j.writes.entries()){
+        rawSet(key, String(plan.data[key]));
+        if (opts.crashAfterWrites != null && index + 1 >= opts.crashAfterWrites)
+          throw { name: 'SimulatedCrash', atWrite: index + 1 };
       }
       rawSet('chr6_slots_meta', JSON.stringify(plan.meta));
       /* verify: 実際に書いたkeyを全読返し */
-      for (var v = 0; v < actuallyWritten.length; v++){
-        var kk = actuallyWritten[v];
+      for (const kk of j.writes){
         if (rawGet(kk) !== String(plan.data[kk])) throw { name: 'VerifyMismatch', key: kk };
       }
       j.phase = 'VERIFIED';
       writeJournal(j);
       clearJournal();
-      var createdN = 0, restoredN = 0;
-      (plan.effWrites || plan.writes).forEach(function(w){ if (w.mode === 'overwrite') restoredN++; else createdN++; });
+      let restoredN = 0;
+      for (const w of effWrites) if (w.mode === 'overwrite') restoredN++;
       return { ok: true, code: 'RESTORED', restoreId: plan.restoreId,
-               restored: restoredN, created: createdN, skippedExisting: (plan.keptCurrent || []).length,
-               written: actuallyWritten.length, removed: 0,
+               restored: restoredN, created: effWrites.length - restoredN, skippedExisting: (plan.keptCurrent || []).length,
+               written: j.writes.length, removed: 0,
                deniedCount: plan.denied.length, metaCount: plan.meta.length };
     } catch(e){
       if (e && e.name === 'SimulatedCrash' && opts.hardCrash) return { ok: false, code: 'SIMULATED_HARD_CRASH', journalLeft: true };
@@ -414,6 +423,29 @@
     var j = readJournal();
     if (!j) return { ok: true, code: 'NO_JOURNAL' };
     if (j.phase === 'VERIFIED'){ clearJournal(); return { ok: true, code: 'VERIFIED_CLEARED' }; }
+    const invalid = { ok:false, code:'RESTORE_UNVERIFIED' };
+    if (j.phase === 'UNVERIFIED') return invalid;
+    try{
+      const snap = window.__v292Dfix564, intended = new Set(j.writes), covered = new Set();
+      if (intended.size !== j.writes.length || rawGet('chr6_slots_meta') !== j.preMeta) return invalid;
+      for (const [sid,id] of Object.entries(j.snapshots)){
+        if (!j.writes.some(k => storyIdOfKey(k) === sid) || typeof id !== 'string' || !id) return invalid;
+        const m = JSON.parse(rawGet(id));
+        if (m?.complete !== true || m.id !== id || m.slotId !== sid || m.reason !== 'fix721-restore:' + j.restoreId ||
+            !m.parts['chr6_slot_' + sid] || id !== snap.MPRE + sid + '_' + m.createdAt) return invalid;
+        const check = snap.restore(id, {confirm:false});
+        if (!check.ok || !check.dryRun || check.key1Dropped || check.plan.length !== m.partCount) return invalid;
+        for (const [i,p] of check.plan.entries()){
+          const k = p.to;
+          if (k !== m.parts[k].liveKey || p.from !== snap.DPRE + sid + '_' + m.createdAt + '_' + i ||
+              p.role !== (k === 'chr6_slot_' + sid ? 'story' : 'sideStore') ||
+              (check.key1Dropped === undefined && storyIdOfKey(k) !== sid) ||
+              !p.sameAsCurrent) return invalid;
+          covered.add(k);
+        }
+      }
+      for (const k of intended) if (rawGet(k) !== null && !covered.has(k)) return invalid;
+    } catch(e){ return invalid; }
     var rb = rollback(j, 'boot-recovery(phase=' + j.phase + ')');
     return { ok: rb.ok, code: rb.ok ? 'RECOVERED_BY_ROLLBACK' : 'RECOVERY_PARTIAL', detail: rb };
   }
@@ -566,11 +598,7 @@
     var id = (slotId == null) ? '' : String(slotId);
     if (!id) return { allowed: false, reason: 'NO_SLOT_ID' };
     if (off()) return { allowed: false, reason: 'FIX721_OFF' };
-    try {
-      var j = readJournal();
-      if (j && (j.phase === 'PREPARED' || j.phase === 'APPLYING'))
-        return { allowed: false, reason: 'RESTORE_HOLD_ACTIVE' };
-    } catch(e){ /* journal不在/壊れ = hold無し（従来挙動） */ }
+    if (holdActive()) return { allowed:false, reason:'RESTORE_HOLD_ACTIVE' };
     var e2 = null;
     try {
       var cm = JSON.parse(rawGet('chr6_slots_meta') || '[]');
@@ -631,7 +659,7 @@
     importMapGws: importMapGws,                                         /* ★fix745: 常にPromise（async-capable caller用） */
     runRestoreFromDataInner: runRestoreFromDataInner,                    /* ★fix745: 常に同期 */
     runRestoreFromDataGws: runRestoreFromDataGws,                        /* ★fix745: 常にPromise */
-    holdActive: function(){ var j = readJournal(); return !!(j && (j.phase === 'PREPARED' || j.phase === 'APPLYING')); },
+    holdActive: holdActive,
     status: function(){ return { build: BUILD, off: off(), bootRecovery: bootRecovery, journal: readJournal(),
                                  gwsBypassed: gwsBypassed }; },
     gwsBypassed: function(){ return gwsBypassed; }

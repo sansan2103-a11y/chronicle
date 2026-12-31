@@ -46,10 +46,10 @@
     });
   }
   /* nr: 要約へ渡す本文（切った後）・turn: 保存済みのターン。返り値: 札を付けた本文 */
-  function tag(nr, turn, castIn) {
+  function tag(nr, turn, castIn, counts=ST) {
     var s = String(nr == null ? '' : nr), cards = (turn && Array.isArray(turn._convSays)) ? turn._convSays : [];
     if (!s || !cards.length) return s;
-    ST.turns++;
+    counts.turns++;
     var cast = Array.isArray(castIn) ? castIn : castOf(getS()), ok = verdicts(turn, cast);
     var ins = [], used = {}, from = 0;
     cards.forEach(function (c, ci) {
@@ -57,16 +57,16 @@
       if (!say) return;
       var q = '「' + say + '」', i = s.indexOf(q, from);
       if (i < 0) { i = s.indexOf(q); while (i >= 0 && used[i]) i = s.indexOf(q, i + 1); }
-      if (i < 0) { ST.notFound++; return; }
+      if (i < 0) { counts.notFound++; return; }
       used[i] = 1; from = i + q.length;
-      if (ok[ci] !== true) { ST.skipped++; var k = String(ok[ci]).split(':')[0]; ST.why[k] = (ST.why[k] || 0) + 1; return; }
-      if (s.slice(Math.max(0, i - who.length), i) === who) { ST.skipped++; return; }
+      if (ok[ci] !== true) { counts.skipped++; var k = String(ok[ci]).split(':')[0]; counts.why[k] = (counts.why[k] || 0) + 1; return; }
+      if (s.slice(Math.max(0, i - who.length), i) === who) { counts.skipped++; return; }
       ins.push({ at: i, who: who });
     });
     if (!ins.length) return s;
     ins.sort(function (a, b) { return b.at - a.at; });
-    var out = s; ins.forEach(function (x) { out = out.slice(0, x.at) + x.who + out.slice(x.at); ST.tagged++; ST.added += x.who.length; });
+    var out = s; ins.forEach(function (x) { out = out.slice(0, x.at) + x.who + out.slice(x.at); counts.tagged++; counts.added += x.who.length; });
     return out;
   }
-  root.__v292DfixMEMSPK1 = { VER: VER, on: on, factOn: factOn, factLine: factLine, verdicts: verdicts, tag: tag, stats: function () { return JSON.parse(JSON.stringify({ ver: VER, on: on(), st: ST })); } };
+  root.__v292DfixMEMSPK1 = { VER: VER, on: on, factOn: factOn, factLine: factLine, castOf: castOf, verdicts: verdicts, tag: tag, stats: function () { return JSON.parse(JSON.stringify({ ver: VER, on: on(), st: ST })); } };
 })(typeof window !== 'undefined' ? window : globalThis);

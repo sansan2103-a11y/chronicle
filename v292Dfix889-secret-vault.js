@@ -1493,14 +1493,28 @@
     catch (e) { try { ssDel(relKey(id)); } catch (e2) {} GATE.reason = 'UNCONFIRMED'; gateUnconfirmed('offline'); }
   }
 
-  function reopen() { gateReload(); }
+  function reopen() {
+  // Isolated experiment, ordinary visible stories only. Probe visibility again with boot barrier & masks still armed.
+  try{
+    if(GATE.reason==='UNRESOLVED' && VIS.visible[GATE.id] && !VIS.hidden[GATE.id] &&
+       !document.hidden && window.__v292Dfix697?.qaHeads?.opening?.(GATE.id)){
+      VIS.at=0;GATE.reason='TOKEN_PROBE'; probeGate();return;
+    }
+  }catch(_){}
+  gateReload();
+}
 
   /* ★v7: document 2 で server が「開いてよい」と答えたときの唯一の出口。
      engine の最初の起動は BOOT BARRIER（index.html の window.__chrEngineBoot）に預けてあり、
      **ここで初めて**走る。probe より前に本文が engine の runtime へ入る道は 1 本も無い。
      ★barrier が無い deploy（index.html に patch が当たっていない / 壊れている）では
        **絶対に v6 の挙動へ落ちてはならない**。数えて fail-closed で止まる。 */
-  function openWithBoot() {
+  function pending(id){
+ try{const v=JSON.parse(localStorage.getItem('v292Dfix402_f781g_'+id)||'null');return v?.state==='BOOTSTRAP_HOLD'&&!!v.intake}
+ catch{return true}
+}
+function openWithBoot() {
+    if(pending(GATE.id)){GATE.reason='INTAKE';const card=dialog(),back=mk('button',null,'ホームへ戻る');card.appendChild(mk('p',null,"取り込みが中断したため、この画面では編集できません。未同期の内容を保つため、この端末のデータは消さずに、別のブラウザか端末で同じアカウントから物語を開いてください。クラウドに保存済みの回から続けられます。"));back.addEventListener('click',()=>location.href='home.html');card.appendChild(back);return;}
     var B = null;
     try { B = window.__chrEngineBoot; } catch (e) { B = null; }
     if (typeof B !== 'function') {
@@ -1626,7 +1640,7 @@
       if (t > 0 && (Date.now() - t) < REL_TTL_MS) tokenFresh = true;
       else stats.tokenStale++;
     }
-    if (!localBodyExists(id)) return;             /* (a) */
+    if (!localBodyExists(id)&&!pending(id)) return;             /* (a) */
     if (provenLocalOnly(id)) return;              /* (b) 一度もクラウドへ行っていない */
     GATE.armed = true;
     /* ★★v7: 扉を張ったら **その document では必ず** engine の最初の起動を止める。

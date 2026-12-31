@@ -154,7 +154,6 @@
       lss(TKEY, JSON.stringify(o));
     } catch(e){}
   }
-  function tOf(k){ var m = tmap(); return +m[k] || 0; }
   function noteT(k, t){ var m = tmap(); m[k] = +t || Date.now(); tmapSet(m); }
 
   // ---- ローカルの chrAiAv4 一覧(生localStorageにある。fix346の対象外) ----
@@ -333,6 +332,7 @@
       .catch(function(){ cb(null); });
   }
   function holdGen(){
+    if(window.__v292Dfix697?.holdForEdit?.())return true;
     if (gate.state !== 'PENDING') return false;
     if (!on() || !_fetch) return false;                       // module off → 従来どおり
     if (!loggedIn()) return false;                            // 匿名 → server authority が無い → 従来どおり

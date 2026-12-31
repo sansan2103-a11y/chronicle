@@ -111,11 +111,6 @@ function ns(k, v){
         if (f) { f.call(localStorage, String(k), String(v)); return true; }
         localStorage.setItem(String(k), String(v)); return true; } catch(e){ return false; }
 }
-function nr(k){
-  try { var f = nat('removeItem');
-        if (f) { f.call(localStorage, String(k)); return true; }
-        localStorage.removeItem(String(k)); return true; } catch(e){ return false; }
-}
 
 // =====================================================================
 // (1) kill switch（live 評価。load 時にキャッシュしない）
@@ -312,10 +307,11 @@ function clearInFlight(id){
      現在の localGeneration === inFlightSave.generation
    の両方が成立するときだけ（送信中に gen が進んでいたら DIRTY 維持 = CASE C）。
    late / lost ACK が新しい gen を CLEAN にすることは無い。 */
-function confirm(id, serverRev, fingerprint){
+function confirm(id, serverRev, fingerprint, previous){
   if (!on() || !id) return false;
   try {
     var m = ensureMarker(id);
+    if(previous!==undefined&&(!previous||m.state!==STATE.DIRTY_LOCAL||m.inFlightSave||ng(markerKey(id))!==previous))return false
     var fp = (fingerprint == null) ? null : String(fingerprint);
     var rev = (typeof serverRev === 'number') ? serverRev : null;
     var infl = m.inFlightSave;
@@ -323,7 +319,7 @@ function confirm(id, serverRev, fingerprint){
     stats.confirms++;
     var canClean = !!(infl && fp != null && String(infl.fingerprint) === fp &&
                       (+m.localGeneration || 0) === (+infl.generation || 0));
-    if (canClean && m.state !== STATE.DIVERGED && m.state !== STATE.BOOTSTRAP_HOLD){
+    if ((canClean || previous!==undefined) && m.state !== STATE.DIVERGED && m.state !== STATE.BOOTSTRAP_HOLD){
       m.state = STATE.CLEAN; m.userChoice = null; m.adopt = null;
       stats.cleans++;
       note({ k:'CLEAN', id:String(id), rev:rev, gen:m.localGeneration });
@@ -543,6 +539,16 @@ function dirtyDomainsOf(id, m){
      ・snapshot の JSON 長が一致
      ・localFingerprint を **もう一度** 計算して stored と一致
    verified が取れるまで破壊的処理へ進ませない（呼び手が cb(ok) を待つ契約）。 */
+function pastDrafts(prefix){
+  return new Promise(done=>idbOpen(db=>{
+    if(!db)return done([])
+    try{
+      const tx=db.transaction(IDB_STORE,'readonly'),q=tx.objectStore(IDB_STORE).getAllKeys(IDBKeyRange.bound(prefix,prefix+'￿'))
+      tx.oncomplete=()=>{db.close();done(q.result.reverse())}
+      tx.onabort=tx.onerror=()=>{db.close();done([])}
+    }catch{db.close();done([])}
+  }))
+}
 function draftCreate(id, opts, cb){
   cb = (typeof cb === 'function') ? cb : function(){};
   if (!on()) return cb(false, 'OFF');
@@ -551,11 +557,11 @@ function draftCreate(id, opts, cb){
   var schema = (o.schema === 2) ? 2 : 1;
   localFingerprint(id, schema, function(fp, ferr){
     if (!fp) { stats.draftFails++; note({ k:'DRAFT_FAIL', id:String(id), why: ferr }); return cb(false, ferr || 'NO_FINGERPRINT'); }
-    var snap = snapshotOf(id);
+    const cut=o.detached; if(cut&&(!cut.check()||cut.fp!==fp))return cb(false);var snap=cut?cut.snapshot:snapshotOf(id);
     var snapLen = 0;
     try { snapLen = JSON.stringify(snap).length; } catch(e){ stats.draftFails++; return cb(false, 'SNAPSHOT_STRINGIFY'); }
     var createdAt = Date.now();
-    var draftId = String(id) + '_' + (+m.localGeneration || 0) + '_' + createdAt;
+    var draftId = cut?cut.prefix+createdAt+'-'+cut.digest:String(id)+'_' + (+m.localGeneration || 0) + '_' + createdAt;
     var rec = {
       id: draftId,
       storyId: String(id),
@@ -579,16 +585,21 @@ function draftCreate(id, opts, cb){
       if (!okPut){ stats.draftFails++; note({ k:'DRAFT_FAIL', id:String(id), why: perr }); return cb(false, perr || 'PUT_FAILED'); }
       idbGet(draftId, function(back, gerr){
         if (!back){ stats.draftFails++; note({ k:'DRAFT_FAIL', id:String(id), why: gerr }); return cb(false, gerr || 'READBACK_MISSING'); }
-        var lenOk = false;
-        try { lenOk = (JSON.stringify(back.snapshot).length === snapLen && back.snapshotLen === snapLen); } catch(e){ lenOk = false; }
+        var lenOk = false, restored;
+        try { restored = JSON.stringify(back.snapshot); lenOk = (restored.length === snapLen && back.snapshotLen === snapLen); } catch(e){ lenOk = false; }
         if (!lenOk){ stats.draftFails++; note({ k:'DRAFT_FAIL', id:String(id), why:'READBACK_LEN_MISMATCH' });
                      return cb(false, 'READBACK_LEN_MISMATCH'); }
+        if (o.checkSnapshot && (back.id !== draftId || back.storyId !== String(id) || restored !== o.checkSnapshot)){
+          stats.draftFails++; note({ k:'DRAFT_FAIL', id:String(id), why:'READBACK_MISMATCH' });
+          return cb(false, 'READBACK_MISMATCH');
+        }
         localFingerprint(id, schema, function(fp2){
           if (!fp2 || fp2 !== back.localFingerprint){
             stats.draftFails++; note({ k:'DRAFT_FAIL', id:String(id), why:'FINGERPRINT_RECHECK_MISMATCH' });
             return cb(false, 'FINGERPRINT_RECHECK_MISMATCH');
           }
           stats.draftsVerified++;
+          if(cut)return cb(cut.check()&&JSON.stringify(back)===JSON.stringify(rec),null,draftId);
           var mm = ensureMarker(id); mm.draftId = draftId; writeMarker(id, mm);
           note({ k:'DRAFT_VERIFIED', id:String(id), draftId: draftId, len: snapLen, gen: rec.localGeneration });
           try { console.warn(TAG, 'Recovery Draft verified:', draftId, snapLen + 'B'); } catch(e){}
@@ -605,6 +616,41 @@ function draftCreate(id, opts, cb){
 // =====================================================================
 var bannerEl = null, bannerShownFor = null;
 function removeBanner(){ try { if (bannerEl && bannerEl.parentNode) bannerEl.parentNode.removeChild(bannerEl); } catch(e){} bannerEl = null; }
+/* ローカル続行と、その後のクラウド復帰はどちらも再読込する。 */
+function pauseChoice(btn, msg, text){
+  btn.disabled = false;
+  msg.textContent = text || '差分が変わったか、選択を確認できません。この画面を閉じずに、変更点を控えてください。';
+  return false;
+}
+var inputNotice = '未送信の入力をこのタブに残せません。この画面を閉じずに、入力した文を別に控えてください。';
+function choiceReady(id, btn, msg, returning){
+  try {
+    if (storyId() !== id || !(returning ? keepLocalState(id) : hold(id))) return pauseChoice(btn, msg);
+    if (ng('v292DfixSAVEUIOff') === '1') return true;
+    var reason = window.__v292DfixSAVEUI.localChoiceIssue(id);
+    if (reason) return pauseChoice(btn, msg, reason);
+    var el = document.getElementById('inp');
+    if (!el) return pauseChoice(btn, msg);
+    if (returning && el.value){
+      var B = window.__v292Dbav2;
+      if (!B || !B.reserveChoiceInput(id, true)) return pauseChoice(btn, msg, inputNotice);
+    }
+    return true;
+  } catch (e){ return pauseChoice(btn, msg); }
+}
+function storeChoice(id, mm, btn, msg){
+  var cancel, ok = false;
+  try {
+    if (ng('v292DfixSAVEUIOff') !== '1' && document.getElementById('inp').value){
+      var B = window.__v292Dbav2;
+      try { cancel = B && B.reserveChoiceInput(id); } catch (e) {}
+      if (!cancel) return pauseChoice(btn, msg, inputNotice);
+    }
+    ok = writeMarker(id, mm) && JSON.stringify(readMarker(id)) === JSON.stringify(mm);
+  } catch (e) { ok = false; }
+  finally { if (!ok && cancel) cancel(); }
+  return ok || pauseChoice(btn, msg);
+}
 function banner(id, kind){
   if (!on() || !id) return false;
   if (bannerShownFor === String(id) + ':' + String(kind)) return false;   /* 1 document 1 回 */
@@ -621,7 +667,7 @@ function banner(id, kind){
         + 'padding:10px 14px;font-size:13px;max-width:92vw;box-shadow:0 4px 16px rgba(0,0,0,.5);'
         + 'display:flex;gap:10px;align-items:center;flex-wrap:wrap';
       var msg = document.createElement('span');
-      msg.textContent = 'クラウドと差分があります（ローカルは退避済み）';
+      msg.textContent = 'クラウドと差分があります。どちらの内容で続けますか？';
       d.appendChild(msg);
 
       var b1 = document.createElement('button');
@@ -630,17 +676,29 @@ function banner(id, kind){
       b1.onclick = function(){
         try {
           b1.disabled = true;
+          var check = b1.__saveuiCheck;
+          if (!check && ng('v292DfixSAVEUIOff') !== '1' && ng('v292DfixSAVEUIAdoptOff') !== '1')
+            return pauseChoice(b1, msg, '退避の準備を確認できません。この画面を閉じずに、入力と変更点を控えてください。');
           var m = readMarker(id);
           /* ★verified な Draft が無ければ絶対に進めない（fail-closed） */
           if (!m || !m.draftId){ msg.textContent = 'ローカルの退避が完了していないため、まだクラウド版を開けません。'; b1.disabled = false; return; }
           idbGet(m.draftId, function(back){
             if (!back){ msg.textContent = 'ローカルの退避を確認できませんでした。中止します。'; b1.disabled = false; return; }
+            if (check && !check(back)){
+              msg.textContent = '退避を確認できず、切り替えていません。この画面を閉じずに、入力・本文・設定の変更を控えてください。';
+              b1.disabled = false; return;
+            }
             var mm = ensureMarker(id);
             mm.adopt = { draftId: m.draftId, at: Date.now(), serverRev: (m.pendingServerRev == null ? null : m.pendingServerRev),
                          serverHash: (m.pendingServerHash == null ? null : String(m.pendingServerHash)) };   /* ■fix927: 同じ rev の矛盾検出用 */
             mm.state = STATE.CLEAN;                 /* = 裁定の CLEAN_BOOTSTRAP 扱い */
             mm.userChoice = { kind:'ADOPT_SERVER', at: Date.now() };
-            writeMarker(id, mm);
+            var written = writeMarker(id, mm);
+            var confirmed = check && written && readMarker(id);
+            if (check && (!confirmed || !confirmed.adopt || confirmed.adopt.draftId !== m.draftId)){
+              msg.textContent = '切り替えの指定を確認できません。この画面を閉じずに、入力と本文を控えてください。';
+              b1.disabled = false; return;
+            }
             note({ k:'USER_ADOPT_SERVER', id:String(id), draftId: m.draftId });
             /* fix705 の classify は document あたり one-shot（v292Dfix705:385）なので
                その場での再実行はできない。fix705 自身が apply 後に使うのと同じ reload で収束させる。 */
@@ -656,13 +714,14 @@ function banner(id, kind){
       b2.onclick = function(){
         try {
           b2.disabled = true;
-          var mm = ensureMarker(id);
+          if (!choiceReady(id, b2, msg, false)) return;
+          var mm = readMarker(id);
           mm.state = STATE.DIRTY_LOCAL;
           mm.userChoice = { kind:'KEEP_LOCAL', at: Date.now(),
                             atServerRev: (mm.pendingServerRev == null ? null : mm.pendingServerRev),
                             atServerHash: (mm.pendingServerHash == null ? null : String(mm.pendingServerHash)) };   /* ■fix927 */
           mm.adopt = null;
-          writeMarker(id, mm);
+          if (!storeChoice(id, mm, b2, msg)) return;
           note({ k:'USER_KEEP_LOCAL', id:String(id), atServerRev: mm.userChoice.atServerRev });
           try { location.reload(); } catch(e){}
         } catch(e){ b2.disabled = false; }
@@ -718,20 +777,26 @@ function keepLocalNotice(id){
       b.onclick = function(){
         try {
           b.disabled = true;
+          if (!choiceReady(id, b, msg, true)) return;
+          var before = readMarker(id), snap = JSON.stringify(snapshotOf(id));
           /* ★GPT #127-CW: KEEP_LOCAL の間に進めたターンも退避する。押した**今の**端末の内容で Recovery Draft を新しく作り、
              読み戻し・指紋の再確認（draftCreate の既存手順）が通ったときだけクラウド版へ切り替える。失敗したら切り替えない。 */
           var sch = 1; try { var F5 = window.__v292Dfix705; var st5 = F5 && F5.status && F5.status().state; if (st5 && st5.schema === 2) sch = 2; } catch(eS){}
           msg.textContent = 'この端末の内容を退避しています…';
-          draftCreate(id, { schema: sch, reason: 'KEEP_LOCAL_ADOPT_SERVER' }, function(okD, errD, newDraftId){
+          draftCreate(id, { schema: sch, reason: 'KEEP_LOCAL_ADOPT_SERVER', checkSnapshot: snap }, function(okD, errD, newDraftId){
             if (!okD || !newDraftId){ msg.textContent = 'この端末の内容を退避できなかったため、クラウド版には戻していません（' + String(errD || '') + '）。'; b.disabled = false; return; }
-            var m = readMarker(id);
-            var mm = ensureMarker(id);
+            if (!choiceReady(id, b, msg, true)) return;
+            var mm = readMarker(id);
+            if (!mm || mm.draftId !== newDraftId || mm.localGeneration !== before.localGeneration ||
+                mm.pendingServerRev !== before.pendingServerRev || mm.pendingServerHash !== before.pendingServerHash ||
+                JSON.stringify(mm.userChoice) !== JSON.stringify(before.userChoice) ||
+                JSON.stringify(snapshotOf(id)) !== snap) return pauseChoice(b, msg);
             var atRev = (mm.userChoice && mm.userChoice.atServerRev != null) ? mm.userChoice.atServerRev : (mm.pendingServerRev == null ? null : mm.pendingServerRev);
             var atHash = (mm.userChoice && mm.userChoice.atServerHash) ? mm.userChoice.atServerHash : (mm.pendingServerHash == null ? null : String(mm.pendingServerHash));
             mm.adopt = { draftId: newDraftId, at: Date.now(), serverRev: atRev, serverHash: atHash };
             mm.state = STATE.CLEAN;
             mm.userChoice = { kind:'ADOPT_SERVER', at: Date.now() };
-            writeMarker(id, mm);
+            if (!storeChoice(id, mm, b, msg)) return;
             note({ k:'USER_ADOPT_SERVER', id:String(id), draftId: newDraftId, from:'keep-local' });
             try { location.reload(); } catch(e){}
           });
@@ -778,7 +843,7 @@ window.__v292Dfix781 = {
   keepLocalNotice: keepLocalNotice, keepLocalState: keepLocalState, f927RemoveLegacyFork: f927RemoveLegacyFork,   /* ■fix927 */
   noteInFlight: noteInFlight, refineInFlight: refineInFlight,
   clearInFlight: clearInFlight, confirm: confirm,
-  draftCreate: draftCreate, draftGet: idbGet,
+  pastDrafts, draftCreate: draftCreate, draftGet: idbGet,
   titleAdvance: titleAdvance,                     /* ■fix729t */
   banner: banner, removeBanner: removeBanner,
   installed: function(){ return { installed: installed, mode: installMode }; },

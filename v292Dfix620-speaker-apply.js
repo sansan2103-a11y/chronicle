@@ -7,7 +7,7 @@
 //   **fix611 が「副作用ゼロ」であることをテストで固定し続けられるようにする**ため。
 //
 // ■何をするか
-//   (1) 新しいターンが確定した瞬間（`UI.appendTurn`）に突き合わせを1回だけ走らせ、
+//   (1) 新しいターンを確定する直前に突き合わせを1回だけ走らせ、
 //       fix611 の12条件を全部満たしたカードの `who` を**モデルのタグへ揃える**。
 //   (2) 過去ターンの直しは**自動ではやらない**。`repairPast()` を明示的に呼んだときだけ。
 //       ★既定は dryRun（何も書かない）。
@@ -73,7 +73,6 @@
     try { var a = window.__chronicleGetState ? window.__chronicleGetState('fix620') : null; if (a) return a; } catch (e) {}
     try { return window.S || (0, eval)('typeof S!=="undefined"?S:null') || null; } catch (e) { return null; }
   }
-  function getUI() { try { return window.UI || (typeof UI !== 'undefined' ? UI : null); } catch (e) { return null; } }
   function castOf(s) {
     try {
       var c = s && s.cast; if (!c) return [];
@@ -96,7 +95,7 @@
     for (var i = 0; i < r.proposals.length; i++) {
       var p = r.proposals[i], c = cards[p.cardIndex];
       if (!c) continue;
-      try { var _sfl1 = window.__v292DfixSFL1; if (_sfl1 && typeof _sfl1.protects === 'function' && _sfl1.protects(turn, p.cardIndex, 'fix620')) continue; } catch (_sfl1e) {}   /* ★SFL-01: 人手で直した話者には提案を適用しない（新ターン確定時 UI.appendTurn 経路）。保存済みの有効な訂正が無いカードでは従来どおり（flag の ON/OFF/kill と無関係・止めるキーは無い・r4） */
+      try { var _sfl1 = window.__v292DfixSFL1; if (_sfl1 && typeof _sfl1.protects === 'function' && _sfl1.protects(turn, p.cardIndex, 'fix620')) continue; } catch (_sfl1e) {}   /* ★SFL-01: 人手で直した話者には提案を適用しない（新ターン確定時）。保存済みの有効な訂正が無いカードでは従来どおり（flag の ON/OFF/kill と無関係・止めるキーは無い・r4） */
       if (String(c.who) !== String(p.from)) continue;     // 途中で変わっていたら触らない
       c.who = p.to;                                       // ★who だけ。say は触らない
       n++;
@@ -106,40 +105,21 @@
   }
 
   /* ---------- 新しいターンの確定時に1回 ---------- */
-  function install() {
-    var UI = getUI();
-    if (!UI) return false;
-    if (UI.__v292Dfix620) return true;
+  function reconcileNew(turn, s, hero) {
     try {
-      if (typeof UI.appendTurn === 'function') {
-        var oa = UI.appendTurn.bind(UI);
-        UI.appendTurn = function (turn, idx) {
-          try {
-            stats.turnsSeen++;
-            var s = getS();
-            var n = applyTurn(turn, castOf(s), (s && s.cast && s.cast.hero && s.cast.hero.name) || '');
-            /* ★SPKCHK1（既定 OFF・鍵 v292DfixSPKCHK1On・kill v292DfixSPKCHK1Off）: 突き合わせ（fix611 の門）の後で 1 回だけ、本文に「話し手は X ではない」の強い根拠がある登録名の札を本文の呼び名へ（who だけ） */
-            try { var _sc1 = window.__v292DfixSPKCHK1; if (_sc1 && typeof _sc1.on === 'function' && _sc1.on()) n += _sc1.applyTurn(turn, castOf(s), (s && s.cast && s.cast.hero && s.cast.hero.name) || ''); } catch (_sc1e) {}
-            /* ★SPKQ1（既定 OFF・鍵 v292DfixSPKQ1On・kill v292DfixSPKQ1Off）: AI の札が無いカードのうち、本文と矛盾する札だけを ??? に（効果音・口に出していない「」は外す） */
-            try { var _sq1 = window.__v292DfixSPKQ1; if (_sq1 && typeof _sq1.on === 'function' && _sq1.on()) { var _sq1r = _sq1.applyTurn(turn, castOf(s), (s && s.cast && s.cast.hero && s.cast.hero.name) || '', s); n += (_sq1r.unknown || 0) + (_sq1r.sfx || 0) + (_sq1r.flip || 0); } } catch (_sq1e) {}
-            /* ★NAMING1（既定 OFF・鍵 v292DfixNAMING1On・kill v292DfixNAMING1Off）: SPKCHK1 の後の札で、名乗りの後の呼び名を名前の別名へ（fix277 の台帳・fix538 の統一） */
-            try { var _nm1 = window.__v292Dfix277Naming1; if (_nm1 && typeof _nm1.on === 'function' && _nm1.on() && s && Array.isArray(s.turns)) _nm1.turn(turn, s.turns.indexOf(turn)); } catch (_nm1e) {}
-            if (n > 0) {
-              /* 変わったときだけ保存と再描画（他の補正器と同じ流儀）。 */
-              try { s && s.save && (typeof s.saveC==='function'?s.saveC('fix620.install'):s.save()); } catch (e) {}
-              try { if (window.__v292Dfix66 && typeof window.__v292Dfix66.repair === 'function') window.__v292Dfix66.repair(); } catch (e) {}
-              try { console.log('[v292Dfix620] 話者をタグへ揃えました:', n, '件'); } catch (e) {}
-            }
-          } catch (e) { stats.errors++; }
-          return oa(turn, idx);
-        };
-      }
-    } catch (e) { stats.errors++; }
-    UI.__v292Dfix620 = true;
-    try { console.log('[v292Dfix620] speaker reconcile apply wired (new turns)'); } catch (e) {}
-    return true;
+      stats.turnsSeen++;
+      var cast=castOf(s), n=applyTurn(turn, cast, hero);
+      var check=window.__v292DfixSPKCHK1, queue=window.__v292DfixSPKQ1;
+      try { if (check?.on()) n+=check.applyTurn(turn,cast,hero); } catch(_) {}
+      try {
+        if (queue?.on()) {
+          var diff=queue.applyTurn(turn,cast,hero,s);
+          n+=(diff.unknown||0)+(diff.sfx||0)+(diff.flip||0);
+        }
+      } catch(_) {}
+      return n;
+    } catch(e){ stats.errors++; }
   }
-  (function w() { w._n = (w._n || 0) + 1; if (install()) return; if (w._n > 120) return; setTimeout(w, 500); })();
 
   /* =====================================================================
      過去ターンの直し（★明示的に呼んだときだけ。既定は dryRun）
@@ -263,7 +243,7 @@
   }
 
   window.__v292Dfix620 = {
-    applyTurn: applyTurn,
+    reconcileNew: reconcileNew, applyTurn: applyTurn,
     repairPast: repairPast,
     restoreInfo: restoreInfo,
     undoPast: undoPast,

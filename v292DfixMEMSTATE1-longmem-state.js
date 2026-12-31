@@ -20,7 +20,7 @@
     try { var M = root.__v292DfixMEM2; if (!M || typeof M.aOn !== 'function' || M.aOn() !== true) return 'MEM2A_OFF'; } catch (e) { return 'MEM2A_OFF'; } return ''; }
   function on() { var w = why(); if (w) { ST.offWhy[w] = (ST.offWhy[w] || 0) + 1; return false; } ST.on++; return true; }
   var DESC_OLD = '"desc": "1 sentence Japanese: who/what';
-  var DESC_NEW = '"desc": "1 sentence Japanese: who/what; for a character, the state as of the end of NEW TURNS — when NEW TURNS change an earlier state (never having done something, not knowing someone, not having something, where they are, a relationship), write the new state in place of the old one, and if the change matters keep it as one clause such as 以前は〜だったが、Tnで〜した';
+  var DESC_NEW = "\"desc\": \"JP fact (~20 chars). For skill or relationship history use Tn Name…。 Copy ONE whole sentence EXACTLY from NARR, name first, ≤62 chars, n=[Turn N]. Keep until corrected. Seen ≠ done. No inferred job or feelings, secrets or hearsay.";
   function prompt(p) { if (typeof p !== 'string' || !on()) return p; if (p.split(DESC_OLD).length !== 2) { ST.promptMiss++; return p; } ST.prompt++; return p.split(DESC_OLD).join(DESC_NEW); }
   var NEVER = /一度も|経験がな|経験が無|経験はな|ことがな|ことはな|ことな[いく]|未経験|初めて|はじめて|知らな/, CANNOT = /できな|でき(ませ|ず)|苦手|下手/;
   var OK = /できた|成功|ようになっ|覚え|教わ|習っ|身につ|身に付/, PAST = /以前は|かつては|だったが|ていたが|なかったが/;

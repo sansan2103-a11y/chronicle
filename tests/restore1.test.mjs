@@ -1,3 +1,4 @@
+import { part, historyContract } from './helpers/story-reopen.mjs';
 // RESTORE1 (CLOUDHIST1 restore 「前の版に戻す」): the decision logic of v292DfixRESTORE1-restore.js and the fix697 narrow read port, in node.
 // The real RESTORE1 file runs in a vm sandbox with stubs for fix893 (account), VAULTGATE2, STORE1b.restoreCheck, fix697 (transport), Web Locks
 // and a fake localStorage that records every write. Synthetic data only; no network.
@@ -241,7 +242,7 @@ for (const [name, o, why, gets, puts] of failCases) {
   const m2 = /\n  (function putCanonicalOnceImpl\(payload, cb\)\{[\s\S]*?\n  \})\n/.exec(t);
   A(!!m2, 'fix697: putCanonicalOnceImpl found');
   if (m2) {
-    const sent = []; const f = vm.runInNewContext('(' + m2[1] + ')', { postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
+    const sent = []; const f = vm.runInNewContext(part(t,'function homeDocument(){','async function restoreHistory(')+'(' + m2[1] + ')', { editMode:null,location:{pathname:'/index.html'},window:{}, postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
     const res = []; const cb = (r, e) => res.push(e || 'ok');
     const base = { id: SID, expectedRev: 5, expectedHash: HH('a'), record: { schema: 2, title: 't' }, mid: 'm1' };
     f(Object.assign({}, base), cb);
@@ -257,4 +258,5 @@ for (const [name, o, why, gets, puts] of failCases) {
 // ---------- STORE1b: the existing callers of evLocalTail keep L5 (only RESTORE1 passes the 4th argument) ----------
 { const t = fs.readFileSync(path.join(root, 'v292DfixSTORE1b-device-free.js'), 'utf8'), calls = t.match(/evLocalTail\(id, env, [^)]*\)/g) || [];
   A(calls.length === 4 && calls[1] === 'evLocalTail(id, env, row, rsSkipRecent)' && calls.filter(c => /, true\)$/.test(c)).length === 1 && /function rsLocal[\s\S]{0,900}evLocalTail\(id, env, rr\.row, true\)/.test(t), 'STORE1b: evLocalTail = definition + 3 calls, only rsLocal skips L5', calls); }
+await historyContract(root,SID,A,fs.readFileSync(path.join(root,'v292Dfix697-shadow-story-commit.js'),'utf8'),'spaced');
 console.log(fail ? fail + ' FAIL / ' + n : 'OK restore1 ' + n + ' checks'); process.exit(fail ? 1 : 0);

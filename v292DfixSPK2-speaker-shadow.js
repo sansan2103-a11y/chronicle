@@ -196,10 +196,8 @@
     return out;
   }
 
-  // ---- 配線（新ターンの appendTurn の後で読むだけ。Apply のときだけ前で who を書き換える） ----
+  // ---- 配線（新ターンの appendTurn の後で読むだけ。Apply のときだけ確定前に who を書き換える） ----
   var LOG = [], stats = { turns: 0, proposals: 0, changes: 0, applied: 0, errors: 0 };
-  function getS(){ try { var a = root.__chronicleGetState ? root.__chronicleGetState('spk2') : null; if (a) return a; } catch(e){} try { return root.S || null; } catch(e){ return null; } }
-  function getUI(){ try { return root.UI || (typeof UI !== 'undefined' ? UI : null); } catch(e){ return null; } }
   function fpOf(desc){ var m = String(desc || '').match(/一人称は「([^」]+)」/); return m ? m[1] : null; }
   function fpNarrOf(S, fp, hero){
     if (!fp) return false; var body = '';
@@ -230,28 +228,25 @@
     if (rows.length){ try { var ring = JSON.parse(ls('v292DfixSPK2Ring') || '[]'); if (!Array.isArray(ring)) ring = []; ring.push(ent); while (ring.length > 30) ring.shift(); root.localStorage.setItem('v292DfixSPK2Ring', JSON.stringify(ring)); } catch(e){} }
     return ent;
   }
-  function install(){
-    var U = getUI(); if (!U || typeof U.appendTurn !== 'function') return false;
-    if (U.__v292DfixSPK2) return true;
-    var oa = U.appendTurn.bind(U);
-    U.appendTurn = function(turn, idx){
-      var applied = 0;
-      try {
-        if (applyOn() && turn && Array.isArray(turn._convSays)){
-          var S0 = getS(), pr = decide(ctxOf(turn, S0));
-          pr.forEach(function(x){ if (x.applicable && turn._convSays[x.idx]){ turn._convSays[x.idx].who = x.who; applied++; } });
-          if (applied){ stats.applied += applied; record(S0 && S0.turns ? S0.turns.length : null, pr, 'apply'); try { if (S0 && typeof S0.save === 'function') (typeof S0.saveC === 'function' ? S0.saveC('spk2.apply') : S0.save()); } catch(_sv){ stats.errors++; } }
-        }
-      } catch(e){ stats.errors++; }
-      var ret = oa(turn, idx);
-      try { if (on() && !applied && turn){ stats.turns++; var S = getS(); record(S && S.turns ? S.turns.length : null, decide(ctxOf(turn, S)), 'shadow'); } } catch(e2){ stats.errors++; }
-      return ret;
-    };
-    U.__v292DfixSPK2 = true;
-    return true;
+  function beforeSave(turn, state){
+    if (!applyOn() || !Array.isArray(turn?._convSays)) return;
+    try {
+      var pr = decide(ctxOf(turn, state)), changed = 0;
+      pr.forEach(function(x){
+        if (!x.applicable || !turn._convSays[x.idx]) return;
+        turn._convSays[x.idx].who = x.who;
+        changed++;
+      });
+      if (changed) { stats.applied += changed; return pr; }
+    } catch(e){ stats.errors++; }
   }
-  if (root.document){ (function w(){ w._n = (w._n || 0) + 1; if (install()) return; if (w._n > 120) return; setTimeout(w, 500); })(); }
-  root.__v292DfixSPK2 = { VER: VER, decide: decide, ctxOf: ctxOf, on: on, applyOn: applyOn,
+  function observe(turn, state, applied){
+    try {
+      if (applied) record(state.turns.length, applied, 'apply');
+      else if (on()) { stats.turns++; record(state.turns.length, decide(ctxOf(turn, state)), 'shadow'); }
+    } catch(e){ stats.errors++; }
+  }
+  root.__v292DfixSPK2 = { beforeSave:beforeSave, observe:observe, VER: VER, decide: decide, ctxOf: ctxOf, on: on, applyOn: applyOn,
     log: function(){ return JSON.parse(JSON.stringify(LOG)); }, ring: function(){ try { return JSON.parse(ls('v292DfixSPK2Ring') || '[]'); } catch(e){ return []; } },
     stats: function(){ return JSON.parse(JSON.stringify(stats)); } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -683,16 +683,17 @@
     while ((m = re.exec(c))) { if (m[1] != null) out.push({ s: m.index, e: m.index + m[0].length, q: m[1] }); }
     return out.slice(0, 24);
   }
-  function speakerGuide(names){
-    const h=cont2Hero(), hero=h&&names.split('\n').includes('・'+h)?'（'+h+'）':''
-    return '\n\n【話者の印】本文の【番号】ごとに、声を出した人を1行 <q n="番号" who="名前"/>。\n'
-      +'・地の文の「あなた」は主人公'+hero+'。会話中の「あなた」は呼びかけ先。主人公の台詞にも本人の名前を書く。\n'
-      +'・前後の描写と問い・応答から各発言を個別に判断。同じ人が続くこともある。名前は表か本文の表記、無名なら本文の呼び名。\n'
-      +'・紙に書いた文、引用、内心は who="なし"。声に出した独り言は話者を記す。声だけ確かで誰か不明なら who="???"。発話かも曖昧なら省く。'
-  }
-  var SPK_SYS = '\n\n【話者の印】本文の中で【番号】が付いている「」は、誰の台詞かの印がまだ無い。番号ごとに、その台詞を口に出した人を 1 行ずつ書く: <q n="番号" who="名前"/>\n'
-    + '・本文を読んで話者がはっきり分かるものだけ書く。どちらとも取れるものは書かない。\n・声に出した台詞ではない「」（看板や書類の文字・題名・呼び名の引用・心の中の言葉）は who="なし"。\n'
-    + '・名前は、名前の表か本文に出てくる形のまま書く（主人公の台詞は主人公の名前）。名前の分からない人は、本文での呼び方（「フードの男」「老人」など）で書く。前に出た別の人の名前を当てない。';
+  function speakerGuide(a2,names){
+    if(a2){
+      const h=cont2Hero(), hero=h&&names.split('\n').includes('・'+h)?'（'+h+'）':''
+      return '\n\n【話者の印】本文の【番号】ごとに、声を出した人を1行 <q n="番号" who="名前"/>。\n'
+        +'・地の文の「あなた」は主人公'+hero+'。会話中の「あなた」は呼びかけ先。主人公の台詞にも本人の名前を書く。\n'
+        +'・前後の描写と問い・応答から各発言を個別に判断。同じ人が続くこともある。名前は表か本文の表記、無名なら本文の呼び名。\n'
+        +'・紙に書いた文、引用、内心は who="なし"。声に出した独り言は話者を記す。声だけ確かで誰か不明なら who="???"。発話かも曖昧なら省く。'
+    }
+    return '\n\n【話者の印】本文の中で【番号】が付いている「」は、誰の台詞かの印がまだ無い。番号ごとに、その台詞を口に出した人を 1 行ずつ書く: <q n="番号" who="名前"/>\n'
+    + '・本文を読んで話者がはっきり分かるものだけ書く。どちらとも取れるものは書かない。' + '\n・声に出した台詞ではない「」（看板や書類の文字・題名・呼び名の引用・心の中の言葉）は who="なし"。\n'
+    + '・名前は、名前の表か本文に出てくる形のまま書く（主人公の台詞は主人公の名前）。名前の分からない人は、本文での呼び方（「フードの男」「老人」など）で書く。前に出た別の人の名前を当てない。'; }
   /* ★SPKU1（2026-12-11・A2 の物語だけ・kill v292DfixSPKU1Off='1'）: A2 の 100 ターン試験で、名前の表に無い存在（幽霊・用務員）の台詞 20 枚が
      登録済みの人物に付いた（記録係の印そのものが誤り 17）。A2 では本文に印が無く「この回に話した人」が空になるため、未登録の存在が記録係から見えない。
      既にある準登録（fix298）とロスター（fix307）の呼び名のうち、この回の本文に出てくるものを「名前の表とは別の人」として渡し、1 文足す（GPT #FUN1-27 Q3①: 自動登録・統合はしない）。 */
@@ -1569,51 +1570,40 @@
     var b=aloudContext();
     return !!(a && b && a.state===b.state && a.story===b.story && a.id===b.id && a.turn===b.turn);
   }
-  function aloudRecord(response,ctx,body,tagged,quotes,result,finish){
-    try{
-      if(!aloudSame(ctx)||finish!=='stop'||typeof result!=='string'||quotes.length<2||quotes.length>=24||/<say\b/.test(body))return;
-      var tags=result.match(/<q\b[^>]*>/g)||[],labels=new Map();
-      if(tags.length!==quotes.length)return;
-      for(var tag of tags){
-        var z=/^<q\s+n="([1-9]\d?)"\s+who="([^"<>]{1,24})"\s*\/>$/.exec(tag);
-        if(!z||labels.has(+z[1])||+z[1]>quotes.length)return;
-        labels.set(+z[1],z[2]);
-      }
-      var cast=ctx.state.cast, known=[cast.hero].concat(cast.npcs||[]).map(function(n){return n&&n.name;});
-      var proof=[], norm=function(x){return x.replace(/[\s　。、！？!?…・「」『』]/g,'');};
-      for(var i=0;i<quotes.length;i++){
-        var q=quotes[i],name=labels.get(i+1);
-        if(!known.includes(name)||/^(?:なし|無し|不明|[?？]+)$/.test(name)||q.q!==q.q.trim())continue;
-        var pair=quotes.filter(function(v){return v.q===q.q;});
-        var clean=norm(q.q);
-        if(!clean||pair.length!==2||quotes.filter(function(v){return norm(v.q)===clean;}).length!==2)continue;
-        if(((body.match(/「[^」]*」/g)||[]).filter(function(v){return norm(v)===clean;})).length!==2)continue;
-        var other=pair[0]===q?pair[1]:pair[0];
-        if(!/^(?:なし|無し)$/.test(labels.get(quotes.indexOf(other)+1)))continue;
-        var line=function(at){return body.slice(body.lastIndexOf('\n',at-1)+1).split('\n')[0].trim();};
-        var bare='「'+q.q+'」', written=line(other.s), spoken='<say who="'+name+'">'+q.q+'</say>';
-        if(line(q.s)!==bare||written===bare||!written.includes(bare))continue;
-        if(!tagged.split('\n').some(function(x){return x.trim()===spoken;}))continue;
-        proof.push({clean:clean,written:written,spoken:spoken,first:other.s<q.s});
-      }
-      if(proof.length)aloudProof.set(response,{ctx:ctx,proof:proof});
-    }catch(_e){}
+  // One label per recorder ordinal. A duplicate, incomplete or contradictory label is not positive evidence.
+  function quoteRoles(answer,n,strict){
+    const roles=new Map()
+    let complete=true
+    for(const tag of answer.match(/<q\b[^<>]*(?:>|(?=<)|$)/g)||[]){
+      const k=+(/\bn\s*=\s*"(\d{1,2})"/.exec(tag)?.[1]||0)
+      const who=/\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tag)?.[1]?.trim()
+      if(!strict){if(k&&who)roles.set(k,who);continue}
+      if(!k||k>n){complete=false;continue}
+      if(!who||roles.has(k)||!/^<q\s+n="[1-9]\d?"\s+who="[^"<>]{1,24}"\s*\/>$/.test(tag)){
+        complete=false;roles.set(k,null)
+      }else roles.set(k,who)
+    }
+    return {roles,complete:complete&&roles.size===n}
   }
-  // T8: validate now, consume only after a matching, completed rewrite.
-  G.__chrAloudPrepare=function(obj){
-    var p=aloudProof.get(obj);
-    if(!p||!aloudSame(p.ctx))return null;
-    return function(second){
-      if(!second||aloudProof.get(obj)!==p||JSON.stringify(second)!==JSON.stringify(p.proof))return null;
-      aloudProof.delete(obj);
-      return p.proof;
-    };
-  };
-  G.__chrAloudTake=function(obj,link){
-    var p=aloudProof.get(obj);aloudProof.delete(obj);
-    if(!p||!aloudSame(p.ctx))return null;
-    if(link){aloudProof.set(link,p);return null;}
-    return p.proof;
+  // Evidence belongs to the accepted answer, never to the answer that was discarded.
+  G.__chrAloudTake=function(obj,link,quiet){
+    const p=aloudProof.get(obj)
+    aloudProof.delete(obj)
+    if(!p||!aloudSame(p.ctx))return
+    if(link){
+      if(link.text===p.exact&&link.fin==='stop')aloudProof.set(link,p)
+      return
+    }
+    if(obj.text!==p.exact||obj.fin!=='stop')return
+    for(const at of p.skip)quiet.add(at)
+    if(p.direct)return {direct:true}
+    if(!p.body)return
+    return function(narr,extra){
+      const raw=narr.replace(/<say who="[^"<>\n]+">([^<>\n]+)<\/say>/g,'「$1」')
+      const rows=t=>t.split('\n').map(r=>r.trim()).filter(Boolean).join('\n')
+      return obj.text===p.exact&&obj.fin==='stop'&&rows(raw)===rows(p.body)&&
+        rows(narr)===rows(p.tagged)&&rdSame({...p.req,reqId:p.req.reqId+extra})
+    }
   };
   /* ★RECDEDUP1（#COWORK-3324・隔離実装・通常A2限定・kill: v292DfixRECDEDUP1Off='1'）:
      記録係の入力および fillOne 内の根拠判定だけに fix71 と同じ重複除去後本文（cRec）を使う。
@@ -1762,7 +1752,11 @@
       var noTags;
       function plainText(){ return noTags == null ? (noTags = cRec.replace(/<[^>]+>/g, '')) : noTags; }
       var rpr = prev ? recPresent(prev, plainText(), sayWho) : { list: [], gone: {} };   /* ★RECPRES1 */
-      body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(plainText()) + cont2Ask(batch) : '') + (bqAsk.length ? (A2?speakerGuide(names):SPK_SYS) + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bqAsk.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(plainText(), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
+      if(body2.qaMain){
+        body2.qaBase=G.__v292Dfix697?.related('recorder',body2.qaMain,j)
+        if(!body2.qaBase){trDone(trQ);return resp}
+        delete body2.qaMain;body2.qaSide=true
+      } body2.messages = [ { role: 'system', content: FILL_SYS + (woundOn() ? ((A2 && healOn('a')) ? WOUND_SYS.replace(HEAL_SYS_OLD, (hReq && hReq.storyRec) ? healSys().replace(HEAL_SYS_FACT, HEAL_SYS_FACT_S) : healSys()) : WOUND_SYS) + (A2 ? A2_WOUND_SYS : '') : '') + (cont2On() ? CONT2_SYS + cont2Trig(plainText()) + cont2Ask(batch) : '') + (bqAsk.length ? speakerGuide(A2,names) + ((A2 && spkuOn()) ? SPKU_SYS : '') : '') + '\n' + names + (extra.length ? '\n（この回に話した人）' + extra.join('、') : '') + (function(){ if (!(A2 && bqAsk.length && spkuOn())) return ''; spku.on++; var lb = unregLabels(plainText(), names); spku.labels += lb.length; return lb.length ? '\n（名前の表とは別の、登録されていない人・本文での呼び方）' + lb.join('、') : ''; })() + (prev ? '\n\n（この場面にいる人の名前）\n' + rpr.list.join('\n') : '') + ((A2 && woundOn() && healOn('a')) ? healParts() + ((hReq && hReq.storyRec) ? healStoryAsk(hReq.storyRec) : '') : '') },   /* ★RECPRES1: 従来は prev.match(/^・[^｜\n]{1,24}(?=｜)/gm) の全員 */
                          { role: 'user', content: '本文:\n' + (function(){
                            /* r5: 台詞の印を消すと、誰が話したかが本文から消える（実機 fill3 r4: 宮下 誠は say の印で 2 回話したのに、読み取りに 1 行も出なかった。地の文では姓や役割でしか呼ばれない）。
                               印は「名前「台詞」」の形に直して渡す。<react> と <state> の行は渡さない。 */
@@ -1774,10 +1768,14 @@
       if (w1H.length) { try { body2.messages[0].content += w1Ask(w1H); t12Note('hint-ask'); if (trQ) trQ.hint = 1; } catch(_wh){ w1H = []; } }   /* ★W1Hint: 同じ（候補が無い回は 1 字も足さない） */
       try { var __evA = G.__v292DfixEVMEM1; if (__evA && typeof __evA.recAsk === 'function') { var __evX = __evA.recAsk(rb); if (__evX) { body2.messages[0].content += __evX.sys; body2.messages[1].content = __evX.usr + body2.messages[1].content; body2.max_tokens += __evX.max; } } } catch(_evA){}   /* ★EVMEM1 (1/2): 既定 OFF。OFF・未読込なら 1 バイトも変えない */
       return of.apply(self, [u, Object.assign({}, o, { body: JSON.stringify(body2) })]).then(function(r2){
+        if(body2.qaBase&&r2?.status===409)return r2.json().then(reason=>{
+          G.__v292Dfix697.matches(body2.qaBase,reason);trDone(trQ);return resp
+        })
         if (!r2 || !r2.ok) { trDone(trQ); fs1.fail++; fs1.last = { why: 'http' }; recFailNote('http', r2 && r2.status, rfSent);   /* ★RECFAIL1 */ if (a2Fb) { try { return a2Fb('http'); } catch(_f){} } return resp; }
         return r2.text().then(function(t2){
           if (rdActive && (!rdReq || !rdSame(rdReq))) { trDone(trQ); try { if (hReq) healReqDone(hReq); } catch(_dl){} rd1.lateSkip++; return resp; }   /* ★RECDEDUP1: 記録係応答待ちの間に別回・切替・取消が起きたら流用しない */
           var j2 = JSON.parse(t2), c2 = j2 && j2.choices && j2.choices[0] && j2.choices[0].message && j2.choices[0].message.content;
+          if(body2.qaBase&&!G.__v292Dfix697.matches(body2.qaBase,j2)){trDone(trQ);return resp}
           try { var __evB = G.__v292DfixEVMEM1; if (__evB && typeof __evB.recGot === 'function') { var __evC = __evB.recGot(c2, cRec, rb); if (typeof __evC === 'string') c2 = __evC; } } catch(_evB){}   /* ★EVMEM1 (2/2): 出来事欄は EVMEM1 の中だけで読み、下の <state> の処理には出来事欄を除いた答えを渡す。OFF・未読込なら c2 は元のまま */
           if (w1H.length && typeof c2 === 'string') { try { c2 = w1Clean(c2, w1H, cRec, cont2Hero() || '', waL); } catch(_wc){ c2 = c2.replace(/([\s"])傷\s*=\s*"[^"]*"/g, '$1'); } }   /* ★W1Hint: 見せた候補は、返事待ちに止めても残っている */
           var c2Now = cont2On() ? cont2Turns() : null, c2L = c2Now != null ? cont2View(c2Now) : null, c2Set = {}, c2In0 = c2L ? cont2Input(rb) : '', c2Stop0 = !!(c2In0 && CONT2_STOP.test(c2In0)); if (c2Now != null) ct2.fillT = c2Now + 1;   /* ★CONT2: この回の番号＝今の本数＋1（本文はまだ積まれていない） */
@@ -1878,42 +1876,74 @@
             if (ls('v292DfixCONT2Dbg') === '1') { try { var d9 = ct2Dbg; d9.push({ turn: c2Now + 1, ask: cont2Ask().slice(0, 500), trig: cont2Trig(plainText()).length, reply: String(c2 == null ? '' : c2).slice(0, 900), fin: (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null }); if (d9.length > 4) d9.shift(); } catch(_d9){} }
           } catch(_c4){} }
           /* ★SPKFILL1: <q n who> を読み、印の無い台詞を <say who> で包む（後ろから置き換える・元の本文 cOrig を維持） */
-          var cW = cOrig, nW = 0;
+          var cW=cOrig,nW=0,quiet=[],projected=cRec;
+          const mark=(a,q,name)=>{
+            const tag='<say who="'+name+'">'+q.q+'</say>'
+            cW=cW.slice(0,a.s)+tag+cW.slice(a.e)
+            if(rdActive)projected=projected.slice(0,q.s)+tag+projected.slice(q.e)
+            nW++
+          };
           if (bqAsk.length && typeof c2 === 'string') {
-            var qs = {}; (c2.match(/<q\b[^>]*\/?>/g) || []).forEach(function(tg){ var n1 = /\bn\s*=\s*"(\d{1,2})"/.exec(tg), w1 = /\bwho\s*=\s*"([^"<>]{1,24})"/.exec(tg); if (n1 && w1) qs[+n1[1]] = w1[1].trim(); });
+            const complete=j2?.choices?.[0]?.finish_reason==='stop'&&j?.choices?.[0]?.finish_reason==='stop'
+            var qset=quoteRoles(A2&&!complete?'':c2,bqAsk.length,A2),qs=qset.roles;
             var bodyTxt = plainText();
-            var a2Done = {};
             for (var q9 = bqAsk.length - 1; q9 >= 0; q9--) {
               var origI = rdActive ? bqAsk[q9].origIdx : q9, bqItem = bq[origI];
-              var who9 = qs[q9 + 1]; if (!who9) continue; a2Done[origI] = true;
+              var who9=qs.get(q9+1); if(!who9){if(A2)quiet.push(cW.length-bqItem.s);continue;}
               if (/^(?:なし|無し|不明|[?？]+)$/.test(who9)) { sp1.none++;
                 try { if (/^(?:なし|無し)$/.test(who9) && G.__v292DfixF0S) G.__v292DfixF0S.noteNone(bqItem.q); } catch(_f0){}   /* ★F0S（影・記録だけ）: 記録係が「声に出した台詞ではない」と答えた「」の行方を数える */
-                if (A2) { try { var ls9 = cW.lastIndexOf('\n', bqItem.s - 1) + 1, le9 = cW.indexOf('\n', bqItem.e); if (le9 < 0) le9 = cW.length;
-                  if (!cW.slice(ls9, bqItem.s).trim() && !cW.slice(bqItem.e, le9).trim()) { cW = cW.slice(0, bqItem.s) + '<say who="???">' + bqItem.q + '</say>' + cW.slice(bqItem.e); nW++; a2s.unk++; a2L.u = (a2L.u || 0) + 1; } } catch(_u){} }
+                if(A2 && who9!=='???')quiet.push(cW.length-bqItem.s);
+                else if (A2) { try { var ls9 = cW.lastIndexOf('\n', bqItem.s - 1) + 1, le9 = cW.indexOf('\n', bqItem.e); if (le9 < 0) le9 = cW.length;
+                  if (who9 === "???" || !cW.slice(ls9, bqItem.s).trim() && !cW.slice(bqItem.e, le9).trim()) { mark(bqItem,bqAsk[q9],"???"); a2s.unk++; a2L.u = (a2L.u || 0) + 1; } } catch(_u){} }
                 continue; }
               try { var if9 = G.__v292DfixINNERFORM1; if (if9 && if9.on() && if9.endsMark(cW.slice(Math.max(0, bqItem.s - 40), bqItem.s))) { if9.note('wrapSkip'); continue; } } catch(_if9){}   /* ★INNERFORM1（fix623・kill v292DfixINNERFORM1Off）: 名前(心)「…」の独白は say で包まない（本文の形のまま・会話ログのカードにしない） */
               try { var st9 = Object.keys(G.__v292Dfix77Store || {}).filter(function(k){ return k !== who9 && k.split(/[ 　]+/).indexOf(who9) >= 0; }); if (st9.length === 1) who9 = st9[0]; } catch(_){}
               /* q2（実機 Q1: 未登録の老人の台詞 5 枚が、この回の本文に出ていない別の未登録の人「宮下 誠」の札になった）: 名前の表（登録）・この回の印・この回の本文に出る名前だけ。前の回の記録にあるだけの名前は使わない */
-              if (!(names.indexOf(who9) >= 0 || sayWho[who9] || bodyTxt.indexOf(who9) >= 0 || who9.split(/[ 　]+/).some(function(pp){ return pp.length >= 2 && bodyTxt.indexOf(pp) >= 0; }))) { sp1.bad++; continue; }
-              cW = cW.slice(0, bqItem.s) + '<say who="' + who9 + '">' + bqItem.q + '</say>' + cW.slice(bqItem.e); nW++;
+              if (!(names.indexOf(who9) >= 0 || sayWho[who9] || bodyTxt.indexOf(who9) >= 0 || who9.split(/[ 　]+/).some(function(pp){ return pp.length >= 2 && bodyTxt.indexOf(pp) >= 0; }))) { sp1.bad++;
+                if(!A2)continue
+                if(!qset.complete){quiet.push(cW.length-bqItem.s);continue}
+                who9="???";
+               }
+              mark(bqItem,bqAsk[q9],who9);
             }
             sp1.wrapped += nW;
             /* ★A2REC1 r4: 返事が不完全なら、答えの無い台詞に手当て（a2Unsure）。完全な返事で答えが無いだけの台詞は今までどおり（後段に任せる） */
             var a2Fin = (j2 && j2.choices && j2.choices[0] && j2.choices[0].finish_reason) || null;
             /* 不完全の判定は形を優先（#FUN1-22）: 返事が無い・空・finish_reason が stop 以外・state も話者の答えも 0。短さは補助（100 字未満で、しかも閉じた state が 0）。 */
-            if (A2 && (typeof c2 !== 'string' || !c2.trim() || (a2Fin && a2Fin !== 'stop') || (!tags.length && !Object.keys(qs).length) || (c2.length < 100 && !hTagsRaw.length))) {
-              try { var r8 = a2Unsure(cW, bareQuotes(cW), null); a2s.part++; a2L.part = 'short'; if (r8.n) { cW = r8.c; nW += r8.n; a2s.partWrap += r8.n; a2L.pw = r8.n; } } catch(_p){} }
+            if (A2 && !quiet.length && (typeof c2 !== 'string' || !c2.trim() || (a2Fin && a2Fin !== 'stop') || (!tags.length && !qs.size) || (c2.length < 100 && !hTagsRaw.length))) {
+              try { var r8 = a2Unsure(cW, bareQuotes(cW), null); a2s.part++; a2L.part = 'short'; if (r8.n) { quiet=[]; cW = r8.c; nW += r8.n; a2s.partWrap += r8.n; a2L.pw = r8.n; } } catch(_p){} }
           } else if (A2 && bq.length) {
             try { var r7 = a2Unsure(cW, bq, null); a2s.part++; a2L.part = 'nostr'; if (r7.n) { cW = r7.c; nW += r7.n; a2s.partWrap += r7.n; a2L.pw = r7.n; } } catch(_p2){}
           }
           if (A2) a2s.last = a2L;
-          if (!tags.length && !nW) { if (!hasSt) fs1.fail++; fs1.last = { why: 'empty' }; recFailNote('empty', 0, rfSent); return resp; }
+          if (!tags.length && !nW && !quiet.length) { if (!hasSt) fs1.fail++; fs1.last = { why: 'empty' }; recFailNote('empty', 0, rfSent); return resp; }
           recFailNote('ok', 0, rfSent);   /* ★RECFAIL1 */
           msg.content = cW.replace(/\s+$/, '') + (tags.length ? '\n' + tags.join('\n') : '');
           if (tags.length) fs1.filled++; fs1.last = { why: 'filled', n: tags.length, spk: nW };
           var h = {}; try { var ct = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct) h['content-type'] = ct; } catch(_){}
           var aloudResponse=new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h });
-          if(A2)aloudRecord(aloudResponse,aloudCtx,rdActive ? cRec : cOrig,cW,bqAsk,c2,a2Fin);
+          const direct=cOrig===cW&&cOrig.includes('<say ')&&j?.choices?.[0]?.finish_reason==='stop'
+          if(A2&&(a2Fin==='stop'||quiet.length||direct)&&aloudSame(aloudCtx)){
+            const exact=msg.content.trim()
+            let body=rdActive?cRec:cOrig, tagged=rdActive?projected:cW
+            if(hasSt){
+              const at=body.search(/\n[ \t]*<state\s/),tail=body.slice(at)
+              if(at>0&&tagged.endsWith(tail)&&tail.trim().split('\n').every(row=>{
+                const v=row.trim()
+                return /^<state(?:\s+[^\s=<>"]+\s*=\s*"[^<>"「」]*")+\s*\/>$/.test(v)&&
+                  (v.match(/\swho\s*=/g)||[]).length===1&&/\swho\s*=\s*"[^"]{1,24}"/.test(v)
+              })){
+                body=body.slice(0,at);tagged=tagged.slice(0,-tail.length)
+              }
+            }
+            const source=a2Fin==='stop'&&rdReq&&rdReq.story.split('|')[1]&&bqAsk.length>1&&bqAsk.length<24&&
+              !/[<>]/.test(body)&&cW.includes('<say ')&&cW.includes('「')&&
+              bqAsk.every(q=>body.slice(q.s,q.e)==='「'+q.q+'」')
+            if(quiet.length||source||direct){
+              const skip=quiet.map(d=>cW.trimStart().length-d)
+              aloudProof.set(aloudResponse,{ctx:aloudCtx,exact,skip,direct,req:rdReq,body:source&&body,tagged})
+            }
+          }
           return aloudResponse;
         });
       });
@@ -1932,15 +1962,17 @@
       var self = this, sent = o.body, rdReq = rdContext();
       return p.then(function(resp){
         if (!resp || !resp.ok) return resp;
-        var p2 = (!skOn() && !clOn) ? Promise.resolve(resp) : resp.clone().text().then(function(txt){   /* ★CLEAN1 → ★SAYKEEP1 */
+        var qa=typeof sent==='string'&&typeof location!=='undefined'&&location.origin==='https://chronicle-app.pages.dev'&&sent?.includes('"qaMain":')&&JSON.parse(sent).qaMain
+        var p2 = (!qa && !skOn() && !clOn) ? Promise.resolve(resp) : resp.clone().text().then(async function(txt){   /* ★CLEAN1 → ★SAYKEEP1 */
           var j = JSON.parse(txt), msg = j && j.choices && j.choices[0] && j.choices[0].message, c = msg && msg.content;
+          if(qa&&!await G.__v292Dfix697.acceptRaw(qa,j,c))throw Error('Unverified result')
           if (typeof c !== 'string' || c.length < 20) return resp;
           var c0 = c; if (clOn) { cl1.seen++; c = cleanText(c); if (c !== c0) cl1.fixed++; }
           if (clOn && ls('v292DfixDUP1Off') !== '1') { var cD = dupFix(c); if (cD !== c) { c = cD; cl1.dup = (cl1.dup || 0) + 1; } }   /* ★DUP1 */
           var nc = skOn() ? sayKeepText(c, sent) : null; if (!nc && c === c0) return resp;
           msg.content = nc || c; var h = {}; try { var ct = resp.headers && resp.headers.get && resp.headers.get('content-type'); if (ct) h['content-type'] = ct; } catch(_){}
           return new G.Response(JSON.stringify(j), { status: resp.status, statusText: resp.statusText, headers: h });
-        }).catch(function(){ sk1.err++; return resp; });
+        }).catch(function(e){ if(qa)throw e;sk1.err++; return resp; });
         return p2.then(function(r1){ try { return fillOn() ? fillOne(self, u, o, sent, r1, rdReq) : r1; } catch(e){ fs1.err++; return r1; } });
       });
     };

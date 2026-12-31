@@ -1,3 +1,32 @@
+import { PanelClick, panel } from './helpers/story-reopen.mjs';
+async function manualResume(X,name='fk1',stale=false){
+  const sheet=name+'sheet',button='data-'+name,box=X.dom.byId.get(sheet)
+  for(let i=0;i<100&&!box.innerHTML.includes(button+'="resume"');i++)await sleep(10)
+  A(!X.calls.open.length&&X.calls.refresh===1&&box.innerHTML.includes(button+'="resume"'),'After refresh the story awaits a manual resume')
+  A(click(X.dom,sheet,button,'resume',false)&&!X.calls.open.length,'A scripted resume leaves the result on screen')
+  if(stale)X.list.stories=X.list.stories.slice()
+  const pressed=click(X.dom,sheet,button,'resume',true)
+  if(stale)A(pressed&&!X.calls.open.length&&X.dom.byId.has(sheet)&&!box.innerHTML.includes(button+'="resume"'),'A superseded list invalidates resume')
+  else A(pressed&&!X.dom.byId.has(sheet),'An explicit resume opens the selected story and closes the sheet')
+  return box.innerHTML
+}
+async function restoreSheet(){
+  const X=await ready(mk({ls:KEY,putResp:{status:200,j:{ok:true,restored:true,prerestoreRev:5,rev:6}}}))
+  await rsTo(X,'confirm')
+  X.w.__v292Dfix697.historyReadOnce=(op,id,_,cb)=>{
+    A(op==='listhistory'&&id===SID,'Verifies that the version before restore still exists')
+    cb({status:200,j:{ok:true,id,history:[{kind:'prerestore',rev:5,hash:HH('a'),savedAt:SAVED,turnCount:20}]}})
+  }
+  A(click(X.dom,'rs1sheet','data-rs1','go',false)&&X.R.status().sheet==='confirm'&&!X.calls.put.length,'A scripted restore cannot submit')
+  click(X.dom,'rs1sheet','data-rs1','go')
+  const html=await manualResume(X,'rs1')
+  A(X.calls.put.length===1&&X.calls.put[0].restoreTicket&&X.calls.open.length===1&&X.calls.open[0]===SID&&
+    html.includes('戻す前の版'),'The clicked restore keeps the previous version and resumes the selected story')
+  const Y=await ready(mk({ls:KEY}))
+  await Y.F.openSheet({...ROW,srcId:SID,title:TITLE})
+  click(Y.dom,'fk1sheet','data-fk1','go')
+  await manualResume(Y,'fk1',true)
+}
 // FORK1 (「この版を新しい物語として開く」・GPT #127-ZS 案 B / #127-ZT): the decision logic of v292DfixFORK1-copy.js, its entry in
 // v292DfixRESTORE1-restore.js (r8) and the fix697 narrow write port copyHistoryOnce, in node.
 // The real FORK1 and RESTORE1 files run in a vm sandbox with stubs for fix893 (account), VAULTGATE2, STORE1b, fix697 (transport + a fake
@@ -35,11 +64,11 @@ function fakeDom() {
   return { byId, doc: { getElementById: id => byId.get(id) || null, createElement: mkEl, body: mkEl('body'), head: mkEl('head'), documentElement: mkEl('html') } };
 }
 /* click a button by its data attribute inside a sheet (the sheet's own click listener, like a real click) */
-function click(dom, sheetId, attr, val) {
+function click(dom, sheetId, attr, val, trusted=true) {
   const box = dom.byId.get(sheetId); if (!box) return false;
   if (box.innerHTML.indexOf(attr + '="' + val + '"') < 0) return false;
   const btn = { getAttribute: k => (k === attr ? val : null) };
-  box.listeners.click({ target: { closest: sel => (sel === '[' + attr + ']' ? btn : null) } });
+  box.listeners.click(new PanelClick({closest:s=>s==='['+attr+']'||s==='['+attr+'="'+val+'"]'?btn:null},trusted));
   return true;
 }
 
@@ -102,11 +131,11 @@ function mk(o) {
     __v292DfixVAULTGATE2: { state: () => o.vgState || 'visible', authorize: () => { calls.auth++; return Promise.resolve(o.vgAuth || 'visible'); } },
     __v292DfixSTORE1b: { restoreCheck: () => Promise.resolve(null), restoreProof: () => Promise.resolve({ rev: 5, fp: HH('a') }) },
     __v292Dfix757: { refresh: () => { calls.refresh++; status757.code = 'REFRESH'; setTimeout(() => { status757.code = 'OK'; }, 10); return true; }, status: () => ({ code: status757.code }) },
-    __v292DhomeRS1: { open: id => { calls.open.push(id); }, render() {} } };
-  w.window = w; vm.createContext(w);
+    __v292DhomeRS1: null };
+  w.window = w; const list=panel(root,SID,w,calls,created); vm.createContext(w);
   if (!o.noRestore) vm.runInContext(SRC_RS, w, { filename: 'v292DfixRESTORE1-restore.js' });
   vm.runInContext(o.src || SRC_FK, w, { filename: 'v292DfixFORK1-copy.js' });
-  return { w, F: w.__v292DfixFORK1, R: w.__v292DfixRESTORE1, calls, writes, lsSets, ssWrites, ss, data, created, dom, o };
+  return { w, list, F: w.__v292DfixFORK1, R: w.__v292DfixRESTORE1, calls, writes, lsSets, ssWrites, ss, data, created, dom, o };
 }
 const KEY = { v292DfixFORK1On: '1', v292DfixRESTORE1On: '1' };
 const ready = async X => { await X.F.prime(); return X; };
@@ -286,9 +315,9 @@ const shared = () => ({ data: new Map(Object.entries(Object.assign({ ['chr6_slot
   A(/元の物語は変わりません/.test(h) && /長期記憶は引き継がれません。新しい物語が、最近のターンからあらためて作ります/.test(h) && /人物の絵を写すのは、新しい形式の絵（asset v2）を使っている物語だけです/.test(h) && /それ以外の物語では、いつもどおり絵を作り直します/.test(h) && /この版のころの絵と違うことがあります/.test(h) && /新しい物語として開く/.test(h), 'sheet (L4): original unchanged; long-term memory not carried, rebuilt from recent turns; portraits copied only for asset v2 stories, otherwise made again');
   A(X.calls.copy.length === 0 && X.calls.auth === 0, 'sheet: opening it sends nothing');
   A(click(X.dom, 'fk1sheet', 'data-fk1', 'go'), 'sheet: 「新しい物語として開く」 pressed');
-  for (let i = 0; i < 100 && !X.calls.open.length; i++) await sleep(10);
-  A(X.calls.copy.length === 1 && X.calls.refresh === 1 && X.calls.open.length === 1 && X.calls.open[0] === X.calls.copy[0].newId, 'sheet: one copyhistory, then the HOME list refreshed, then opened through __v292DhomeRS1.open(newId)', { copy: X.calls.copy.length, refresh: X.calls.refresh, open: X.calls.open });
-  A(/新しい物語「港町の物語（12月1日 9:05 の版）」を作りました/.test(X.dom.byId.get('fk1sheet').innerHTML), 'sheet: success message'); }
+  const resultHTML=await manualResume(X);
+  A(X.calls.copy.length === 1 && X.calls.refresh === 1 && X.calls.open.length === 1 && X.calls.open[0] === X.calls.copy[0].newId, 'sheet: one copyhistory, then the HOME list refreshed, then opened only on an explicit click', { copy: X.calls.copy.length, refresh: X.calls.refresh, open: X.calls.open });
+  A(/新しい物語「港町の物語（12月1日 9:05 の版）」を作りました/.test(resultHTML), 'sheet: success message'); }
 { const X = await ready(mk({ ls: KEY }));
   await X.F.openSheet({ srcId: SID, kind: 'spaced', rev: 2, hash: HH('2'), savedAt: SAVED, turnCount: 20, title: TITLE });
   click(X.dom, 'fk1sheet', 'data-fk1', 'go'); for (let i = 0; i < 100 && X.F.status().sheet !== 'done'; i++) await sleep(2);
@@ -299,7 +328,7 @@ const shared = () => ({ data: new Map(Object.entries(Object.assign({ ['chr6_slot
   click(X.dom, 'fk1sheet', 'data-fk1', 'go'); for (let i = 0; i < 100 && X.F.status().sheet !== 'done'; i++) await sleep(5);
   const h = X.dom.byId.get('fk1sheet').innerHTML;
   A(/自動では送り直しません/.test(h) && /もう一度試す/.test(h) && X.calls.copy.length === 1, 'sheet lost: message + 「もう一度試す」, no resend', h.slice(0, 400));
-  click(X.dom, 'fk1sheet', 'data-fk1', 'go'); for (let i = 0; i < 100 && !X.calls.open.length; i++) await sleep(10);
+  click(X.dom, 'fk1sheet', 'data-fk1', 'go'); const resultHTML=await manualResume(X);
   A(X.calls.copy.length === 2 && X.calls.copy[1].newId === X.calls.copy[0].newId && X.calls.copy[1].mid === X.calls.copy[0].mid && X.calls.open[0] === X.calls.copy[0].newId, 'sheet 「もう一度試す」: same newId + mid once, then opens', X.calls.copy.map(c => c.mid)); }
 { const X = await ready(mk({ ls: KEY, copyResp: { status: 409, j: { errorCode: 'copy-incompatible' } } }));
   await X.F.openSheet({ srcId: SID, kind: 'spaced', rev: 2, hash: HH('2'), savedAt: SAVED, turnCount: 20, title: TITLE });
@@ -320,7 +349,7 @@ async function rsTo(X, phaseWanted) { await X.R.openSheet(SID); for (let i = 0; 
   A(click(X.dom, 'rs1sheet', 'data-rs1', 'fork'), 'RESTORE1: fork pressed'); await sleep(20);
   const fk = X.dom.byId.get('fk1sheet');
   A(fk && /港町の物語（12月1日 9:05 の版）/.test(fk.innerHTML) && !X.dom.byId.get('rs1sheet') && X.calls.put.length === 0 && X.calls.copy.length === 0, 'RESTORE1 fork: the FORK1 sheet opens with the version (RESTORE1 sheet closed, nothing sent)', fk && fk.innerHTML.slice(0, 200));
-  click(X.dom, 'fk1sheet', 'data-fk1', 'go'); for (let i = 0; i < 100 && !X.calls.open.length; i++) await sleep(10);
+  click(X.dom, 'fk1sheet', 'data-fk1', 'go'); const resultHTML=await manualResume(X);
   const p = X.calls.copy[0];
   A(p && p.id === SID && p.kind === 'spaced' && p.rev === 2 && p.hash === HH('2') && X.calls.open.length === 1, 'RESTORE1 fork: the copyhistory carries the gethistory hash of the picked version', p); }
 { const X = mk({ ls: { v292DfixRESTORE1On: '1' } }); const box = await rsTo(X, 'confirm');
@@ -370,8 +399,9 @@ async function rsTo(X, phaseWanted) { await X.R.openSheet(SID); for (let i = 0; 
   A(!/\b(confirm|alert|prompt)\s*\(/.test(code.replace(/closeSheet|onClick/g, '')), 'FORK1: no window.confirm / alert / prompt');
   A(!/\bcopyHistoryOnce\b[\s\S]{0,40}\bsetTimeout/.test(code) && (code.match(/copyHistoryOnce\(/g) || []).length === 1, 'FORK1: one call site of copyHistoryOnce (no automatic resend)');
   const home = fs.readFileSync(path.join(root, 'home.html'), 'latin1'), idx = fs.readFileSync(path.join(root, 'index.html'), 'latin1');
-  const a = home.indexOf('<script src="v292DfixFORK1-copy.js?cb=20261203-fk2"></script>'), b = home.indexOf('<script src="v292DfixRESTORE1-restore.js?cb=20261203-fk1"></script>'), c = home.search(/<script src="v292Dfix697-shadow-story-commit\.js\?cb=[0-9a-z-]+"><\/script>/);
-  A(a > 0 && b > 0 && c > 0 && c < b && b < a, 'home.html loads FORK1 (cb 20261203-fk2) after RESTORE1 (cb 20261203-fk1) and fix697 (any cb)', { a, b, c });
+  const tags=[...home.matchAll(/<script src="(v292Dfix(?:697-shadow-story-commit|RESTORE1-restore|FORK1-copy)\.js)\?cb=([0-9a-z-]+)"><\/script>/g)];
+  A(tags.map(t=>t[1]).join(',')==='v292Dfix697-shadow-story-commit.js,v292DfixRESTORE1-restore.js,v292DfixFORK1-copy.js'&&tags.every(t=>t[2]===tags[0][2]),'home.html loads fix697, RESTORE1 and FORK1 exactly once in order from the same release');
   A(idx.indexOf('v292DfixFORK1-copy.js') < 0, 'index.html does not load FORK1 (HOME only)'); }
 
+await restoreSheet();
 console.log(fail ? fail + ' FAIL / ' + n : 'OK fork1 ' + n + ' checks'); process.exit(fail ? 1 : 0);

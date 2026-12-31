@@ -165,95 +165,10 @@
   var F_PAF_DENY = /^(chr6_v292Dfix13[567]_|v292Dfix277Quasi_slot_|chr6_snapd?_|v292Dfix924LinRev_slot_|v292Dfix307Last_slot_|v292Dfix640Evid_slot_|chr6_v292Dfix54_genderMap_|chr6_v292Dfix104_dlg_slot_|v292DfixMEM4|v292DfixMEMTally)/;   /* ★MEM4: 記憶の印・端末 id は端末間で運ばない */
   function pafOn(){ try { return localStorage.getItem('v292DpafOff') !== '1'; } catch(e){ return true; } }
 
-  /* ★★PCP V2（PACKAGE_PRECANONICAL_PUBLISH、GPT #108/#111/#112、T1）: UNCOMMITTED_CANONICAL_BODY MUST NOT ENTER PACKAGE。
-     package を公開できる全入口（fix402 auto put / fix399 手動 put / home forceput）で同じ predicate を使う（局所実装 ×3）。
-       predicate = (1) 現在の document で fix697 の commit が pending / inFlight
-                   (2) body-backed story の fix781 marker が DIRTY_INTENT / DIRTY_LOCAL / DIVERGED / BOOTSTRAP_HOLD または inFlightSave あり、かつ
-                       現在の local canonical（fix697.contentHashV2 = projectionV2 の sha256）≠ marker.lastConfirmed.fingerprint
-                   （local = lastConfirmed の stale dirty は通す。meta だけの dirty は通す）
-       auto = HOLD して 3 秒後に再評価 / 手動 = reject / forceput = reject。canonical 着地後は従来どおり。
-     読むだけ（書込 0・通信 0）。fix697 / fix781 / Worker / CAS には触らない。既定 ON。kill = v292DpcpOff='1'。 */
+  // 自動一括送信を停止した経路。診断表示は維持。手動側の確認は fix402 が担当。
   function pcpOn(){ try { return localStorage.getItem('v292DpcpOff') !== '1'; } catch(e){ return true; } }
-  function pcpMarker(id){ try { var m = JSON.parse(localStorage.getItem('v292Dfix402_f781g_' + id) || 'null'); return (m && typeof m === 'object') ? m : null; } catch(e){ return null; } }
-  /* ★PCP V2.3（GPT #118 A-2）: snapshot 時点の marker（state / gen / lastConfirmed rev+fp / inFlight）を控え、
-     送る直前に同期で比べる。別 document の save / CAS が snapshot 後に入っていれば SNAPSHOT_STALE。読むだけ。 */
-  function pcpSnapOf(ids){ var o = {}; for (var i = 0; i < (ids || []).length; i++){ var id = String(ids[i] == null ? '' : ids[i]); if (!id || id === 'chr6') continue; var m = pcpMarker(id); o[id] = m ? [String(m.state || ''), +m.localGeneration || 0, (m.lastConfirmed && m.lastConfirmed.serverRev != null) ? +m.lastConfirmed.serverRev : null, (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, !!m.inFlightSave] : null; } return o; }
-  function pcpSnapDrift(snap){ try { for (var id in snap){ if (!Object.prototype.hasOwnProperty.call(snap, id)) continue; var m = pcpMarker(id); var now = m ? [String(m.state || ''), +m.localGeneration || 0, (m.lastConfirmed && m.lastConfirmed.serverRev != null) ? +m.lastConfirmed.serverRev : null, (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, !!m.inFlightSave] : null; if (JSON.stringify(now) !== JSON.stringify(snap[id])) return { id: id, reason: 'SNAPSHOT_STALE', was: snap[id], now: now }; } } catch(e){} return null; }
-  /* ★★PCP1（GPT #125-F G2 / SCHEMA1_CONFIRMED_FALLBACK、2026-10-08）: PCP V2 は local を contentHashV2（schema2 projection）で
-     marker.lastConfirmed.fingerprint と比べるが、shadow lane（Worker: schema1 凍結、SHADOW_SCHEMA2_UNSUPPORTED）で確定した物語の
-     fingerprint は fix697 shadow commit の schema1 hash なので、確定済みでも必ず不一致 = 偽 UNCOMMITTED_BODY になる。
-     V2 不一致のときに限り、次を **全部** 満たす物語だけ schema1 hash（fix697.contentHashOf）でも比べ、一致なら確定済みとして通す:
-       ・fix781 marker の storyId 一致、state DIRTY_LOCAL / DIRTY_INTENT（DIVERGED / BOOTSTRAP_HOLD は従来どおり拒否）、inFlightSave なし
-       ・lastConfirmed.serverRev が数値、fingerprint が sha256 hex、fix697 の rev 台帳 v292Dfix402_storyRevs[id] = lastConfirmed.serverRev
-       ・server authority cache（fix702 v292Dfix702_storyAuth[id]）が shadow（= server record は schema1）で、その rev が lastConfirmed より先へ進んでいない
-       ・local slot に schema2 の痕跡なし（cast.av2 / assetSchema / assetIdPrep / bindings なし）かつ av2 契約 isIdentityLocal = false（av2 module 不在は拒否）
-       ・この document の fix945 が当該 story を STALE にしていない
-       ・contentHashOf(id) = lastConfirmed.fingerprint
-     schema2 / 移行途中 / 不明は従来どおり V2 判定だけ（= 拒否）。読むだけ（書込 0・通信 0）。kill = v292Dpcp1Off='1'（この追加判定だけ OFF、PCP 本体は不変）。 */
   var PCP1_STATS = { checks: 0, pass: 0, last: null };
   try { (window.__v292Dpcp1 = window.__v292Dpcp1 || {})['f399'] = PCP1_STATS; } catch(e){}
-  function pcp1Schema1Confirmed(F, id){
-    PCP1_STATS.checks++;
-    function no(why){ PCP1_STATS.last = { id: id, r: why, t: Date.now() }; return Promise.resolve(why); }
-    var m = null;
-    try {
-      if (localStorage.getItem('v292Dpcp1Off') === '1') return no('PCP1_OFF');
-      if (!F || typeof F.contentHashOf !== 'function') return no('NO_V1_API');
-      m = pcpMarker(id);
-      if (!m || String(m.storyId) !== String(id)) return no('MARKER_ID');
-      var st = String(m.state || '');
-      if (!(st === 'DIRTY_LOCAL' || st === 'DIRTY_INTENT')) return no('STATE_' + st);
-      if (m.inFlightSave) return no('IN_FLIGHT');
-      var lc = m.lastConfirmed;
-      if (!lc || typeof lc.serverRev !== 'number' || !/^[0-9a-f]{64}$/.test(String(lc.fingerprint || ''))) return no('NO_LC');
-      var revs = JSON.parse(localStorage.getItem('v292Dfix402_storyRevs') || 'null');
-      if (!revs || typeof revs !== 'object' || revs[id] !== lc.serverRev) return no('REV_MISMATCH');
-      var am = JSON.parse(localStorage.getItem('v292Dfix702_storyAuth') || 'null');
-      var a = (am && typeof am === 'object') ? am[id] : null;
-      if (!a || a.authority !== 'shadow') return no('NOT_SHADOW');
-      if (typeof a.rev === 'number' && a.rev > lc.serverRev) return no('AUTH_AHEAD');
-      var sl = JSON.parse(localStorage.getItem('chr6_slot_' + id) || 'null');
-      if (!sl || typeof sl !== 'object' || !sl.cast || typeof sl.cast !== 'object') return no('NO_SLOT');
-      if (sl.cast.av2 !== undefined || sl.assetSchema !== undefined || sl.assetIdPrep !== undefined || sl.bindings !== undefined) return no('SCHEMA2_TRACE');
-      var M = window.__v292Dav2Map;
-      if (!M || typeof M.isIdentityLocal !== 'function' || M.isIdentityLocal(sl.cast, id)) return no('AV2_UNKNOWN');
-      var X = window.__v292Dfix945;
-      if (X && typeof X.state === 'function'){ var xs = X.state(); if (!xs || (xs.stale && xs.stale[id])) return no('XTAB_STALE'); }
-    } catch(e){ return no('ERR'); }
-    return new Promise(function(res){ try { F.contentHashOf(id, function(h){ res(h || null); }); } catch(e){ res(null); } }).then(function(h1){
-      if (!h1){ PCP1_STATS.last = { id: id, r: 'NO_V1_HASH', t: Date.now() }; return 'NO_V1_HASH'; }
-      if (h1 !== String(m.lastConfirmed.fingerprint)){ PCP1_STATS.last = { id: id, r: 'V1_MISMATCH', t: Date.now() }; return 'V1_MISMATCH'; }
-      PCP1_STATS.pass++; PCP1_STATS.last = { id: id, r: 'PASS', t: Date.now() }; return true;
-    });
-  }
-  function pcpPredicate(ids){
-    var F = null; try { F = window.__v292Dfix697 || null; } catch(e){ F = null; }
-    if (!F || typeof F.contentHashV2 !== 'function') return Promise.resolve({ id: '-', reason: 'NO_API' });
-    try { var f9 = (typeof F.f909 === 'function') ? F.f909() : null;
-          if (f9 && (f9.pushTimer || f9.inFlight)) return Promise.resolve({ id: 'current', reason: f9.inFlight ? 'COMMIT_IN_FLIGHT' : 'COMMIT_PENDING' }); } catch(e){}
-    var cand = [];
-    for (var i = 0; i < (ids || []).length; i++){
-      var id = String(ids[i] == null ? '' : ids[i]); if (!id || id === 'chr6') continue;
-      var m = pcpMarker(id); if (!m) continue;
-      var st = String(m.state || '');
-      if (!(st === 'DIRTY_INTENT' || st === 'DIRTY_LOCAL' || st === 'DIVERGED' || st === 'BOOTSTRAP_HOLD' || !!m.inFlightSave)) continue;
-      try { if (localStorage.getItem('chr6_slot_' + id) == null) continue; } catch(e){ continue; }
-      cand.push({ id: id, state: st, lc: (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, infl: !!m.inFlightSave });
-    }
-    var k = 0;
-    function step(){
-      if (k >= cand.length) return Promise.resolve(null);
-      var c = cand[k++];
-      if (c.infl) return Promise.resolve({ id: c.id, reason: 'IN_FLIGHT_SAVE', state: c.state });
-      return new Promise(function(res){ try { F.contentHashV2(c.id, function(h, err){ res(h || null); }); } catch(e){ res(null); } }).then(function(h){
-        if (!h) return { id: c.id, reason: 'NO_HASH', state: c.state };
-        if (c.lc && h === c.lc) return step();
-        return pcp1Schema1Confirmed(F, c.id).then(function(ok1){ if (ok1 === true) return step();
-          return { id: c.id, reason: 'UNCOMMITTED_BODY', state: c.state, local: h.slice(0, 16), lc: c.lc ? c.lc.slice(0, 16) : null, s1: ok1 }; });
-      });
-    }
-    return step();
-  }
   var pcpRejects = 0, pcpLast = null;
 
   var F821_DEFAULT_ON = true;
@@ -379,18 +294,6 @@
         } catch(e){ try { db.close(); } catch(_){}; res(keys); }
       });
     }).catch(function(){ return []; });
-  }
-  function idbReadAll(){
-    return idbOpen().then(function(db){
-      return new Promise(function(res){
-        var out = {};
-        try {
-          var cur = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).openCursor();
-          cur.onsuccess = function(e){ var c = e.target.result; if (c){ out[c.key] = c.value; c.continue(); } else { db.close(); res(out); } };
-          cur.onerror = function(){ db.close(); res(out); };
-        } catch(e){ try { db.close(); } catch(_){}; res(out); }
-      });
-    }).catch(function(){ return {}; });
   }
   // ★iOS Safari対策(DeepResearch 2026-07-07): IndexedDBは大量(160件・5MB)を1トランザクションで
   //   書くとサイレント失敗/停止する(oncomplete不発・"Connection to IDB server lost")。
@@ -548,15 +451,8 @@
     return pkg;
   }
   var lastCompleteness = null;
-  function collectFull(ts){
-    var pkg = collectLight(ts);
-    return idbReadAll().then(function(imgs){ pkg.idb = imgs; return pkg; });
-  }
 
   // ---- スロット整合ヘルパー(データ保護) ----
-  function activeSlotTurns(){
-    try { var slot = activeSlot(); var raw = localStorage.getItem(slot === 'chr6' ? 'chr6' : ('chr6_slot_' + slot)); if (!raw) return 0; var d = JSON.parse(raw); return (d && Array.isArray(d.turns)) ? d.turns.length : 0; } catch(e){ return 0; }
-  }
   // ★根本修復: ターンがあるのに登録簿(chr6_slots_meta)に無いアクティブスロットを登録する。
   //   これが無いと fix30 の activeSlot()=findSlot()||meta[0] が default に化けてスロットが崩れる(今回のデータ消失の芯)。
   function healSlotMeta(){
@@ -945,220 +841,7 @@
     var e = new Error(msg || 'アカウントの切り替わりなどで、送る中身の持ち主とログイン中のアカウントが一致することを確かめられないため、クラウドへ送りませんでした（データは変更していません）。ページを読み込み直してからもう一度お試しください。');
     e.ownerHold = true; e.errorCode = 'OWNER_GUARD_HOLD'; e.why = why; return e;
   }
-  function push(force){
-    if (!isLoggedIn()) return Promise.reject(new Error('ログインが必要です'));
-    if (pushing) return Promise.reject(new Error('同期中'));
-    var bbh0 = bbhHold(null, 'push:pre');   /* ★BBH (1) 組み立て前 */
-    if (bbh0){ var eb0 = new Error('VAULT_BARRIER_HOLD'); eb0.vaultHold = true; eb0.why = bbh0; return Promise.reject(eb0); }
-    var iso0 = iso2Hold('push:pre', { op: 'put' });       /* ★iso2 (1) 組み立て前（通信 0・アカウントの整合） */
-    if (iso0) return Promise.reject(iso2Error(iso0));
-    pushing = true;
-    var ts = Date.now();
-    var c = fix582Off() ? null : coord();
-    var baseAtStart = c ? c.rev() : null;   /* 診断用に控える（判断には使わない・fix585） */
-    var lastServerRev = null;
-    return getMeta().then(function(meta){
-      var serverTs = meta ? (+meta.updatedAt || 0) : 0;
-      /* ★fix582: 数値revが使えるときは、**時刻比較を書込み認可に使わない**（GPT指定）。
-         時刻はサーバとクライアントでずれるうえ、revと二重の判断基準を持つと
-         「どちらを信じるか」で挙動が割れる。時刻は診断としてだけ残す。 */
-      if (!c && serverTs > baseTs() && !force){
-        var e = new Error('CONFLICT'); e.conflict = true; e.serverTs = serverTs; e.device = meta && meta.device; throw e;
-      }
-      // ★空ガード: ローカルが0ターンなのにクラウドに本物のセーブがある→潰さない(空でクラウドを上書きしない)
-      if (activeSlotTurns() === 0 && meta && (+meta.lsSize || +meta.size || 0) > 3000){
-        var eg = new Error('EMPTY_LOCAL_GUARD'); eg.emptyGuard = true; throw eg;
-      }
-      /* ★★ここで meta.rev を自分の基準へ採用してはいけない（実装中に踏んだ設計バグ）。
-         push直前にサーバの現在revを basedRev として採用すると、**必ず一致して fork が起きない**。
-         それは「サーバに何が入っていようが自分で上書きする」という、
-         いま無くそうとしている無条件上書きそのものになる。
-         baseRev は「自分のローカル状態が derive された版」でなければ意味がない。
-         取得した meta は診断（と将来のtombstone合成）にだけ使う。 */
-      lastServerRev = (meta && meta.rev != null) ? (+meta.rev || 0) : null;
-      return idbReadKeys();
-    }).then(function(imgKeys){
-      /* ★PCP V2: 手動 put も precanonical predicate を通す。未 commit の body があれば **送らずに reject**（UI に理由を返す）。 */
-      if (!pcpOn()) return imgKeys;
-      var ids399 = []; try { ids399 = f821On() ? f821PackageSlotIds(deadSlotIds(), null) : liveSlotIds(); } catch(e){ ids399 = []; }
-      return pcpPredicate(ids399).then(function(blk){
-        if (blk){ var epc = new Error('PRECANONICAL_HOLD'); epc.precanonical = true; epc.pcp = blk; pcpRejects++; pcpLast = blk;
-          try { console.warn(TAG, 'PCP: 手動 put を中止（' + blk.reason + ' ' + blk.id + '）: 物語の保存がクラウドに確定するまで送りません'); } catch(e){}
-          throw epc; }
-        return imgKeys;
-      });
-    }).then(function(imgKeys){
-      var curHash = hash(imgKeys.slice().sort().join('|'));
-      var needFull = force || (curHash !== imgHashStored()) || (workerVer < 11); // v11未満/未検出は安全側でfull
-      var build = needFull ? collectFull(ts) : Promise.resolve(collectLight(ts));
-      return build.then(function(pkg){
-        var snap399 = null; try { if (pcpOn()){ var idsS = f821On() ? f821PackageSlotIds(deadSlotIds(), null) : liveSlotIds(); snap399 = pcpSnapOf(idsS); } } catch(e){ snap399 = null; }   /* ★PCP V2.3 */
-        /* ★PCP V2.1（GPT #113）: snapshot（pkg）を作った**後**にもう一度 predicate を通す。
-           snapshot 後に pass すれば、snapshot に含まれる body は確定済み（間に save があれば pending commit で block される）。 */
-        if (!pcpOn()) return { pkg: pkg, needFull: needFull, curHash: curHash, snap: snap399 };
-        var ids399b = []; try { ids399b = f821On() ? f821PackageSlotIds(deadSlotIds(), null) : liveSlotIds(); } catch(e){ ids399b = []; }
-        return pcpPredicate(ids399b).then(function(blk){
-          if (blk){ var epc2 = new Error('PRECANONICAL_HOLD'); epc2.precanonical = true; epc2.pcp = blk; epc2.postSnapshot = true; pcpRejects++; pcpLast = blk;
-            try { console.warn(TAG, 'PCP: 手動 put を中止（snapshot 後の再判定 ' + blk.reason + ' ' + blk.id + '）'); } catch(e){}
-            throw epc2; }
-          return { pkg: pkg, needFull: needFull, curHash: curHash, snap: snap399 };
-        });
-      });
-    }).then(function(o){
-      var bbh1 = bbhHold(o && o.pkg, 'push:send');   /* ★BBH (2) 送信直前（この pkg は捨てる） */
-      if (bbh1){ var eb1 = new Error('VAULT_BARRIER_HOLD'); eb1.vaultHold = true; eb1.why = bbh1; throw eb1; }
-      /* ★★fix605(GPT裁定の緊急封じ込め): **不完全なパッケージで canonical を置き換えない**。
-         これが無いと、いま開いている物語しか入っていない put が
-         **他の物語の本体をクラウドから消す**（本番で実際に起きた）。
-         ★通常putだけを止める。ユーザーが明示した forceput は別経路（home）なので影響しない。
-         ★止めたことを黙らせない（無言の失敗が最悪）。理由を投げ直す。 */
-      if (!f605off() && lastCompleteness && lastCompleteness.full === false){
-        /* pushing の解除は末尾の then/catch が必ずやるので、ここでは触らない
-           （二重解除で「同期中」の判定がずれるのを避ける） */
-        var ep = new Error('INCOMPLETE_PACKAGE');
-        ep.incomplete = true; ep.missing = lastCompleteness.missing;
-        try { console.warn(TAG, '不完全なパッケージなので送信しません（他の物語をクラウドから消さないため）', lastCompleteness); } catch(e){}
-        throw ep;
-      }
-      function attempt(){
-        /* ★★fix713: commit台帳の予約(notePut)より**前**に測る。
-           予約だけ作って送れないと、awaiting-result が増えて次の put まで止まる。 */
-        var overAtt713 = f713Over(o.pkg);
-        if (overAtt713){
-          f713Note('fix399:attempt', overAtt713, 'put', null);
-          setNum('v292Dfix399_localTs', Date.now());   /* 未同期であることを残す */
-          var e713 = new Error(overAtt713.code);
-          e713.legacyPackageTooLarge = true;          /* 分類は e713.message / errorCode 側に持つ */
-          e713.errorCode = overAtt713.code;
-          e713.bytes = overAtt713.bytes; e713.limit = overAtt713.limit;
-          throw e713;
-        }
-        /* ★iso2 (2) 送る前（meta・IndexedDB 読みの非同期の間の切替も含め、送る中身そのものの帰属）。★commit 台帳の予約（notePut）より**前** */
-        var iso2 = iso2Hold('push:send', { op: 'put', pkg: o.pkg }); if (iso2) throw iso2Error(iso2);
-        var body = { op: 'put', pkg: o.pkg };
-        if (c) body.baseRev = c.rev();          /* ★これが無いとサーバは競合検査をしない */
-        /* ★fix590: 「何を送ったか」を put の**直前に永続化**する。
-           2026-07-27 の実機で「サーバでは成功したのに、応答を受け取る前にページを離脱して
-           appliedRev が取り残される」が実際に起きた。ページ離脱をまたぐので、メモリでは足りない。
-           ★★fix596: ここで commitOpId を発行して body に載せる。Worker v25 がそれを保存し、
-           次に commitstate で読めば「自分の commit が canonical になったか」を自力で判定できる。
-           ★★fix596(GPT指定3): 未解決の pending が残っているなら**送らない**。
-           上書きすると前回コミットの証拠が消える。ローカル変更は dirty のまま溜める。 */
-        var led = null;
-        try { led = window.__v292Dfix590; } catch(e){ led = null; }
-        var prep;
-        if (led && typeof led.notePut === 'function'){
-          var ia = identityArgs();
-          prep = led.notePut({ pkg: o.pkg, baseRev: body.baseRev, op: 'put', pkgTs: ts,
-                               ns: ia.ns, identity: ia.identity, identityKind: ia.identityKind,
-                               source: 'fix399' });
-        } else {
-          prep = Promise.resolve({ ok:false, code:'no-ledger' });
-        }
-        return Promise.resolve(prep).then(function(pr){
-          if (pr && pr.blocked){
-            /* ★★fix599: 止まる理由は2種類ある。混ぜると原因が読めなくなる。
-                 pending-unresolved      … 前回の送信の**結末が分かっていない**（結果待ち）
-                 resolution-required     … 結末は分かったが、**まだ足並みが揃っていない**（関門）
-                                           解放した直後に通常putを許すと古い appliedRev で再び fork する
-                 same-commit-op-id-*     … 同じ commitOpId なのに中身がぶれている（不変条件違反） */
-            setNum('v292Dfix399_localTs', Date.now());   /* 未同期であることを残す */
-            if (pr.code === 'resolution-required'){
-              var eg = new Error('RESOLUTION_REQUIRED');
-              eg.resolutionRequired = true; eg.gate = pr.gate || null;
-              throw eg;
-            }
-            if (pr.code === 'same-commit-op-id-different-pkg-ts' ||
-                pr.code === 'same-commit-op-id-different-payload'){
-              var ei = new Error('COMMIT_INVARIANT_VIOLATED');
-              ei.invariant = pr.code;
-              throw ei;
-            }
-            var eb = new Error('PENDING_COMMIT_UNRESOLVED');
-            eb.pendingCommit = true; eb.pending = pr.pending || null;
-            throw eb;
-          }
-          if (pr && pr.ok && pr.commitOpId) body.commitOpId = pr.commitOpId;
-          /* ★PCP V2.3（GPT #118 A-2）: 送る直前に snapshot 時点の marker と同期比較。別 document の save / CAS が入っていれば送らない。 */
-          if (o.snap){ var drift399 = pcpSnapDrift(o.snap); if (drift399){ var epc3 = new Error('PRECANONICAL_HOLD'); epc3.precanonical = true; epc3.pcp = drift399; epc3.postSnapshot = true; epc3.preSend = true; pcpRejects++; pcpLast = drift399;
-              try { console.warn(TAG, 'PCP: 手動 put を中止（送信直前の再判定 SNAPSHOT_STALE ' + drift399.id + '）'); } catch(e){}
-              throw epc3; } }
-          return callSave(body);
-        }).then(function(r){
-          if (r.status !== 200 || !r.json) throw new Error('HTTP ' + r.status);
-          var j = r.json;
-          if (j.fork){
-            /* ★fork = 自分の基準とサーバの版が違った。サーバは**両方保持**しているのでデータは失われていない。
-               ここで「サーバの現在revを採用してもう一度押す」のは**やってはいけない**。
-               それは相手の版を確認せずに自分で塗り替えることであり、無条件上書きと同じになる。
-
-               再試行してよいのは**自端末の別経路（fix402）が同期中にrevを進めた場合だけ**。
-               この場合は同じ端末の同じデータなので、新しい基準で押し直すのが正しい。
-               判定: 開始時に控えた基準と、いまの共有基準が違っていれば同時発火。 */
-            /* ★★fix585(GPT裁定): 「共有revの変化だけで自端末競合と判断する再試行も安全ではない」。
-               共有revが動いた理由が本当に自端末の別経路かどうかは、rev の変化だけでは区別できない。
-               （別端末のpush成功を、こちらのpull/metaが拾って共有revを進めた場合も同じ見え方になる）
-               **現段階では、forkはすべて fail-closed** にする。
-               将来 全状態の再マージが実装できた時点で「再取得→再マージ→新payload作成→1回だけ再put」へ格上げする。 */
-            if (c) c.noteFailClosed('fork。上書きせず中止（全状態の再マージが未実装のため一律fail-closed）');
-            /* ★fix590: fork も「応答を受け取れた」＝結果は確定している。台帳は消さずに残す
-               （次段で read-back と突き合わせるため）。 */
-            try { if (led && typeof led.noteResult === 'function')
-                    led.noteResult({ fork:true, serverRev: (j.server && j.server.rev), source:'fix399' }); } catch(e){}
-            setNum('v292Dfix399_localTs', Date.now());   /* 未同期であることを残す */
-            /* ★fix596 契機(2): fork の直後に1回だけ照合する。
-               fork は「サーバの版が違った」という事実だが、自分の前回コミットが
-               入っていたのかどうかはこれだけでは分からない。 */
-            try { setTimeout(function(){ reconcileNow('fork'); }, 0); } catch(e){}
-            var ef = new Error('CONFLICT'); ef.conflict = true; ef.fork = true;
-            ef.serverRev = (j.server && j.server.rev) != null ? j.server.rev : lastServerRev;
-            throw ef;
-          }
-          if (!j.ok) throw new Error(j.error || ('HTTP ' + r.status));
-          rememberNs(j);   /* ★fix596c: 安定した identity の基準にする */
-          /* ★★fix596(GPT指定2): 成功応答を `ok:true` だけで信用しない。
-             rev / hashAlg / packageHash / lastCommitOpId をすべて突き合わせ、
-             **commit-confirmed のときだけ** rev を正本へ昇格し台帳を消す。
-             どれかが食い違えば台帳を残したまま appliedRev を動かさず、照合(commitstate)へ回す。 */
-          var verdict = { status:'legacy-ok' };
-          try { if (led && typeof led.noteResult === 'function')
-                  verdict = led.noteResult({ rev: j.rev, source:'fix399', response: j }) || verdict; } catch(e){}
-          if (verdict.status === 'ambiguous-response' || verdict.status === 'response-integrity-mismatch'){
-            /* サーバは 200 を返したが、自分の commit が入った証明にならない。
-               ここで rev を進めると「入っていないものを入った」ことにしてしまう。 */
-            if (c) c.noteFailClosed('応答の整合が取れない(' + verdict.status + ')。revを進めず照合へ回す');
-            setNum('v292Dfix399_localTs', Date.now());
-            var ea = new Error('AMBIGUOUS_RESULT');
-            ea.ambiguous = true; ea.verdict = verdict.status;
-            throw ea;
-          }
-          /* ★成功。ここで初めて rev を正本へ昇格する */
-          if (c && j.rev != null) c.promoteRev(j.rev, 'push成功');
-          setNum('v292Dfix399_baseTs', ts); setNum('v292Dfix399_localTs', ts);
-          if (o.needFull) { try { localStorage.setItem('v292Dfix399_imgHash', o.curHash); } catch(e){} }
-          return { lsSize: j.lsSize, imgUpdated: j.imgUpdated, rev: j.rev };
-        });
-      }
-      return attempt();
-    }).then(function(res){ pushing = false; return res; }, function(err){
-      pushing = false;
-      /* ★fix596 契機(3): timeout・通信切断・応答解析失敗の直後に1回だけ照合する。
-         ★即座に何度も read-back しない。失敗したら pending を維持して、
-           次の起動・復帰・ユーザーpull へ回す（GPT指定）。
-         ★fork は上で既に1回呼んでいるので、ここでは呼ばない（二重に走らせない）。
-         ★pending が未解決で送信を止めた場合も、まず照合させる。 */
-      try {
-        var isFork = !!(err && err.fork);
-        /* ★★fix599: 関門で止まった場合は照合しても意味が無い（結末はすでに判明している）。
-           ここで照合を走らせると、決着しないまま通信を繰り返すだけになる。
-           不変条件違反も同じで、直すべきは呼び出し側なので照合対象ではない。 */
-        /* ★fix713: 容量超過は「送っていない」ことが確定しているので、照合の通信も出さない。 */
-        var noReconcile = isFork || !!(err && (err.resolutionRequired || err.invariant || err.legacyPackageTooLarge || err.ownerHold));   /* ★iso2: 送っていない＝照合しない */
-        if (!noReconcile) setTimeout(function(){ reconcileNow(err && err.pendingCommit ? 'pending-blocked' : 'io-error'); }, 0);
-      } catch(e){}
-      throw err;
-    });
-  }
+  function push(force){ return Promise.reject(new Error("一括保存は停止中です。未送信の内容はこの端末に残っています。")); }
 
   // ---- pull(取得のみ・適用は別) ----
   function pullData(){
@@ -1357,7 +1040,7 @@
   /* ★戻り値は **常に Promise**（runtime-dependent return type を作らない。裁定 Phase B review §3）。
      第2引数 gwsToken は「既に GWS Class A lock を保持している親から渡された ownership token」。
      token を持たない呼び出しは同一 context でも必ず lock 取得を試みる（汎用 reentrant は無し）。 */
-  function applySave(pkg, gwsToken){
+  function applySave(pkg, gwsToken){ return Promise.reject(new Error("旧一括取込は保留しました。端末の未送信分を残し、物語を選んで開いてください。"));
     var G = null; try { G = window.__v292DfixGWS || null; } catch(e){ G = null; }
     if (!G || typeof G.runExclusive !== 'function' || typeof G.serializationRequired !== 'function'
         || !G.serializationRequired())
@@ -1439,36 +1122,11 @@
 
   function toast(msg, isErr){ try { if (window.UI && UI.setStatus) UI.setStatus(msg); } catch(e){} try { console.log(TAG, msg); } catch(e){} if (isErr){ try { alert(msg); } catch(e){} } }
 
-  // ---- 起動プル(自動) ----
-  var bootPullDone = false;
-  function bootPull(){
-    if (off() || autoOff() || bootPullDone || !isLoggedIn()) return;
-    bootPullDone = true;
-    getMeta().then(function(meta){
-      var serverTs = meta ? (+meta.updatedAt || 0) : 0;
-      if (!serverTs) return;                       // クラウド空
-      if (serverTs <= baseTs()) return;            // 既に持っている
-      // ★おしん選択: 取り込みは必ず確認(黙って上書きしない)。クラウドが新しい時だけ聞く。
-      var dev = (meta && meta.device) ? ('（' + String(meta.device).slice(0, 20) + '）') : '';
-      if (confirm('☁️ クラウド' + dev + 'に新しいセーブがあります。\nこの端末に取り込みますか？\n\n「OK」= 取り込む（今のこの端末の内容は上書き・自動バックアップあり）\n「キャンセル」= この端末を保持')){
-        pullData().then(function(pkg){ if (!pkg) return; return applySave(pkg).then(function(){ toast('☁️ 取り込みました。再読み込みします…'); setTimeout(function(){ location.reload(); }, 900); }); }).catch(function(e){ toast('取り込み失敗: '+(e&&e.message), true); });
-      } else {
-        setNum('v292Dfix399_baseTs', serverTs);   // この端末優先 → 次のpushでクラウドへ反映
-        toast('この端末を保持します。');
-      }
-    });
-  }
 
   // ---- S.save に相乗り(自動push・デバウンス) ----
-  var pushTimer = null;
   function scheduleAutoPush(){
     if (off() || autoOff() || !isLoggedIn()) return;
     setNum('v292Dfix399_localTs', Date.now());     // ローカル変更あり
-    if (pushTimer) clearTimeout(pushTimer);
-    pushTimer = setTimeout(function(){
-      push(false).then(function(r){ try { console.log(TAG,'auto-pushed', r); } catch(e){} })
-        .catch(function(e){ if (e && e.conflict){ toast('⚠️ 別端末で更新あり。自動アップを保留しました（設定から手動同期）。'); } else { console.warn(TAG,'auto-push',e); } });
-    }, DEBOUNCE_MS);
   }
   function wrapSave(){
     try {
@@ -1490,10 +1148,6 @@
   }
   (function wpoll(){ wpoll._n=(wpoll._n||0)+1; if (wrapSave()) return; if (wpoll._n>120) return; setTimeout(wpoll, 500); })();
 
-  // ---- 手動同期ボタンの共通生成(置き場所=📁セーブ管理パネル) ----
-  function mkSyncBtn(txt, fn){ var b=document.createElement('button'); b.textContent=txt; b.style.cssText='margin-right:6px;margin-bottom:4px;padding:6px 12px;font-size:13px;border-radius:6px;border:1px solid #4a7;background:#274;color:#dfe;cursor:pointer;'; b.onclick=function(){ fn(b); }; return b; }
-  function onUp(b){ b.disabled=true; toast('アップロード中…'); push(true).then(function(){ toast('☁️ 保存しました'); }).catch(function(e){ if(e&&e.emptyGuard){ toast('この端末は空なのでアップしません（クラウドの本物を守ります）。', true); } else { toast('失敗: '+(e&&e.message), true); } }).then(function(){ b.disabled=false; }); }
-  function onDown(b){ if(!confirm('クラウドのセーブを取り込みます。今の端末は上書きされます（自動バックアップあり）。よろしいですか？')) return; b.disabled=true; toast('取り込み中…'); pullData().then(function(pkg){ if(!pkg) throw new Error('クラウドにセーブがありません'); return applySave(pkg); }).then(function(){ toast('⬇️ 取り込みました。再読み込みします…'); setTimeout(function(){ location.reload(); }, 800); }).catch(function(e){ toast('失敗: '+(e&&e.message), true); b.disabled=false; }); }
   // 旧: キャラ欄に置いていた同期ボタンを撤去(セーブ管理パネルへ移動したため)
   function cleanupOldWrap(){ try { var old = document.querySelector('.v292Dfix399-wrap'); if (old && old.parentNode) old.parentNode.removeChild(old); } catch(e){} }
   setInterval(cleanupOldWrap, 2000);
@@ -1521,25 +1175,16 @@
       var box = document.createElement('div');
       box.className = 'v292Dfix399-savehelp';
       box.style.cssText = 'margin:8px 0; padding:10px; border:1px solid #3a5a5a; border-radius:8px; background:rgba(60,120,120,.10); font-size:12px; line-height:1.6; color:#bde;';
-      box.innerHTML = '☁️ <b>端末間で自動同期しています</b><br>'
-        + '同じログイン（合言葉 または 同じGoogleアカウント）にすれば、<b>開いた時に最新を自動で取り込み</b>／<b>遊ぶと自動でクラウド保存</b>されます（PC⇔iPhone）。ふだんはボタン操作は不要です。<br>'
-        + '下のボタンで「今すぐ」手動同期もできます。'
+      box.innerHTML = '続きは、同じアカウントのホームで物語を選ぶと開けます。'
         + (isLoggedIn() ? '' : '<br>※ 同期にはログイン（合言葉／Google）が必要です。');
       h2.insertAdjacentElement('afterend', box);
-      // 手動ボタンも同じセーブ管理パネルに置く(おしん要望: キャラ欄→セーブのところへ移動)
-      var btnRow = document.createElement('div');
-      btnRow.className = 'v292Dfix399-savebtns';
-      btnRow.style.cssText = 'margin:4px 0 8px;';
-      btnRow.appendChild(mkSyncBtn('☁️ いま上げる', onUp));
-      btnRow.appendChild(mkSyncBtn('⬇️ いま取り込む', onDown));
-      box.insertAdjacentElement('afterend', btnRow);
       // ★同期先の表示 + Googleログイン導線(iPhone共有の要): PC↔iPhoneは同じGoogleに揃えるのが確実
       var idn = syncIdentity();
       var idBox = document.createElement('div');
       idBox.className = 'v292Dfix399-idbox';
       idBox.style.cssText = 'margin:2px 0 6px; font-size:12px; color:#9cc;';
       idBox.innerHTML = '同期先: <b>' + idn.label + '</b>' + (idn.kind === 'google' ? ' ✓（この端末とPCが同じGoogleなら共有OK）' : '');
-      btnRow.insertAdjacentElement('afterend', idBox);
+      box.insertAdjacentElement('afterend', idBox);
       if (idn.kind !== 'google'){
         var api = window.__v292Dfix328api;
         if (api && api.enabled && api.enabled()){
@@ -1573,7 +1218,6 @@
 
   // Workerバージョン検出(v11未満なら常にfull送信) + 起動プル(ログイン確定を少し待つ)
   detectWorkerVer();
-  setTimeout(bootPull, 3000); setTimeout(bootPull, 6500);
   // ★fix399j: 起動時とforeground復帰時に、ローカルIDBが期待集合に足りているか点検し不足だけ静かに補充。
   setTimeout(selfHeal, 4500); setTimeout(selfHeal, 9500);
   try { document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') selfHeal(); }); } catch(e){}

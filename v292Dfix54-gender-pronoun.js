@@ -355,6 +355,11 @@
       });
       var _sid = activeSlotId(); if (_sid === null) return;   /* ■fix783: 権限が無い / 別タブが動かした */
       var key = 'chr6_v292Dfix54_genderMap_' + _sid;
+      const txn=JSON.parse(localStorage.getItem('v292Dfix750_matTxn')||'null')
+      if(txn?.storyId&&window.__chronicleDocumentStoryKey==='chr6_slot_'+txn.storyId){
+        const prior=localStorage.getItem(key),at=JSON.parse(prior)?.at
+        if(Number.isFinite(at)&&prior===JSON.stringify({at,map:dump}))return
+      }
       localStorage.setItem(key, JSON.stringify({
         at: Date.now(),
         map: dump

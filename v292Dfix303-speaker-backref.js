@@ -12,7 +12,7 @@
 //         =反応文脈・別話者を除外。「その声に」(反応・に)は は/が/には が無いので不一致) → その名前
 //     ※名前キャプチャはlazy(最初のは/がで止める)。cast名 & 既存whoと異なる時だけ上書き。
 //   fix303b: 「彼女の声は」「その声は/が」型を追加(R2拡張)+名前lazy化(貪欲で名前が壊れる不具合修正)。
-//   配線: UI.appendTurnラップ(描画前補正)+設置時に既存ターンを遡及補正+idempotentなポーリング(安全網)。
+//   新規本文の保存前と直近の再確認で共通の照合を行う。手動の訂正は自動で動かさない。
 //   OFF: localStorage v292Dfix303Off='1'
 // =====================================================================
 (function(){
@@ -34,7 +34,7 @@
     return out;
   }
   /* ★★fix732(RULING85 §1-§10) — NORMAL_LOAD_HISTORICAL_MUTATION_CONTAINMENT
-     自動経路（タイマ / render フック / appendTurn）は
+     自動経路（タイマ / ターン確定）は
      **このセッション中に生成されたターンだけ**を対象にする。
      判定は turns.length の差分ではなく、唯一の新ターン生成口
      （index.html の S.turns.push(turn)）で登録された provenance を使う。
@@ -89,38 +89,30 @@
         var m2=after.match(/^[\s\n「」』『]*?([^\s\n、。！？!?「」]{1,8}?)(?:は|が)(?:(?!声|「|」)[\s\S]){0,42}?(?:(?:彼女|彼)の声|その声)(?:には|は|が)/);
         if(m2 && castHas(m2[1])) name=m2[1];
       }
-      if(name && name!==c.who){ c.who=name; changed++; }
+      if(name && name!==c.who && !window.__v292DfixSFL1?.protects(turn,ci,'fix303')){ c.who=name; changed++; }
     });
     return changed;
   }
-  function processTurn(t){ try{ if(!t||!Array.isArray(t._convSays)||off()) return 0; return correctConvSays(t._convSays, t.narrative, castNames(), t); }catch(e){ return 0; } }
-
-  function install(){
-    var UI=getUI();
-    if(!UI) return false;
-    if(UI.__v292Dfix303) return true;
-    try{ if(typeof UI.appendTurn==='function'){ var oa=UI.appendTurn.bind(UI); UI.appendTurn=function(turn,idx){ try{ if(_f732New(turn)) processTurn(turn); }catch(e){} return oa(turn,idx); };  /* ★fix732: renderAll は過去ターンにも appendTurn を呼ぶ */ } }catch(e){}
-    UI.__v292Dfix303=true;
-    /* ★★fix732(RULING85): 設置時の「既存ターン遡及補正」= NORMAL LOAD → HISTORICAL WRITE → save
-       の直接経路だったので撤去。同等の遡及補正は explicit __v292Dfix303api.retroAll() として保持する。 */
-    try{ console.log('[v292Dfix303] speaker back-ref corrector wired (b)'); }catch(e){}
-    return true;
+  function processTurn(t){
+    try { return !t || off() ? 0 : correctConvSays(t._convSays, t.narrative, castNames(), t); } catch (_) { return 0; }
   }
-  (function w(){ w._n=(w._n||0)+1; if(install()) return; if(w._n>120) return; setTimeout(w,500); })();
-
-  try{ setInterval(function(){
-    if(off()) return;
-    var s=getS(); if(!s||!Array.isArray(s.turns)) return;
-    var ch=0; for(var i=Math.max(0,s.turns.length-4);i<s.turns.length;i++){ if(_f732New(s.turns[i])) ch+=processTurn(s.turns[i]); }   /* ★fix732 */
-    if(ch>0){ try{ s.save&&(typeof s.saveC==='function'?s.saveC('fix303.w'):s.save()); }catch(e){} var UI=getUI(); try{ UI&&UI.renderAll&&UI.renderAll(); }catch(e){} try{ console.log('[v292Dfix303] corrected', ch, 'speaker(s) (poll)'); }catch(e){} }
-  }, 1500); }catch(e){}
-
-  /* ★fix732: 撤去した遡及補正を明示 API として保持（自動では絶対に呼ばれない）。 */
-  function retroAll(){
-    var s=getS(); if(!s||!Array.isArray(s.turns)) return { changed:0 };
-    var ch=0; s.turns.forEach(function(t){ ch+=processTurn(t); });
-    if(ch>0){ try{ s.save&&(typeof s.saveC==='function'?s.saveC('fix303.retroAll'):s.save()); }catch(e){} var U=getUI(); try{ U&&U.renderAll&&U.renderAll(); }catch(e){} }
-    return { changed:ch };
+  function review(all){
+    const s = getS(), rows = s?.turns;
+    let changed = 0, names;
+    if (off() || !Array.isArray(rows)) return {changed};
+    for (let i = all ? 0 : Math.max(0, rows.length-4); i < rows.length; i++) {
+      const t = rows[i];
+      if ((!all && !_f732New(t)) || !Array.isArray(t?._convSays) || !t._convSays.length) continue;
+      try { changed += correctConvSays(t._convSays, t.narrative, names ??= castNames(), t); } catch (_) {}
+    }
+    if (changed) {
+      try { if (s.save) s.saveC ? s.saveC(all?'fix303.retroAll':'fix303.w') : s.save(); } catch (_) {}
+      try { getUI()?.renderAll?.(); } catch (_) {}
+    }
+    return {changed};
   }
+  function retroAll(){ return review(true); }
+  try { setInterval(()=>review(false),1500); } catch (_) {}
+
   window.__v292Dfix303api={ correctConvSays:correctConvSays, processTurn:processTurn, castNames:castNames, retroAll:retroAll, isSessionNew:_f732New };
 })();

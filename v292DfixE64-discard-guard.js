@@ -338,7 +338,7 @@
   // #3247. Only synchronous candidate parsing may defer a write. No storage hooks.
   var activeParse=null;
   function stageWrite(k,ref){
-    if(!activeParse)return false;
+    if(!activeParse)return !!(window.__v292Dfix302api?.drafting&&ref===window.__v292Dfix77Store);
     return activeParse(k,ref);
   }
   function retryPair(owns){
@@ -491,7 +491,7 @@
         try{
           applyMem(x,base);
           keys.forEach(function(n){
-            if(!chosen.wrote[n] || x[n].j===base[n].ls)return;
+            if(x[n].j===base[n].ls||!(chosen.wrote[n]||n==='store'&&window.__v292Dfix302api?.rewind77))return;
             write(base[n].k,base[n].ls,x[n].j,function(){changed.push(n);});
           });
           if(chosen.wrote.quasi)quasiFlag(false);

@@ -322,7 +322,7 @@ await refuses('meta is not in the plain JSON.stringify form (other rows could ch
   A(JSON.parse(b.fr).ok === true && JSON.parse(b.live).code === 'live-row', 'previous behaviour harness ran: deleted story freed, live story refused (' + b.fr.slice(0, 60) + ')');
   A(same(a.pol, b.pol) && a.sv === b.sv && a.live === b.live && a.fr === b.fr && a.ops === b.ops, 'key off: deletePolicy, survey and freeOne answer exactly as the previous files');
   A(same(a.dump, b.dump), 'key off: the device ends in the same state as with the previous files');
-  A(a.pubKeys === b.pubKeys, 'key off: the existing public entries are the same set');
+  A(a.pubKeys.split(',').concat('qaFits').sort().join(',') === b.pubKeys, 'key off: the same public entries plus the bounded free-space probe');
   const X = boot(CUR, fixture(), {}), I = X.win.__v292Dfix562; A(I.deletePolicy({ key: 'chr6_slot_' + ID.a, intent: 'device-evict' }).allow === false && X.win.__v292Dfix569.tryDeleteExact({ key: 'chr6_slot_' + ID.a, intent: 'device-evict' }).ok !== true && X.S.data.has('chr6_slot_' + ID.a), 'key off: the new intent is always refused'); }
 
 console.log(fail ? ('FAILED ' + fail) : 'OK evict1'); process.exit(fail ? 1 : 0);

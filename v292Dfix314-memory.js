@@ -53,7 +53,21 @@
   function readContext(){
     var out={summary:'', wi:[], events:[], states:[]};
     try{ var lm=window.__longmem; if(lm){
-      try{ out.summary = lm.getSummary()||''; }catch(e){}
+      try{
+        const me=window.__v292Dfix893?.serverMe?.(), cloud=window.__v292Dfix697, proof=window.__v292DfixMEM2;
+        if(['beta','paid','owner'].includes(me?.entitlement) && me.status==='active' && cloud?.cloudMemory && cloud.observeAuto() &&
+           window.__chr6Key()===window.__chronicleDocumentStoryKey && proof?.proofOn()){
+          out.summary=lm.getSummary()||'';
+          if(!out.summary){
+            const lb=lm.raw.loadLastBuild(), turns=getS()?.turns;
+            if(Array.isArray(turns) && !cloud.qaUnsettled()){
+              if(lb===-1 && proof.current(true)) out.hint='物語が進むと、自動であらすじが作られます。';
+              else if(Number.isSafeInteger(lb) && lb>=0 && lb<turns.length-1 && !lm.recent() && proof.current())
+                out.hint='第'+(lb+1)+'ターンまで記録済み。次の更新を待っています。';
+            }
+          }
+        }
+      }catch(e){}
       try{ out.wi = lm.getWorldInfoFor('', 12)||[]; }catch(e){}
       try{ out.events = lm.getKeyEvents(12)||[]; }catch(e){}
     }}catch(e){}
@@ -94,7 +108,7 @@
     var c=readContext();
     var h=[];
     h.push('<div class="v314-sub">あらすじ（自動要約）</div>');
-    h.push(c.summary ? '<div class="v314-ctx">'+esc(c.summary)+'</div>' : '<div class="v314-empty">（まだ生成されていません。数ターン進むと作られます）</div>');
+    h.push(c.summary ? '<div class="v314-ctx">'+esc(c.summary)+'</div>' : '<div class="v314-empty">' + esc(c.hint||'今はあらすじを確認できません。') + '</div>');
     h.push('<div class="v314-sub">登場人物・場所・物</div>');
     if(c.wi.length) c.wi.forEach(function(w){ h.push('<div class="v314-li">・'+esc(w.name)+'（'+esc(w.type)+'）：'+esc(w.desc)+'</div>'); });
     else h.push('<div class="v314-empty">（なし）</div>');

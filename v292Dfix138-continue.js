@@ -84,10 +84,10 @@
     if (!st || !st.turns || !st.turns.length) return null;
     var summary = '', worldinfo = [], events = [];
     try {
-      if (window.__longmem){
-        summary = window.__longmem.getSummary() || '';
-        worldinfo = window.__longmem.getWorldInfoFor('') || [];
-        events = window.__longmem.getKeyEvents() || [];
+      const m=window.__longmem
+      if(m?.forNarration)({summary,world:worldinfo,events}=m.forNarration(''))
+      else if(m&&!window.__v292Dfix697?.checkChanges){
+        summary=m.getSummary()||'';worldinfo=m.getWorldInfoFor('')||[];events=m.getKeyEvents()||[]
       }
     } catch(e){}
     var n = Math.min(3, st.turns.length);

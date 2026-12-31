@@ -55,22 +55,31 @@
       d.setAttribute('style', 'position:fixed;left:0;right:0;top:0;z-index:99998;'
         + (kind === 'stop' ? 'background:#4a2323;color:#ffe3e3;' : 'background:#2b3a4a;color:#e3efff;')
         + 'font-size:13px;line-height:1.6;padding:10px 12px;text-align:center;font-family:system-ui,sans-serif;');
-      var t = document.createElement('span'); t.textContent = (kind === 'stop') ? COPY_STOP : COPY_WAIT; d.appendChild(t);
+      var viaHome=kind==='stop'&&['EDIT_HOLD','EDIT_REOPEN','EDIT_STALE'].includes(stopErr())&&localStorage.getItem('v292DfixS1BOff')!=='1';
+      var fresh=!viaHome&&kind==='stop'&&new URLSearchParams(location.search).get('new')==='1'&&localStorage.getItem('v292DfixS1BOff')!=='1';
+      var t=document.createElement('span');
+      t.textContent=fresh?'保存の準備ができないため、送信を止めています。ホームで物語を開き直してください。':kind==='stop'?(viaHome?'送信を止めています。同期状態を確認するには、ホームからこの物語を開き直してください。':COPY_STOP):COPY_WAIT;
+      d.appendChild(t);
+      if(fresh){var style=document.createElement('style');style.textContent='#v292Dfix840-notice{display:none!important}';d.appendChild(style);}
       if (kind === 'stop'){
         var b = document.createElement('button');
         b.textContent = '再読み込み';
         b.setAttribute('style', 'margin-left:10px;padding:3px 12px;border-radius:6px;border:1px solid #ffb3b3;background:#6a2e2e;color:#fff;cursor:pointer;');
         b.onclick = function(){ try { location.reload(); } catch(e){} };
-        d.appendChild(b);
+        if(!fresh&&!viaHome)d.appendChild(b);
         /* ■S1B（2026-10-11, GPT #125-DA FIX892_HOME_ESCAPE, kill: v292DfixS1BOff='1'）: 遮断中でもホームへ離れられる口。
            離脱だけ（保存しない・保存拒否を解除しない・競合を解決しない・端末内のデータを消さない）。 */
         if (localStorage.getItem('v292DfixS1BOff') !== '1'){
           var h = document.createElement('button');
           h.id = 'v292Dfix892-home';
-          h.textContent = 'ホームへ戻る（この端末の内容は残ります）';
+          h.textContent = fresh?'ホームへ戻る':'ホームへ戻る（この端末の内容は残ります）';
           h.setAttribute('style', 'margin-left:8px;padding:3px 12px;border-radius:6px;border:1px solid #ffb3b3;background:transparent;color:#fff;cursor:pointer;');
           h.onclick = function(){ try { location.href = 'home.html'; } catch(e){} };
           d.appendChild(h);
+          if(fresh){
+            var more=document.createElement('details'), label=document.createElement('summary');
+            label.textContent='その他の操作'; more.appendChild(label); more.appendChild(b); d.appendChild(more);
+          }
         }
       }
       (document.body || document.documentElement).appendChild(d);

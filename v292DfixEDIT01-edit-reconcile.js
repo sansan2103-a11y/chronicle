@@ -514,7 +514,7 @@
         ST.saves++; if (planChanged) ST.planEdits++;
         UI.closeEdit();
         clearStream();      /* fix317:100 と同じ。renderAll の hook → fix66 repair() が turns から作り直す（_convSays 無しの古いターンも本文どおりになる） */
-        UI.renderAll(); UI.renderBranches(S.scene && S.scene.branches);
+        UI.renderAll(); UI.renderBranches(S.scene && S.scene.branches); UI.pendingEdit();
         if (res.skipped) {
           try { UI.setStatus(SKIP_MSG); } catch (e) {}
         } else {

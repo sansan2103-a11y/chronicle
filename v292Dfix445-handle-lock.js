@@ -241,6 +241,7 @@
   //   LSキー = 'chr6_v292Dfix136_wi'（fix246 がスロット接尾辞へリダイレクト）
   //   ⚠ __longmem.raw.loadWorldInfo() は【呼ばない】(b1で自分がシムするため再帰する)
   function rawWiChars(){
+    if(G.__v292Dfix697?.checkChanges)return G.__longmem?.characterNames?.()||[]
     try {
       var arr = JSON.parse(ls('chr6_v292Dfix136_wi') || '[]') || [];
       var out = [];
@@ -656,13 +657,11 @@
       if (off() || offLabel() || typeof document === 'undefined') return;
       var els = document.querySelectorAll('.v292-dlg-card .dlg-name');
       if (!els || !els.length) return;
-      var src = collectSources(getS(), loadRoster(), rawWiChars());
-      var map = buildCanonMap(src.cast, src.nonCast);
-      var n = 0;
+      const resolve=resolver();var n=0;
       for (var i = 0; i < els.length; i++){
         var cur = trim(els[i].textContent);
         if (!cur) continue;
-        var canon = map[cur];
+        var canon = resolve(cur);
         if (canon && canon !== cur){ els[i].textContent = canon; n++; }
       }
       if (n){
@@ -716,21 +715,27 @@
    *   ラベルだけが「杏子」→「氷川 杏子」に直り、キー側は「杏子」のままで照合が外れ、
    *   孤児判定が消す → repair が「杏子」で足し直す、の追加/削除ループ（＝残っていた点滅）に
    *   なっていた（実測: 15秒で RM[氷川 杏子]×12 / ADD[杏子]×12）。
-   *   本関数を全員が使う「唯一の正名解決」にする。1秒キャッシュ（毎レンダー呼ばれるため）。 */
-  var _cl457 = { at: 0, sig: '', map: null };
-  function canonLive(name){
-    var n = trim(name);
-    if (!n) return '';
-    try {
-      if (off()) return n;
-      var now = (typeof Date !== 'undefined') ? Date.now() : 0;
-      if (!_cl457.map || (now - _cl457.at) > 1000){
-        _cl457.at = now;
-        var src = collectSources(getS(), loadRoster(), rawWiChars());
-        _cl457.map = buildCanonMap(src.cast, src.nonCast) || {};
+   *   本関数を全員が使う「唯一の正名解決」にする。同じ描画処理の中だけ共有する。 */
+  function resolver(){
+    const st=getS(),cast=new Set(castNamesOf(st))
+    let map
+    return n=>{
+      // collectSources never places an exact cast member or a discarded handle in the mapping.
+      if(!n||cast.has(n)||badHandle(n))return n
+      if(!map){
+        const src=collectSources(st,loadRoster(),rawWiChars())
+        map=buildCanonMap(src.cast,src.nonCast)||{}
       }
-      return _cl457.map[n] || n;
-    } catch(e){ return n; }
+      return map[n]||n
+    }
+  }
+  function canonLive(name){
+    const n=trim(name)
+    try{
+      if(!n||off())return n
+      const scope=G.__v292DfixMEM2?.frame
+      return (scope?(scope.resolve??=resolver()):resolver())(n)
+    }catch{return n}
   }
 
   G.__v292Dfix445 = {

@@ -93,25 +93,16 @@
     console.log('[v292Dfix53] readability v2 CSS injected');
   }
   
-  // Scrub inline color:#000 / rgb(0,0,0) styles
-  function scrubInlineBlack() {
-    const all = document.querySelectorAll('[style]');
-    let scrubbed = 0;
-    all.forEach(el => {
-      const inline = el.style;
-      if (inline.color) {
-        const c = inline.color.toLowerCase().replace(/\s/g,'');
-        if (c === '#000' || c === '#000000' || c === 'rgb(0,0,0)' || c === 'black') {
-          el.style.color = '#ececf4';
-          scrubbed++;
-        }
-      }
-    });
-    if (scrubbed > 0) {
-      console.log('[v292Dfix53] scrubbed', scrubbed, 'inline black colors');
-    }
+  // 初期表示では全体、それ以降は追加領域と style 変更だけを確認する。
+  function adjust(el) {
+    const style = el.style;
+    if (style && style.color && /^(?:#000|#000000|rgb\(0,0,0\)|black)$/.test(style.color.toLowerCase().replace(/\s/g, ''))) style.color = '#ececf4';
   }
-  
+  function scrubInlineBlack(root = document) {
+    if (root.nodeType === 1) adjust(root);
+    root.querySelectorAll('[style]').forEach(adjust);
+  }
+
   injectCSS();
   scrubInlineBlack();
   
@@ -128,16 +119,15 @@
   
   // MutationObserver for dynamic elements
   if (typeof MutationObserver !== 'undefined') {
-    const obs = new MutationObserver((mutations) => {
-      let needsScrub = false;
-      mutations.forEach(m => {
-        if (m.type === 'childList' && m.addedNodes.length > 0) needsScrub = true;
-        if (m.type === 'attributes' && m.attributeName === 'style') needsScrub = true;
-      });
-      if (needsScrub) {
-        scrubInlineBlack();
-        if (!document.getElementById(STYLE_ID)) injectCSS();
+    const obs = new MutationObserver(changes => {
+      for (const change of changes) {
+        if (change.type === 'attributes') {
+          if (change.target.isConnected) adjust(change.target);
+        } else for (const node of change.addedNodes) {
+          if (node.nodeType === 1 && node.isConnected) scrubInlineBlack(node);
+        }
       }
+      if (!document.getElementById(STYLE_ID)) injectCSS();
     });
     obs.observe(document.body, {
       childList: true,

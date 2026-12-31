@@ -214,31 +214,44 @@
 
     var body;
     /* ★fix871: origin は opts.origin（fix820.toInstantiationInput().provenance）からのみ受け取る。 */
-    try { body = project(o.scenario, o.runtime, o.origin); }
+    try {
+      if(o.blank===true&&!o.scenario){
+        body={turns:[]}
+        const cfg=window.__chronicleHome.newStoryRuntime()
+        if(cfg)body.cfg=cfg
+      }else{
+        body=project(o.scenario, o.runtime, o.origin)
+        if(o.stage&&body.origin)body.origin.synced=1
+        if(o.stage&&!body.cfg)body.cfg={}
+      }
+    }
     catch(e){ return { ok: false, code: 'PROJECT_ERROR', message: e && e.message }; }
 
     var id = allocateId();
     if (!id) return { ok: false, code: 'ID_COLLISION_EXHAUSTED' };
 
     /* --- snapshot（rollback 用の生バイト。null は「キーが無かった」を意味する） --- */
-    var snapMeta = lsg(META_KEY);
-    var snapActive = lsg(ACTIVE_KEY);
-    var wroteBody = false;
-    var stage = 'begin';
-
-    function restore(key, snap){
-      if (snap == null) return lsr(key);
-      return lss(key, snap);
+    let snapMeta,snapActive,meta,stage
+    try{
+      snapMeta=localStorage.getItem(META_KEY);snapActive=localStorage.getItem(ACTIVE_KEY)
+      meta=snapMeta===null?[]:JSON.parse(snapMeta)
+      if(!Array.isArray(meta)||meta.some(x=>x?.id===id)||localStorage.getItem(BODY_PREFIX+id)!==null)throw Error()
+    }catch(_){return {ok:false,code:'LIST_UNAVAILABLE'}}
+    const changed=[]
+    function write(key,prior,next){
+      try{
+        if(localStorage.getItem(key)!==prior||!lss(key,next))return false
+        changed.push([key,prior,next])
+        return localStorage.getItem(key)===next
+      }catch(_){return false}
     }
-    function rollback(failedAt){
-      var ok1 = wroteBody ? lsr(BODY_PREFIX + id) : true;
-      var ok2 = restore(META_KEY, snapMeta);
-      var ok3 = restore(ACTIVE_KEY, snapActive);
-      if (ok1 && ok2 && ok3) return { ok: false, code: failedAt, rolledBack: true };
-      /* ★rollback 失敗は silent continuation 禁止 = HARD STOP */
-      try { console.error(TAG, 'ROLLBACK FAILED', { failedAt: failedAt, body: ok1, meta: ok2, active: ok3, id: id }); } catch(e){}
-      return { ok: false, code: 'ROLLBACK_FAILED', hard: true, failedAt: failedAt,
-               detail: { body: ok1, meta: ok2, active: ok3, id: id } };
+    function rollback(code){
+      try{
+        for(const [key,prior,next] of changed.reverse()){
+          if(localStorage.getItem(key)!==next || !(prior===null?lsr(key):lss(key,prior)) || localStorage.getItem(key)!==prior)throw Error()
+        }
+        return {ok:false,code,rolledBack:true}
+      }catch(_){return {ok:false,code:'ROLLBACK_FAILED',hard:true,failedAt:code}}
     }
 
     /* 1) body */
@@ -246,22 +259,23 @@
     var bodyStr;
     try { if (window.__v292Dbav2 && window.__v292Dbav2.stampNew) body = window.__v292Dbav2.stampNew(body, id); } catch(eB){}   /* ★BAV2: beta starts on Asset v2 (schema 2) */
     try { bodyStr = JSON.stringify(body); } catch(e){ return { ok: false, code: 'SERIALIZE_ERROR' }; }
-    if (!lss(BODY_PREFIX + id, bodyStr)) return rollback(stage);
-    wroteBody = true;
+    if (!write(BODY_PREFIX+id,null,bodyStr)) return rollback(stage);
 
     /* 2) meta */
     stage = 'META_WRITE_FAILED';
-    var meta = readMeta();
     var now = new Date().toISOString();
     meta.push({ id: id, name: title, key: BODY_PREFIX + id,
                 updatedAt: null, createdAt: now, lastOpenedAt: now });
     var metaStr;
     try { metaStr = JSON.stringify(meta); } catch(e){ return rollback('META_SERIALIZE_FAILED'); }
-    if (!lss(META_KEY, metaStr)) return rollback(stage);
+    if (!write(META_KEY,snapMeta,metaStr)) return rollback(stage);
 
     /* 3) active_slot */
     stage = 'ACTIVE_WRITE_FAILED';
-    if (!lss(ACTIVE_KEY, JSON.stringify(id))) return rollback(stage);
+    if (!write(ACTIVE_KEY,snapActive,JSON.stringify(id))) return rollback(stage)
+    try{
+      if(changed.some(([k,,v])=>localStorage.getItem(k)!==v)||o.stage&&!o.stage(id))return rollback('OPEN_NOT_READY')
+    }catch(_){return rollback('OPEN_NOT_READY')}
 
     /* 4) COMMIT（navigation は caller。navigation 失敗でも Story は消さない） */
     try { console.log(TAG, 'LOCAL_STORY_CREATION_COMMITTED', id); } catch(e){}

@@ -44,11 +44,11 @@
     var it = ITEMS[name], off = lsGet(it.off); if (off === undefined) return { on: false, why: 'storage-unreadable' }; if (off === '1') return { on: false, why: 'item-off' };
     if (it.gate && lsGet(it.gate) !== '1') return { on: false, why: 'not-default-yet' };
     var o = ownerOf(); if (o.on) return o;
-    if (it.all === true && memberOf()) return { on: true, why: 'member' };   /* ★ALLON core: all の項目はログイン中のアカウント（owner・beta）なら ON（OWNERON1.member）。未ログインは OFF のまま */
+    if (it.all === true && memberOf(name)) return { on: true, why: 'member' };   /* ★ALLON core: all の項目はログイン中のアカウント（owner・beta）なら ON（OWNERON1.member）。未ログインは OFF のまま */
     if (allOn()) return { on: true, why: 'all-flag' };   /* ★r3: 全員の旗（管理者画面の acct1all。Worker に鍵が足されるまでは来ない＝OFF のまま） */
     return o;
   }
-  function memberOf() { try { var O = root.__v292DfixOWNERON1; return !!(O && typeof O.member === 'function' && O.member().on === true); } catch (e) { return false; } }   /* ★ALLON core */
+  function memberOf(name) { try { var O = root.__v292DfixOWNERON1; return !!(O && typeof O.member === 'function' && O.member(name).on === true); } catch (e) { return false; } }   /* ★ALLON core */
   function allOn() { try { var A = root.__v292DfixADMF1; return !!(A && typeof A.gate === 'function' && A.gate('acct1all', false) === true); } catch (e) { return false; } }
   function want(name) { var j = judge(name); ST.evals++; if (j.on) ST.yes++; var w = String(name) + ':' + j.why; ST.why[w] = (ST.why[w] || 0) + 1; return j.on === true; }
   function status() { var o = ownerOf(), it = {}; for (var n in ITEMS) if (Object.prototype.hasOwnProperty.call(ITEMS, n)) it[n] = judge(n); return { ver: VER, killed: lsGet(KILL) === '1', owner: o, items: it, evals: ST.evals, yes: ST.yes, why: JSON.parse(JSON.stringify(ST.why)) }; }

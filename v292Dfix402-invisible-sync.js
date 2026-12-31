@@ -293,67 +293,9 @@
     _f828ReconcileAt = now;
     try { X.reconcileNow(String(why || 'fix828')); return true; } catch(e){ return false; }
   }
-  function identityArgs828(){
-    var h = authHeaders(), ns = null;
-    try { var L = f590(); if (L && typeof L.knownNsRaw === 'function') ns = L.knownNsRaw(); } catch(e){}
-    return { ns: ns, identity: (h['x-google-id'] || h['x-chronicle-pass'] || null),
-             identityKind: (h['x-google-id'] ? 'google' : 'pass') };
-  }
-  /* ★R2A: **fetch より前に** 意図を durable 記録する。返り値:
-       null                      … 台帳が無い / fix590 が off → 従来どおり送ってよい（fail-open）
-       { blocked:true, code }    … 送ってはいけない（gate / pending / 不変条件違反 / 記録できない）
-       { blocked:false, commitOpId } … 送ってよい */
-  function notePutFirst(op, pkg, base){
-    if (f828off()) return Promise.resolve(null);                 /* この bundle の kill → 従来挙動 */
-    var L = f590();
-    /* ★★fix828(GPT 裁定 62 b): 「明示的に OFF」と「壊れている」を分ける。
-       ・fix590 が **明示 OFF** → 台帳が無い前提の従来挙動（legacy fail-open）
-       ・module 不在 / API 欠落 / notePut throw / hash 失敗 / 永続化不能
-         → **FAIL_CLOSED（put 0）**。「壊れたので OFF 相当として送る」は禁止。 */
-    try { if (L && typeof L.isOff === 'function' && L.isOff()) return Promise.resolve(null); } catch(e){}
-    if (!L) return Promise.resolve({ blocked: true, code: 'ledger-absent' });
-    if (typeof L.notePut !== 'function') return Promise.resolve({ blocked: true, code: 'ledger-api-missing' });
-    var ia = identityArgs828(), opId = null;
-    try { if (typeof L.newCommitOpId === 'function') opId = L.newCommitOpId(); } catch(e){}
-    var args = { pkg: pkg, baseRev: (base == null ? null : base), op: op, pkgTs: pkg && pkg.updatedAt,
-                 ns: ia.ns, identity: ia.identity, identityKind: ia.identityKind, source: 'fix402' };
-    if (opId) args.commitOpId = opId;
-    /* ★同期 throw もここで捕まえる。捕まえないと flush が reject して
-       pushing が true のまま残り、以後の送信が永久に止まる。 */
-    var p;
-    try { p = L.notePut(args); }
-    catch(e){ return Promise.resolve({ blocked: true, code: 'note-threw' }); }
-    return Promise.resolve(p).then(function(pr){
-      if (!pr) return { blocked: true, code: 'no-result' };
-      if (pr.blocked) return { blocked: true, code: pr.code || 'blocked' };
-      if (pr.ok === false){
-        /* fix590 自体が off なら台帳が無いのと同じ＝従来どおり送る。それ以外は送らない
-           （intent を残せないまま送ると、まさに今回の事故形状を再現する）。 */
-        if (pr.code === 'off') return null;
-        return { blocked: true, code: pr.code || 'note-failed' };
-      }
-      if (pr.persisted === false) return { blocked: true, code: 'intent-not-persisted' };
-      return { blocked: false, commitOpId: pr.commitOpId || opId || null };
-    }, function(){ return { blocked: true, code: 'note-threw' }; });
-  }
-  /* ★R2A: 応答を台帳へ返す。fork のときは fix590 側で gate が開く（R1）。 */
-  function noteResult828(o){
-    if (f828off()) return null;
-    var L = f590();
-    if (!L || typeof L.noteResult !== 'function') return null;
-    try { return L.noteResult(o); } catch(e){ return null; }
-  }
 
   // ---- 収集(fix399と同じ規約・軽量ls onlyのみ) ----
   function activeSlot(){ try { return JSON.parse(lsGet('chr6_active_slot') || '"chr6"'); } catch(e){ return 'chr6'; } }
-  function activeSlotTurns(){
-    try { var slot = activeSlot(); var raw = lsGet(slot === 'chr6' ? 'chr6' : ('chr6_slot_' + slot)); if (!raw) return 0; var d = JSON.parse(raw); return (d && Array.isArray(d.turns)) ? d.turns.length : 0; } catch(e){ return 0; }
-  }
-  function isGlobalKey(k){
-    return /^v292avrec_/.test(k) || /^v292appr_/.test(k)
-        || k === 'chr6_slots_meta' || k === 'chr6_active_slot' || k === 'chr6_epoch'
-        || /genderMap_"?default"?$/.test(k);
-  }
   /* ★fix588(GPT裁定D): 墓標が立ったスロットの**本体・サイドストアは送らない**。
      meta の中の墓標そのものは送る（削除を伝えるため）。
      「pull barrier と Worker v24 があるから送ってよい」ではない——最終防御は、
@@ -425,7 +367,6 @@
        longmem fix135/136/137 ・ Quasi(277) ・ snap/snapd(564) ・ LinRev(924) ・ 307Last ・ 640Evid ・ genderMap(54) ・ dlg(104)
      既定 ON。kill = v292DpafOff='1'。3 か所（home / fix402 / fix399）へ同じ正規表現を局所実装する（fix821 と同じ流儀）。 */
   var F_PAF_DENY = /^(chr6_v292Dfix13[567]_|v292Dfix277Quasi_slot_|chr6_snapd?_|v292Dfix924LinRev_slot_|v292Dfix307Last_slot_|v292Dfix640Evid_slot_|chr6_v292Dfix54_genderMap_|chr6_v292Dfix104_dlg_slot_|v292DfixMEM4|v292DfixMEMTally)/;   /* ★MEM4 */
-  function pafOn(){ try { return localStorage.getItem('v292DpafOff') !== '1'; } catch(e){ return true; } }
 
   /* ★★PCP V2（PACKAGE_PRECANONICAL_PUBLISH、GPT #108/#111/#112、T1）: UNCOMMITTED_CANONICAL_BODY MUST NOT ENTER PACKAGE。
      package を公開できる全入口（fix402 auto put / fix399 手動 put / home forceput）で同じ predicate を使う（局所実装 ×3）。
@@ -512,10 +453,6 @@
     }
     return step();
   }
-  /* ★PCP V2.3（GPT #118 A-2）: snapshot 時点の marker（state / gen / lastConfirmed rev+fp / inFlight）を控え、
-     送る直前に同期で比べる。別 document の save / CAS が snapshot 後に入っていれば SNAPSHOT_STALE。読むだけ。 */
-  function pcpSnapOf(ids){ var o = {}; for (var i = 0; i < (ids || []).length; i++){ var id = String(ids[i] == null ? '' : ids[i]); if (!id || id === 'chr6') continue; var m = pcpMarker(id); o[id] = m ? [String(m.state || ''), +m.localGeneration || 0, (m.lastConfirmed && m.lastConfirmed.serverRev != null) ? +m.lastConfirmed.serverRev : null, (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, !!m.inFlightSave] : null; } return o; }
-  function pcpSnapDrift(snap){ try { for (var id in snap){ if (!Object.prototype.hasOwnProperty.call(snap, id)) continue; var m = pcpMarker(id); var now = m ? [String(m.state || ''), +m.localGeneration || 0, (m.lastConfirmed && m.lastConfirmed.serverRev != null) ? +m.lastConfirmed.serverRev : null, (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, !!m.inFlightSave] : null; if (JSON.stringify(now) !== JSON.stringify(snap[id])) return { id: id, reason: 'SNAPSHOT_STALE', was: snap[id], now: now }; } } catch(e){} return null; }
   var PCP_WAIT_MS = 3000;
   var pcpStats = { gates: 0, holds: 0, passes: 0, noApi: 0, lastHold: null, lastPass: null, holdSince: 0 };
   var pcpBypass = false;
@@ -538,7 +475,6 @@
     } catch(e){}
     return out;
   }
-  function f821HasBody(id){ try { return lsGet('chr6_slot_' + id) != null; } catch(e){ return false; } }
   /* 「全 Story」を要求されたときの membership source */
   function f821PackageSlotIds(dead, norm){
     var all = f821BodyBackedIds(), out = [];
@@ -549,88 +485,6 @@
     }
     if (out.indexOf('chr6') < 0) out.push('chr6');
     return out;
-  }
-  /* caller が特定 Story を要求したときは scope を広げない。body が無ければ対象 0 */
-  function f821Eligible(requested){
-    var out = [];
-    for (var i = 0; i < requested.length; i++){
-      var id = String(requested[i] == null ? '' : requested[i]);
-      if (!id) continue;
-      if (id === 'chr6'){ if (out.indexOf('chr6') < 0) out.push('chr6'); continue; }
-      if (f821HasBody(id) && out.indexOf(id) < 0) out.push(id);
-    }
-    return out;
-  }
-  /* 境界一致: id の直前・直後が英数字なら別 id の一部とみなす（文字列端は境界） */
-  function f821KeyBelongs(k, id){
-    var at = 0;
-    for (;;){
-      var p = k.indexOf(id, at); if (p < 0) return false;
-      var a = (p === 0) ? '' : k.charAt(p - 1), b = k.charAt(p + id.length);
-      if (!/[A-Za-z0-9]/.test(a) && !/[A-Za-z0-9]/.test(b)) return true;
-      at = p + 1;
-    }
-  }
-  function f821SlotKeyMatch(k, id){
-    if (id === 'chr6') return (k === 'chr6' || /_slot_chr6$|genderMap_"?chr6"?$/.test(k));
-    return !!(id && f821KeyBelongs(k, id));
-  }
-  // ★fix402c: slotId(単体) → slotIds(配列)。判定式は現行と同一のものをスロット毎に評価。
-  function collectLS(slotIds){
-    if (!Array.isArray(slotIds)) slotIds = (slotIds == null) ? [] : [slotIds];
-    var out = {}, dead = tombstonedIds();
-    var use821 = f821On();                                   /* ★fix821 */
-    if (use821) slotIds = f821Eligible(slotIds);             /* caller scope は広げない */
-    for (var i = 0; i < localStorage.length; i++){
-      var k = localStorage.key(i);
-      if (!k) continue;
-      if (/^__gen_/.test(k)) continue;
-      if (/^chr6_bk_/.test(k)) continue;
-      if (/^v292Dfix399_/.test(k)) continue;
-      if (/^v292Dfix402_/.test(k)) continue;
-      if (/^v292Dfix945_rescue_/.test(k)) continue;           /* ★RESCUE1: 保存されなかったターンの控えは端末だけ（クラウドへ運ばない） */
-      if (use821 && F821_DENY.test(k)) continue;              /* ★fix821③ */
-      if (pafOn() && F_PAF_DENY.test(k)) continue;            /* ★PAF: local-derived family は運ばない */
-      /* ★fix588: package を組み立てる最後の関門でも、墓標スロットの実体を落とす
-         （slotIdの列挙側だけの除外に頼らない＝GPT指定の二重の防壁） */
-      if (isDeadSlotKey(k, dead)) continue;
-      var isSlot = false;
-      for (var j = 0; j < slotIds.length; j++){
-        var slotId = slotIds[j];
-        if (slotId && slotId !== 'chr6' && (use821 ? f821KeyBelongs(k, slotId) : k.indexOf(slotId) >= 0)) { isSlot = true; break; }
-        if (slotId === 'chr6' && (k === 'chr6' || /_slot_chr6$|genderMap_"?chr6"?$/.test(k))) { isSlot = true; break; }
-      }
-      if (isSlot || isGlobalKey(k)) out[k] = localStorage.getItem(k);
-    }
-    return out;
-  }
-  function collectLight(ts){
-    var slot = activeSlot();
-    // ★fix402c: 既定は全スロット収集。OFF(402cOff)時のみ従来どおりアクティブのみ=完全互換。
-    var cOff = (lsGet('v292Dfix402cOff') === '1');
-    /* ★fix821: 「全 Story」の membership source を meta ではなく body-backed へ。
-       cOff（アクティブ 1 本だけ）の caller scope は従来どおり維持する。 */
-    var slotIds = cOff ? [slot] : (f821On() ? f821PackageSlotIds(tombstonedIds(), null) : allSlotIds());
-    var pkg = { schema: SCHEMA, updatedAt: ts || Date.now(), device: (navigator.userAgent||'').slice(0,60), activeSlot: slot, ls: collectLS(slotIds) };
-    if (!cOff) pkg.full = true;   // ★fix402c堅牢化: 全スロット収集の印(削除伝播はfull:true時のみ発動)
-    return pkg;
-  }
-  // ★fix402c堅牢化/★fix402d: pkg.ls内の全スロット合計turnsとparse失敗の有無を返す
-  function pkgTurnsInfo(pkg){
-    var total = 0, parseFail = false;
-    try {
-      var ls = (pkg && pkg.ls) || {};
-      for (var k in ls){ if (!ls.hasOwnProperty(k)) continue;
-        if (k === 'chr6' || /^chr6_slot_/.test(k)){
-          var raw = ls[k];
-          if (typeof raw === 'string' && raw){
-            try { var d = JSON.parse(raw); total += (d && Array.isArray(d.turns)) ? d.turns.length : 0; }
-            catch(e){ parseFail = true; }
-          }
-        }
-      }
-    } catch(e){}
-    return { total: total, parseFail: parseFail };
   }
 
   // ---- fix399の自動系を停止(confirm bootPull/自動pushの二重走行防止) ----
@@ -727,152 +581,7 @@
     try { console.log(TAG, 'iso2: package 送信を保留（' + why + '・' + (where || '') + '）: 送る中身の持ち主と送信先のアカウントを確かめられないため送りません（データは変更しません）'); } catch(e){}
     return why;
   }
-  function flush(why){
-    if (restoreHold()) return Promise.resolve('restore-hold');   /* ★fix721.1 */
-    if (!on() || !isLoggedIn() || pushing) return Promise.resolve('skip');
-    /* ★★fix828 R1: gate / 未解決 pending がある間は **自動 package put を 1 本も出さない**。
-       dirty も dirtySince も pushedTs も触らない（ローカル保存は従来どおり続く）。
-       ここが RECONCILE_BEFORE_ANY_AUTO_PACKAGE_PUT を **時間ではなく構造で**保証する。 */
-    var hold828 = autoPutHold();
-    if (hold828){
-      if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
-      askReconcile('fix828:' + hold828);
-      try { console.log(TAG, 'auto put を保留（' + hold828 + '・' + (why || '') + '）: 決着まで送りません'); } catch(e){}
-      return Promise.resolve('hold-' + hold828);
-    }
-    var bbh0 = bbhHold(null, 'flush:pre:' + (why || ''));   /* ★BBH (1) 組み立て前 */
-    if (bbh0) return Promise.resolve('hold-bbh:' + bbh0);
-    var iso0 = iso2Hold('flush:pre:' + (why || ''), { op: 'put' });   /* ★iso2 (1) 組み立て前（アカウントの整合） */
-    if (iso0){ if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } return Promise.resolve('hold-iso2:' + iso0); }
-    if (pcpOn() && !pcpBypass){
-      pcpStats.gates++;
-      var ids402 = []; try { ids402 = f821On() ? f821PackageSlotIds(tombstonedIds(), null) : allSlotIds(); } catch(e){ ids402 = []; }
-      var seqAtGate = mutationSeq;                       /* ★PCP V2.1（GPT #113）: predicate の非同期区間に save が入ったら pass を無効にする */
-      return pcpPredicate(ids402).then(function(blk){
-        if (blk && blk.reason === 'NO_API'){ pcpStats.noApi++; blk = null; }      /* fix697 が無いページは従来どおり（index では必ず在る） */
-        if (!blk && mutationSeq !== seqAtGate){ blk = { id: 'current', reason: 'SAVE_DURING_GATE', seq: [seqAtGate, mutationSeq] }; pcpStats.raceHolds = (pcpStats.raceHolds || 0) + 1; }
-        if (blk){
-          pcpStats.holds++; pcpStats.lastHold = { at: Date.now(), why: why || '', blk: blk }; if (!pcpStats.holdSince) pcpStats.holdSince = Date.now();
-          if (pushTimer) clearTimeout(pushTimer);
-          pushTimer = setTimeout(function(){ flush('pcp-wait'); }, PCP_WAIT_MS);
-          try { if (pcpStats.holds % 20 === 1) console.log(TAG, 'PCP: auto put を保留（' + blk.reason + ' ' + blk.id + '・' + (why || '') + '）: canonical 着地まで送りません'); } catch(e){}
-          return 'pcp-hold:' + blk.reason;
-        }
-        pcpStats.passes++; pcpStats.lastPass = { at: Date.now(), why: why || '', heldMs: pcpStats.holdSince ? (Date.now() - pcpStats.holdSince) : 0 }; pcpStats.holdSince = 0;
-        pcpBypass = true;
-        try { return flush(why); } finally { pcpBypass = false; }
-      });
-    }
-    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
-    var f402dOn = (lsGet('v292Dfix402dOff') !== '1');
-    var sentSeq = mutationSeq;                       // ★fix402d: pkg構築"前"にseqを記録(飛行中の新規保存検出用)
-    var pkg = collectLight(Date.now());
-    var _snapIds = []; try { _snapIds = f821On() ? f821PackageSlotIds(tombstonedIds(), null) : allSlotIds(); } catch(e){ _snapIds = []; }
-    var _snap402 = pcpOn() ? pcpSnapOf(_snapIds) : null;   /* ★PCP V2.3: snapshot 時点の marker */
-    // ★fix402c堅牢化: 空ガード刷新。収集済みpkgの全スロット合計turns===0 && baseRev>0 でskip
-    //   (parse不能スロットありなら従来のactiveSlotTurnsガードにフォールバック)
-    var ti = pkgTurnsInfo(pkg);
-    var emptyGuard = ti.parseFail ? (activeSlotTurns() === 0 && baseRev() > 0) : (ti.total === 0 && baseRev() > 0);
-    if (emptyGuard) {
-      dirtySince = 0;
-      // ★fix402e A-5: 空ガードでもpushedTsを進め、isDirty()が永続trueにならないようにする(dirtySince=0は現行どおり)。
-      //   注: メタに変化がある正当な空pushを止めてしまう問題は今回スコープ外(現状維持)。
-      if (f402eOn()) setNum('v292Dfix402_pushedTs', Date.now());
-      return Promise.resolve('empty-guard');
-    }
-    // ★fix402d: 性能計測フック(例外安全)
-    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    var str = JSON.stringify(pkg.ls);
-    var t1 = (window.performance && performance.now) ? performance.now() : Date.now();
-    var h = lsHash(str);                             // ★fix402c堅牢化: length接頭hash
-    var t2 = (window.performance && performance.now) ? performance.now() : Date.now();
-    try {
-      var _sk = 0, _ls = pkg.ls || {};
-      for (var _k in _ls){ if (_ls.hasOwnProperty(_k) && (_k === 'chr6' || /^chr6_slot_/.test(_k))) _sk++; }
-      window.__v292Dfix402.perf = { stringifyMs: (t1 - t0), hashMs: (t2 - t1), pkgBytes: str.length, slots: _sk, turns: ti.total, at: Date.now() };
-    } catch(e){}
-    if (h === (lsGet('v292Dfix402_lastHash') || '')) {   // 変化なし=書かない(phantom write除去)
-      dirtySince = 0; setNum('v292Dfix402_pushedTs', Date.now());
-      return Promise.resolve('noop');
-    }
-    pushing = true;
-    // ★C1-1(fix402d idempotency): midに送信pkgのhash(既存のhを流用・新規計算なし)を付与。
-    //   Worker v17のidem表で同一midの再送は同一応答を返し二重fork/二重revを防ぐ(旧Worker=mid無視で後方互換)。
-    var _putMid = f402dOn ? h : undefined;
-    var _base828 = baseRev();
-    /* ★PCP V2.2（GPT #117 lane A・fx_mt MT2A）: snapshot（collectLight）の **後** に predicate を再評価する（fix399 V2.1 の postSnapshot と同型）。
-       別 document（他タブ / home）が predicate の非同期区間に本文を書くと mutationSeq では検出できないため、
-       送る直前の LS を marker + hash でもう一度見る。block なら送らず hold（PCP_WAIT_MS 後に再評価）。読むだけ・書込 0。 */
-    var _postGate = Promise.resolve(null);
-    if (pcpOn() && pcpBypass){
-      var _ids2 = []; try { _ids2 = f821On() ? f821PackageSlotIds(tombstonedIds(), null) : allSlotIds(); } catch(e){ _ids2 = []; }
-      _postGate = pcpPredicate(_ids2).then(function(b2){ if (b2 && b2.reason === 'NO_API') return null; return b2 || null; }, function(){ return null; });
-    }
-    return _postGate.then(function(blk2){
-      if (!blk2 && _snap402){ var _dr = pcpSnapDrift(_snap402); if (_dr) blk2 = _dr; }   /* ★PCP V2.3: 送る直前の同期比較 */
-      if (blk2){
-        pushing = false;
-        blk2.postSnapshot = true;
-        pcpStats.holds++; pcpStats.postHolds = (pcpStats.postHolds || 0) + 1; pcpStats.lastHold = { at: Date.now(), why: (why || '') + ':post', blk: blk2 }; if (!pcpStats.holdSince) pcpStats.holdSince = Date.now();
-        if (pushTimer) clearTimeout(pushTimer);
-        pushTimer = setTimeout(function(){ flush('pcp-wait'); }, PCP_WAIT_MS);
-        try { console.log(TAG, 'PCP: snapshot 後の再評価で auto put を保留（' + blk2.reason + ' ' + blk2.id + '）'); } catch(e){}
-        return 'pcp-hold-post:' + blk2.reason;
-      }
-    var bbh1 = bbhHold(pkg, 'flush:send:' + (why || ''));   /* ★BBH (2) 送信直前（この pkg は捨てる。再開時は作り直す） */
-    if (bbh1){ pushing = false; return 'hold-bbh:' + bbh1; }
-    var iso1 = iso2Hold('flush:send:' + (why || ''), { op: 'put', pkg: pkg });   /* ★iso2 (2) 送る中身の帰属（台帳の予約より前。この pkg は捨てる） */
-    if (iso1){ pushing = false; if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; } return 'hold-iso2:' + iso1; }
-    /* ★★fix828 R2A: **fetch より前に** 意図を durable 記録する（逆順は禁止）。 */
-    return notePutFirst('put', pkg, _base828).then(function(intent){
-      if (intent && intent.blocked){
-        pushing = false;
-        askReconcile('fix828:notePut-' + (intent.code || 'blocked'));
-        try { console.log(TAG, 'auto put を保留（notePut ' + (intent.code || 'blocked') + '）'); } catch(e){}
-        return 'hold-' + (intent.code || 'blocked');
-      }
-      var _body828 = { op: 'put', baseRev: _base828, pkg: pkg, mid: _putMid };
-      if (intent && intent.commitOpId) _body828.commitOpId = intent.commitOpId;
-      return callSave(_body828).then(function(r){
-      pushing = false;
-      if (r.status === 200 && r.json && r.json.ok && r.json.fork) {
-        /* ★★fix828 R1: fork を台帳へ返す → 次 boot にも残る gate が開く。
-           **rev は採用しない・dirty も local data も消さない**（従来どおり）。 */
-        noteResult828({ fork: true, serverRev: (r.json.server && r.json.server.rev) != null ? r.json.server.rev : r.json.rev,
-                        rev: r.json.rev, response: r.json, source: 'fix402:put' });
-        forkBanner(r.json.server || {});
-        /* ★fix658 Phase1(観測のみ): 競合を系譜で分類して数えるだけ。挙動・表示・戻り値は変えない。 */
-        try { if (window.__v292Dfix658) window.__v292Dfix658.noteConflict({ where: 'put-fork', serverRev: (r.json.server && r.json.server.rev) || r.json.rev, localLsHash: h }); } catch(e){}
-        return 'fork'; }   // fork応答はclean化しない(現行維持)
-      if (r.status !== 200 || !r.json || !r.json.ok) throw new Error((r.json && r.json.error) || ('HTTP ' + r.status));
-      /* ★★fix828 R2A: 成功応答を台帳へ返す（6 項目照合。ok:true だけでは pending を消さない）。 */
-      noteResult828({ rev: r.json.rev, response: r.json, source: 'fix402:put' });
-      if (r.json.rev != null) setBaseRev(r.json.rev);
-      /* ★fix658 Phase1: 成功した基点(rev/packageHash/lastCommitOpId/送信pkgのhash)を anchor台帳へ記録する。 */
-      try { if (window.__v292Dfix658) window.__v292Dfix658.noteCommit({ rev: r.json.rev, packageHash: r.json.packageHash || null, lastCommitOpId: r.json.lastCommitOpId || null, lsHash: h }); } catch(e){}
-      lsSet('v292Dfix402_lastHash', h);
-      if (f402dOn && sentSeq !== mutationSeq) {
-        // ★fix402d: 飛行中に新規保存(dirty)あり→誤clean化せず再送予約(pushedTs/dirtyTsは触らない)
-        if (pushTimer) clearTimeout(pushTimer);
-        pushTimer = setTimeout(function(){ flush('post-flight'); }, 3000);
-        try { console.log(TAG, 'pushed rev=' + (r.json.rev != null ? r.json.rev : '?') + ' (' + (why||'') + ') seq変化→post-flight再送予約'); } catch(e){}
-      } else {
-        dirtySince = 0; setNum('v292Dfix402_pushedTs', Date.now());
-        try { console.log(TAG, 'pushed rev=' + (r.json.rev != null ? r.json.rev : '?') + ' (' + (why||'') + ') perf=' + JSON.stringify(window.__v292Dfix402 && window.__v292Dfix402.perf)); } catch(e){}
-      }
-      return 'pushed';
-      }).catch(function(e){
-        pushing = false;
-        try { console.warn(TAG, 'push failed (' + (why||'') + '):', e && e.message); } catch(_){}
-        /* ★★fix828 R2A: ここで台帳は **awaiting-result のまま残す**。
-           それが「送ったかもしれない」ことの唯一の証拠で、次 boot の照合の材料になる。
-           以後の自動 put は R1 の hold で止まり、reconcile が決着させる。 */
-        if (!retryTimer) retryTimer = setTimeout(function(){ retryTimer = null; if (dirtySince) flush('retry'); }, 30000);
-        return 'error';
-      });
-    });
-    });
-  }
+  function flush(why){ return Promise.resolve('hold-story-only'); }
   function isDirty(){ return getNum('v292Dfix402_dirtyTs') > getNum('v292Dfix402_pushedTs'); }
 
   // ---- pull(静かに取り込み・confirm無し・上書き前は必ず自動バックアップ=applySave内蔵) ----
@@ -922,7 +631,7 @@
   }
   // ★fix402d: opts.force=true(明示pull=forkBanner「別端末のつづき」等)はturns/conflictガードを迂回。
   //   force時もapplyPkg→applySave(fix399)内で上書き前に必ず自動バックアップが走る。
-  function pullApplyReload(label, opts){
+  function pullApplyReload(label, opts){ return Promise.resolve(false);
     if (applying) return Promise.resolve();
     var force = !!(opts && opts.force);
     var f402dOn = (lsGet('v292Dfix402dOff') !== '1');
@@ -1075,23 +784,6 @@
       });
     }).catch(function(e){ applying = false; try { console.warn(TAG, 'pull失敗:', e && e.message); } catch(_){} });
   }
-  function pullCheck(why){
-    if (restoreHold()) return;                                    /* ★fix721.1 */
-    if (!on() || !isLoggedIn() || pulling || applying) return;
-    var now = Date.now(); if (now - lastPullCheck < 5000) return; lastPullCheck = now;
-    pulling = true;
-    callSave({ op: 'meta' }).then(function(r){
-      pulling = false;
-      if (r.status !== 200 || !r.json || !r.json.ok) return;
-      var meta = r.json.meta; if (!meta) return;
-      var srv = +r.json.rev || 0;
-      var newer = (srv > 0) ? (srv > baseRev())
-                            : ((+meta.updatedAt || 0) > getNum('v292Dfix399_baseTs'));  // 旧Worker/移行前はupdatedAt比較
-      if (!newer) { if (isDirty()) flush('pullcheck-dirty'); return; }
-      if (isDirty()) { flush('conflict-probe'); return; }   // 両方進んでいる→pushに任せてfork判定
-      pullApplyReload('別端末のつづき');
-    }).catch(function(){ pulling = false; });
-  }
 
   // ★fix402e A-2: forceput(この端末で統一)を世代化+共通化。連打防止・飛行中の新規保存の誤clean防止。
   //   __v292Dfix402.forcePut として公開。onDone(ok)で完了通知(fork bannerのトースト表示に使用)。
@@ -1132,84 +824,9 @@
     }
     return doForcePut0(onDone);
   }
-  function doForcePut0(onDone){
-    if (pushing) { if (onDone) onDone(false); return; }   // ★連打/多重防止(flightは常に1本)
-    pushing = true;
-    var forceSeq = mutationSeq;                            // ★開始時のseqを記録
-    var finished = false;
-    var done = function(ok){ if (finished) return; finished = true; pushing = false; if (onDone) onDone(ok); };   // ★finally相当: 必ずpushing解除
-    if (bbhHold(null, 'forceput:pre')){ done(false); return Promise.resolve(false); }   /* ★BBH (1) */
-    var pkg = collectLight(Date.now());
-    if (bbhHold(pkg, 'forceput:send')){ done(false); return Promise.resolve(false); }   /* ★BBH (2) 組んだ pkg は捨てる */
-    if (iso2Hold('forceput:send', { op: 'forceput', pkg: pkg })){ done(false); return Promise.resolve(false); }   /* ★iso2: 送る中身の帰属（組んだ pkg は捨てる） */
-    // ★C1-1: forceputにもmid付与。put mid(素のhash)との衝突を避けるため 'fp:' 接頭を付ける。
-    //   f402dOff時は世代ガードごとOFF=mid無し(後方互換)。連投で内容同一ならidemで単一化。
-    var _fpMid = (lsGet('v292Dfix402dOff') !== '1') ? ('fp:' + lsHash(JSON.stringify(pkg.ls || {}))) : undefined;
-    /* ★★fix828 R2A: forceput も台帳へ載せる。
-       これが無いと、R1 で開いた gate を閉じられる唯一の明示経路（noteResult の
-       allOk かつ op:'forceput' → closeGate('forceput-confirmed')）に乗らず、
-       Owner が「この端末のつづきで進める」を選んでも関門が残り続ける。
-       ★forceput は Owner の明示操作なので gate では止めない（既存 gateAllows と同じ）。 */
-    return notePutFirst('forceput', pkg, null).then(function(intent){
-      if (intent && intent.blocked){
-        try { console.warn(TAG, 'forceput を中止（notePut ' + (intent.code || 'blocked') + '）'); } catch(e){}
-        done(false);
-        return false;
-      }
-      var _fpBody = { op: 'forceput', pkg: pkg, mid: _fpMid };
-      if (intent && intent.commitOpId) _fpBody.commitOpId = intent.commitOpId;
-      return callSave(_fpBody).then(function(r){
-      if (r.status === 200 && r.json && r.json.ok) {
-        noteResult828({ rev: r.json.rev, response: r.json, source: 'fix402:forceput' });
-        if (r.json.rev != null) setBaseRev(r.json.rev);
-        try { lsSet('v292Dfix402_lastHash', ''); } catch(e){}   // 次flushで必ず再push(現行維持)
-        if (!f402eOn() || forceSeq === mutationSeq) {
-          setNum('v292Dfix402_pushedTs', Date.now()); dirtySince = 0;   // seq一致=飛行中に新規保存なし→clean化
-        } else {
-          // ★fix402e A-2: 飛行中に新規保存→clean化せず3秒後flushを予約(新世代を回収)
-          if (pushTimer) clearTimeout(pushTimer);
-          pushTimer = setTimeout(function(){ flush('post-forceput'); }, 3000);
-          try { console.log(TAG, 'forceput: 飛行中に変異(seq' + forceSeq + '→' + mutationSeq + ')→再送予約'); } catch(e){}
-        }
-        done(true);
-      } else { done(false); }
-      }).catch(function(){ done(false); });
-    });
-  }
+  function doForcePut0(onDone){ if(onDone)onDone(false);return Promise.resolve(false); }
 
   // ---- 真の分岐(fork)だけ出す非モーダル選択UI(confirm不使用) ----
-  var bannerEl = null;
-  function forkBanner(server){
-    if (!f925Off() && f925CurConflict()){ f925.bannerSkips++; try { console.log(TAG, 'fix925: canonical の競合中なので旧式の分岐バナーは出さない（差分バナーへ一本化）'); } catch(e){} return; }   /* ■fix925 */
-    /* ★fix659: 平易な文言＋「クラウド側を取り込む」が本当に完走する新バナー。描けたら(true)ここで終わる。
-       fix659 が居ない/OFF/例外なら false が返り、以下の従来バナー(+fix527cの付け替え)へ完全フォールバックする。 */
-    try { if (window.__v292Dfix659 && window.__v292Dfix659.renderForkBanner && window.__v292Dfix659.renderForkBanner(server)) return; } catch(e){}
-    if (bannerEl && bannerEl.parentNode) return;
-    var dev = String((server && server.device) || '').slice(0, 22);
-    var el = document.createElement('div');
-    el.id = 'v292Dfix402-fork';
-    el.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:99999;max-width:92vw;box-sizing:border-box;'
-      + 'background:#1d2733;color:#dfe8f2;border:1px solid #4a7ad0;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;box-shadow:0 4px 18px rgba(0,0,0,.45);';
-    el.innerHTML = '☁️ <b>この端末と別端末' + (dev ? '(' + dev + ')' : '') + 'の両方に新しいつづきがあります。</b>どちらを続けますか？(選ばなかった方も自動バックアップに残ります)<br>';
-    function mkBtn(txt, main){ var b=document.createElement('button'); b.textContent=txt; b.style.cssText='margin:6px 8px 0 0;padding:7px 12px;font-size:13px;border-radius:7px;cursor:pointer;border:1px solid '+(main?'#4a7ad0':'#666')+';background:'+(main?'#2a4a8a':'#333')+';color:#fff;'; return b; }
-    var bLocal = mkBtn('この端末のつづき', true);
-    var bCloud = mkBtn('別端末のつづき', false);
-    var bX = mkBtn('あとで', false);
-    bLocal.onclick = function(){
-      el.textContent = '☁️ この端末のつづきで統一しています…';
-      doForcePut(function(ok){   // ★fix402e A-2: 世代化・連打防止つきの共通forceputへ集約
-        if (ok) toast('☁️ この端末のつづきで統一しました(相手側はバックアップ保存)');
-        else toast('☁️ 統一に失敗しました。あとで自動再試行します');
-        rm();
-      });
-    };
-    bCloud.onclick = function(){ rm(); pullApplyReload('別端末のつづき', { force: true }); };   // ★fix402d: 明示pull=ガード迂回
-    bX.onclick = function(){ rm(); };
-    function rm(){ try { if (el.parentNode) el.parentNode.removeChild(el); } catch(e){} bannerEl = null; }
-    el.appendChild(bLocal); el.appendChild(bCloud); el.appendChild(bX);
-    (document.body || document.documentElement).appendChild(el);
-    bannerEl = el;
-  }
 
   // ---- S.saveに相乗り(自前wrap・fix399のAutoOff結合と独立) ----
   function wrapSave(){
@@ -1441,8 +1058,6 @@
     /* ★★fix828: RECONCILE_BEFORE_ANY_AUTO_PACKAGE_PUT。
        自動 put は flush 入口の hold で構造的に止まるので、ここでは照合を促すだけ。 */
     setTimeout(function(){ try { if (autoPutHold()) askReconcile('fix828:boot'); } catch(e){} }, 1200);
-    setTimeout(function(){ pullCheck('boot1'); }, 2500);
-    setTimeout(function(){ pullCheck('boot2'); }, 6500);
     setInterval(muteFix399, 60000);
     try {
       document.addEventListener('visibilitychange', function(){
@@ -1450,13 +1065,11 @@
           if (isDirty() || dirtySince) flush('hidden');
           if (!f411off()) { try { if (imgTimer){ clearTimeout(imgTimer); imgTimer = null; } sendImgs(); } catch(e){} }   // ★fix411: 画像は隠れた瞬間に即送
         }
-        else { pullCheck('visible'); }
       });
     } catch(e){}
     // ★fix411: 前セッションで送信し損ねたアイコンの再送(putimg失敗/リロードでタイマー消滅の自己修復)
     setTimeout(function(){ try { if (!f411off()){ var pm = pimgAll(); Object.keys(pm).forEach(function(k){ scheduleImgPush(k); }); } } catch(e){} }, 5000);
     try { window.addEventListener('pagehide', function(){ if (isDirty() || dirtySince) flush('pagehide'); }); } catch(e){}
-    try { window.addEventListener('pageshow', function(ev){ if (ev && ev.persisted) { lastPullCheck = 0; pullCheck('bfcache'); } }); } catch(e){}
     try { window.addEventListener('online', function(){
       if (isDirty()) flush('online');
       // ★fix411/C-4: オンライン復帰でpending全件を再queue(送信し損ねの回収)
@@ -1474,9 +1087,7 @@
     status: function(){ return { on: on(), defaultOn: DEFAULT_ON, loggedIn: isLoggedIn(), baseRev: baseRev(), dirty: isDirty(), proxy: proxyUrl() }; },
     state: function(){ return { baseRev: baseRev(), lastHash: (lsGet('v292Dfix402_lastHash')||'').slice(0,12), dirtyTs: getNum('v292Dfix402_dirtyTs'), pushedTs: getNum('v292Dfix402_pushedTs'), mutationSeq: mutationSeq }; },
     flush: flush,
-    pullCheck: function(){ lastPullCheck = 0; pullCheck('manual'); },
-    pullApply: function(force){ lastPullCheck = 0; return pullApplyReload('手動取込', { force: !!force }); },   // ★fix402d: 明示pull(forceでturns/conflictガード迂回)
-    forkBanner: forkBanner,
+    pullCheck:function(){return false},pullApply:function(){return Promise.resolve(false);},forkBanner:function(){return false},
     forcePut: doForcePut,   // ★fix402e A-2: 世代化forceput
     f925: function(){ return { off: f925Off(), stats: JSON.parse(JSON.stringify(f925)) }; },   /* ■fix925 */
     /* ★★fix828: 診断口（write 0）。fixture と smoke がここを見る。 */

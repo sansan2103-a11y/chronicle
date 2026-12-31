@@ -83,16 +83,14 @@
     function drop(e, r){ if (lsd(e.key)){ bump(st.swept, r); res.removed.push(r); } }
     var keep = [];
     list().forEach(function (e){
-      if (!ID_RE.test(e.id) || !e.rec || e.rec.storyId !== e.id) return drop(e, 'broken');
-      if (a.out) return drop(e, 'logout');
-      if (hid && hid.indexOf(e.id) >= 0) return drop(e, 'vault-hidden');
-      if (storyGone(e.id, dead)) return drop(e, 'story-deleted');
-      if (!(e.at > 0) || now - e.at > TTL || e.at - now > 600000) return drop(e, 'expired');
-      if (a.known && (typeof e.rec.acct !== 'string' || e.rec.acct !== a.tag)) return drop(e, 'other-account');
+      if (!e.rec || e.rec.storyId !== e.id) return drop(e, 'broken');
+      var reason = removeReason(e.id,e.rec.acct,e.at,a,hid,dead,now);
+      if (reason) return drop(e, reason);
+      e.pending = storyGone(e.id, dead);
       keep.push(e);
     });
     /* 件数・容量の上限（新しい順に残す） */
-    keep.sort(function (x, y){ return y.at - x.at; });
+    keep.sort(function (x, y){ return x.pending - y.pending || y.at - x.at; });
     var tot = 0;
     keep.forEach(function (e, i){ tot += e.len; if (i >= MAX_N || tot > MAX_TOTAL) drop(e, 'cap'); });
     st.lastSweep = { t: now, why: why, removed: res.removed.length };
@@ -138,28 +136,34 @@
   function q1(){ try { var Q = window.__v292DfixSAVEQ1; return (Q && Q.armed === true && typeof Q.peek === 'function') ? Q : null; } catch (e) { return null; } }
   function q1Off(){ return lsg('v292DfixRESCUE1Q1ReadOff') === '1'; }   /* SAVEQ1 の控えを帯に出さない（読む側だけの非常停止） */
   /* ★SAVEQ1: sweep と同じ規則で 1 件を判定（IndexedDB の控えの掃除に使う）。null = 残す。判定できない時は残す。 */
-  function sweepVerdict(id, tag, at){
-    try {
-      var a = acct(), hid = hiddenNow(), dead = deletedIds(), now = Date.now();
-      if (!ID_RE.test(String(id))) return 'broken';
-      if (a.out) return 'logout';
-      if (hid && hid.indexOf(String(id)) >= 0) return 'vault-hidden';
-      if (storyGone(String(id), dead)) return 'story-deleted';
-      if (!(at > 0) || now - at > TTL || at - now > 600000) return 'expired';
-      if (a.known && (typeof tag !== 'string' || tag !== a.tag)) return 'other-account';
-      return null;
-    } catch (e) { return null; }
+  function removeReason(id, tag, at, a, hid, dead, now){
+    if (!ID_RE.test(id)) return 'broken';
+    if (a.out) return 'logout';
+    if (hid && hid.indexOf(id) >= 0) return 'vault-hidden';
+    if (dead[id] === 1 || (a.tag === 'local' && storyGone(id, dead))) return 'story-deleted';
+    if (!(at > 0) || now-at > TTL || at-now > 600000) return 'expired';
+    if (a.known && (typeof tag !== 'string' || tag !== a.tag)) return 'other-account';
+    return null;
   }
-  function readMine(id){
+  function sweepVerdict(id, tag, at){
+    try { return removeReason(String(id), tag, at, acct(), hiddenNow(), deletedIds(), Date.now()); }
+    catch (e) { return null; }
+  }
+  function readMine(id, preflight){
     if (!id) return { ok: false, why: 'no-story' };
     var a = acct(); if (!a.known) return { ok: false, why: 'acct-' + (a.why || 'unknown') };
     if (vault(id) !== 'visible') return { ok: false, why: 'vault-' + vault(id) };
     try { var X = window.__v292Dfix945; if (X && typeof X.isStale === 'function' && X.isStale(id)) return { ok: false, why: 'tab-stale' }; } catch (e) { return { ok: false, why: 'stale?' }; }
     var rec = parse(lsg(PFX + id) || 'null');
-    if ((!rec || rec.storyId !== id) && !q1Off()){ var Q = q1(); try { var q = Q ? Q.peek(id) : null; if (q && q.storyId === id && Array.isArray(q.turns)) rec = q; } catch (e) {} }   /* ★SAVEQ1: IndexedDB の控え（容量不足） */
+    if ((!rec || rec.storyId !== id) && !preflight && !q1Off()){ var Q = q1(); try { var q = Q ? Q.peek(id) : null; if (q && q.storyId === id && Array.isArray(q.turns)) rec = q; } catch (e) {} }   /* ★SAVEQ1: IndexedDB の控え（容量不足） */
     if (!rec || rec.storyId !== id) return { ok: false, why: 'none' };
-    if (rec.acct !== a.tag) return { ok: false, why: 'other-account' };
-    if (storyGone(id, deletedIds())) return { ok: false, why: 'story-deleted' };
+    var dead = deletedIds();
+    if (!dead.__ok || rec.acct !== a.tag || removeReason(id,rec.acct,rec.at,a,null,dead,Date.now())) return {ok:false,why:'unavailable'};
+    if (preflight) return {ok: a.tag !== 'local' && rec.v === 2 &&
+      Number.isSafeInteger(rec.at) && rec.turns.length <= MAX_TURNS &&
+      rec.turns.every(function(t){return t && typeof t.playerText==='string' && typeof t.narrative==='string';}) &&
+      (rec.pendingInput == null || typeof rec.pendingInput === 'string') && !!(rec.turns.length || rec.pendingInput)};
+    if (storyGone(id, dead)) return { ok:false, why:'story-deleted' };
     return { ok: true, rec: rec };
   }
   function plain(s){
@@ -202,6 +206,13 @@
     var id = currentId(), r = readMine(id); if (!r.ok){ render('open-refused'); return; }
     closeView();
     var rec = r.rec;
+    function act(fn, index){
+      if (!ov || !ov.contains(box)) return;
+      var now = readMine(currentId());
+      if (now.ok && JSON.stringify(now.rec) === JSON.stringify(rec)) return fn(box,rec,index);
+      closeView(); render('changed');
+      try { if (typeof showToast === 'function') showToast('控えを再確認できませんでした。「見る」から開き直してください。'); } catch(e){}
+    }
     ov = el('div', 'position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px');
     ov.id = 'v292DfixRESCUE1-view'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
     var box = el('div', 'background:#1b1b22;color:#e6e6e6;border:1px solid #555;border-radius:10px;max-width:720px;width:100%;max-height:86vh;display:flex;flex-direction:column;font:14px/1.6 system-ui,sans-serif');
@@ -216,32 +227,29 @@
       var row = el('div', 'margin:0 0 12px 0;padding:8px;border:1px solid #333;border-radius:8px');
       var h = el('div', 'font-size:12px;opacity:.85;margin-bottom:4px;display:flex;align-items:center;flex-wrap:wrap');
       h.appendChild(el('span', 'flex:1 1 auto', (rec.fromTurn + i + 1) + ' ターン目・' + (MODE[t.inputType] || '入力') + '：' + (t.playerText || '（入力なし）')));
-      if (t.playerText){ var bi = el('button', BTN, '入力欄に戻す'); bi.setAttribute('data-r1', 'restore'); bi.setAttribute('data-r1-i', String(i)); bi.onclick = function (){ restore(i, box); }; h.appendChild(bi); }
+      if (t.playerText){ var bi = el('button', BTN, '入力欄に戻す'); bi.setAttribute('data-r1', 'restore'); bi.setAttribute('data-r1-i', String(i)); bi.onclick = function (){ act(restore,i); }; h.appendChild(bi); }
       row.appendChild(h);
       row.appendChild(el('div', 'white-space:pre-wrap;word-break:break-word', plain(t.narrative)));
       body.appendChild(row);
     });
-    if (rec.pendingInput){ var pr = el('div', 'margin:0 0 12px 0;padding:8px;border:1px dashed #555;border-radius:8px;font-size:13px;display:flex;align-items:center;flex-wrap:wrap'); pr.appendChild(el('span', 'flex:1 1 auto', '送っていない入力：' + rec.pendingInput)); var bp = el('button', BTN, '入力欄に戻す'); bp.setAttribute('data-r1', 'restore'); bp.setAttribute('data-r1-i', 'p'); bp.onclick = function (){ restore('p', box); }; pr.appendChild(bp); body.appendChild(pr); }
+    if (rec.pendingInput){ var pr = el('div', 'margin:0 0 12px 0;padding:8px;border:1px dashed #555;border-radius:8px;font-size:13px;display:flex;align-items:center;flex-wrap:wrap'); pr.appendChild(el('span', 'flex:1 1 auto', '送っていない入力：' + rec.pendingInput)); var bp = el('button', BTN, '入力欄に戻す'); bp.setAttribute('data-r1', 'restore'); bp.setAttribute('data-r1-i', 'p'); bp.onclick = function (){ act(restore,'p'); }; pr.appendChild(bp); body.appendChild(pr); }
     var ft = el('div', 'padding:8px 14px;border-top:1px solid #333;display:flex;flex-wrap:wrap;align-items:center;gap:6px');
     var m = el('span', 'flex:1 1 100%;font-size:12px;color:#e8d080;min-height:1em'); m.setAttribute('data-r1', 'msg'); ft.appendChild(m);
-    var bc = el('button', BTN, 'コピー'); bc.setAttribute('data-r1', 'copy'); bc.onclick = function (){ copy(box); }; ft.appendChild(bc);
-    var bd = el('button', BTN, 'この控えを捨てる'); bd.setAttribute('data-r1', 'discard'); bd.onclick = function (){ if (bd.getAttribute('data-arm') !== '1'){ bd.setAttribute('data-arm', '1'); bd.textContent = 'もう一度押すと捨てます'; return; } discard(box); }; ft.appendChild(bd);
+    var bc = el('button', BTN, 'コピー'); bc.setAttribute('data-r1', 'copy'); bc.onclick = function (){ act(copy); }; ft.appendChild(bc);
+    var bd = el('button', BTN, 'この控えを捨てる'); bd.setAttribute('data-r1', 'discard'); bd.onclick = function (){ if (bd.getAttribute('data-arm') !== '1'){ bd.setAttribute('data-arm', '1'); bd.textContent = 'もう一度押すと捨てます'; return; } act(discard); }; ft.appendChild(bd);
     var bx = el('button', BTN, '閉じる'); bx.setAttribute('data-r1', 'close'); bx.onclick = closeView; ft.appendChild(bx);
     box.appendChild(hd); box.appendChild(note); box.appendChild(body); box.appendChild(ft); ov.appendChild(box);
     ov.addEventListener('click', function (e){ if (e.target === ov) closeView(); });
     document.body.appendChild(ov);
   }
-  function copy(box){
-    var r = readMine(currentId()); if (!r.ok){ msg(box, 'この控えはもう表示できません。'); render('copy-refused'); return; }
-    var text = asText(r.rec), done = function (ok){ if (ok){ st.copied++; msg(box, 'コピーしました。'); } else msg(box, 'コピーできませんでした。本文を長押し（または選択）してコピーしてください。'); };
+  function copy(box,rec){
+    var text = asText(rec), done = function (ok){ if (ok){ st.copied++; msg(box, 'コピーしました。'); } else msg(box, 'コピーできませんでした。本文を長押し（または選択）してコピーしてください。'); };
     try { if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(function (){ done(true); }, function (){ done(fallbackCopy(text)); }); return; } } catch (e) {}
     done(fallbackCopy(text));
   }
   function fallbackCopy(text){ try { var ta = el('textarea', 'position:fixed;left:-9999px;top:0'); ta.value = text; ta.setAttribute('readonly', ''); document.body.appendChild(ta); ta.select(); var ok = document.execCommand && document.execCommand('copy'); ta.remove(); return !!ok; } catch (e) { return false; } }
-  function restore(i, box){
-    /* 押した瞬間に読み直す（古い一覧のまま戻さない）。このタブが「古い」・別アカウント・Vault で隠れた・物語が消えた → 戻さない */
-    var r = readMine(currentId()); if (!r.ok){ msg(box, r.why === 'tab-stale' ? 'このタブは古くなっています。再読み込みしてから戻してください。' : 'この控えはもう使えません。'); render('restore-refused'); return; }
-    var rec = r.rec, t = (i === 'p') ? { playerText: rec.pendingInput, inputType: null } : rec.turns[+i];
+  function restore(box,rec,i){
+    var t = (i === 'p') ? { playerText: rec.pendingInput, inputType: null } : rec.turns[+i];
     if (!t || !t.playerText){ msg(box, '戻せる入力がありません。'); return; }
     var inp = document.getElementById('inp'); if (!inp){ msg(box, '入力欄が見つかりません。'); return; }
     if (String(inp.value || '').trim()){ msg(box, '入力欄に文があるため戻しませんでした（消さないため）。入力欄を空にしてからもう一度押すか、「コピー」を使ってください。'); return; }
@@ -251,12 +259,17 @@
     try { inp.focus(); } catch (e) {}
     try { if (typeof showToast === 'function') showToast('控えの入力を入力欄に戻しました。送信すると、最新の物語の続きとして作り直します。'); } catch (e) {}
   }
-  function discard(box){
-    var id = currentId(), r = readMine(id); if (!r.ok){ msg(box, 'この控えはもう使えません。'); render('discard-refused'); return; }
-    if (r.rec.__saveq1){ var Q = q1(); if (!Q){ msg(box, '捨てられませんでした。'); return; }
-      Q.discard(id, r.rec.__saveq1, function (ok){ if (ok){ st.discarded++; closeView(); removeBand(); try { if (typeof showToast === 'function') showToast('控えを捨てました。'); } catch (e) {} } else msg(box, '捨てられませんでした。'); }); return; }
-    if (lsd(PFX + id)){ st.discarded++; closeView(); removeBand(); try { if (typeof showToast === 'function') showToast('控えを捨てました。'); } catch (e) {} }
-    else msg(box, '捨てられませんでした。');
+  function discard(box,rec){
+    function done(ok){
+      if (!ok){ msg(box, '捨てられませんでした。'); return; }
+      st.discarded++;
+      if (ov && ov.contains(box)) closeView();
+      render('discarded');
+      try { if (typeof showToast === 'function') showToast('控えを捨てました。'); } catch (e) {}
+    }
+    if (!rec.__saveq1) return done(lsd(PFX + rec.storyId));
+    var Q = q1();
+    if (Q) Q.discard(rec.storyId,rec.__saveq1,done); else done(false);
   }
   function cycle(why){ try { sweep(why); } catch (e) {} try { render(why); } catch (e) {} }
 
@@ -279,6 +292,7 @@
   window.__v292DfixRESCUE1 = {
     armed: true, BUILD: BUILD, PFX: PFX, limits: { MAX_N: MAX_N, MAX_TOTAL: MAX_TOTAL, MAX_ONE: MAX_ONE, MAX_TURNS: MAX_TURNS, TTL: TTL },
     store: store, prepare: prepare, sweepVerdict: sweepVerdict, vaultOf: function (id){ return vault(String(id)); }, sweep: sweep, render: render, open: openView,
+    canAttach: function(id){return readMine(id, true).ok;},
     mine: function (id){ var r = readMine(id || currentId()); return r.ok ? { ok: true, turns: r.rec.turns.length, at: r.rec.at, fromTurn: r.rec.fromTurn } : r; },   /* 本文は返さない */
     list: function (){ return list().map(function (e){ return { id: e.id, len: e.len, at: e.at, acctMatch: e.rec ? e.rec.acct === acct().tag : null, turns: e.rec ? e.rec.turns.length : null }; }); },   /* 本文は返さない */
     status: function (){ var a = acct(); return { build: BUILD, page: isIndex ? 'index' : 'other', acct: { known: a.known, out: !!a.out, why: a.why || null }, stats: JSON.parse(JSON.stringify(st)) }; }

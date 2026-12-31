@@ -57,22 +57,28 @@
       var snap = F.flagsSnap(), me = F.serverMe(), a = me && me.accountId != null ? String(me.accountId) : '';
       if (!snap || !a || snap.acct !== a || snap.st !== 'ok' || !snap.flags) return { v: fromMem, live: false };
       var v = snap.flags[key], s = snap.src ? snap.src[key] : null;
-      if (v !== 0 && v !== 1){ memSet(a, key, null); return { v: null, live: true }; }   /* 未設定（鍵が無い）→ 覚えた OFF も消す */
+      if (v !== 0 && v !== 1){
+      if (key === 'a2all1' && (!snap.src || typeof snap.src !== 'object' || Array.isArray(snap.src) ||
+          typeof snap.flags !== 'object' || Array.isArray(snap.flags) || key in snap.flags || key in snap.src))
+        return { v: fromMem, live: false };
+      memSet(a, key, null);
+      return { v: key === 'a2all1' ? 'on' : null, live: true };
+    }   /* 未設定（鍵が無い）→ 覚えた OFF も消す */
       if (s === 'scope' || s === 'kvfail' || !s) return { v: fromMem, live: true };     /* 管理者の決定ではない → 前の明示の OFF を使う */
       var offSrc = key === 'a2all1' ? (s === 'row' || s === 'stop') : (s === 'row' || s === 'global' || s === 'stop');
       if (v === 0 && offSrc){ memSet(a, key, 'off'); return { v: 'off', live: true }; }
       memSet(a, key, null); return { v: v === 1 ? 'on' : null, live: true }; } catch(e){ return { v: fromMem, live: false }; } }
   function a2acct(){ try { var f = admin('a2all1'); if (f.v === 'off') return null; var a = acct(); if (a !== null) return a;
-      if (f.v !== 'on' || !f.live || ls('v292DfixA2ALL2Off') === '1') return null; var O = G.__v292DfixOWNERON1, r = (O && typeof O.member === 'function') ? O.member() : null; if (!r || r.on !== true) return null;
+      if (f.v !== 'on' || !f.live || ls('v292DfixA2ALL2Off') === '1') return null; var O = G.__v292DfixOWNERON1, r = (O && typeof O.member === 'function') ? O.member('a2') : null; if (!r || r.on !== true) return null;
       var F = G.__v292Dfix893, me = (F && typeof F.serverMe === 'function') ? F.serverMe() : null; var id = me && me.accountId != null ? String(me.accountId) : '';
-      return (id && me.status === 'active' && me.entitlement === 'beta') ? id : null; } catch(e){ return null; } }
+      return (id && me.status === 'active' && (me.entitlement === 'beta' || me.entitlement === 'paid')) ? id : null; } catch(e){ return null; } }
   function active(quiet){ if (killed()) return false; var S = getS(); if (!flagOrAll(S)) return false; if (!docKey()) return false; if (a2acct() === null) { if (quiet !== true) st.inactiveOwner++; return false; } return true; }   /* quiet=true: A2READ1 の判定（送信の診断 inactiveOwner を数えない） */
 
   var KEEP = ['【この場面の種', '【世界の掟】', '【呼称の固定】',
               '【各キャラの永続状態', '【関係】', '【NPC間の関係】', '【記憶', '【要約】', '【過去に語られたこと'];
   var LBL = { desc: '', personality: '性格', coreDesire: '望み', coreFear: '恐れ', wound: '過去の傷', gender: '性別', age: '年齢', role: '役割', speech: '口調', appearance: '外見', objective: '目的', tone: '雰囲気' };
   function isMain(o){ return !!(o && o.method === 'POST' && typeof o.body === 'string' && o.body.indexOf('"messages"') >= 0 && (o.body.indexOf('─見本A（') >= 0 || o.body.indexOf('＜あなたの役割＞') >= 0 || o.body.indexOf('\\"currentInput\\"') >= 0)); }   /* 見本の文と、user JSON の currentInput（どちらか一方が将来変わっても判定が残る・#FUN1-24 ①） */
-  function flat(o, whole){ var out = []; for (var k in o){ if (k === 'name') continue; var v = o[k]; if (v == null || v === '') continue; if (typeof v === 'object'){ try { v = JSON.stringify(v); } catch(e){ continue; } } v = String(v); if (!whole && v.length > 400) v = v.slice(0, 400); var l = (LBL[k] !== undefined) ? LBL[k] : k; out.push((l ? l + ': ' : '') + v); } return out.join('／'); }
+  function flat(o, whole){ var out = []; for (var k in o){ if (k === 'name'||k==='id'||k==='character_id'||k==='clone_origin_character_id') continue; var v = o[k]; if (v == null || v === '') continue; if (typeof v === 'object'){ try { v = JSON.stringify(v); } catch(e){ continue; } } v = String(v); if (!whole && v.length > 400) v = v.slice(0, 400); var l = (LBL[k] !== undefined) ? LBL[k] : k; out.push((l ? l + ': ' : '') + v); } return out.join('／'); }
   function untag(c){ return String(c || '').replace(/<say\b[^>]*>\s*([\s\S]*?)\s*<\/say>/g, function(_, q){ return /^[「『]/.test(q) ? q : '「' + q + '」'; }).replace(/<state\b[^>]*\/?>/g, '').replace(/<react\b[^>]*>[\s\S]*?<\/react>/g, '').replace(/<react\b[^>]*\/?>/g, '').replace(/<\/?say\b[^>]*>/g, '').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, ''); }
   /* ★PUNCT1（2026-12-11・100 ターン試験と T100 の比較 15 本）: 長いプレイで読点が増え続けるのは、直近の本文の癖を AI がまねるため。
      送る写しの中だけ、崩れた段落（下の badCount の条件）で、「」の外の短すぎる区切り（6 字未満）の読点を外す。
@@ -147,7 +153,7 @@
      (3) HEROVOICE1 の出口（モード A の lockFilter）が主人公の描写を消さない（HEROVOICE1 がこの hfActive() を聞く）。
      A2 でない送信・kill のときは 1 バイトも変えない。 */
   function hfOn(){ if (ls('v292DfixHEROFREE1Off') === '1') return false; return admin('herofree1').v !== 'off'; }   /* ★A2ALL2 */
-  var HF_L1 = '・人物の反応は、本人が受けた衝撃の大きさと、その人物らしさに応じて描く。強い衝撃には、思わず声や身体に出る反応も自然に描く（主人公を含む）。叫ぶことも、声を失う・固まることも、人物と状況に任せる。\n';
+  var HF_L1 = '・主人公も含め、衝撃への反応は強さと人柄しだい。思わず叫ぶ、声を失う、固まるなど。動作は今の体の状態に即し、仕草を惰性で繰り返さない。行動の指定と台詞を区別し、判断を保留する意図も尊重する。\n';
   var HF_L2 = '・主人公の反応・台詞・行動も、場面に合わせて自由に書いてよい。入力に書かれた行動は、そのとおり試みたこととして反映する（成功するかどうかは場面しだい）。';
   var HF_GUARD = '主人公に勝手に破らせない。';
   st.hf = { role: 0, guard: 0 };
@@ -1127,22 +1133,28 @@
   }
   /* SAYFIX1: 利用者が確定した一意な単独行だけ、直近の送信用コピーに話者を添える。
      元の入力・本文・台帳・予算は変えない。履歴に収まらない場合は従来のまま。 */
+  function uniqueSpeaker(F,list,n){
+ if(!Array.isArray(list))return null
+ const key=F.canon(n)
+ let one
+ for(const p of list)if(p&&typeof p.name==='string'&&F.canon(p.name)===key){
+   if(one)return null
+   one=p
+ }
+ return one?.name===n?one:null
+}
   function manualHistory(hist, blocks, turns, S, u, hero, budgetUsed){
+    const plain=s=>s.replace(/、/g,'');
     try {
       var F=G.__v292DfixSFL1;
       if (!F || !F.isManual || !F.sayKey || ls('v292DfixSayFix1Off')==='1' ||
           !u || !u.cast || !S.cast || !hero || !S.cast.hero || S.cast.hero.name!==hero) return hist;
-      function unique(list,n){
-        if (!Array.isArray(list)) return null;
-        var a=list.filter(function(v){ return v && typeof v.name==='string' && F.canon(v.name)===F.canon(n); });
-        return a.length===1 && a[0].name===n ? a[0] : null;
-      }
-      var fallback = null;
+      var fallback = null, out=hist;
       for (var d=1; d<=Math.min(3,blocks.length); d++){
         var t=turns[turns.length-d], b=blocks[blocks.length-d];
         if (!t || !Array.isArray(t._sflCorrections) || !Array.isArray(t._convSays) ||
             typeof t.narrative!=='string' || !t.narrative || t.narrative.length>4500 ||
-            b.slice(-t.narrative.length-2)!==t.narrative+'\n\n') continue;
+            !plain(b).endsWith(plain(t.narrative)+'\n\n')) continue;
         var cs=t._convSays;
         for(var i=cs.length-1;i>=0;i--){
           var c=cs[i]; if(!c || !c._sid || !F.isManual(t,i)) continue;
@@ -1153,24 +1165,32 @@
              !/^[一-龠々ぁ-んァ-ヶー]+(?:[ 　・][一-龠々ぁ-んァ-ヶー]+)?$/.test(n) || n.length>20 ||
              /^(あなた|主人公|プレイヤー|不明|話者不明)$/.test(n) || F.canon(n)===F.canon(hero) ||
              typeof q!=='string' || q.length>60 || r.say!==q || r.key!==F.sayKey(q)) continue;
-          var npc=unique(S.cast.npcs,n), send=unique(u.cast.npcs,n);
+          var npc=uniqueSpeaker(F,S.cast.npcs,n), send=uniqueSpeaker(F,u.cast.npcs,n);
           if(!npc || !send || (r.toId && r.toId!==(npc.character_id||npc.id)) ||
              (r.toId && (send.character_id||send.id) && r.toId!==(send.character_id||send.id))) continue;
           var inner=q.replace(/^「([^「」]+)」$/,'$1');
           if(!r.key || !inner.trim() || /[「」<>\r\n]/.test(inner)) continue;
           var quote='「'+inner+'」', at=t.narrative.indexOf(quote);
-          if(at<0 || hist.split(quote).length!==2 || cs.filter(function(x){return x && F.sayKey(x.say)===r.key;}).length!==1) continue;
-          var pre=t.narrative.slice(0,at), post=t.narrative.slice(at+quote.length);
+          if(at<0 || cs.filter(x=>x && F.sayKey(x.say)===r.key).length!==1) continue;
+          const pre=t.narrative.slice(0,at), post=t.narrative.slice(at+quote.length), key=plain(quote);
+          // 原文の一意な訂正を、読点整理済みの同じ発話にだけ添える。
+          if(plain(hist).split(key).length!==2) continue;
+          quote=b.match(/「[^「」\n]+」/g)?.find(v=>plain(v)===key);
+          if(!quote) continue;
           if((pre && !/\n$/.test(pre)) || (post && !/^\n/.test(post)) ||
              /(?:言う|言った|尋ねる|尋ねた|返す|呟く|叫ぶ|答える|口を開く|答えた|呟いた|叫んだ|続けた|口を開いた|声がした|思った|書いた|書かれた|メモ|手紙|メール|メッセージ|録音)[。！？：]?\s*$/.test(pre) ||
              /^(?:と|そう|って|などと|[^。！？「」\n]{1,18}(?:が|は)(?:言|答|呟|叫|尋|返|続))/.test(post.trim()) ||
              /(?:録音|メモ|メール|手紙|貼り紙|メッセージ|掲示|読み上げ|の声)[^。！？\n]*[。！？]?\s*$/.test(pre)) continue;
           var add='と'+n+'が言った。';
-          if(hist.length+add.length<=RECENT_BUDGET) return hist.replace(quote,function(){return quote+add;});
+          if(out.length+add.length<=RECENT_BUDGET){
+          out=out.replace(quote,()=>quote+add);
+          continue;
+        }
           if (!fallback) fallback = { quote:quote, add:add };
         }
       }
-      /* SAYROOM1: 従来の補完が一つも収まらなかったときだけ、送信用に
+      if(out!==hist)return out;
+    /* SAYROOM1: 従来の補完が一つも収まらなかったときだけ、送信用に
          足した空行を古い回から必要数だけ詰める。本文・入力・各行の境目は残す。 */
       if (fallback && hist.length<=RECENT_BUDGET && budgetUsed<=RECENT_BUDGET && ls('v292DfixSayRoom1Off')!=='1'){
         var need=Math.max(hist.length,budgetUsed)+fallback.add.length-RECENT_BUDGET, parts=blocks.slice();
@@ -1451,6 +1471,12 @@
   }
 
   /* SUMMARYEND1: 要約の400字境界で「渡したわけではない。」等の否定が切れる場合に、原文の文末まで残す。 */
+  function compact(s,S,block,rwx){
+ const raw=S?.turns?.at(-1)?.narrative
+ if(rwx?.length||S?.rollingSummary||!raw||typeof raw!=='string'||!block?.endsWith(raw+'\n\n'))return s
+ const head='これまで '+S.turns.length+' ターン経過。',text=raw.replace(/\s+/g,' ').trim().slice(0,200)
+ return text&&s===head+'直近の状況: '+text+(text.length===200?'…':'')?head:s
+}
   function summaryHead(s,rwx){
     var base=s.slice(0,400);
     if ((rwx && rwx.length) || s.length<=400 || ls('v292DfixSummaryEnd1Off')==='1' ||
@@ -1487,11 +1513,6 @@
       var plan=t.plan.narrative.join('\n'), at=t.narrative.indexOf('「'), pre=t.narrative.slice(0,at);
       if (at<1 || !/\n$/.test(pre) || plan.length>12000 || plan.slice(0,at)!==pre ||
           /[<>「」『』“”"｢｣＂‘’]|言|話|声|尋|返|訊|呟|叫|答|続け|囁|思|書|つぶや|ささや|どな|怒鳴|漏ら|呼|告|遮|きりだ|切りだ|切り出|付け加|つけ加|きき役|気絶|倒れ|失神|頷|うなず|身振り|一人|ひとり|先に|片方|どちらか|片割れ|顔を上げ|問い|応じ|口|語|黙|耳|聞|聴|相槌|相づち|眠|意識|録音|メモ|手帳|日記|ノート|メール|手紙|貼り紙|メッセージ|掲示|読み|放送|留守電|心の中|イヤホン|回想|再生|画面|電話|スピーカー/.test(pre)) return hist;
-      function unique(list,n){
-        if (!Array.isArray(list)) return null;
-        var a=list.filter(function(p){return p && typeof p.name==='string' && F.canon(p.name)===F.canon(n);});
-        return a.length===1 && a[0].name===n ? a[0] : null;
-      }
       // 日付・時刻のある用件は役割だけ合っても意味が変わった例があり、今回は見送る。
       if (/あさって|明々後日|一昨日|おととい|[月火水木金土日]曜|[（(][月火水木金土日][）)]|今日|明日|昨日|明後日|あす|あした|きょう|きのう|翌日|本日|今夜|今朝|明朝|今晩|昨夜|今週|来週|先週|今月|来月|先月|曜日|[一二三四五六七八九十0-9０-９](?:時|分|日|月|年|[:：])/.test(t.narrative)) return hist;
       // PAIRWATCH1: 二人を見守る行動と静止位置が一致する場合だけ、退出判定からその末尾一文を外す。
@@ -1521,7 +1542,7 @@
             !q.trim() || q.length>80 || /[「」『』<>\r\n]/.test(q) || q.indexOf(n)>=0 ||
             /(?:^|[、。！？」\s])(?:わたし|わたくし|あたし|あたい|おれ|ぼく|僕|俺|私|自分|こちら|こっち|うち|ボク|オレ|僕の名前|私の名前)[はが、，, 　]+(?:[一-龠々ァ-ヶー]{1,12}|[ぁ-ん]{1,6})(?:です|だよ|だぞ|だ[。！、]|[。、！]|$)|(?:と申|といいま|といいます|っていう|名乗|の名前は|の名は|名前は|と呼んで|だよ[！。]?$|です[！。]?$)/.test(q) ||
             pre.indexOf(n)<0 || hist.split(line).length!==2) return hist;
-        var a=unique(S.cast.npcs,n), b=unique(u.cast.npcs,n);
+        var a=uniqueSpeaker(F,S.cast.npcs,n), b=uniqueSpeaker(F,u.cast.npcs,n);
         if (!a || !b || ((b.character_id||b.id) && (b.character_id||b.id)!==(a.character_id||a.id))) return hist;
         names.push(n); lines.push(line); marked.push('<say who="'+n+'">'+q+'</say>');
         out.push(line+'と'+n+'が言った。');
@@ -1779,12 +1800,7 @@
           /^(あなた|主人公|プレイヤー|不明|話者不明|なし|無し|誰か)$/.test(n) || F.canon(n)===F.canon(hero) ||
           !q.trim() || q.length>80 || /[「」『』<>\r\n]/.test(q) || q.indexOf(n)>=0 ||
           hist.split(quote).length!==2 || t._convSays.filter(function(x){return x && F.sayKey(x.say)===F.sayKey(q);}).length!==1) return hist;
-      function unique(list){
-        if (!Array.isArray(list)) return null;
-        var a=list.filter(function(v){return v && typeof v.name==='string' && F.canon(v.name)===F.canon(n);});
-        return a.length===1 && a[0].name===n ? a[0] : null;
-      }
-      var npc=unique(S.cast.npcs), send=unique(u.cast.npcs);
+      var npc=uniqueSpeaker(F,S.cast.npcs,n), send=uniqueSpeaker(F,u.cast.npcs,n);
       if (!npc || !send || ((send.character_id||send.id) && (send.character_id||send.id)!==(npc.character_id||npc.id))) return hist;
       if (t.plan.narrative.length>200) return hist;
       var plan=t.plan.narrative.join('\n');
@@ -1861,6 +1877,25 @@
       return out + sys.slice(p); } catch(e){ st.a4.err++; return sys; } }
   function a4Bare(sys){ var F = G.__v292Dfix822 || {}; return a4Cut(a4Cut(a4Cut(sys, F.rulesText), F.condText), G.__v292AiInstr && G.__v292AiInstr.block); }
   function a4Start(S){ if (!a4On('Start')) return ''; try { var R = G.__v292Dfix822; if (!(R && typeof R.condText === 'function' && R.condText())) return ''; var t = a4Safe(S && S.scene && S.scene.startCondition); if (!t) return ''; st.a4.start++; return '始まりの場面（この状況から始める）: ' + t + '\n'; } catch(e){ st.a4.err++; return ''; } }
+  function background(u,S,from,older,cast,sys){
+  try{
+    if(!from||!G.__v292DfixMEM2?.aOn()||!G.__v292DfixMEM2?.proofOn()||ls('v292DfixEXP1FgOff')==='1')return ''
+    const X=G.__v292DfixEXP1,t=S.turns.at(-1),text=u.currentInput?.text||''
+    const np=S.cast.npcs,hits=np.filter(p=>p?.name&&text.includes(p.name))
+    if(hits.length>1)return ''
+    const n=hits[0]?.name||(t._convSays?.length===1&&G.__v292DfixSPK3Core?.items?.({turns:[t]})?.[0]?.speaker)
+    const actor=n&&uniqueFullName([S.cast.hero,...np],n),sent=actor&&uniqueFullName(u.cast.npcs,n)
+    if(!sent||sent.id!=null&&sent.id!==actor.id||sent.character_id!=null&&sent.character_id!==actor.character_id)return ''
+    const key=G.__v292DfixMEM2.actorKey(actor)
+    if(!key)return ''
+    const xs=X.episodes(n,key,!!u.memoryNotes).sort((a,b)=>b.t-a.t)
+    const x=xs[0], one=x&&x.t<from&&x.t!==xs[1]?.t&&!cast.includes(x.s)&&!sys.includes(x.s)&&!older.includes(x.s)
+    const note=one?'T'+(x.t+1)+' '+x.s+(x.k?'＝'+X.KINDS[x.k]:''):null
+    if(!note)return ''
+    const line='・'+n+'の来歴（現在の設定と本文を優先） '+note+'\n'
+    return line.length<=100&&older.length+line.length<=600?line:''
+  }catch{return ''}
+}
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -1903,21 +1938,24 @@
     if (from > 0 && uo){   /* 入りきらない古い回: 今の送信の控え（earlierFacts の該当する回の行と storySoFar） */
       var items = (uo.earlierFacts && Array.isArray(uo.earlierFacts.items)) ? uo.earlierFacts.items : [];
       var lines = items.filter(function(x){ var m = /^(\d+)ターン目/.exec(String(x)); return !m || +m[1] <= from; }).map(function(x){ return '・' + String(x).slice(0, 200); });
-      if (!(rwx && rwx.length)) lines = completeOldInputs(lines, turns, from);
-      if (!(rwx && rwx.length)) lines = followupLine(lines, turns, from, uo, S, hist);
-      if (!(rwx && rwx.length)) lines = pastSource(lines, uo, S, turns, from, hist, hero);
-      if (!(rwx && rwx.length)) lines = pastAttendance(lines, uo, S, turns, from, hist, hero);
-      if (!(rwx && rwx.length)){ var unpaired=lines; lines=pairEarlier(lines,uo,S,turns,from,hist,hero);
-        if (lines===unpaired) lines=keepReply(lines,uo,S,turns,from,hist,hero); }
-      if (!(rwx && rwx.length)) lines = heardPledge(lines, uo, S, turns, from, hist, hero);
-      if (!(rwx && rwx.length)) lines = handResult(lines, uo, S, turns, from, hist, hero);
-      if (!(rwx && rwx.length)) lines = oldExchange(lines,uo,S,turns,from,hist,hero);
-      if (!(rwx && rwx.length)) lines = pastWho(lines, uo, S, turns, from, hist, hero);
-      if (!(rwx && rwx.length)) lines=priorCheck(lines,uo,S,turns,from,hist,hero,sec.stSec);
-      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(summaryHead(uo.storySoFar,rwx)));
-      if (lines.length) older = '【これより前の出来事（控え・この順で起きた）】\n' + lines.join('\n') + '\n\n';
+      if (!(rwx && rwx.length)){
+        lines = completeOldInputs(lines, turns, from);
+        lines = followupLine(lines, turns, from, uo, S, hist);
+        lines = pastSource(lines, uo, S, turns, from, hist, hero);
+        lines = pastAttendance(lines, uo, S, turns, from, hist, hero);
+        var unpaired=lines; lines=pairEarlier(lines,uo,S,turns,from,hist,hero);
+        if (lines===unpaired) lines=keepReply(lines,uo,S,turns,from,hist,hero);
+        lines = heardPledge(lines, uo, S, turns, from, hist, hero);
+        lines = handResult(lines, uo, S, turns, from, hist, hero);
+        lines = oldExchange(lines,uo,S,turns,from,hist,hero);
+        lines = pastWho(lines, uo, S, turns, from, hist, hero);
+        lines=priorCheck(lines,uo,S,turns,from,hist,hero,sec.stSec);
+      }
+      if (uo.storySoFar && typeof uo.storySoFar === 'string') lines.unshift('・' + smooth(summaryHead(compact(uo.storySoFar,S,blocks.at(-1),rwx),rwx)));
+      if (lines.length) older = '【以前の控え（入力は意図・発言。結果は本文優先）】\n' + lines.join('\n') + '\n\n';
     }
-    if (!(rwx && rwx.length)){ var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
+    var beforeManual=hist; hist=manualHistory(hist,blocks,turns,S,uo,hero,total);
+    if (!(rwx && rwx.length)){
       // SAYCHAIN1: 手動訂正を先に確保し、別の回の二人の発言も既存の照合と残り字数の範囲で残す。
       if (hist!==beforeManual && ls('v292DfixSayChain1Off')!=='1'){
         var withManual=hist, usedManual=total+hist.length-beforeManual.length;
@@ -1928,13 +1966,15 @@
       if (hist===beforeManual) hist=lastBeat(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=pairPause(hist,blocks,turns,S,uo,hero,total);
       if (hist===beforeManual) hist=nearby(hist,blocks,turns,S,uo,hero,total);
-      total+=hist.length-beforeManual.length; }
+    }
+    total+=hist.length-beforeManual.length;
     var cur = (uo && uo.currentInput) || {}, kind = String(cur.type || ''), inp = f333In(String(cur.text || ''), kind, turns.length), il = inLine(kind, inp);   /* ★A2F333IN: 枠でなければ同じ文字列 */ if (/^続きを自然に進めてください/.test(inp)){ kind = 'CONT'; inp = ''; }
     if (t0loc !== null && t0loc && sceneTxt.indexOf(t0loc) < 0) sceneTxt += '物語の始まりの場所: ' + t0loc + '\n';   /* ★A2T0IN1: 場面の始まりの事実は保つ */
     if (!turns.length) sceneTxt += a4Start(S);   /* ★A4SET1 */
     var a4 = a4Blocks(a4Sys, S, sec.keep.join('\n'));   /* ★A4SET1 */
     if (hfOn()) st.hf.role++;
     var SYS = '＜あなたの役割＞\n' + role(hero) + '\n\n' + sec.attr + (sec.tone ? '\n\n' + sec.tone : '') + (sec.stSec ? '\n\n' + sec.stSec : '');
+    if(castTxt&&!rwx?.length)castTxt+=background(uo,S,from,older,castTxt,SYS+sec.keep.join());
     var USR = (castTxt ? '【登場人物】\n' + castTxt.replace(/\s+$/, '') + '\n\n' : '') + (sceneTxt ? '【物語の出発点】\n' + sceneTxt.replace(/\s+$/, '') + '\n\n' : '')
       + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + (a4.length ? a4.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
       + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。' + firstIn(inp, il))   /* ★A2FIRSTIN1 */

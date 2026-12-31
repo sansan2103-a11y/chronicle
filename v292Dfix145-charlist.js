@@ -260,7 +260,8 @@
     // (hero / npcs / story-extracted) can use the LLM-curated dynamic state desc.
     var wiByName = {};
     try {
-      if (window.__longmem && window.__longmem.raw){
+      if(window.__v292Dfix697?.checkChanges)wiByName=window.__longmem?.rosterByName?.()||{}
+      else if (window.__longmem && window.__longmem.raw){
         var allWi = window.__longmem.raw.loadWorldInfo();
         allWi.forEach(function(w){
           if (w && w.name && w.type === 'character') wiByName[w.name] = w;
@@ -268,7 +269,7 @@
       }
     } catch(e){}
     // ★fix522: 実行時 loadWorldInfo が拾えていない時の保険=保存済長期記憶(fix136 worldinfo)を直読して状態メモを補う
-    try {
+    if(!window.__v292Dfix697?.checkChanges)try {
       var _sid=''; try { var _as=JSON.parse(localStorage.getItem('chr6_active_slot')||'null'); _sid=(typeof _as==='string')?_as:((_as&&_as.id)||''); } catch(e){}
       var _cands=[]; if(_sid) _cands.push('chr6_v292Dfix136_wi_slot_'+_sid); _cands.push('chr6_v292Dfix136_wi_slot_chr6'); _cands.push('chr6_v292Dfix136_wi');
       for (var _ci=0; _ci<_cands.length; _ci++){ var _raw=null; try{ _raw=localStorage.getItem(_cands[_ci]); }catch(e){} if(!_raw) continue; var _arr=null; try{ _arr=JSON.parse(_raw); }catch(e){} if(!Array.isArray(_arr)) continue; _arr.forEach(function(w){ if(w&&w.name&&w.type==='character'&&(!wiByName[w.name]||!wiByName[w.name].desc)) wiByName[w.name]=w; }); if(_arr.length) break; }

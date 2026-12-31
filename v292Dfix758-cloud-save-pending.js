@@ -311,6 +311,18 @@
         var pendingByFail = (lastFailT != null)
           && (lastOkT == null || lastOkT < lastFailT);
 
+        if (pendingByMark && !pendingByFail && marks > 0 && lastOkT != null && led) {
+          try {
+            const b=api.turnBase(), m=window.__v292Dfix781.marker(st.storyId);
+            if (b && b[0]===st.storyId && !api.qaUnsettled('submit') && !api.journal() &&
+                !document.querySelector('#settingsOv.open,#editOv.open') && !window.__v292Dfix543.unsaved().active &&
+                !window.__chronicleGetState('fix697').inFlight && !window.__v292Dfix307api?.running && !window.__longmem?.running &&
+                m?.storyId===b[0] && m.state==='CLEAN' && !m.inFlightSave && m.lastConfirmed?.serverRev===b[3] && m.lastConfirmed.fingerprint===b[4] &&
+                led.some(e=>e?.t===lastOkT && isOkKind(e.kind) && e.id===b[0] && e.rev===b[3] && e.savedMarks===marks)) {
+              lastMarkT=lastOkT; pendingByMark=false;
+            }
+          } catch {}
+        }
         if (divergedBannerShown()) { if (!C_OFF) setState('DIVERGED_NOTICE'); heldShown = false; hide(); return; }   /* ★fix758b */
         /* ★ONENOTE1 */
         if (!oneNoteOff()) {

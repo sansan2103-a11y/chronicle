@@ -81,7 +81,7 @@
     status: function(){ return { off: off(), loggedIn: isLoggedIn(), ns: getNs() ? 'set' : 'none', proxy: proxyUrl() }; }
   };
 
-  setTimeout(ensureNs, 2500); setTimeout(ensureNs, 6000);
+  var schedule = (window.__v292Dfix705?.bootRead || setTimeout); schedule(ensureNs, 2500); schedule(ensureNs, 6000);
   try { document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') ensureNs(); }); } catch(e){}
   try { console.log(TAG, 'loaded', off() ? 'OFF' : 'ON', '(login=' + isLoggedIn() + ', ns=' + (getNs()?'set':'none') + ')'); } catch(e){}
 })();

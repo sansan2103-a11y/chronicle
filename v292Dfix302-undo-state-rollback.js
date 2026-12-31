@@ -151,7 +151,7 @@
     if (!A || typeof A.syncGuard !== 'function') return null;   /* fix748 が無い環境は従来どおり */
     return A.syncGuard('fix302.restoreTo');
   }
-  function restoreTo(L){
+  function restoreTo(L,temporary){
     var st=getStore(); if(st && !snaps[L]) snap1Load(L);   /* ★SNAP1: 読み直した後は控えから */
     var snap=snaps[L];
     if(!st || !snap) return false;
@@ -185,12 +185,40 @@
       // __v292Dfix77Storeの参照を保ったまま中身を差し替え(buildStatesBlockが読む実体)
       Object.keys(st).forEach(function(k){ delete st[k]; });
       Object.keys(snap).forEach(function(k){ st[k]=snap[k]; });
-      try{ localStorage.setItem('v292Dfix77States', JSON.stringify(st)); }catch(e){} // fix246がスロット接尾辞へ
+      if(temporary!==previewRetry)try{ localStorage.setItem('v292Dfix77States', JSON.stringify(st)); }catch(e){} // fix246がスロット接尾辞へ
       try{ console.log('[v292Dfix302] fix77 state rolled back to '+L+' turns'); }catch(e){}
       return true;
     }catch(e){ return false; }
   }
 
+  let replacing=null
+  function previewRetry(s){
+    const rows=s.turns,n=rows.length,last=rows[n-1],prev=rows[n-2],st=getStore(),before=clone(st)
+    if(replacing||window.__chrUndoGuard?.blocked()||!last||!st||!before||off()||off926()||s!==getS()||s.inFlight||admissionHold()?.hold)return
+    const key=window.__chronicleDocumentStoryKey,owner=snap1Owner()
+    if(!key||key!==window.__chr6WriteKey()||!owner)return
+    const restored=restoreTo(n-1,previewRetry)
+    if(restored!==true){
+      const at=window.__v292DfixSTATEQ1?.confirmedAt
+      if(restored?.hold||Object.keys(st).some(k=>{
+        const v=st[k]
+        return !at||!v||(!v.karada&&!v.kokoro)||Object.keys(v).some(f=>{
+          if(f==='turn'||f==='_at2')return false
+          const field=f==='karada'?'ka':f==='kokoro'?'ko':''
+          return !field||at(k,field,v[f],v.turn,n-1)==null
+        })
+      }))return
+    }
+    rows.pop()
+    replacing={rows,n,changed:JSON.stringify(before)!==JSON.stringify(st)}
+    return {last,finish(){
+      replacing=null
+      if(s.turns!==rows||rows.length!==n-1||rows[n-2]!==prev||key!==window.__chronicleDocumentStoryKey||owner!==snap1Owner()||getStore()!==st)return
+      rows.push(last)
+      for(const k of Object.keys(st))delete st[k]
+      Object.assign(st,before)
+    }}
+  }
   function wrap(){
     // 注意: var G にすると巻き上げで typeof G が未定義のローカルを指す→素のグローバルGを取れない(fix302b)
     var g=window.G||(typeof G!=='undefined'?G:null);
@@ -273,7 +301,7 @@
     commitSnap();
     return refs[L]===turn && JSON.stringify(snaps[L])===JSON.stringify(getStore());
   }
-  window.__v292Dfix302api={ redoReady:redoReady, redoCommit:redoCommit, snaps:snaps, restoreTo:restoreTo, curLen:curLen, snap1Follow:snap1Follow, snap1:function(){ var o={ on:snap1On(), follow:follow1On(), key:!!snap1Key(), acct:!!snap1Acct(), hidden:snap1Hidden() }; for(var k in snap1) o[k]=snap1[k]; return o; },
+  window.__v292Dfix302api={ previewRetry,get drafting(){return !!replacing&&replacing.rows.length<replacing.n},get rewind77(){return this.drafting&&replacing.changed},redoReady:redoReady, redoCommit:redoCommit, snaps:snaps, restoreTo:restoreTo, curLen:curLen, snap1Follow:snap1Follow, snap1:function(){ var o={ on:snap1On(), follow:follow1On(), key:!!snap1Key(), acct:!!snap1Acct(), hidden:snap1Hidden() }; for(var k in snap1) o[k]=snap1[k]; return o; },
     /* ★fix926 assertion 面（read-only 診断） */
     f926:{ meta:meta, stats:f926, off:off926,
       verify:function(){ var L=curLen(), st=getStore(), m=meta[L]; var h=st ? h32(JSON.stringify(st)) : null; return { len:L, storeHash:h, snapHash:m ? m.hash : null, kind:m ? m.kind : null, eq:!!m && m.hash===h }; } } };

@@ -60,7 +60,6 @@
            同じ物語の保存が成功したらエピソードを閉じ、次に失敗したらまた知らせる。 */
         if (!unsaved.active){
           unsaved.active = true; unsaved.key = String(key); unsaved.since = Date.now(); unsaved.count = 0;
-          toast('このターンを保存できませんでした（保存領域の空き不足）。このままだと進行が失われます。', true);
         }
         unsaved.count++;
         /* ★SAVEQ1(段1a・kill v292DfixSAVEQ1Off='1'): 保存が失敗したら空き容量の 60 秒キャッシュを捨てる
@@ -94,18 +93,19 @@
 
   /* ★fix546: 未保存の間は送信ボタンを押せなくする(見た目)。実際の関門は index.html の G.submit 側。
      setLoading() が毎回 disabled を書き戻すので、未保存の間は定期的に押し直す。 */
+  var heldButton;
   function enforceSendDisabled(){
     try {
       if (off()) return;
       var b = document.getElementById('sendBtn'); if (!b) return;
-      if (unsaved.active){ if (!b.disabled) b.disabled = true; }
+      if (unsaved.active && !b.disabled){ heldButton = b; b.disabled = true; }
     } catch(e){}
   }
   function releaseSend(){
     try {
       var b = document.getElementById('sendBtn'); if (!b) return;
-      /* 生成中(inFlight)の disabled まで解除しないよう、本文が「送信」表記のときだけ戻す */
-      if (b.disabled && /送信/.test(b.textContent || '')) b.disabled = false;
+      if (heldButton === b && !window.__chronicleGetState?.('save-guard')?.inFlight) b.disabled = false;
+      heldButton = null;
     } catch(e){}
   }
 
@@ -119,7 +119,22 @@
     } catch(e){}
   }
 
+  // A rolled-back turn is no longer in S. Saving S cannot restore it.
+  var withdrawn = null;
+  function withdraw(turn, index){
+    var key = unsaved.key;
+    if (!unsaved.active || !key || key !== window.__chronicleDocumentStoryKey) return;
+    var count = unsaved.count;
+    var w = withdrawn = {
+      valid: function(){ return unsaved.active && withdrawn === w && count === unsaved.count && key === window.__chronicleDocumentStoryKey; },
+      finish: function(){ if (w.valid()) { withdrawn = null; clearUnsaved(); return true; } }
+    };
+    showBanner();
+    try { window.__v292DfixSAVEQ1?.withdraw?.(w,turn,index); } catch { w.pending=false; }
+    return w;
+  }
   function retrySave(){
+    if (!unsaved.active || withdrawn) return;
     try {
       var s = null;
       try { s = (typeof window.__chronicleGetState === 'function') ? window.__chronicleGetState('fix545') : null; } catch(e){}
@@ -147,7 +162,7 @@
       btn.style.cssText = 'background:#fff;color:#7f1d1d;border:0;border-radius:6px;padding:5px 12px;'
         + 'font-size:13px;font-weight:700;cursor:pointer';
       if (document.documentElement.hasAttribute('data-undo-notice')) btn.disabled = true;
-      btn.onclick = retrySave;
+      btn.onclick = function(){ if (btn.isConnected) retrySave(); };
       d.appendChild(msg); d.appendChild(btn);
       document.body.appendChild(d);
       bannerEl = d;
@@ -158,6 +173,13 @@
   function updateBanner(){
     try {
       var m = document.getElementById('v292-fix545-msg'); if (!m) return;
+      if (withdrawn) {
+        m.textContent = '容量不足で今回の続きは未保存です。';
+        bannerEl.querySelector('button').hidden = true;
+        var host = document.getElementById('composer');
+        if (host && bannerEl.parentNode !== host) { bannerEl.style.position = 'static'; host.prepend(bannerEl); }
+        return;
+      }
       var h = -1; try { h = headroom(false); } catch(e){}
       var ht = headroomText(h);      /* ★fix696: 下限値のときは「200KB以上」と出す(偽の精度を出さない) */
       m.textContent = '⚠ このターンは保存できていません（' + unsaved.count + '回失敗）。'
@@ -236,6 +258,7 @@
   function lw2Get(){ if (lw2Mem >= 0) return lw2Mem; var v = 0; try { v = +(sessionStorage.getItem(LW2_KEY) || 0) || 0; } catch(e){ v = 0; } lw2Mem = (v > 0 && isFinite(v)) ? v : 0; return lw2Mem; }
   function lw2Set(v){ lw2Mem = (v > 0) ? v : 0; try { if (lw2Mem > 0) sessionStorage.setItem(LW2_KEY, String(lw2Mem)); else sessionStorage.removeItem(LW2_KEY); } catch(e){} }
   function checkLowWater(){
+    if(unsaved.active)return;
     try {
       if (off()) return;
       var now = Date.now();
@@ -266,7 +289,7 @@
           var r = prev.apply(localStorage, arguments);
           /* ★fix545: **同じ物語キーの保存が成功したときだけ**未保存状態を解除する。
              時間経過や別キーの成功では解除しない(GPT裁定)。 */
-          if (unsaved.active && k === unsaved.key){ clearUnsaved(); }
+          if (unsaved.active && !withdrawn && k === unsaved.key){ clearUnsaved(); }
           return r;
         }
         catch(e){
@@ -304,8 +327,8 @@
                text: headroomText(h), maxProbeBytes: LOW_WATER,
                note: 'fix696: value は LOW_WATER 以上のとき exact ではなく lower bound。probe は LOW_WATER を超えない' };
     },
-    unsaved: function(){ return { active: unsaved.active, key: unsaved.key, count: unsaved.count, since: unsaved.since }; },
-    retrySave: retrySave,
+    unsaved: function(){ return { active: unsaved.active, withdrawn: !!withdrawn, key: unsaved.key, count: unsaved.count, since: unsaved.since }; },
+    retrySave: retrySave, withdraw: withdraw, ownsWithdrawal: function(w){return !!w && withdrawn === w && w.valid();},
     off: off
   };
   try { console.log(TAG, 'loaded'); } catch(e){}

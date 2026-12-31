@@ -71,7 +71,6 @@
       Promise.resolve(mine.restore()).then(function(r){
         mine.running = false;
         if (r && r.ok) { st.restored++;
-          try { var ip = G.document.getElementById('inp'); if (ip && mine.playerText && ip.value === mine.playerText) ip.value = ''; } catch(e2){}   /* 戻したターンの入力が入力欄に残ったままだと、そのまま送って二重になる（実機 G3）。同じ文のときだけ空にする */
           if (cur === mine) disarm('restored'); say('前の文章を戻しました。', false); }
         else if (r && r.why === 'changed') { if (cur === mine) disarm('changed-at-restore'); }
         else fail();

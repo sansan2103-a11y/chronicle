@@ -22,12 +22,7 @@
 // ■安全側の約束
 //   ・**新しいターンだけ**に付ける。過去ターンへ遡って書かない
 //     （容量が増える／既存セーブを大きく書き換える／どちらも避ける）
-//   ・★fix622: meta を**付けたときだけ** `S.save()` を1回呼ぶ（毎ターン無条件には呼ばない）
-//     当初は「次の自然な保存に相乗りする」としていたが、実機で**間違いだと分かった**。
-//     index.html の順序は `S.turns.push(turn); S.save(); UI.appendTurn(…)` なので、
-//     meta は直前の保存に間に合わず、しかも「次の保存」は来る保証が無い
-//     （最後のターンでは誰も保存せず、再読み込みで**消える**。実測で消えた）。
-//     localStorage へ直接書かない約束は守る＝経路は S.save() だけ。
+//   ・新しく作った回の清書が終わった時点で付け、本文と同じ保存で確定する。
 //   ・カードが極端に多いターン（既定 40枚超）や、meta が大きすぎるターンは**付けない**
 //   ・`_convSays` / `who` / DOM は触らない。localStorage へも自分では書かない
 //   ・OFF: localStorage `v292Dfix616Off='1'`
@@ -59,11 +54,21 @@
     try { var a = window.__chronicleGetState ? window.__chronicleGetState('fix616') : null; if (a) return a; } catch (e) {}
     try { return window.S || (0, eval)('typeof S!=="undefined"?S:null') || null; } catch (e) { return null; }
   }
-  function getUI() { try { return window.UI || (typeof UI !== 'undefined' ? UI : null); } catch (e) { return null; } }
-  function heroName(s) { try { return (s && s.cast && s.cast.hero && s.cast.hero.name) ? String(s.cast.hero.name) : ''; } catch (e) { return ''; } }
 
   /* ---------- 由来の組み立て（純関数） ----------
      fix606（分類）を唯一の判定元にする。★同じ判定を2箇所に書かない。 */
+  // An ordered match is sufficient to display separate occurrences, not to learn a speaker.
+  function positioned(t,es,tm){
+    try{
+      const p=window.__v292Dfix606, rows=t._convSays
+      es??=p.evidenceSource(t)
+      tm??=p.turnMapping(t,es)
+      if(off()||tm.broken||es.field!=='plan'||!rows?.length||rows.length!==tm.tags.length)return false
+      if(!tm.tags.every(({who,text},i)=>who&&text&&who===rows[i]?.who&&text===rows[i]?.say&&!rows[i]._b&&!rows[i]._rv))return false
+      const body=p.textOf(t.narrative).split('\n').map(s=>s.trim()).filter(Boolean)
+      return body.length===es.parts.length&&es.parts.every((s,i)=>s.trim().replace(/<say who="[^"]+">([^<]+)<\/say>/g,'「$1」')===body[i])
+    }catch{return false}
+  }
   function buildMeta(turn, hero) {
     var prov = window.__v292Dfix606;
     if (!prov || typeof prov.classifyCard !== 'function') return { ok: false, why: 'no-prov' };
@@ -74,6 +79,11 @@
     var es = prov.evidenceSource(turn);
     var tm = prov.turnMapping ? prov.turnMapping(turn, es) : null;
     var tags = tm ? tm.tags : prov.listSayTags(es.text);
+    const offsets=new Map(),ordered=tm?.dupTag&&positioned(turn,es,tm)
+    if(!tm?.broken)tags.forEach(({who,text,at},i)=>{
+      const k=JSON.stringify([who,text]), a=es.text.indexOf('>',at)+1
+      offsets.set(k,offsets.has(k)||a<=at||!es.text.startsWith(text,a)?null:[i,a])
+    })
     var meta = [];
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i];
@@ -100,36 +110,23 @@
         }
       } catch (e) {}
 
-      var ord = -1;
-      if (r.tagWho != null) {
-        var sb = prov.loose(c.say);
-        for (var j = 0; j < tags.length; j++) {
-          var tl = prov.loose(tags[j].text);
-          if (tl && sb && (tl === sb || tl.indexOf(sb) >= 0)) { ord = j; break; }
-        }
-      }
-      /* ★★fix621（実機の1ターン目で自分の誤りを見つけた）
-         ここは元々 `paragraphIndex` に `r.evidence.at` を入れていたが、
-         `at` は `listSayTags()` が返す **連結後の文字位置**であって段落番号ではない。
-         実測: plan.narrative が 6段落（長さ 85/32/36/51/36/24）のターンで
-         paragraphIndex が 102/172/224 になっていた（＝段落番号ではありえない値）。
-         挙動には影響しないが、**後から来歴を追う人を確実に誤解させる**ので直す。
-         → `charOffset`（連結後の文字位置）と `paragraphIndex`（真の段落番号）を**両方**残す。
-         ★段落番号は fix606 の partsOf/paraIndexOf に一任する（同じ抽出規則を2箇所に書かない）。 */
-      var evAt = (r.evidence && r.evidence.at != null) ? r.evidence.at : -1;
+      // Same unit as fix606. An exact tag identifies the text inside the tag, even if an inscription precedes it.
+      const tagged=r.tagWho!=null&&(r.source!=='hero-utterance'||r.tagWho===c.who), hit=tagged&&(ordered?[i,es.text.indexOf('>',tags[i].at)+1]:offsets.get(JSON.stringify([c.who,c.say])))
+      const ord=hit?hit[0]:-1
+      const evAt=hit?hit[1]:tagged?-1:r.evidence?.at??-1
       var paraIx = -1;
       try {
         if (typeof prov.paraIndexOf === 'function' && es && es.parts) paraIx = prov.paraIndexOf(es.parts, evAt);
       } catch (e) {}
       meta.push({
-        sourceKind: promoted ? 'say-tag-promoted' : r.source,
+        sourceKind: promoted?'say-tag-promoted':ordered&&tagged&&r.source==='say-tag-renamed'?'say-tag':r.source,
         promotedBy: promoted ? 'fix464' : null,
         promoteScore: promoted ? (promoted.score || null) : null,
-        sourceWhoRaw: r.tagWho != null ? String(r.tagWho) : null,
+        sourceWhoRaw: !tagged?null:ordered?tags[i].who:String(r.tagWho),
         charOffset: evAt,
         paragraphIndex: paraIx,
         tagOrdinal: ord,
-        tagMappingConfidence: r.matchConfidence || 'none',
+        tagMappingConfidence: !tagged?'none':!hit&&r.matchConfidence==='exact'?'ambiguous':r.matchConfidence||'none',
         speakerRevision: 0
       });
     }
@@ -173,51 +170,6 @@
       return true;
     } catch (e) { stats.errors++; return false; }
   }
-
-  /* ★fix622: 付けた meta を確実に残す。
-     ・localStorage へ**自分では書かない**（S.save() が唯一の正規経路）という約束は守る
-     ・呼ぶのは attach が true を返したときだけ（＝毎ターン無条件には呼ばない）
-     ・save が無い/落ちる環境でも例外を外へ出さない */
-  function requestSave() {
-    try {
-      var s = getS();
-      if (s && typeof s.save === 'function') { (typeof s.saveC==='function'?s.saveC('fix616.requestSave'):s.save()); stats.saves++; return true; }
-    } catch (e) { stats.errors++; }
-    return false;
-  }
-
-  /* ---------- 配線: ターンが確定した瞬間（UI.appendTurn） ---------- */
-  function install() {
-    var UI = getUI();
-    if (!UI) return false;
-    if (UI.__v292Dfix616) return true;
-    try {
-      if (typeof UI.appendTurn === 'function') {
-        var oa = UI.appendTurn.bind(UI);
-        UI.appendTurn = function (turn, idx) {
-          /* ★★fix622（実機で判明。ここには**私の誤解**が書いてあった）
-             元のコメントは「appendTurn は S.save() の直後に呼ばれるので次の保存で永続化される」。
-             前半は正しいが、結論が逆だった。index.html の実際の順序は
-                 S.turns.push(turn); S.save(); UI.appendTurn(turn, …);
-             つまり meta は**いま終わった保存に必ず間に合わない**。
-             そして「次の保存」は来る保証が無い（最後のターンでは誰も保存しない）。
-             実測: 1ターン目を回して再読み込みしたら `_convSayMeta` は**消えていた**。
-             保存されたスロットを見ると `_convSayMeta` の文字列が1つも無く、
-             その場で S.save() を1回呼ぶと 4507→4896 バイトになって現れた
-             （＝**削られてはいない。単に一度も保存されていなかった**）。
-             → 付けたときだけ、自分で1回保存する。fix620 が既に同じ流儀（変わったときだけ保存）。 */
-          var did = false;
-          try { did = attach(turn, heroName(getS())); } catch (e) { stats.errors++; }
-          if (did) requestSave();
-          return oa(turn, idx);
-        };
-      }
-    } catch (e) { stats.errors++; }
-    UI.__v292Dfix616 = true;
-    try { console.log('[v292Dfix616] say-provenance persist wired (new turns only)'); } catch (e) {}
-    return true;
-  }
-  (function w() { w._n = (w._n || 0) + 1; if (install()) return; if (w._n > 120) return; setTimeout(w, 500); })();
 
   /* ---------- 読み出し ---------- */
   function coverage() {
@@ -286,7 +238,7 @@
   }
 
   window.__v292Dfix616 = {
-    buildMeta: buildMeta,
+    positioned,buildMeta,
     attach: attach,
     coverage: coverage,
     isStaleMeta: isStaleMeta,

@@ -59,40 +59,35 @@
      返すのは Owner に見せてよい粒度だけ。hash / rev / journal 生値は返さない。 */
   var VERDICT_TEXT = {
     NO_JOURNAL:                     '未完了の保存処理は残っていません。',
-    ALREADY_APPLIED_CANDIDATE:      'クラウド側は反映済みで、手元の記録だけが残っています。',
-    HOLD_PREPARED:                  'クラウドへ確定する直前で止まっています（クラウドには未反映）。',
+    ALREADY_APPLIED_CANDIDATE:      '今回の変更がクラウドに反映されたかは未確認です。',
+    HOLD_PREPARED:                  '確定前の記録が残っています。今回の保存結果は未確認です。',
     HOLD_AMBIGUOUS_NOT_APPLIED:     '結果が確定できていません。手動での確認が必要です。',
     HOLD_PARTIAL_PREPARE:           '準備の途中で止まっています。手動での確認が必要です。',
     HOLD_PARTIAL_OR_FAILED_PREPARE: '準備が完了していません。手動での確認が必要です。',
     HOLD_READ_UNAVAILABLE:          'サーバの状態を読み取れませんでした。通信環境を確認してください。',
     HARD_HOLD_JOURNAL_CORRUPT:      '記録が壊れています。手動での確認が必要です。',
-    HARD_HOLD_STORY_MISMATCH:       'いま開いている物語とは別の物語の処理です。対象の物語を開いてから確認してください。'
+    HARD_HOLD_STORY_MISMATCH:       'この画面では確認できない保存処理が残っています。'
   };
-  var SELF_RECOVERABLE = { NO_JOURNAL: true, ALREADY_APPLIED_CANDIDATE: true };
-
-  function f750(){ try { return window.__v292Dfix750 || null; } catch(e){ return null; } }
-  function storyTitle(id){
-    try {
-      var m = JSON.parse(lsg('chr6_slots_meta') || '[]');
-      for (var i = 0; i < m.length; i++){ if (m[i] && String(m[i].id) === String(id)) return String(m[i].name || ''); }
-    } catch(e){}
-    return '';
-  }
-  /* 戻り: Promise<{ok, verdict, text, storyTitle, userActionRequired, wrote:0}> */
   function diagnose(){
-    if (off()) return Promise.resolve({ ok:false, code:'OFF', wrote:0 });
-    var F = f750();
-    if (!F || typeof F.recoveryStatus !== 'function')
-      return Promise.resolve({ ok:false, code:'NO_FIX750', wrote:0 });
-    return Promise.resolve(F.recoveryStatus()).then(function(r){
-      var v = (r && r.verdict) || 'UNKNOWN';
-      return { ok:true, verdict:v, wrote:0,
-               text: VERDICT_TEXT[v] || '状態を判定できませんでした。手動での確認が必要です。',
-               storyTitle: storyTitle(r && r.storyId),
-               userActionRequired: !SELF_RECOVERABLE[v] };
-    }, function(e){
-      return { ok:false, code:'THREW', detail:String(e && e.message || e), wrote:0 };
-    });
+    var F = window.__v292Dfix750, key = MAT_JOURNAL_KEY;
+    function fail(code){ return {ok:false, code:code, wrote:0}; }
+    if (off()) return Promise.resolve(fail('OFF'));
+    if (!F || typeof F.recoveryStatus !== 'function') return Promise.resolve(fail('NO_FIX750'));
+    function owner(){
+      var o = window.__v292Diso2 && window.__v292Diso2.owner();
+      return o && !o.bad && o.doc === o.now && o.doc;
+    }
+    return Promise.resolve().then(function(){
+      var seen = localStorage.getItem(key), who = owner();
+      if (!who) return fail('UNVERIFIED');
+      return F.recoveryStatus().then(function(r){
+        var v = r && r.verdict;
+        if (off() || !v || owner() !== who || localStorage.getItem(key) !== seen ||
+            (v === 'NO_JOURNAL') !== (seen === null)) return fail('CHANGED');
+        return {ok:true, verdict:v, wrote:0, storyTitle:'', userActionRequired:v !== 'NO_JOURNAL',
+          text:VERDICT_TEXT[v] || '状態を判定できませんでした。'};
+      });
+    })['catch'](function(){ return fail('THREW'); });
   }
 
   /* ---- M1/M2 のパネル（この module が自分の DOM だけを持つ） ---- */
@@ -124,7 +119,7 @@
         diagnose().then(function(r){
           bDiag.disabled = false;
           if (!r || !r.ok){ out.textContent = '状態を確認できませんでした。'; return; }
-          out.textContent = r.text + (r.storyTitle ? '（対象: ' + r.storyTitle + '）' : '')
+          out.textContent = r.text
                           + (r.userActionRequired ? ' 追加の確認が必要です。自動では処理しません。' : '');
         }, function(){ bDiag.disabled = false; out.textContent = '状態を確認できませんでした。'; });
       };

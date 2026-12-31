@@ -37,39 +37,12 @@
 
   // ---------- A/B: DOM→S コミット ----------
   function commitDraft(reason){
+    if(window.__v292Dfix697?.checkChanges!==false)return false;
     if (off()) return false;
     var S = getS(); if (!S || !S.cast) return false;
     if (!document.getElementById('cfgHName')) return false; // モーダル未構築なら何もしない
     try {
-      S.cast.hero = S.cast.hero || {};
-      var hn = val('cfgHName'); if (hn != null) S.cast.hero.name = hn.trim();
-      var hd = val('cfgHDesc'); if (hd != null) S.cast.hero.desc = hd.trim();
-      S.scene = S.scene || {};
-      var v;
-      v = val('cfgLore'); if (v != null) S.scene.lore = v.trim();
-      v = val('cfgLoc');  if (v != null) S.scene.loc  = v.trim();
-      v = val('cfgObj');  if (v != null) S.scene.obj  = v.trim();
-      v = val('cfgTone'); if (v != null) S.scene.tone = v.trim();
-      // 性別(v108は変更時に自前でSへ書くが、再構築レース保険で反映)
-      var hg = document.querySelector('input[name="v108g_hero"]:checked');
-      if (hg && hg.value) S.cast.hero.gender = hg.value;
-      // NPCカード→S.cast.npcs(既存フィールドは温存マージ・カード0枚なら不触)
-      var cards = document.querySelectorAll('#npcList .npc-card');
-      if (cards.length) {
-        var list = [];
-        Array.prototype.forEach.call(cards, function(card, i){
-          var prev = (S.cast.npcs && S.cast.npcs[i]) || {};
-          var o = {}; for (var k in prev) { if (Object.prototype.hasOwnProperty.call(prev,k)) o[k] = prev[k]; }
-          ['name','desc','personality','coreDesire','coreFear','wound'].forEach(function(fld){
-            var e = card.querySelector('[data-f="'+fld+'"]');
-            if (e) o[fld] = String(e.value||'').trim();
-          });
-          var g = card.querySelector('input[type="radio"][name^="v108g_npc"]:checked');
-          if (g && g.value) o.gender = g.value;
-          list.push(o);
-        });
-        S.cast.npcs = list;
-      }
+      UI.readSettingsForm(true)
       if (typeof S.save === 'function') (typeof S.saveD==='function'?S.saveD('fix351.commitDraft'):S.save());
       try{ console.log(TAG, 'committed('+reason+') hero="'+(S.cast.hero.name||'')+'" npcs='+((S.cast.npcs||[]).length)); }catch(_){}
       return true;
@@ -84,6 +57,10 @@
     try {
       var ov = document.getElementById('settingsOv');
       if (!ov || !ov.contains(ev.target)) return;
+      if(window.__v292Dfix697?.checkChanges!==false){
+        if(UI.settingsPage&&ev.target.closest('#cfgHName,#cfgHDesc,#cfgLore,#cfgLoc,#cfgObj,#cfgTone,#npcList,[name="v108g_hero"]'))UI.settingsPage.dirty=true
+        return
+      }
       if (debTimer) clearTimeout(debTimer);
       debTimer = setTimeout(function(){ debTimer = null;
         /* ★fix351d（NPC_DELETE_IDENTITY_SHIFT_AFTER_DELAYED_COMMIT、fx_ngs2 S13b）: 入力から 800 ms 以内に「保存してゲーム開始」が

@@ -293,6 +293,7 @@
   }
   function msg(code, detail){
     switch (code){
+      case 'OPEN_NOT_READY': return '通信と保存先を確認して、もう一度押してください。';
       case 'NO_TITLE': return 'タイトルを入力してください';
       case 'NPC_WITHOUT_NAME': return 'NPC ' + (detail + 1) + ' の名前が空です。名前の無い NPC はシナリオに保存できません（🌱 で埋めるか、行を削除してください）';
       case 'START_RULES_TOO_LONG': return '開始ルールが長すぎます（' + (detail && detail.codePoints) + ' / ' + (detail && detail.max) + ' 文字）';
@@ -1150,6 +1151,14 @@
         return { ok: false, code: 'ICON_PICK', pending: true };
       }
     }
+    if(opts.syncChecked&&navigator.userActivation?.isActive===false){
+      const sid=S.scenarioId,rev=S.draftRevision,at=Date.now()
+      confirmBox('準備ができました。このシナリオで始めますか？',function(){
+        if(!scDraftOk()||S.scenarioId!==sid||S.draftRevision!==rev||S.view!=='SC_EDIT'||document.hidden)return
+        if(navigator.userActivation?.isActive)start(Date.now()-at<15000?opts:{})
+      })
+      return {ok:true,pending:true,code:'START_CONFIRM'}
+    }
     var a2v = false;   /* ★A2SEND1 */
     /* ★A2DEFAULT1（2026-12-13・Owner「全部手直し版でいいよ」・GPT #FUN1-78 Q4）: Owner のアカウントでは、新しく始める物語を聞かずに手直し版（A2）で始める。
        既存の物語は変えない（scene.a2send は始めるときだけ入る）。kill localStorage v292DfixA2DEFAULT1Off='1' → 前の動き（毎回「文章の書き方」を聞く）。 */
@@ -1182,7 +1191,7 @@
     try { if (opts.picked && opts.picked.art && artOn()){ runtime = runtime && typeof runtime === 'object' ? runtime : {}; runtime.artPreset = opts.picked.art; } } catch(eArt){}   /* ★STARTPICK1 ART */
     /* ★fix871: origin は startability() が fix820 から受け取ったものをそのまま渡す。 */
     if (!scDraftOk()){ S.busy=null; return scBlock(); }
-    var res = INST().instantiate({ scenario: sa.input, runtime: runtime, initialTitle: sa.initialTitle,
+    var res = INST().instantiate({ stage: home.stageNew, scenario: sa.input, runtime: runtime, initialTitle: sa.initialTitle,
                                    origin: (sa.provenance || null) });
     if (!res || !res.ok){
       S.busy = null;

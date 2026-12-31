@@ -18,7 +18,7 @@
     var purl = '';
     try { purl = (localStorage.getItem('v292ProxyUrl') || '').trim().replace(/\/+$/, ''); } catch(e){}
     if (!purl) return;   // プロキシ未設定(自分の鍵で直接)なら既定のまま
-    setTimeout(function(){
+    ;(window.__v292Dfix705?.bootRead || setTimeout)(function(){
       fetch(purl + '/?_=' + Date.now()).then(function(r){ return r.json(); }).then(function(j){
         try {
           if (j && j.genBudget != null && isFinite(+j.genBudget)) {

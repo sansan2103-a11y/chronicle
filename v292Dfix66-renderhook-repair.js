@@ -966,9 +966,12 @@
   var SPEECH_WORD_RX = /(悲鳴|絶叫|叫|声|呻|うめ|呟|つぶや|囁|ささや|喚|わめ|喘|あえ|啜|嗚咽|呼|言|吐|漏らし|上げ|応じ|返し|続け|呟き)/;
   function resolvePostQuoteSpeaker(narr, text, names){
     if (!narr || !text || !names || !names.length) return '';
-    var idx = narr.indexOf('「' + text + '」');
-    if (idx >= 0){ idx += text.length + 2; }
-    else { idx = narr.indexOf(text); if (idx < 0) return ''; idx += text.length; }
+    const direct='「'+text+'」'
+    let idx=narr.indexOf(direct), needle=direct
+    if(idx<0){needle=text;idx=narr.indexOf(needle)}
+    // A trailing name belongs to that occurrence alone. Do not reassign another identical quote.
+    if(idx<0||narr.indexOf(needle,idx+1)>=0)return ''
+    idx+=needle.length
     var tail = narr.slice(idx, idx + 60);
     // v292Dfix206: 「…っ！」\nミリアの金切り声が、… のような【改行を挟む後置話者】に対応。
     //   先頭の空白/改行/孤立閉じ括弧をスキップしてから文末判定する（実例: カエデに誤割当された悲鳴）。
@@ -1272,8 +1275,15 @@
 
   // v292Dfix125: heuristic-path quality (used when the LLM extraction isn't cached).
   // (a) a quote that's an onomatopoeia/sound ("カサッ" + という音/物音/声) is NOT speech.
+
+  // Sound filters share the same decision during creation, repair and delayed cleanup.
+  function soundCard(pre,text,index,turns,at,ci){
+    return isOnomatopoeiaQuote(pre,text,index) && unverifiedCard(text,turns,at,ci);
+  }
   function stateCard(text,turns,at,ci){
-    if(!looksStateDescriptionCard(text))return false;
+    return looksStateDescriptionCard(text) && unverifiedCard(text,turns,at,ci,true);
+  }
+  function unverifiedCard(text,turns,at,ci,state){
     try{
       if(typeof at==='object'){
         ci=at.getAttribute('data-ci');at=at.getAttribute('data-t66');
@@ -1288,7 +1298,8 @@
          es.text.indexOf('>',tag.at)+1!==m.charOffset||p.paraIndexOf(es.parts,tag.at)!==m.paragraphIndex)return true;
       const marked=es.parts[m.paragraphIndex].replace(/<say\b[^>]*>([^<\n]*)<\/say>/g,'「$1」');
       const raw=p.textOf(t.narrative), key='「'+text+'」';
-      return c.who==='???'||marked!==key||raw.split(key).length!==2||raw.split('\n')[m.paragraphIndex]!==key;
+      if(state)return c.who==='???'||marked!==key||raw.split(key).length!==2||raw.split('\n')[m.paragraphIndex]!==key;
+      return !marked.includes(key)||raw.split(key).length!==2||!raw.split('\n').includes(marked);
     }catch{return true}
   }
   function isOnomatopoeiaQuote(pre, text, qi){   // qi: ★F66P の表（pre と同じ本文から作ったもの・無ければ従来の indexOf）
@@ -1509,7 +1520,8 @@
   }
 
   // ---------- main: render-hook repair ----------
-  function repair(){
+  function repair(){const scope=window.__v292DfixMEM2?.during;return scope?scope(repairOnce):repairOnce()}
+  function repairOnce(){
     try {
       var __p66 = f66pRefresh();   // ★F66P
       if (!__p66) f66pFollowStop();   // kill になったら、設置済みの見張り（⑦）も止める
@@ -1644,7 +1656,7 @@
             continue;
           }
           // v292Dfix125: drop onomatopoeia/sound cards ("カサッ"→という鈍い音) — not speech.
-          if (__ct && isOnomatopoeiaQuote(__allNarr, __ct, __qi) && __c.parentNode){
+          if (__ct && soundCard(__allNarr,__ct,__qi,turns,__c) && __c.parentNode){
             __c.parentNode.removeChild(__c);
             continue;
           }
@@ -1690,7 +1702,7 @@
              足す側でも fix158 と同じ判定で足さない（「会話ログには出さない」に統一）。 */
           if (inner1On && __innerSet && __innerSet[String(d.text || '').trim()]) continue;
       // v292Dfix257c: 足す側ゲート再適用(fix257コミット不発の修理)。消す側line1204と同関数・同引数で判定統一
-      if (typeof __allNarr === 'string' && isOnomatopoeiaQuote(__allNarr, String(d.text || ''), __qi)) continue;
+      if (typeof __allNarr === 'string' && soundCard(__allNarr,d.text,__qi,turns,i,d._ci)) continue;
       /* ★NSQ1（2026-12-06・Owner の実プレイで、本文中の引用語（「X」という言葉を …）が ??? のカードになった・kill v292DfixNSQ1Off='1' → 前の動き）:
          台詞でない引用は、足す側でも作らない（消す側と同じ判定 nsq1Cited ＋ 強い話者の根拠があれば残す）。 */
       if (!nsq1Off() && nsq1Cited((__preArr && typeof __preArr[i] === 'string') ? __preArr[i] : preprocessNarrative(t.narrative), String(d.text || '')) && !(typeof d._ci === 'number' && strongTag922(t, d._ci))) continue;   // ★F66P ③
@@ -1702,7 +1714,7 @@
           }
           var k = dialogueKey(sp, d.text);
           if (lp1bOn){
-            if (lp1bTurn[k + '#' + i]) continue;
+            if(lp1bTurn[k+'#'+i]&&!window.__v292Dfix616?.positioned?.(t))continue;
             lp1bTurn[k + '#' + i] = 1; lp1bOcc[k] = (lp1bOcc[k] || 0) + 1;
             if (lp1bOcc[k] <= (lp1bHave[k] || 0)) continue;
           } else if (existing[k]) continue;
@@ -1948,7 +1960,7 @@
           continue;
         }
         // onomatopoeia/sound card → drop
-        if (isOnomatopoeiaQuote(allNarr, __t, __qi2)){
+        if (soundCard(allNarr,__t,__qi2,turns,__c)){
           if (__c.parentNode) __c.parentNode.removeChild(__c);
           continue;
         }
@@ -2106,7 +2118,8 @@
   //   (例: 眼球を抜かれた悲鳴「…ぁ」が ??? と ミリア の2枚)。同じテキストの実話者カードが
   //   在れば ??? カードを display:none で隠す。DOM削除でなく非表示なのでカード数は変わらず
   //   fix128 regression detector を誘発しない(=フリーズ無し)。
-  function v292Dfix178bDedupAnon(){
+  function v292Dfix178bDedupAnon(){const scope=window.__v292DfixMEM2?.during;return scope?scope(v292Dfix178bDedupAnonOnce):v292Dfix178bDedupAnonOnce()}
+  function v292Dfix178bDedupAnonOnce(){
     try {
       var stream = document.getElementById('dialogue-stream');
       if (!stream) return;
@@ -2133,7 +2146,11 @@
         // (A) base/fix64 のカードで、fix66 が同じ(speaker|text)を持つ → fix66側(ターン正順)を残しこれを隠す
         if (!isFix66 && fix66Keys[dialogueKey(nm, tx)]) hide = true;
         // (B) ??? カードで、同テキストの実話者カードが在る → 隠す
-        if (isAnonSpeakerLabel(nm) && realByText[tx]) hide = true;
+        if(isAnonSpeakerLabel(nm)&&realByText[tx]){
+          const at=c.getAttribute('data-t66'),ci=c.getAttribute('data-ci')
+          const t=isFix66&&at!=null&&ci!=null&&getState()?.turns?.[at]
+          if(!t||t._convSays?.[ci]?.say!==tx||!window.__v292Dfix616?.positioned?.(t))hide=true
+        }
         if (hide && c.style.display !== 'none') c.style.display = 'none';
       }
     } catch(e){}
@@ -2287,7 +2304,8 @@
     try { var a = window.__chronicleGetState ? window.__chronicleGetState('fix66') : null; if (a) return a; } catch(e){}
     try { return window.S || (0,eval)('typeof S!=="undefined"?S:null'); } catch(e){ return null; }
   }
-  function reconcile(){
+  function reconcile(){const scope=window.__v292DfixMEM2?.during;return scope?scope(reconcileOnce):reconcileOnce()}
+  function reconcileOnce(){
     try {
       var S = getStateSafe(); if (!S || !Array.isArray(S.turns)) return;
       if (S.inFlight) return;

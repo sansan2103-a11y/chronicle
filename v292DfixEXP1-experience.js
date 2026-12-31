@@ -62,7 +62,7 @@
   var WI_OLD = '"desc": "1 sentence Japanese: who/what" }';
   /* ★r4（実 AI 2 本で kept 0: 人物でない項目に exp・ターン番号の範囲外）: 書く場所と形を、形式の説明としてはっきりさせる（禁止文は足さない） */
   var WI_NEW = '"desc": "1 sentence Japanese: who/what", "exp": [ { "k": "taught|first|learned|failed", "s": "Japanese, 24 chars max: what this character was taught, did for the first time, can now do, or failed at", "t": N of the [Turn N] marker } ] }';
-  var EXP_RULE = ' Format of "exp": it is a field of a character entry (type "character") and lists that character\'s own experiences, so place/object/concept entries have no "exp" field and a character with nothing to record has "exp": []. "t" is the number N written in the [Turn N] marker of the turn where it happens (a plain number). k: taught when the text only shows the character being taught or shown, first when the character did it once successfully for the first time (for example the character succeeds and says できた), learned only when the text says the character can now do it, failed when the character could not do it in a situation. Record only what the NEW TURNS text shows; k is never higher than what the text says, and never infer an ability the text does not show.';
+  var EXP_RULE = " Character exp only, [] if none. Only explicit NEW TURNS evidence, t from [Turn N]. taught: instruction or demonstration received, first: first success, learned: established ability, failed: actual failure. Preserve who learned from whom. Watching never establishes proficiency.";
   function prompt(p) {
     if (typeof p !== 'string' || !on()) return p;
     if (p.split(WI_OLD).length !== 2) { cnt(ST.rej, 'PROMPT_MISMATCH'); return p; }
@@ -145,19 +145,22 @@
     if (cut >= 0) rest = rest.slice(0, cut);
     return rest; }
   function unquote(t) { return String(t || '').replace(/「[^「」]*」/g, '「」').replace(/『[^『』]*』/g, '『』'); }
-  function checkItem(x, ctx, who) {
+  function checkItem(x,ctx,who){return checkParts(x,ctx,who)}
+  function checkParts(x,ctx,who,ready) {
     if (!x || typeof x !== 'object') return 'NOT_OBJ';
     if (!Object.prototype.hasOwnProperty.call(KINDS, x.k)) return 'BAD_K';
     var s = cleanS(x.s); if (s.length < S_MIN) return 'SHORT'; if (s.length > sMax(x)) return 'LONG';
     var t = +x.t; if (!(t >= ctx.from && t <= ctx.to) || Math.floor(t) !== t) return 'BAD_T';
     if (typeof who !== 'string' || !who) return 'NO_WHO';
-    var ss = sentences(unquote(String(ctx.text || '').replace(/<[^>]*>/g, '\n'))), found = false, why = 'NOT_IN_TEXT', rr = recipRe(who);   /* ★r3: 「」の中は根拠にしない */
+    var ss = ready || sentences(unquote(String(ctx.text || '').replace(/<[^>]*>/g, '\n'))), found = false, why = 'NOT_IN_TEXT', rr = recipRe(who);   /* ★r3: 「」の中は根拠にしない */
     for (var i = 0; i < ss.length; i++) {
-      var here = ss[i], prev = i > 0 ? ss[i - 1] : '';
-      if (!phraseIn(s, here) && !phraseIn(s, prev + here)) continue;
+      var here = ss[i], prev = !ready && i > 0 ? ss[i - 1] : '';
+      if(ready&&(!here.includes(who)||!here.includes(x.s)))continue;
+      if (!phraseIn(s, here) && (ready || !phraseIn(s, prev + here))) continue;
       found = true; if (RUMOR_RE.test(here)) { if (why === 'NOT_IN_TEXT') why = 'RUMOR'; continue; }
       if (HEDGE_RE.test(here)) { if (why === 'NOT_IN_TEXT') why = 'HEDGED'; continue; }   /* ★r3 */
       var own = ownClause(here, who);
+      if(ready&&((own==null&&x.k!=='taught')||!(own??here).includes(x.s)))continue;
       if (x.k === 'taught') { if ((own != null && TAUGHT_SUBJ_RE.test(own)) || (rr && rr.test(here) && TAUGHT_OBJ_RE.test(here) && TAUGHT_PAST_RE.test(here) && own == null)) return { k: x.k, s: s, t: t }; if (why === 'NOT_IN_TEXT') why = 'NOT_TAUGHT'; continue; }
       if (own == null) { if (why === 'NOT_IN_TEXT') why = 'NOT_SUBJECT'; continue; }
       if (x.k === 'failed') { if (FAIL_RE.test(own)) return { k: x.k, s: s, t: t }; if (why === 'NOT_IN_TEXT') why = 'NOT_FAILED'; continue; }
@@ -434,7 +437,7 @@
       var tch19 = function (z) { var m19 = /^(.{1,12}?)(?:さん|ちゃん|くん|君|先生|先輩)?(?:から|に)(?=.*(?:教わ|習っ|習い|教えてもら|指導))/.exec(cleanS(z)); return m19 ? m19[1] : ''; };   /* #127-YD: 教えた人が違う（別の人から同じことを教わった・訂正）ときは、最初の記録に固定しない */
       var diff19 = (function () { var a19 = tch19(p.s), b19 = tch19(c.s); return !!(a19 && b19 && a19 !== b19 && a19.indexOf(b19) < 0 && b19.indexOf(a19) < 0); })();
       if (lsg('v292DfixEXP1R19Off') !== '1' && !diff19 && c.k !== 'failed' && p.k === c.k && (+p.t || 0) <= (+c.t || 0)) { if (p.t !== c.t || p.s !== c.s) cnt(ST, 'r19Kept'); else ST.dup++; return; }
-      if (c.k === 'failed' || RANK[c.k] >= RANK[p.k]) { if (p.k !== c.k || p.t !== c.t || p.s !== c.s) { p.k = c.k; p.t = c.t; p.s = c.s; ST.upd++; } else ST.dup++; } else ST.dup++; return; }
+      if (c.k === 'failed' || RANK[c.k] >= RANK[p.k]) { if (p.k !== c.k || p.t !== c.t || p.s !== c.s) { list[list.indexOf(p)]=c; ST.upd++; } else ST.dup++; } else ST.dup++; return; }
     if (pool.length < cap) { list.push(c); ST.kept++; return; }
     var low = null; pool.forEach(function (x) { if (!low || (RANK[x.k] || 0) < (RANK[low.k] || 0) || ((RANK[x.k] || 0) === (RANK[low.k] || 0) && x.t < low.t)) low = x; });
     if (r12 && c.k !== 'failed' && low && low.k === 'taught' && c.k !== 'taught') {   /* taught は押し出さない: taught 以外でいちばん低い・古い件と比べる */
@@ -449,74 +452,72 @@
   var lastAsked = false, LAST = [];
   function merge(result, prevWI, ctx) {
     var asked = lastAsked; lastAsked = false;
-    if (!result || !Array.isArray(result.worldinfo)) return result;
+    if (!result || !Array.isArray(result.worldinfo)) return;
     var live = on();
     /* ★EXP1 r8（2026-11-24・既定 OFF・鍵 v292DfixEXP1PendOn・kill v292DfixEXP1PendOff）: 受け取った要約を取り込む時点で、Vault の答えが 15 秒より古いだけ
        （VAULTGATE2 が V2_PENDING／V2_CG_STALE／V2_INCOMPLETE＝「隠してある」とも「施錠中」とも言っていない）の回は、受けた exp を捨てていた（rej OFF_AT_MERGE・実 AI で 7 回）。
        取り込みは端末の中の記憶への書き込みで、外への送信は頼んだ時点でもう済んでいる。頼んだ回（応答に exp がある）に限り、この 3 つの理由のときは取り込む。
        隠した物語・施錠中（V2_LOCKED など）・kill・長期記憶 OFF は今までどおり捨てる。 */
     try { if (!live && lsg('v292DfixEXP1PendOff') !== '1'   /* 20261124: 全員 既定 ON（長期記憶が ON の人）。実機で頼む側の枝が 1 回通り 1 件採用・害なし */) { var w8 = why(); if (/^VAULT_V2_(?:PENDING|CG_STALE|INCOMPLETE)$/.test(String(w8)) && Array.isArray(result && result.worldinfo) && result.worldinfo.some(function (z) { return z && typeof z === 'object' && z.exp !== undefined; })) { live = true; cnt(ST.rej, 'PEND_KEPT_LIVE'); } } } catch (e8) {}
-    if (!live && !asked) return result;   /* 頼んでいない・OFF: 土台と同じ（触らない） */
-    var prevBy = {}; (prevWI || []).forEach(function (w) { if (w && w.type === 'character' && w.name && Array.isArray(w.exp)) prevBy[w.name] = w; });
-    var names = {}, routed = {}, chars = result.worldinfo.filter(function (w) { return w && typeof w === 'object' && w.type === 'character' && typeof w.name === 'string' && w.name; }).map(function (w) { return w.name; });
-    var diag = { at: Date.now(), from: ctx && ctx.from, to: ctx && ctx.to, items: [] };
-    setCanon(ctx);
-    if (ctx && typeof ctx === 'object') { var cx = {}; for (var kc in ctx) if (Object.prototype.hasOwnProperty.call(ctx, kc)) cx[kc] = ctx[kc]; cx._names = chars.slice(); ctx = cx; }   /* ★r5: 人物の名前（代名詞の読みと入力の行の taught に使う） */
-    /* ★r4: 人物でない項目に付いた exp は、句の主語がこの版の人物の項目のだれか 1 人と確かめられるときだけ、その人の経験として検査に回す（確かめられなければ捨てる） */
-    if (live) result.worldinfo.forEach(function (w) {
-      if (!w || typeof w !== 'object' || w.type === 'character' || w.exp === undefined) return;
-      if (!Array.isArray(w.exp) || !w.exp.length) { ST.emptyNonChar++; return; }
-      w.exp.forEach(function (x) { ST.got++; var hit = [];
-        chars.forEach(function (nm) { var c = checkLoc(x, ctx, nm); if (typeof c !== 'string') hit.push([nm, c]); });
-        var v = hit.length === 1 ? 'ROUTED' : (hit.length ? 'NOT_CHARACTER_AMBIG' : 'NOT_CHARACTER');
-        diag.items.push({ on: String(w.type || '').slice(0, 12), name: String(w.name || '').slice(0, 24), k: x && x.k, s: x && String(x.s || '').slice(0, 30), t: x && x.t, v: v, to: hit.length === 1 ? hit[0][0] : null, ft: hit.length === 1 ? hit[0][1].t : null });
-        if (hit.length !== 1) { cnt(ST.rej, v); return; }
-        ST.routed++; (routed[hit[0][0]] = routed[hit[0][0]] || []).push(hit[0][1]); }); });
-    result.worldinfo = result.worldinfo.map(function (w) {
-      if (!w || typeof w !== 'object') return w;
-      var raw = w.exp, o = {}; for (var k in w) if (Object.prototype.hasOwnProperty.call(w, k) && k !== 'exp') o[k] = w[k];
-      if (w.type !== 'character') { if (raw !== undefined && !live) cnt(ST.rej, 'NOT_CHARACTER'); return o; }
-      names[w.name] = 1;
-      var list = (prevBy[w.name] ? prevBy[w.name].exp : []).filter(function (x) { return x && KINDS[x.k] && typeof x.s === 'string'; }).map(function (x) { return { k: x.k, s: x.s, t: +x.t || 0 }; });
-      if (!live) { if (raw !== undefined) cnt(ST.rej, 'OFF_AT_MERGE'); if (list.length) o.exp = list; return o; }   /* ★r2: 頼んだ後に OFF になった回は、受けた exp を保存しない（前の版だけ残す） */
-      (Array.isArray(raw) ? raw : []).forEach(function (x) { ST.got++; var c = checkLoc(x, ctx, w.name);
-        var t15 = !!(r15On() && x && x.k === 'taught' && typeof c !== 'string' && TEACH_END.test(cleanS(x.s)));   /* ★r15 (a) */
-        /* ★r18 (b): 本人の欄に「本人から…を教わった」（AI が教えた側の欄に入れた）→ 本人の経験としては残さない。教わった側（ほかの 1 人）で通れば回し、通らなければ捨てる */
-        var self18 = false; try { if (lsg('v292DfixEXP1R18Off') !== '1' && x && x.k === 'taught' && typeof x.s === 'string') { var cs18b = cleanS(x.s); self18 = /教わ|習っ|習い|教えてもら|指導を受け/.test(cs18b) && forms(w.name).some(function (z) { return z && new RegExp('(^|[、\\s])' + esc(z) + '(さん|ちゃん|くん|君|先生|先輩)?(から|に)').test(cs18b); }); } } catch (e18) { self18 = false; }
-        if ((typeof c === 'string' || t15 || self18) && x && x.k === 'taught') {   /* ★r5: 教えた側に付いた taught は、教わった側（ほかの人物 1 人）の経験として検査し直す */
-          var hit = [], lead16 = null;
-          /* ★r16b（2026-11-26・実 AI 試験_R16_OFF T3 の実測: 律の「紬に…を見せた」が、紬では通らず冴で通って冴へ回り、sys に「霧島 冴＝律から紬に…を教わった」）:
-             句の頭が「登録人物＋に」なら、回す先はその人だけ。kill: localStorage v292DfixEXP1RouteLeadOff='1' */
-          if (lsg('v292DfixEXP1RouteLeadOff') !== '1') { var cs16 = cleanS(x.s); chars.forEach(function (nm) { if (lead16 || nm === w.name) return; if (forms(nm).some(function (z) { return z && new RegExp('^' + esc(z) + '(さん|ちゃん|くん|君)?に').test(cs16); })) lead16 = nm; }); }
-          /* ★r18（2026-11-26・既定 ON・kill v292DfixEXP1R18Off）: 実 AI 観察用_1126d T16 — 紬に付いた「店主からレンズの拭き方を教わった」が、
-             紬では通らず、教えた本人の店主へ回って「店主＝店主から…を教わった」が残った。句が「X から／に … 教わった・習った」の形なら、X は教えた人なので回す先にしない。 */
-          var r18 = lsg('v292DfixEXP1R18Off') !== '1', cs18 = r18 ? cleanS(x.s) : '';
-          var teach18 = function (nm) { return r18 && /教わ|習っ|習い|教えてもら|指導を受け/.test(cs18) && forms(nm).some(function (z) { return z && new RegExp('(^|[、\\s])' + esc(z) + '(さん|ちゃん|くん|君|先生|先輩)?(から|に)').test(cs18); }); };
-          chars.forEach(function (nm) { if (nm === w.name) return; if (lead16 && nm !== lead16) return; if (teach18(nm)) { cnt(ST, 'r18Skip'); return; } var y = {}; for (var ky in x) if (Object.prototype.hasOwnProperty.call(x, ky)) y[ky] = x[ky]; y.s = taughtPhrase(x.s, nm); if (y.s === cleanS(x.s) && !forms(nm).some(function (z) { return cleanS(x.s).indexOf(z) >= 0; })) return; var cc = checkLoc(y, ctx, nm); if (typeof cc !== 'string') hit.push([nm, cc]); });
-          if (hit.length === 1 && (r14On() || r15On())) {   /* ★r14: 教えた人の名前を句に入れる（「フィルムの入れ方」→「律からフィルムの入れ方を教わった」）。40 字を超えるなら入れない */
-            var h14 = hit[0][1], s14 = String(h14.s || ''), f14 = forms(w.name), sh14 = f14.length ? f14.slice().sort(function (a, b) { return a.length - b.length; })[0] : '';
-            if (sh14 && s14 && !/教わ|習っ|から/.test(s14) && !f14.some(function (z) { return s14.indexOf(z) >= 0; })) {
-              var n14 = sh14 + 'から' + s14 + 'を教わった'; if (n14.length <= 40) { h14.s = n14; cnt(ST, 'taughtFrom'); } } }
-          if (hit.length === 1) { ST.taughtTo++; diag.items.push({ on: 'character', name: String(w.name || '').slice(0, 24), k: x.k, s: String(x.s || '').slice(0, 30), t: x.t, v: 'TAUGHT_TO', to: hit[0][0], ft: hit[0][1].t }); (routed[hit[0][0]] = routed[hit[0][0]] || []).push(hit[0][1]); return; }
-          if (self18) { cnt(ST.rej, 'SELF_TAUGHT'); diag.items.push({ on: 'character', name: String(w.name || '').slice(0, 24), k: x.k, s: String(x.s || '').slice(0, 30), t: x.t, v: 'SELF_TAUGHT', n: hit.length }); return; }
-          if (t15) { cnt(ST.rej, 'TEACH_UNROUTED'); diag.items.push({ on: 'character', name: String(w.name || '').slice(0, 24), k: x.k, s: String(x.s || '').slice(0, 30), t: x.t, v: 'TEACH_UNROUTED', n: hit.length }); return; } }
-        diag.items.push({ on: 'character', name: String(w.name || '').slice(0, 24), k: x && x.k, s: x && String(x.s || '').slice(0, 30), t: x && x.t, v: typeof c === 'string' ? c : 'KEPT', ft: typeof c === 'string' ? null : c.t });
-        if (typeof c === 'string') { cnt(ST.rej, c); return; } addTo(list, c); });
-      (routed[w.name] || []).forEach(function (c) { addTo(list, c); }); delete routed[w.name];   /* ★r4 */
-      if (list.length) o.exp = list;
-      return o;
-    });
-    if (live) Object.keys(routed).forEach(function (nm) { var e = null; result.worldinfo.forEach(function (w) { if (!e && w && w.type === 'character' && w.name === nm) e = w; }); if (!e) return; var list = Array.isArray(e.exp) ? e.exp : []; routed[nm].forEach(function (c) { addTo(list, c); }); if (list.length) e.exp = list; });   /* ★r5: 後から回した分（並びの前の人物へ） */
-    if (live) { LAST.unshift(diag); if (LAST.length > 4) LAST.length = 4; }   /* ★r4: 診断（このページの間だけ・保存しない） */
-    if (live) Object.keys(prevBy).forEach(function (n) { if (!names[n] && result.worldinfo.length < 30) { result.worldinfo.push(prevBy[n]); ST.restored++; } });   /* ★r2: 経験を持つ人だけ・30 件の内側。戻す項目は前の版そのまま */
-    return result;
+    if(!live)return
+    const {state,from,to}=ctx, prior=unique(prevWI||[])
+    const rows=history(result.worldinfo,state,to,false,Math.max(0,from-12))
+    const names=unique(rows), diag={at:Date.now(),from,to,items:[]}
+    for(const w of prevWI||[])if(w?.exp?.length){
+      if(w.type!=='character'||prior.get(w.name)!==w)return null
+      if(names.has(w.name)){
+        if(names.get(w.name)?.type!==w.type)return null
+      }else{
+        rows.push({name:w.name,type:w.type,desc:'',exp:w.exp})
+      }
+    }
+    for(const w of rows){
+      if(!names.has(w.name))continue
+      const list=w.type==='character'&&names.get(w.name)?prior.get(w.name)?.exp?.slice()||[]:[]
+      for(const x of w.exp||[]){
+        ST.got++
+        if(!ctx.seen||ctx.seen(w.name,x.t))addTo(list,x)
+      }
+      if(list.length)w.exp=list
+      else delete w.exp
+    }
+    if(live){LAST.unshift(diag);LAST.length=Math.min(4,LAST.length)}
+    return {...result,worldinfo:rows}
   }
   /* ---- (4) 覚え書きの節 ---- */
   var HEAD = '経験と習得（本文で確かめた範囲）：';
-  function section(wi, cleanFn) {
+  // Keep evidence local to one accepted narrative. No lookup by skill words in other turns.
+  function unique(rows){
+    const by=new Map()
+    for(const r of rows)if(r?.name)by.set(r.name,by.has(r.name)?null:r)
+    return by
+  }
+  function history(wi,S,lb,past=true,floor=0){
+    const members=unique([S.cast?.hero,...(S.cast?.npcs||[])]), rows=unique(wi)
+    const docs=new Map()
+    function evidence(x,name){
+      if(!Number.isSafeInteger(x?.t)||x.t<floor||x.t>lb||typeof x.s!=='string')return
+      const t=x.t
+      if(!docs.has(t))docs.set(t,sentences(unquote(S.turns[t]?.narrative)))
+      const v=checkParts(x,{from:t,to:t},name,docs.get(t))
+      if(v?.s===x.s&&v.k===x.k)return v
+    }
+    return wi.flatMap(w=>{
+      if(w?.exp===undefined)return past?[]:[w]
+      const {exp:raw,...rest}=w,name=w.name,exp=[]
+      if(w.type==='character'&&rows.get(name)&&members.get(name)&&Array.isArray(raw))
+        for(const x of raw)try{
+          const v=evidence(x,name)
+          if(v)exp.push(v)
+        }catch{cnt(ST.rej,'UNCONFIRMED')}
+      if(!exp.length)return past?[]:[rest]
+      return [past?{name,type:w.type,exp}:{...rest,exp}]
+    })
+  }
+  function section(wi, cleanFn, valid, people) {
     FGWI = null;
     if (!Array.isArray(wi) || !on()) return '';
-    var key = storyKey(); if (key) FGWI = { key: key, wi: wi };
+    var key = storyKey(); if (key) FGWI = {key,wi,valid,people};
     var lines = [], used = HEAD.length, cl = typeof cleanFn === 'function' ? cleanFn : function (s) { return String(s || ''); };
     if (r10On()) {                                      /* ★r10 (3): 起きた順・1 行 1 件 */
       var all = [];
@@ -565,10 +566,27 @@
   }
   /* 物語が変われば参照を破棄。同名は経験が空の人も数える。 */
   function sameStory() {
-    if (FGWI && FGWI.key !== storyKey()) FGWI = null;
+    if(FGWI&&(FGWI.key!==storyKey()||!FGWI.valid?.())) FGWI=null;
     return !!FGWI;
   }
-  function experiences(name) {
+  function profiles(wi,st,find,lb){
+ const people=new Map()
+ for(const [n,w] of unique(wi)){
+   const parts=w?.type==='character'&&/^T(\d+) (.{4,62}。)$/u.exec(w.desc)
+   if(!parts)continue
+   const t=+parts[1],s=parts[2],id=find(n),r=st.turns[t]
+   if(!id||!r||t>lb||/[<>\r\n「」『』【】]/.test(s)||!s.startsWith(n)||!ownClause(s,n))continue
+   if(sentences(unquote(r.narrative?.slice(0,1500))).includes(s))people.set(n,{id,t,s})
+ }
+ if(people.size)return people
+}
+function episodes(name,id,skills){
+ if(!fgOn()||!sameStory()||!on())return []
+ const xs=(skills?experiences(name):[]).map(({k,t,s})=>({k,t,s})),p=FGWI.people?.get(name)
+ if(p&&p.id===id&&!xs.some(x=>x.t===p.t))xs.push({s:p.s,t:p.t})
+ return xs
+}
+function experiences(name) {
     if (typeof name !== 'string' || !strip(name)) return [];
     var cast = root.__chronicleGetState('EXP1').cast;
     function named(p) { return p && p.name === name; }
@@ -603,7 +621,7 @@
       return experiences(name).map(function (x) { return { k: x.k, s: String(x.s), t: +x.t || 0 }; });
     } catch (e) { return []; }
   }
-  var api = { VER: VER, on: on, why: why, prompt: prompt, wiLine: wiLine, merge: merge, section: section, fgLine: fgLine, expOf: expOf, checkItem: checkItem, checkLoc: checkLoc, parseT: parseT, last: function () { return JSON.parse(JSON.stringify(LAST)); }, KINDS: KINDS, NOTE_MAX: NOTE_MAX, PER: PER,
+  var api = { VER: VER, on: on, why: why, prompt: prompt, wiLine: wiLine, merge: merge, history,section,fgLine, expOf: expOf, profiles, episodes, checkItem: checkItem, checkLoc: checkLoc, parseT: parseT, last: function () { return JSON.parse(JSON.stringify(LAST)); }, KINDS: KINDS, NOTE_MAX: NOTE_MAX, PER: PER,
     stats: function () { return JSON.parse(JSON.stringify(ST)); } };
   try { Object.defineProperty(root, '__v292DfixEXP1', { value: Object.freeze(api), configurable: false, enumerable: false, writable: false }); } catch (e) { root.__v292DfixEXP1 = api; }
 })(typeof window !== 'undefined' ? window : globalThis);

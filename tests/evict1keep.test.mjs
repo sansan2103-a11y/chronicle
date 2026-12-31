@@ -437,22 +437,31 @@ const goneKeep = chars => JSON.stringify({ v: 2, at: 5, acct: 'acc1', sid: ID.go
 // ===== 7. home.html: openStory waits for the answer; a row without a body shows what the cloud says =====
 const HOME = fs.readFileSync(path.join(root, 'home.html'), 'utf8'), HOME_PREV = execSync('git show d4ce314:home.html', { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 });
 function cut(html, head) { const i = html.indexOf(head); if (i < 0) throw new Error('not found: ' + head); let d = 0, j = html.indexOf('{', i); for (let k = j; k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}') { d--; if (d === 0) return html.slice(i, k + 1); } } throw new Error('unbalanced: ' + head); }
-{ const mk = (s1b, html) => { const w = { location: { href: '' }, encodeURIComponent, window: null, Promise }; w.window = w; if (s1b) w.__v292DfixSTORE1b = s1b; vm.createContext(w);
-    vm.runInContext('var BUILD = "b1"; var ev3Opening = false; ' + cut(html || HOME, 'function openStory(id){'), w); return w; };
-  const URL1 = 'index.html?v=b1&story=' + ID.gone, t2 = () => new Promise(r => setTimeout(r, 5));
-  const p0 = mk(null, HOME_PREV); p0.openStory(ID.gone); const w0 = mk(null); w0.openStory(ID.gone); A(w0.location.href === URL1 && p0.location.href === URL1, 'openStory without STORE1b: opens at once, the same address as before');
-  const w1 = mk({ evictOpenCheck: () => null }); w1.openStory(ID.gone); A(w1.location.href === URL1, 'openStory, answer null: opens at once (synchronously)');
-  const w2 = mk({ evictOpenCheck: () => { throw new Error('x'); } }); w2.openStory(ID.gone); A(w2.location.href === URL1, 'openStory, the check throws: opens as before');
-  let n3 = 0; const w3 = mk({ evictOpenCheck: () => { n3++; return new Promise(r => setTimeout(() => r({ go: false }), 2)); } }); w3.openStory(ID.gone); w3.openStory(ID.gone); await t2();
-  A(w3.location.href === '' && n3 === 1, 'openStory, go:false: the story is not opened; r6b: a second press while waiting does not start a second check');
-  w3.openStory(ID.gone); await t2(); A(w3.location.href === '' && n3 === 2, 'openStory, go:false: a later press asks again (not stuck)');
-  const w4 = mk({ evictOpenCheck: () => Promise.resolve({ go: true }) }); w4.openStory(ID.gone); A(w4.location.href === '', 'openStory, go:true: waits for the answer'); await t2(); A(w4.location.href === URL1, 'openStory, go:true: then opens');
-  const w5 = mk({ evictOpenCheck: () => Promise.reject(new Error('x')) }); w5.openStory(ID.gone); await t2(); A(w5.location.href === URL1, 'openStory, the answer fails: opens as before');
-  A((HOME.match(/evictOpenCheck/g) || []).length === 2 && /evictOpenCheck: function \(id\)/.test(HOLD['v292DfixSTORE1b-device-free.js']), 'home.html asks STORE1b through the one public entry'); }
+{ const mk = s1b => {
+  const w = { window:null, location:{href:''}, AbortController, performance, addEventListener(){}, document:{addEventListener(){},hasFocus:()=>true},
+    openGuard:()=>()=>true, previous:()=>false, pending:()=>false, guide(){}, F757:{ok:false}, BUILD:'b1',ev3Opening:false,returnId:0 };
+  w.window=w; if(s1b)w.__v292DfixSTORE1b=s1b; vm.createContext(w);
+  vm.runInContext(cut(HOME,'async function intent(id,old){')+'\n'+cut(HOME,'async function openStory(id,clicked){'),w); return w;
+ };
+ const url='index.html?v=b1&story='+ID.gone;
+ for(const [tag,fn,expected] of [['no check',undefined,url],['not needed',()=>null,url],['ok',async()=>({go:true}),url],
+   ['refused',async()=>({go:false}),''],['throw',()=>{throw Error('x')},''],['reject',async()=>{throw Error('x')},'']]){
+   const w=mk(fn&&{evictOpenCheck:fn});await w.openStory(ID.gone);A(w.location.href===expected,'open with storage check: '+tag);
+ }
+ let n=0;const w=mk({evictOpenCheck:async()=>{n++;return {go:false}}});
+ await Promise.all([w.openStory(ID.gone),w.openStory(ID.gone)]); A(n===1 && !w.location.href,'single check while opening');
+ await w.openStory(ID.gone);A(n===2&&!w.location.href,'can try again after refusal');
+ A((HOME.match(/evictOpenCheck/g)||[]).length===1 && /evictOpenCheck: function \(id\)/.test(HOLD['v292DfixSTORE1b-device-free.js']),'one public check');
+}
 { const mk = (html, ls, f757) => { const w = { Date, JSON, String, Array, LS: ls, F757: f757 }; vm.createContext(w);
     vm.runInContext('function g(k){ return (k in LS) ? LS[k] : null; } function J(v,d){ try { return JSON.parse(v); } catch(e){ return d; } } function clean(s){ return String(s||""); } function f757off(){ return g("v292Dfix757Off") === "1"; }'
       + 'function slotKey(id){ return (id==="default"||id==="chr6") ? "chr6" : ("chr6_slot_"+id); } function slotData(id){ var raw=g(slotKey(id)); return raw?J(raw,null):null; }'
-      + cut(html, 'function story(m){') + (html === HOME ? cut(html, 'function ev3CloudRow(id){') : ''), w); return w; };
+      + (html===HOME?cut(html,'function story(m,c){')+cut(html,'function all(){'):cut(html,'function story(m){')), w);
+    if(html===HOME) {
+      w.f757CloudOnly=()=>[];w.f889ShowRow=()=>true;w.isTombstoneEntry=()=>false;
+      return {story(m){w.readMeta=()=>[m];return w.all()[0]}};
+    }
+    return w; };
   const row = { id: ID.s1, name: '物語1', key: 'chr6_slot_' + ID.s1, updatedAt: iso(DAY), createdAt: iso(9 * DAY), lastOpenedAt: iso(DAY) }, bodyRaw = JSON.stringify({ turns: [1, 2, 3], scene: { loc: '港', lore: '古い港町' }, cast: { hero: { name: '凪' }, npcs: [] } });
   const cloud = { ok: true, stories: [{ id: ID.s1, title: '物語1', turnCount: 42, updatedAt: 5 }] };
   const a = mk(HOME, { ['chr6_slot_' + ID.s1]: bodyRaw }, cloud).story(row), b = mk(HOME_PREV, { ['chr6_slot_' + ID.s1]: bodyRaw }, cloud).story(row);

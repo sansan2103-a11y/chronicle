@@ -289,7 +289,7 @@
               if (!who().on) return { code: 'refused', why: 'off:changed' };
               var mid = 'rs1:' + id + ':' + cur.rev + ':' + row.kind + ':' + row.rev;   /* 決定的（同じ要求はサーバーの冪等の答え） */
               st.sends++;
-              return call(function (cb) { X.putCanonicalOnce({ id: id, expectedRev: cur.rev, expectedHash: cur.hash, record: hv.record, mid: mid,
+              return call(function (cb) { X.putCanonicalOnce({ restoreTicket:opt.ticket, id: id, expectedRev: cur.rev, expectedHash: cur.hash, record: hv.record, mid: mid,
                                                                 restoreFrom: { rev: row.rev, kind: row.kind, hash: hv.hash },
                                                                 clientMeta: { device: String((root.navigator && root.navigator.userAgent) || '').slice(0, 60), build: VERSION } }, cb); })
                 .then(function (pc) { return settle(X, id, cur, hv, pc, onPhase); });
@@ -441,7 +441,7 @@
     } else if (M.phase === 'loading' || M.phase === 'running') {
       h += '<div class="rs1btns"><button type="button" disabled>' + (M.phase === 'running' ? (M.confirming ? '結果を確かめています…' : '戻しています…') : '確認しています…') + '</button></div>';
     } else {
-      h += '<div class="rs1btns">' + (M.forkWhy ? forkBtn() : '') + (M.back ? '<button type="button" data-rs1="back">ほかの版を選ぶ</button>' : '') + '<button type="button" data-rs1="close">閉じる</button></div>';
+      h += '<div class="rs1btns">' + (M.resume ? '<button type="button" data-rs1="resume">この物語を開く</button>' : '') + (M.forkWhy ? forkBtn() : '') + (M.back ? '<button type="button" data-rs1="back">ほかの版を選ぶ</button>' : '') + '<button type="button" data-rs1="close">閉じる</button></div>';
     }
     box.innerHTML = h + '</div>';
   }
@@ -451,8 +451,15 @@
     var pk = t.closest('[data-rs1pick]'); if (pk && M && M.phase === 'list') { pick(+pk.getAttribute('data-rs1pick')); return; }
     var b = t.closest('[data-rs1]'); if (!b || !M) return; var k = b.getAttribute('data-rs1');
     if (k === 'close') { closeSheet(); return; }
+    if(k==='resume'&&e.isTrusted&&M.phase==='done'&&M.resume){
+      if(M.resume(e))return closeSheet()
+      M.resume=null
+      M.msg+=' 一覧を確認して、物語を選び直してください。'
+      draw()
+      return
+    }
     if (k === 'back' && (M.phase === 'confirm' || (M.phase === 'done' && M.back))) { M.phase = 'list'; M.pick = null; M.hv = null; M.back = false; M.forkWhy = null; M.msg = ''; M.kind = ''; draw(); return; }
-    if (k === 'go' && M.phase === 'confirm') go();
+    if (k === 'go' && M.phase === 'confirm' && e.isTrusted) go(e);
     if (k === 'fork' && (M.phase === 'confirm' || (M.phase === 'done' && M.forkWhy)) && forkOk()) fork();
   }
   /* ★r8 FORK1: 「この版を新しい物語として開く」。FORK1 が効く（on(id)）ときだけ。版の hash は gethistory で確かめた値 */
@@ -478,15 +485,28 @@
       m.hv = x.hv; m.phase = 'confirm'; m.msg = ''; draw();
     }, function () { if (M === m) { m.phase = 'done'; m.back = true; m.kind = 'ng'; m.msg = whyText('check-threw'); draw(); } });
   }
-  function go() {
+  function go(e) {
+    const ticket=root.__v292DhomeRS1?.beginRestore?.(M.id,e)
+    const prepare=root.__v292DhomeRS1?.prepare?.()
     var m = M, row = m.rows[m.pick]; m.phase = 'running'; m.msg = ''; m.confirming = false; draw();
-    restore(m.id, row, { hv: m.hv, onPhase: function (ph) { if (M === m && ph === 'confirming') { m.confirming = true; m.msg = '通信が途中で切れました（時間切れ）。結果を確かめています…（自動では送り直しません）'; draw(); } } }).then(function (res) {
+    restore(m.id, row, { ticket, hv: m.hv, onPhase: function (ph) { if (M === m && ph === 'confirming') { m.confirming = true; m.msg = '通信が途中で切れました（時間切れ）。結果を確かめています…（自動では送り直しません）'; draw(); } } }).then(function (res) {
       if (M !== m) return;
       m.phase = 'done'; m.confirming = false;
       if (res.code === 'restored') {
-        m.kind = 'ok'; m.msg = '前の版に戻しました（いまの版は「戻す前の版」としてクラウドに残っています）。物語を開いて、この端末へ取り込みます…'; m.openAfter = !m.noOpen; draw();
-        if (m.openAfter) root.setTimeout(function () { if (M !== m) return;   /* ★r4: シートを閉じたら開かない */
-          try { var H = root.__v292DhomeRS1; if (H && typeof H.open === 'function') H.open(m.id); else root.location.href = 'index.html?story=' + encodeURIComponent(m.id); } catch (e) {} }, 900);
+        m.kind='ok'
+        const result='前の版に戻しました（いまの版は「戻す前の版」としてクラウドに残っています）。'
+        m.msg=result
+        m.resume=null
+        draw()
+        if(!m.noOpen){
+          const show=open=>{
+            if(M!==m)return
+            m.resume=open
+            m.msg=result+(open?'':' ホームの一覧を更新してから開いてください。')
+            draw()
+          }
+          Promise.resolve(prepare?.(m.id,res.rev)).then(show,()=>show(null))
+        }
         return;
       }
       if (res.code === 'same') { m.kind = 'ok'; m.msg = 'いまの版と同じ内容でした。何も変えていません。'; draw(); return; }

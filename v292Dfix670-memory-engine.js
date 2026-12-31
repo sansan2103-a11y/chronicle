@@ -1811,7 +1811,6 @@
     armTimer(0);
   }
   /* 旧名（hook から呼ばれる） */
-  function schedule(fromRenderAll) { externalSchedule(fromRenderAll); }
 
   /* ★内容アドレス方式のメモ。
        _memo.norm[i]   … そのターンの normTurn 文字列（contentHash の再計算を省くためだけ）

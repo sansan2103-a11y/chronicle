@@ -186,6 +186,7 @@
     if (String(a5.id) !== String(id)) return { ok: false, code: 'FIX705_ID_MISMATCH' };
     if (a5.unsafe === true) return { ok: false, code: 'FIX705_UNSAFE', phase: a5.phase || null };
     if (a5.fresh !== true) return { ok: false, code: 'AWAITING_CLASSIFICATION', phase: a5.phase || null };
+    if(a5.present===false&&!F697.fromDevice?.(id))return {ok:false,code:'OPEN_FROM_HOME'}
     if (a5.present !== false) return { ok: false, code: 'SERVER_ROW_PRESENT',
                                        authority: a5.authority || null, schema: a5.schema || null };
 
@@ -374,7 +375,8 @@
            fix781 不在・OFF は G.confirm が false を返すだけ（no-op）。localStorage への直接 write 0（fix781 委譲）。
            既定 ON（GPT 深夜213）／ kill: v292Dfix810Off='1'（優先）／ v292Dfix810On は互換受理。 */
         confirm810(id, r);
-        scheduleReload(r.code);
+        if(f697()?.fromDevice?.(id)&&r.code==='MATERIALIZED')location.replace('home.html')
+        else scheduleReload(r.code);
         return finish('MATERIALIZED', r.code, { serverRev: (r.server && r.server.rev) || null });
       }
       stats.holds++;
@@ -382,6 +384,17 @@
         /* ★不可逆 putcanonical を送った後の HOLD。journal は **絶対に触らない**。
            解決は裁定43 の明示 reconcile（__v292Dfix750.reconcileAmbiguousCommit）/
            裁定39 の completeAppliedRecovery で、authoritative read を根拠に人間が行う。 */
+        if(r.checkApplied&&f697()?.sameLocalReader?.(id)&&window.confirm('保存後に通信が途切れました。保存し直さず、クラウドと端末の記録が一致するか確認しますか？\n一致するとホームに戻ります。同じ物語をもう一度選んでください。')){
+          return Promise.resolve(r.checkApplied()).catch(()=>null).then(result=>{
+            if(result?.completed&&result.journalCleared&&result.journalClearedOk){
+              location.replace('home.html')
+              return finish('MATERIALIZED',result.code)
+            }
+            stats.manualReconcileRequired++
+            window.alert('一致を確認できませんでした。端末のデータは消さずに残してください。')
+            return finish('HOLD_MANUAL_RECONCILE_REQUIRED',result?.code||r.hold)
+          })
+        }
         stats.manualReconcileRequired++;
         try { console.error(TAG, 'HOLD after canonical write — manual reconcile required',
                             { storyId: id, hold: r.hold || null,

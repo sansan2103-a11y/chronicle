@@ -288,7 +288,7 @@
     unhide();
     if (why) fallback(why, ti, null);
   }
-  function choose(r, op) {
+  async function choose(r, op) {
     close(); if (ST.busy) return;   /* -b（OA 3）: 連打の 2 回目（保存の途中）は何もしない（abort で busy を外さない） */
     ST.picks++;
     var S = getS(), d = root.document, F = sfl(), U = getUI(), ov = d.getElementById('editOv');
@@ -317,7 +317,7 @@
       var rc = F.readChanges();
       if (!rc || rc.ti !== r.ti || !rc.changes || rc.changes.length !== 1 || rc.changes[0].ci !== r.ci) { abort('mismatch', r.ti, true); return; }
       ST.saves++; ST.last = { at: Date.now(), kind: 'save', ti: r.ti, ci: r.ci, to: toName, toId: rc.changes[0].toId || null };
-      U.saveEdit();   /* SFL makeSaveEdit → EDIT-01b → S.saveD を 1 回（新しい保存経路なし） */
+      if(!await U.confirmEdit()){abort(null,r.ti,false);return}   /* SFL makeSaveEdit → EDIT-01b → S.saveD を 1 回（新しい保存経路なし） */
     } catch (e) { try { console.warn(TAG, 'choose err', e && e.message); } catch (_) {} abort(null, r.ti, true); return; }
     settle(r, ST0);
   }

@@ -85,6 +85,9 @@
   var M4K = 'v292DfixMEM4_slot_', M4D = 'v292DfixMEM4Dev', M4Q = 'v292DfixMEM4Seq', M4Q_MAX = 200;
   var t4 = { dk: null, state: 'n/a', why: null, lb: -1, h: null, stamped: false, since: 0, dn: 0 }, m4st = { stamped: 0, restamped: 0, verified: 0, rejected: {}, removed: 0, done: 0, notifyRej: {}, invalidated: 0 };
   var m4done = null, m4dseq = 0;   /* このページで見届けた fix135 の作り直しの完了（最後の 1 件） */
+  function proofOn(){
+    return m4On() || window.__v292Dfix697?.cloudMemory===true && lsg('v292DfixMEM4Off')!=='1' && lsg('v292DfixMEM2aOff')!=='1';
+  }
   function m4On(){ return aOn() && lsg('v292DfixMEM4Off') !== '1' && (lsg('v292DfixMEM4On') === '1' || acct1('mem')); }   /* ★ACCT1 */
   function lss(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
   function lsr(k){ try { localStorage.removeItem(k); } catch(e){} }
@@ -92,8 +95,119 @@
   function m4dev(create){ var v = lsg(M4D); if (v && /^[A-Za-z0-9]{16,40}$/.test(v)) return v; if (!create) return null;
     var s = ''; try { var a = new Uint8Array(12); (window.crypto || window.msCrypto).getRandomValues(a); for (var i = 0; i < a.length; i++) s += ('0' + a[i].toString(16)).slice(-2); } catch(e){ for (var j = 0; j < 24; j++) s += Math.floor(Math.random() * 16).toString(16); }
     return lss(M4D, s) ? s : null; }
-  function m4hash(sfx){ var raw = LMK.map(function(k){ var v = lsg(k + sfx); return v == null ? '\u0000' : v; }).join('\u0001');
+  function m4hash(sfx){ var raw = LMK.map(function(k){ var v = lsg(k + sfx); return v == null ? '\u0000' : v; }).join('\u0001'); return m4sum(raw); }
+  function m4sum(raw){
     var a = 2166136261, b = 5381; for (var i = 0; i < raw.length; i++){ var c = raw.charCodeAt(i); a ^= c; a = (a * 16777619) >>> 0; b = ((b * 33) ^ c) >>> 0; } return a.toString(36) + '.' + b.toString(36) + '.' + raw.length; }
+  const qaRows=new WeakMap();
+  function basis(st,lb){
+    try{
+      if(!Array.isArray(st?.turns)||!Number.isSafeInteger(lb)||lb<0||st.turns.length<=lb)return null;
+      const F=window.__v292DfixMEMSPK1;
+      if(!F?.castOf||!window.__v292DfixSPKCHK1)return null;
+      const names=F.castOf(st), measure={turns:0,tagged:0,added:0,notFound:0,skipped:0,why:{}}, tagged=F.on();
+      const markers=JSON.stringify([names,tagged]), series=[String(st.cast?.hero?.name||"")];
+      for(let i=0;i<=lb;i++){
+        const t=st.turns[i],cards=t._convSays||[], nr=t.narrative||"", pt=t.playerText||"";
+        const dep=cards.length?markers+JSON.stringify([cards,t._convSayMeta]):"";
+        let r=qaRows.get(t);
+        if(!r||r.nr!==nr||r.pt!==pt||r.dep!==dep){
+          const raw=nr.slice(0,1500), shown=tagged&&cards.length?F.tag(raw,t,names,measure):raw;
+          r={nr,pt,dep,key:m4sum(JSON.stringify([pt,nr,cards.map(c=>[c?.who||"",c?.say||""]),shown!==raw?shown:null]))};
+          qaRows.set(t,r);
+        }
+        series.push(r.key);
+      }
+      return m4sum(JSON.stringify(series));
+    }catch(_){return null;}
+  }
+  let proofScope
+  const heard=new Map(),speakers=t=>JSON.stringify([t._convSays,t._convSayMeta])
+  function observe(st,open,base){
+ const pos=st.turns.length-1,turn=st.turns[pos],seal=JSON.stringify([m4acct(),...base.slice(0,3)])
+ if(proofScope!==seal){heard.clear();proofScope=seal}
+ for(const k of heard.keys())if(k>=pos||pos-k>=24)heard.delete(k)
+ if(!open||!turn)return
+ const end=actorMap(st), nr=turn.narrative,pt=turn.playerText,who=speakers(turn)
+ heard.set(pos,(t,name,id)=>turn===t&&nr===t.narrative&&pt===t.playerText&&who===speakers(t)&&id&&open(name)===id&&end(name)===id)
+}
+  function attested(start,st,base){
+ if(!base||proofScope!==JSON.stringify([start?.a,...base.slice(0,3)]))return ()=>false
+ return (name,i)=>heard.get(i)?.(st.turns[i],name,start.find(name))
+}
+  function actorKey(p){
+ if(!p||p.status==='DELETED'||p.status==='DEPARTED')return
+ const cid=p.character_id
+ if(cid===undefined)return typeof p.id==='string'&&p.id.trim()&&!p.id.includes('\0')?p.id:undefined
+ if(typeof cid==='string'&&/^ch_[A-Za-z0-9_-]{8,64}$/.test(cid))return '\0'+cid
+}
+function actorMap(st){
+ const by=new Map(),ids=new Set(),dup=new Set()
+ for(const q of [st.cast?.hero,...(st.cast?.npcs||[])]){
+   const id=actorKey(q)
+   if(ids.has(id))dup.add(id)
+   ids.add(id)
+   if(q?.name)by.set(q.name,by.has(q.name)?null:id)
+ }
+ return name=>{
+   const k=by.get(name)
+   if(k&&!dup.has(k))return k
+ }
+}
+function bindActors(base,wi,find,people){
+ if(!base||!Array.isArray(wi))return null
+ let roster
+ for(const r of wi)if(r?.exp?.length||people?.has(r?.name)){
+   const id=find(r.name)
+   if(!id)return null
+   ;(roster??=[]).push(people?.has(r.name)?[r.name,id,r.desc]:[r.name,id])
+ }
+ return roster?(people?'P':'')+m4sum(JSON.stringify([base,roster])):base
+}
+  function profilesFor(rows,st,find,lb){
+ return window.__v292DfixEXP1?.profiles?.(rows,st,find,lb)
+}
+  function bindSkill(start,wi,st,lb,received){
+ let people
+ if(!received||received.startsWith('P')){
+   people=profilesFor(wi,st,start.find,lb)
+   if(people&&!received){
+     const seen=attested(start,st,window.__v292Dfix697?.turnBase?.())
+     for(const [n,p] of people){
+       const kept=start.people?.get(n)
+       if(!(kept&&kept.id===p.id&&kept.t===p.t&&kept.s===p.s)&&!seen(n,p.t)){people=null;break}
+     }
+   }
+ }
+ const bound=bindActors(start.b,wi,start.find,people)
+ if(!bound||bound===start.b)return bound
+ return start.saved&&[start.now,start.saved].every(find=>bound===bindActors(start.b,wi,find,people))?bound:null
+}
+  function readBasis(st,lb,sfx){
+    const b=basis(st,lb), a=m4acct();
+    return a&&b&&docSfx()?.sfx===sfx?{b,a,h:m4hash(sfx),find:actorMap(st)}:null;
+  }
+  let approved;
+  function validBasis(start,st,lb,sfx){
+    approved=null;
+    try{
+      const now=readBasis(st,lb,sfx);
+      if(!now||now.a!==start.a||now.h!==start.h||now.b!==start.b)return false;
+      const saved=JSON.parse(lsg("chr6"+sfx))
+    if(basis(saved,lb)!==start.b)return false
+    start.saved=actorMap(saved)
+    start.now=now.find
+     start.people=t4.h===start.h&&t4.dk===docSfx()?.dk&&t4.state==='trusted'?t4.people:null
+    if(t4.why==='SOURCE_CHANGED'||t4.state==='trusted'&&t4.skill?.later.length)start.keep=survivors(start,st,saved,lb)
+      if(t4.state==='untrusted'&&!['ACCT_MISMATCH','SID_MISMATCH','DEV_MISMATCH'].includes(t4.why)){
+        start.replace=true;approved=start;
+      }
+      return true;
+    }catch(_){return false;}
+  }
+  function replaceAtBoundary(){
+    return !m4On() && t4.state==='untrusted' && ['SOURCE_CHANGED','NO_STAMP','NO_BASIS'].includes(t4.why);
+  }
+  function current(empty){const x=track(true);return x==="trusted"||!!empty&&x==="clean";}
   function m4idh(id){ var a = 2166136261; for (var i = 0; i < id.length; i++){ a ^= id.charCodeAt(i); a = (a * 16777619) >>> 0; } return 'h' + a.toString(36) + '.' + id.length; }   /* ★r2 B: 通し番号の表は物語 id をそのまま持たない */
   function m4seqGet(){ try { var o = JSON.parse(lsg(M4Q) || 'null'); if (o && typeof o.g === 'number' && o.s && typeof o.s === 'object') return o; } catch(e){} return null; }
   function m4seqNext(id){ var q = m4seqGet() || { g: 0, s: {} }; var n = Math.max(q.g + 1, Date.now()); q.g = n; q.s[m4idh(id)] = n;
@@ -107,7 +221,7 @@
        ② NOTIFY_OTHER_STORY: S.turns と、知らせの接尾辞の本体 chr6<sfx> の turns で、ターン数・最初と最後のターンの narrative（先頭 200 字）のどれかが、無い・違う（r4 でターン数と最後のターンを足した）
           （切り替えの中間状態で、S＝前の物語のまま fix135 が前の物語の記憶を今の slot に書いた形。場所が無い物語でも止まる）
        ③ NOTIFY_PARTIAL_SAVE: 知らせの r（fix135 が保存しようとした結果）のとおりに 4 つの鍵が保存されていない（容量不足などで一部だけ書けた）。
-          fix135 の保存の形と同じ切り方（summary 800 字・worldinfo 40 件・events 20 件・作ったターン）で比べる。r が無い知らせも使わない
+          fix135 の保存の形と同じ切り方（summary 800 字・worldinfo 保存全件・events 20 件・作ったターン）で比べる。r が無い知らせも使わない
        ① 知らせの時点の accountId（serverMe）を控え、印を付けるときに今の値と違えば付けない（NOTIFY_ACCT_CHANGED） */
   var m4nrej = null;   /* ★r3: 最後に使わなかった知らせの理由（見送りの理由に出す） */
   /* ★r4: 物語の照合 = ターン数・最初のターンの narrative の先頭 200 字・最後のターンの narrative の先頭 200 字。どれかが無い（空・文字列でない）と null（使わない）。
@@ -120,35 +234,39 @@
   function m4savedAsIntended(sfx, r, lb){ try { if (!r || typeof r !== 'object') return false;
       if (lsg('chr6_v292Dfix135_last' + sfx) !== String(lb)) return false;
       if (r.summary && lsg('chr6_v292Dfix135_sum' + sfx) !== String(r.summary || '').slice(0, 800)) return false;
-      if (r.worldinfo && r.worldinfo.length && lsg('chr6_v292Dfix136_wi' + sfx) !== JSON.stringify((r.worldinfo || []).slice(0, 40))) return false;
+      if (r.worldinfo && r.worldinfo.length && lsg('chr6_v292Dfix136_wi' + sfx) !== JSON.stringify(r.worldinfo)) return false;
       if (r.events && r.events.length && lsg('chr6_v292Dfix137_ev' + sfx) !== JSON.stringify((r.events || []).slice(0, 20))) return false;
       return true; } catch(e){ return false; } }
-  window.__v292DfixMEM4Done = function(o){ try { if (!m4On() || !o || !o.ok) return; m4st.done++;
+  window.__v292DfixMEM4Done = function(o){ try { if (!proofOn() || !o || !o.ok || !o.basis) return; m4st.done++;
     var sfx0 = String(o.sfx || ''), fS = m4fpS(), fB = m4fpB(sfx0);
     if (fS == null || fB == null || fS !== fB){ m4done = null; m4nrej = 'NOTIFY_OTHER_STORY'; m4st.notifyRej[m4nrej] = (m4st.notifyRej[m4nrej] || 0) + 1; tally('nrej', m4nrej); return; }
     if (!m4savedAsIntended(sfx0, o.r, o.lb)){ m4done = null; m4nrej = 'NOTIFY_PARTIAL_SAVE'; m4st.notifyRej[m4nrej] = (m4st.notifyRej[m4nrej] || 0) + 1; tally('nrej', m4nrej); return; }
+    const token=approved;approved=null;
+    if(o.replacing&&(token!==o.replacing||!o.r?.summary?.trim()||token.a!==m4acct()||token.b!==o.basis||t4.state!=='untrusted'||docSfx()?.dk!==t4.dk||docSfx()?.sfx!==o.sfx))return;
     m4dseq++; m4nrej = null;
-    m4done = { n: m4dseq, sfx: sfx0, loc: (o.loc == null ? null : String(o.loc)), lb: +o.lb, h: m4hash(sfx0), acct: m4acct() }; } catch(e){ m4done = null; } };
-  function m4seen(d, lb, h){ var x = m4done; if (!x || x.n <= t4.dn) return false; if (x.sfx !== d.sfx || x.lb !== lb || x.h !== h) return false;
+    m4done = { later:o.later,replaced:!!o.replacing,b:o.basis, through:o.through,n: m4dseq, sfx: sfx0, loc: (o.loc == null ? null : String(o.loc)), lb: +o.lb, h: m4hash(sfx0), acct: m4acct() }; if(window.__v292Dfix697?.cloudMemory)track(); } catch(e){ m4done = null; } };
+  function m4seen(d, lb, h){ var x = m4done; if (!x || x.n <= t4.dn) return false; if (x.sfx !== d.sfx || x.lb !== lb || x.h !== h) return false; t4.b=x.b;t4.through=x.through;
     var bl = m4blobLoc(d.sfx), cl = m4curLoc(); if (x.loc != null && ((bl != null && bl !== x.loc) || (cl != null && cl !== x.loc))) return false; return true; }
   function m4rej(code){ m4st.rejected[code] = (m4st.rejected[code] || 0) + 1; return code; }
   function m4stamp(d, chain){ var acct = m4acct(), dev = m4dev(true); if (!acct || !dev){ t4.stamped = false; return false; }
     if (t4.dacct && t4.dacct !== acct){ t4.stamped = false; m4st.notifyRej.NOTIFY_ACCT_CHANGED = (m4st.notifyRej.NOTIFY_ACCT_CHANGED || 0) + 1; tally('nrej', 'NOTIFY_ACCT_CHANGED'); return false; }   /* ★r3 ①: 知らせの時点のアカウントと違えば付けない */
     var n = m4seqNext(d.id); if (!n){ t4.stamped = false; return false; }
-    var rec = { v: 2, acct: acct, sid: d.id, dev: dev, n: n, lb: t4.lb, h: t4.h, chain: chain, at: Date.now() }; if (!lss(M4K + d.id, JSON.stringify(rec))){ t4.stamped = false; return false; }
+    var rec = { v: 3, b:t4.b, through:t4.through, acct: acct, sid: d.id, dev: dev, n: n, lb: t4.lb, h: t4.h, chain: chain, at: Date.now() }; if (!lss(M4K + d.id, JSON.stringify(rec))){ t4.stamped = false; return false; }
     t4.stamped = true; if (chain === 'empty') m4st.stamped++; else m4st.restamped++; return true; }
-  function m4verify(d, lb, h){ var r = null; try { r = JSON.parse(lsg(M4K + d.id) || 'null'); } catch(e){ return 'BAD_STAMP'; } if (!r) return 'NO_STAMP'; if (r.v !== 2) return 'BAD_STAMP';
+  function m4verify(d, lb, h){ var r = null; try { r = JSON.parse(lsg(M4K + d.id) || 'null'); } catch(e){ return 'BAD_STAMP'; } if (!r) return 'NO_STAMP'; if (r.v !== 2 && r.v !== 3) return 'BAD_STAMP';
     var acct = m4acct(); if (!acct) return 'ACCT_UNKNOWN'; if (String(r.acct) !== acct) return 'ACCT_MISMATCH'; if (String(r.sid) !== d.id) return 'SID_MISMATCH';
     var dev = m4dev(false); if (!dev || String(r.dev) !== dev) return 'DEV_MISMATCH';
     var q = m4seqGet(), qn = q ? q.s[m4idh(d.id)] : null; if (qn == null) return 'SEQ_UNKNOWN'; if (r.n !== qn) return 'SEQ_MISMATCH';   /* ★r2 B */
-    if (r.lb !== lb) return 'LB_MISMATCH'; if (r.h !== h) return 'HASH_MISMATCH'; return 'OK'; }
+    if (r.lb !== lb) return 'LB_MISMATCH'; if (r.h !== h) return 'HASH_MISMATCH';
+    if(r.v!==3||typeof r.b!=="string"||!r.b)return "NO_BASIS";
+    t4.b=r.b;t4.through=r.through;return 'OK'; }
   /* ★MEM4 r5（#127-VX ④⑤）: 信用していない（untrusted・check の）間に、印があり、その hash か作ったターンが今の記憶と違うと分かったら、印と通し番号の行を消す。
      信用を落とした直後（認証されない作り直し・別の書き手・保存途中）と、その後に認証されない作り直しが保存された後のどちらも含む。
      こうすると、最後に認証された版（記憶と印の組）を snapshot などで戻しても、通し番号の行が無いので SEQ_UNKNOWN で認証しない。
      印の hash と作ったターンが今の記憶と合う（別のアカウント・別の端末・物語 id 違い・アカウント待ち）ときは消さない。MEM4 が ON（かつ腕 A が ON）のときだけ動く */
   function m4inval(){
     try {
-      if (t4.state === 'trusted' || t4.state === 'clean' || t4.state === 'n/a') return;
+      if(t4.state!=='untrusted'||['ACCT_MISMATCH','SID_MISMATCH','DEV_MISMATCH'].includes(t4.why))return;
       var d = docSfx(); if (!d || memEmpty(d.sfx)) return;
       var raw = lsg(M4K + d.id); if (raw == null) return; var r = null; try { r = JSON.parse(raw); } catch(eP){ return; }
       if (!r || typeof r !== 'object') return;
@@ -156,8 +274,75 @@
       lsr(M4K + d.id); m4seqDrop(d.id); m4st.invalidated = (m4st.invalidated || 0) + 1; tally('inv');
     } catch(e){}
   }
-  function track4(){ var pdk = t4.dk, ps = t4.state; var s4 = track4a(); if (ps === 'trusted' && s4 === 'untrusted' && t4.dk === pdk) tally('loss'); m4inval(); return s4; }   /* ★MEMTALLY: 同じ物語の trusted → untrusted を 1 回だけ数える */
-  function track4a(){
+  // One synchronous assembly or paint. No sharing after return, throw, or across input events.
+  let frame
+  function during(fn){
+    const prior=frame
+    frame={scope:{}}
+    try{return fn()}finally{frame=prior}
+  }
+function localLease(){
+ const b=window.__v292Dfix697?.turnBase?.()
+ return b&&JSON.stringify([m4acct(),m4dev(false),...b.slice(0,3)])
+}
+function markSkills(st,rows,find){
+ if(!t4.stamped||t4.skill?.n===t4.dn&&t4.skill.h===t4.h&&t4.skill.b===t4.b)return
+ const pins=[]
+ for(const w of rows)if(w.exp?.length){
+   const exp=w.exp.map(x=>{
+     const t=st.turns[x.t]
+     return {x,row:qaRows.get(t),mode:t?.inputType,who:t&&speakers(t)}
+   })
+   pins.push({name:w.name,id:find(w.name),exp})
+ }
+ const s=localLease(),q=m4done
+ const later=q?.later&&q.n===t4.dn&&q.h===t4.h&&q.later.s===s?q.later.pins:[]
+ t4.skill={n:t4.dn,h:t4.h,b:t4.b,s,pins,later}
+}
+function survivors(start,st,disk,lb){
+ const p=t4.skill,d=docSfx()
+ if(!p?.s||p.s!==localLease()||p.n!==t4.dn||p.h!==start.h||d?.dk!==t4.dk||
+    m4verify(d,t4.lb,p.h)!=='OK'||t4.b!==p.b)return []
+ const kept=new Map(),later=[]
+ for(const {name,id,exp} of t4.why==='SOURCE_CHANGED'?p.pins.concat(p.later):p.later){
+   if(!id||![start.find,start.now,start.saved].every(f=>f(name)===id))continue
+   const list=kept.get(name)?.exp||[],pending=[]
+   for(const item of exp){
+     const {x,row,mode,who}=item
+     const t=st.turns[x.t],u=disk.turns[x.t]
+     if(row&&row===qaRows.get(t)&&row.nr===(t.narrative||'')&&row.pt===(t.playerText||'')&&
+        u&&t.inputType===mode&&u.inputType===mode&&
+        speakers(t)===who&&speakers(u)===who&&u.narrative===t.narrative&&u.playerText===t.playerText){
+       if(x.t<=lb)list.push(x)
+       else pending.push(item)
+     }
+   }
+   if(list.length)kept.set(name,{name,type:'character',exp:list})
+   if(pending.length)later.push({name,id,exp:pending})
+ }
+ if(later.length)start.later={s:p.s,pins:later}
+ return [...kept.values()]
+}
+  function track4(check){ var pdk = t4.dk, ps = t4.state; var s4=track4a(check);
+    if(check && s4==="trusted"){
+      const d=docSfx(), v=t4.stamped?m4verify(d,t4.lb,t4.h):t4.dacct&&t4.dacct===m4acct()?"OK":"ACCT_UNKNOWN";
+      if(v!=="OK")return "check";
+      const st=typeof S!=="undefined"&&S?S:window.S;
+      const a=frame?.a
+      const seen=a&&a.doc===d.dk&&a.st===st&&a.rows===st.turns&&a.lb===t4.lb&&a.n===st.turns?.length?a.seen:basis(st,t4.lb);
+      if(frame&&seen&&!a)frame.a={st,rows:st.turns,n:st.turns.length,lb:t4.lb,doc:d.dk,seen}
+      if(!seen&&!(Array.isArray(st?.turns)&&st.turns.length<=t4.lb))return "check";
+      let bound
+      try{
+        const rows=JSON.parse(lsg(LMK[1]+d.sfx)||'[]'),find=actorMap(st)
+        t4.people=t4.b?.startsWith('P')?profilesFor(rows,st,find,t4.lb):null
+        bound=bindActors(seen,rows,find,t4.people)
+        if(bound&&bound===t4.b)markSkills(st,rows,find)
+      }catch{}
+      if(!bound||bound!==t4.b){s4=t4.state="untrusted";t4.why=m4rej("SOURCE_CHANGED");}
+    }
+    if (ps === 'trusted' && s4 === 'untrusted' && t4.dk === pdk) tally('loss'); m4inval(); return s4; }   /* ★MEMTALLY: 同じ物語の trusted → untrusted を 1 回だけ数える */
+  function track4a(check){
     try {
       var d = docSfx(); if (!d){ t4 = { dk: null, state: 'n/a', why: null, lb: -1, h: null, stamped: false, since: 0 }; return 'n/a'; }
       var empty = memEmpty(d.sfx);
@@ -165,11 +350,11 @@
       if (empty){ if (t4.state !== 'clean'){ t4.state = 'clean'; t4.why = null; t4.since = Date.now(); } t4.dn = m4dseq; m4nrej = null;   /* ★r2 A: 空を見るたびに、それまでの知らせは使えなくする */
         if (lsg(M4K + d.id) != null){ lsr(M4K + d.id); m4seqDrop(d.id); m4st.removed++; } return 'clean'; }
       var lb = lbOf(d.sfx), h = m4hash(d.sfx);
-      if (t4.state === 'clean'){ if (lb >= 0){
-          if (m4seen(d, lb, h)){ t4.state = 'trusted'; t4.lb = lb; t4.h = h; t4.dn = m4done.n; t4.dacct = m4done.acct || null; t4.since = Date.now(); m4stamp(d, 'empty'); }   /* ★r2 A: 見届けた fix135 の完了と一致したときだけ */
+      if (t4.state === 'clean'||(t4.state==='untrusted'&&m4done?.replaced&&m4done.n>t4.dn&&m4done.acct===m4acct())){ if (lb >= 0){
+          if (m4seen(d, lb, h)){ t4.state = 'trusted'; t4.why=null; t4.lb = lb; t4.h = h; t4.dn = m4done.n; t4.dacct = m4done.acct || null; t4.since = Date.now(); m4stamp(d, 'empty'); }   /* ★r2 A: 見届けた fix135 の完了と一致したときだけ */
           else { t4.state = 'untrusted'; t4.why = m4rej(m4nrej || 'UNSEEN_WRITER'); } }   /* ★r3: 使わなかった知らせがあれば、その理由 */
         return t4.state; }
-      if (t4.state === 'check'){ var v = m4verify(d, lb, h);
+      if (t4.state === 'check'){ if(!check)return 'check'; var v = m4verify(d, lb, h);
         if (v === 'OK'){ t4.state = 'trusted'; t4.lb = lb; t4.h = h; t4.stamped = true; t4.why = null; t4.dn = m4dseq; m4st.verified++; }
         else if (v === 'ACCT_UNKNOWN'){ t4.why = v; }   /* アカウントが分かるまで待つ（その間は渡さない） */
         else { t4.state = 'untrusted'; t4.why = m4rej(v); }
@@ -182,8 +367,8 @@
     } catch(e){ t4.state = 'untrusted'; t4.why = 'THREW'; }
     return t4.state;
   }
-  function track(){
-    if (m4On()) return track4();   /* ★MEM4 */
+  function track(check){
+    if (proofOn()) return track4(check===true);   /* ★MEM4 */
     try {
       var d = docSfx(); if (!d){ trust = { dk: null, state: 'n/a', since: 0 }; return trust.state; }
       if (trust.dk !== d.dk){ trust = { dk: d.dk, state: memEmpty(d.sfx) ? 'clean' : 'untrusted', since: Date.now() }; return trust.state; }
@@ -223,6 +408,8 @@
   function curState(st0){ if (st0 && Array.isArray(st0.turns)) return st0; try { if (window.S && Array.isArray(window.S.turns)) return window.S; } catch(e){} return null; }
   /* この物語の長期記憶を読む（接尾辞つきのキーを直接）。合わなければ null と見送りの理由 */
   function readMem(S){
+    const active=window.__v292Dfix697
+    if(active?.checkChanges&&!active.observeAuto())return skip('NO_ACTIVE_VIEW')
     var dk = window.__chronicleDocumentStoryKey;
     if (typeof dk !== 'string' || !dk) return skip('NO_DOC_KEY');
     var m = /^chr6_slot_([A-Za-z0-9_-]{1,80})$/.exec(dk); if (!m) return skip('NOT_SLOT');
@@ -231,16 +418,19 @@
     if (lsg('v292Dfix783Off') === '1') return skip('F783_OFF');
     try { var F = window.__v292Dfix697; var sid = (F && typeof F.status === 'function') ? F.status().storyId : null; if (sid == null || sid === '') return skip('ID_UNKNOWN'); if (String(sid) !== id) return skip('ID_MISMATCH'); } catch(e){ return skip('ID_UNKNOWN'); }   /* ★r2 (2): 読めない・null は見送る */
     try { var b = JSON.parse(lsg(dk) || 'null'); var bl = b && b.scene ? (b.scene.loc || null) : null, sl = S.scene ? (S.scene.loc || null) : null; if (bl && sl && bl !== sl) return skip('LOC_MISMATCH'); } catch(e){}
-    var ts = track(); if (ts !== 'trusted') return skip(ts === 'clean' ? 'NOT_BUILT_YET' : (m4On() ? ('M4_' + (t4.why || (ts === 'check' ? 'CHECK' : 'UNTRUSTED'))) : 'NOT_SESSION_BUILT'));   /* ★r2 (1)・★MEM4: 見送りの理由 M4_* */
+    var ts = track(true); if (ts !== 'trusted') return skip(ts === 'clean' ? 'NOT_BUILT_YET' : (m4On() ? ('M4_' + (t4.why || (ts === 'check' ? 'CHECK' : 'UNTRUSTED'))) : 'NOT_SESSION_BUILT'));   /* ★r2 (1)・★MEM4: 見送りの理由 M4_* */
     var cur = S.turns.length - 1, lb = parseInt(lsg('chr6_v292Dfix135_last' + sfx) || '-1', 10);
     if (!(lb >= 0)) return skip('NO_MEMORY');
     if (lb > cur) return skip('STALE_FUTURE');
+    const past=window.__longmem?.recent?.(lb,cur)===false
+    if(past&&(!proofOn()||!exp1On()))return skip('OVERDUE')
     var sum = '', ev = [];
-    try { sum = String(lsg('chr6_v292Dfix135_sum' + sfx) || ''); } catch(e){}
-    try { var e0 = JSON.parse(lsg('chr6_v292Dfix137_ev' + sfx) || '[]'); if (Array.isArray(e0)) ev = e0; } catch(e){ ev = []; }
+    if(!past)try { sum = String(lsg('chr6_v292Dfix135_sum' + sfx) || ''); } catch(e){}
+    if(!past)try { var e0 = JSON.parse(lsg('chr6_v292Dfix137_ev' + sfx) || '[]'); if (Array.isArray(e0)) ev = e0; } catch(e){ ev = []; }
     var wi = [];
     if (m3bOn() || exp1On()){ try { var w0 = JSON.parse(lsg('chr6_v292Dfix136_wi' + sfx) || '[]'); if (Array.isArray(w0)) wi = w0; } catch(e){ wi = []; } }   /* ★MEM3b: 人物の表を読むだけ（書かない） */
-    return { sum: sum, ev: ev, cur: cur, lb: lb, wi: wi };
+    if(wi.some(w=>w?.exp))wi=window.__longmem.verified(wi,S,lb,past)
+    return {sum,ev,cur,lb,wi,past};
   }
   /* ★MEM3b（laneMEM3・2026-11-17・既定 OFF: v292DfixMEM3bOn='1'・kill v292DfixMEM3bOff='1'）: 覚え書きの組み立ての順を変える。
      実測（mem2/LONGMEM_GRADE.md）: 確定事実（名乗った勤め先 など）は、作り直しで summary から落ちても、人物の表（worldinfo）には残っていた（fix135 は worldinfo を前の版と merge する）。
@@ -273,7 +463,10 @@
   /* ★EXP1: 覚え書きの「経験と習得」の節（部品が条件を見る。OFF・無いときは ''）と、その分の枠 LIM */
   var LIM = MAX;
   function exp1On(){ try { var X = window.__v292DfixEXP1; return !!(X && typeof X.on === 'function' && X.on()); } catch(e){ return false; } }
-  function exp1Sec(mem){ try { var X = window.__v292DfixEXP1; return (X && typeof X.section === 'function') ? (X.section(mem && mem.wi, clean) || '') : ''; } catch(e){ return ''; } }
+  function exp1Sec(mem){
+    const h=t4.h, n=mem.cur
+    return window.__v292DfixEXP1?.section?.(mem.wi,clean,()=>curState(typeof S!=="undefined"?S:null)?.turns.length===n+1&&current()&&t4.h===h,t4.people)||''
+  }
   function compose3b(mem){
     /* 出来事（新しい順）: まず最低 200 字ぶん（1 件目はそれを超えても 1 件は入れる）を確保 */
     var evs = mem.ev.filter(function(e){ return e && typeof e.turnIdx === 'number' && e.turnIdx <= mem.cur && e.event; }).map(function(e){ return { t: e.turnIdx, imp: e.importance || 0, s: clean(e.event) }; }).filter(function(e){ return e.s; });
@@ -317,12 +510,13 @@
   }
   /* 腕 A: fix58 userExt から呼ばれる。OFF・見送りのときは parsed をそのまま（同じオブジェクト）返す */
   function applyA(parsed, state){
+    try{window.__v292DfixEXP1?.section?.(null)}catch{}
     if (!aOn()){ if (aKey()) trialOk('a'); return parsed; }   /* ★MEMTRIAL: 鍵は ON だが Owner の確認が取れない回を数える（送信は OFF と同じ） */
     st.a.calls++;
     try {
       var S = curState(state); if (!S || !parsed || typeof parsed !== 'object') { skip('NO_STATE'); return parsed; }
       var mem = readMem(S); if (!mem) return parsed;
-      var e1sec = exp1Sec(mem); LIM = MAX - (e1sec ? e1sec.length + 1 : 0); var text; try { text = compose(mem); } finally { LIM = MAX; } if (e1sec) text = text ? (text + '\n' + e1sec) : e1sec; if (!text){ skip('EMPTY'); return parsed; }   /* ★EXP1: 節の分だけ先に枠を小さくする（OFF は LIM = MAX で同じ組み立て） */
+      var e1sec = exp1Sec(mem); LIM = MAX - (e1sec ? e1sec.length + 1 : 0); var text; try { text = mem.past ? "" : compose(mem); } finally { LIM = MAX; } if (e1sec) text = text ? (text + '\n' + e1sec) : e1sec; if (!text){ skip('EMPTY'); return parsed; }   /* ★EXP1: 節の分だけ先に枠を小さくする（OFF は LIM = MAX で同じ組み立て） */
       var rule = m3bOn() ? (RULE + RULE3B) : RULE;   /* ★MEM3 r4: MEM3b ON のときだけ、出来事の読み方を書式の説明として 1 文足す（OFF は従来と同じ文字列） */
       var o = {}, k, placed = false, after = Object.prototype.hasOwnProperty.call(parsed, 'earlierFacts') ? 'earlierFacts' : (Object.prototype.hasOwnProperty.call(parsed, 'storySoFar') ? 'storySoFar' : null);
       if (!after){ o.memoryNotes = { rule: rule, text: text }; placed = true; }
@@ -338,9 +532,9 @@
   window.__v292DfixMEM2 = {
     VER: VER, aOn: aOn, cOn: cOn, m3bOn: m3bOn, applyA: applyA, recentN: recentN, clean: clean, MAX: MAX, RULE: RULE,
     tally: function(){ try { var o = JSON.parse(lsg(TK) || 'null'); return (o && o.v === 1 && o.d && typeof o.d === 'object') ? o : null; } catch(e){ return null; } },   /* ★MEMTALLY: 読むだけ（呼んだときだけ読む・UI なし） */
-    stats: function(){ var o = JSON.parse(JSON.stringify(st)); o.trust = { state: trust.state }; o.trial = JSON.parse(JSON.stringify(trialSt)); if (m4On()) o.m4 = { state: t4.state, why: t4.why, stamped: t4.stamped, counts: JSON.parse(JSON.stringify(m4st)) }; return o; },   /* ★MEM4: 数と理由だけ（acct・dev・hash は出さない） */
-    m4On: m4On,
-    trust: function(){ track(); return { state: trust.state, since: trust.since }; },
+    stats: function(){ var o = JSON.parse(JSON.stringify(st)); o.trust = { state: trust.state }; o.trial = JSON.parse(JSON.stringify(trialSt)); if (proofOn()) o.m4 = { state: t4.state, why: t4.why, stamped: t4.stamped, through:t4.through, counts: JSON.parse(JSON.stringify(m4st)) }; return o; },   /* ★MEM4: 数と理由だけ（acct・dev・hash は出さない） */
+    during,get frame(){return frame?.scope},m4On, proofOn, replaceAtBoundary, current, readBasis, validBasis, bindSkill, actorMap,actorKey,observe,attested,
+    trust: function(){ track(true); return { state: trust.state, since: trust.since }; },
     last: function(){ return { a: lastA ? JSON.parse(JSON.stringify(lastA)) : null, c: lastC ? JSON.parse(JSON.stringify(lastC)) : null }; }
   };
 })();

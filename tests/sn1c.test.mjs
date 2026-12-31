@@ -54,7 +54,7 @@ function mk(o) {
   };
   vm.createContext(sb);
   const F = vm.runInContext(`(function(env){
-    var inFlight = false, pushTimer = null, firstDirtyTs = 0;
+    var editMode = 'legacy', inFlight = false, pushTimer = null, firstDirtyTs = 0;
     function lsg(k){ return env.lsg(k); } function on(){ return env.on(); } function storyId(){ return env.id(); } function note(r){ env.note(r); }
     var S = { get inFlight(){ return inFlight; }, set inFlight(v){ inFlight = v; }, get pushTimer(){ return pushTimer; }, set pushTimer(v){ pushTimer = v; } };
     function commit(why){ env.commit(why, S); }

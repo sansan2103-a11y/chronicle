@@ -68,109 +68,91 @@
 
   /* 会話ログの確定話者を集める（読み取りのみ） */
   function convWhoSet(turns){
-    var set = {};
+    var set = Object.create(null);
     if (!turns || !turns.length) return set;
     for (var i = 0; i < turns.length; i++){
       var cs = turns[i] && turns[i]._convSays;
       if (!cs || !cs.length) continue;
       for (var j = 0; j < cs.length; j++){
         var w = norm(cs[j] && cs[j].who);
-        if (w) set[w] = true;
+        if (!w) continue;
+        var t=turns[i], sid=cs[j]._sid;
+        if (sid && Array.isArray(t._sflCorrections)) {
+          var rows=t._sflCorrections.filter(r=>r && r.sid===sid);
+          if (rows.length>1) continue;
+          var r=rows[0];
+          if (r && (r.idAmbiguous || !r.eff || norm(r.to)!==w ||
+              (r.toId && window.__v292DfixSFL1?.castIdOf(w)!==r.toId))) continue;
+        }
+        set[w] = true;
       }
     }
     return set;
   }
 
-  /* opts.dryRun=true なら1バイトも書かない */
-  function scan(opts){
-    opts = opts || {};
-    var res = { ok: false, dryRun: !!opts.dryRun, candidates: [], promoted: [], reason: '' };
-    if (off() && !opts.force){ res.reason = 'off'; return res; }
-    var st = getState();
-    if (!st || !st.cast || !Array.isArray(st.cast.npcs)){ res.reason = 'no-cast'; return res; }
-    var turns = Array.isArray(st.turns) ? st.turns : [];
-    if (!turns.length){ res.reason = 'no-turns'; return res; }
-    var who = convWhoSet(turns);
-    res.ok = true;
-    for (var i = 0; i < st.cast.npcs.length; i++){
-      var n = st.cast.npcs[i];
-      if (!n || !norm(n.name)) continue;
-      if (n.appeared === true) continue;         /* 既に登場扱い＝何もしない */
-      var nm = norm(n.name);
-      if (!who[nm]) continue;                     /* ★完全一致だけ。部分一致はしない */
-      res.candidates.push(nm);
-      if (opts.dryRun) continue;
-      n.appeared = true;
-      res.promoted.push(nm);
-    }
-    if (!opts.dryRun && res.promoted.length){
-      stats.promoted += res.promoted.length;
-      stats.lastNames = res.promoted.slice(0, 10);
-      try { if (typeof st.save === 'function'){ (typeof st.saveC==='function'?st.saveC('fix636.presenceEvidence'):st.save()); stats.saves++; } } catch(e){}
-      try { console.warn(TAG, '会話ログに確定話者として出ている登録NPCを登場扱いにしました:',
-                         res.promoted.join('、')); } catch(e){}
-    }
-    return res;
-  }
-
-  /* ★★fix732(RULING85 §13-§19) — NORMAL_LOAD_HISTORICAL_MUTATION_CONTAINMENT
-     自動経路（タイマ / render フック / appendTurn）は
-     **このセッション中に生成されたターンだけ**を対象にする。
-     判定は turns.length の差分ではなく、唯一の新ターン生成口
-     （index.html の S.turns.push(turn)）で登録された provenance を使う。
-     → hydration 0→1 / 逐次 hydration / restore 後の regrow を新ターンと誤認しない。
-     → 全 module が同一 registry を見るので module 間で baseline がズレない。
-     scope module が居ない場合は false ＝ 何も自動処理しない fail-closed。
-     heuristics: 変更 0 / explicit API: 全ターン対象のまま保持 / new-turn logic: 保持。 */
   function _f732New(t){
-    try { var W = window.__v292Dfix732Scope; return !!(W && typeof W.isNew === 'function' && W.isNew(t)); }
+    try { return !!window.__v292Dfix732Scope?.isNew(t); }
     catch(e){ return false; }
   }
 
-  /* ★★fix732(RULING85 §13-§19) — fix636 の採用形
-       ・historical turns: automatic では走査も昇格もしない（NORMAL_LOAD_AUTO_REPAIR は撤去）
-       ・session-new turns: exact _convSays[].who evidence による昇格は **残す**
-         （fix95 は playerText / recent narrative、fix636 は dialogue speaker と証拠が別。
-          「NPC が新ターンで喋ったが narrative / playerText に名前が出ない」ケースは
-          fix95 では拾えないため、ここを消すと機能欠落になる）
-       ・explicit scan({}) は従来どおり全 historical capability を保持
-       判定規則（登録 NPC 名と who の完全一致のみ）は scan() と同一。走査対象だけが違う。 */
-  function scanNewTurns(){
-    var res = { ok: false, newTurns: 0, candidates: [], promoted: [], reason: '' };
-    if (off()){ res.reason = 'off'; return res; }
-    var st = getState();
-    if (!st || !st.cast || !Array.isArray(st.cast.npcs)){ res.reason = 'no-cast'; return res; }
-    var turns = Array.isArray(st.turns) ? st.turns : [];
-    var fresh = [];
-    for (var i = 0; i < turns.length; i++){ if (_f732New(turns[i])) fresh.push(turns[i]); }
-    res.newTurns = fresh.length;
-    if (!fresh.length){ res.reason = 'no-session-new-turns'; return res; }
-    var who = convWhoSet(fresh);                 /* scan() と同じ関数を再利用（byte 不変） */
-    res.ok = true;
-    for (var j = 0; j < st.cast.npcs.length; j++){
-      var n = st.cast.npcs[j];
-      if (!n || !norm(n.name)) continue;
-      if (n.appeared === true) continue;
-      var nm = norm(n.name);
-      if (!who[nm]) continue;                    /* ★完全一致だけ。部分一致はしない */
-      res.candidates.push(nm);
-      n.appeared = true;
-      res.promoted.push(nm);
+  // 表示・明示的な確認・本文確定で、登録名と確定した話者の突き合わせを共通化。
+  function targets(cast, turns){
+    const who=convWhoSet(turns), found=new Map();
+    for(const n of cast.npcs){
+      const k=norm(n?.name);
+      if (k && who[k] && k!==norm(cast.hero?.name)) found.set(k,found.has(k)?null:n);
     }
-    if (res.promoted.length){
-      stats.promoted += res.promoted.length;
-      stats.lastNames = res.promoted.slice(0, 10);
-      try { if (typeof st.save === 'function'){ (typeof st.saveC==='function'?st.saveC('fix636.presenceEvidence'):st.save()); stats.saves++; } } catch(e){}
-      try { console.warn(TAG, '新ターンの確定話者として出ている登録NPCを登場扱いにしました:',
-                         res.promoted.join('、')); } catch(e){}
-    }
+    return [...found.values()].filter(n=>n && n.appeared!==true);
+  }
+  // 保存と同じ回の根拠だけを反映。確定できない場合は未設定／falseの差も戻す。
+  const slots=new Set();
+  function stage(st,t,index){
+    if(!Array.isArray(st?.turns) || st.turns[index]!==t || !_f732New(t))return;
+    slots.add(index);
+    if(off() || !Array.isArray(st?.cast?.npcs)) return;
+    const saved=targets(st.cast,[t]).map(n=>[n,Object.hasOwn(n,'appeared'),n.appeared]);
+    if(!saved.length) return;
+    for(const [n] of saved)n.appeared=true;
+    return ()=>{for(const [n,own,v] of saved)if(n.appeared===true){
+      if(own)n.appeared=v;else delete n.appeared;
+    }};
+  }
+
+  function inspect(fresh,opts={},subset){
+    const res={ok:false,candidates:[],promoted:[],reason:''};
+    if(fresh)res.newTurns=0;else res.dryRun=!!opts.dryRun;
+    if(off()&&!opts.force){res.reason='off';return res;}
+    const st=getState();
+    if(!Array.isArray(st?.cast?.npcs)){res.reason='no-cast';return res;}
+    let turns=Array.isArray(st.turns)?st.turns:[];
+    if(fresh){turns=subset || turns.filter(_f732New);res.newTurns=turns.length;}
+    if(!turns.length){res.reason=fresh?'no-session-new-turns':'no-turns';return res;}
+    res.ok=true;
+    const list=targets(st.cast,turns);
+    res.candidates=list.map(n=>norm(n.name));
+    if(opts.dryRun || !list.length)return res;
+    for(const n of list)n.appeared=true;
+    res.promoted=res.candidates.slice();
+    stats.promoted+=list.length;
+    stats.lastNames=res.promoted.slice(0,10);
+    try{if(st.save){st.saveC?st.saveC('fix636.presenceEvidence'):st.save();stats.saves++;}}catch(_){}
     return res;
   }
+  function scan(opts){return inspect(false,opts||{});}
+  function scanNewTurns(){return inspect(true);}
 
   function tick(){
     if (off()) return;
+    const st=getState();
+    if(!slots.size || !st?.cast?.npcs?.some(n=>n?.name && n.appeared!==true))return;
+    const rows=[];
+    // 自動処理は確定を試みた位置だけ再点検。取込・取消・別稿は毎回オブジェクト照合。
+    for(const k of slots){
+      const t=st.turns?.[k];
+      if(_f732New(t))rows.push(t);else slots.delete(k);
+    }
     stats.runs++;
-    try { stats.lastNewTurnScan = scanNewTurns(); }
+    try { stats.lastNewTurnScan = inspect(true,{},rows); }
     catch(e){ try { console.warn(TAG, 'scan err:', e && e.message); } catch(_){} }
   }
 
@@ -189,7 +171,7 @@
     var tries = 0;
     var iv = setInterval(function(){ tries++; if (arm() || tries > 120) clearInterval(iv); }, 250);
   }
-  try { setTimeout(tick, 1500); } catch(e){}   /* 既存の物語も開いた時点で1回だけ手当てする */
+  try { setTimeout(tick, 1500); } catch(e){}
 
   function selfTest(){
     var st = getState();
@@ -207,7 +189,7 @@
 
   window.__v292Dfix636 = {
     __armed: true,
-    scan: scan, scanNewTurns: scanNewTurns, tick: tick, convWhoSet: convWhoSet, getState: getState,
+    stage, scan: scan, scanNewTurns: scanNewTurns, tick: tick, convWhoSet: convWhoSet, getState: getState,
     isSessionNew: _f732New,
     stats: function(){ return JSON.parse(JSON.stringify(stats)); },
     selfTest: selfTest, isOff: off

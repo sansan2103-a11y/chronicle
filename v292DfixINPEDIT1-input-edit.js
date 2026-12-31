@@ -115,7 +115,11 @@
     return allowed(o.story).then(function (v) {
       if (v === 'hidden') return refuse('locked', '鍵がかかったため、直していません');
       if (v !== 'ok') return refuse('unknown', 'この物語を開いてよいか確かめられず、保存していません。通信を確かめて、もう一度押してください');
-      w = pre(); return w ? refuse(w[0], w[1]) : write(o, getS());   /* 確かめている間に変わったことを、書く直前にもう一度見る */
+      const apply=()=>{w=pre();return w?refuse(w[0],w[1]):write(o,getS())}
+      if(!root.__v292Dfix697?.checkChanges)return apply()
+      const blocked=()=>refuse('wait','保存先を確認できません。入力を残したまま、通信と他の画面の状態を確認してください。')
+      if(typeof G==='undefined'||!G.qaLink?.before||typeof UI==='undefined'||!UI.pendingEdit)return blocked()
+      return G.qaLink.before('edit',getS(),null,apply).then(r=>r||blocked(),blocked);   /* 確かめている間に変わったことを、書く直前にもう一度見る */
     });
   }
   function write(o, S) {
@@ -143,6 +147,7 @@
       var U = root.__v292DfixSAVEUI, r = x && x.result, held = !!(r && typeof r === 'object' && r.hold === true), why = held && U && U.reasonText ? U.reasonText(r) : null;
       if (!x || x.ran !== true || held || unsaved()) return failed('save', why ? ('保存できませんでした（' + why + '）') : '保存できませんでした。もう一度お試しください');
       st.saves++;
+      if(root.__v292Dfix697?.checkChanges&&live(o))UI.pendingEdit();
       /* 保存は済んだ。画面・控え・「元に戻す」に進む前に、鍵・人・物語・この編集がまだ有効かを確かめ直す（J3）。だめでも保存し直さない・書き戻さない */
       return allowed(o.story).then(function (may) {
         var S1 = getS();
@@ -259,7 +264,7 @@
   }
   /* 書けた後の描き直し。画面に出してよいかは commit が保存の後に確かめ直している（r.stale）。だめなら、文を出さずに閉じる */
   function show(o, r, then) {
-    if (r.stale) { epoch++; close(); toast('保存しました。画面には、次に開いたときに反映します'); return; }
+    if (r.stale) { epoch++; close(); toast('この端末に記録しました。次に開いたときに内容を確認してください'); return; }
     redraw(o.idx, r.card); then();
   }
   function done(msg, undo) {

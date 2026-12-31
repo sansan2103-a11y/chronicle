@@ -120,8 +120,45 @@
   })();
 
   /* ---- 2. 「ローカルを退避してクラウド版を開く」の前に ---- */
-  function fnv(s){ var h = 0x811c9dc5; s = String(s); for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); }
-  function tfp(t){ var n = (t && t.narrative != null) ? t.narrative : ''; if (Array.isArray(n)) n = n.join('\n'); return fnv(String((t && t.inputType) || '') + '\u0001' + String((t && t.playerText) == null ? '' : t.playerText) + '\u0001' + String(n)); }
+  function ready(id, s){
+    var F = window.__v292Dfix543, u = F && F.unsaved && F.unsaved();
+    return sid() === id && s && !s.inFlight && !(u && u.active && u.key === window.__chronicleDocumentStoryKey);
+  }
+  var EDIT_MSG = '人物・舞台設定・手書きの記憶や編集中の内容を保存できたか確認できません。この画面を閉じずに、変更点を控えてください。';
+  function settingsSaved(s, body){
+    if (['settingsOv', 'editOv'].some(function(k){ var el = document.getElementById(k); return el && el.classList.contains('open'); })) return false;
+    /* S.load と同じ初期値を補って比較する。認証情報のある cfg は対象にしない。 */
+    function part(o){
+      var a = o && o.scene || {};
+      /* 手書きの項目だけ。自動生成の選択肢や回数は混ぜない。 */
+      return JSON.stringify({ cast: Object.assign({ hero: { name: '', desc: '' }, npcs: [] }, o && o.cast),
+        scene: [a.loc || '', a.obj || '', a.tone || '', a.lore || '', a.memoryNote || '', a.cards || []] });
+    }
+    var a = part(s), b = part(body), F = window.__v292DfixFLW5;
+    if (a === b) return true;
+    var sem = F && F.semKey && F.semKey(a);
+    return !!sem && sem === F.semKey(b);
+  }
+  function localChoiceIssue(id){
+    var s = getS();
+    if (ready(id, s)){
+      var d = JSON.parse(localStorage.getItem(window.__chronicleDocumentStoryKey));
+      if (!settingsSaved(s, d)) return EDIT_MSG;
+      var disk = turnsOfRecord(d) || [], rows = s.turns.map(textOf);
+      if (rows.length === disk.length && common(rows, disk) === rows.length) return null;
+    }
+    return 'この端末への保存を確認できません。この画面を閉じずに、入力・本文・設定の変更を控えてください。';
+  }
+  function textOf(t){
+    var n = t.narrative;
+    return JSON.stringify([t.inputType || '', String(t.playerText == null ? '' : t.playerText),
+      Array.isArray(n) ? n.join('\n') : String(n == null ? '' : n)]);
+  }
+  function common(rows, turns){
+    var i = 0;
+    while (i < rows.length && i < turns.length && rows[i] === textOf(turns[i])) i++;
+    return i;
+  }
   function turnsOfRecord(rec){ try { var b = rec && (rec.body || rec); return (b && Array.isArray(b.turns)) ? b.turns : null; } catch (e) { return null; } }
   function schemaNow(){ var sch = 1; try { var F5 = window.__v292Dfix705; var s5 = F5 && F5.status && F5.status().state; if (s5 && s5.schema === 2) sch = 2; } catch (e) {} return sch; }
   function prepareAdopt(id, cb){
@@ -130,23 +167,52 @@
     var m = null; try { m = G.marker(id); } catch (e) {}
     var after = function(back){
       var out = { at: Date.now(), base: null, extra: 0, input: 0, rescued: false, draft: null };
-      /* (a) クラウド版に無いターン（最初に食い違うターンから後ろ）と入力欄の文を控えへ */
+      /* 下書きは端末にある分だけ。未送信の文と、端末に無い回を別に確認する。 */
+      var hold = function(why){ st.lastAdopt = out; st.adoptFail++; cb(false, why || 'HOLD'); };
       try {
-        var S = getS(); var mt = (S && Array.isArray(S.turns)) ? S.turns : [];
+        var S = getS();
+        if (!m || !G.hold(id) || !ready(id, S)) return hold();
+        var key = window.__chronicleDocumentStoryKey, raw = localStorage.getItem(key);
+        var body = JSON.parse(raw), disk = turnsOfRecord(body) || [], mt = S.turns, rows = mt.map(textOf);
+        if (!settingsSaved(S, body)) return hold('EDIT');
+        var inp = document.getElementById('inp').value || null, first = common(rows, disk);
+        var required = !!inp || first < rows.length;
         var srvT = turnsOfRecord(back && back.serverRecord);
-        if (!srvT){ try { var raw = back && back.snapshot ? back.snapshot['chr6_slot_' + id] : null; var o = raw ? JSON.parse(raw) : null; srvT = (o && Array.isArray(o.turns)) ? o.turns : null; out.baseFrom = 'draft'; } catch (e) { srvT = null; } }
-        else out.baseFrom = 'server';
-        var base = mt.length; if (srvT){ base = 0; while (base < mt.length && base < srvT.length && tfp(mt[base]) === tfp(srvT[base])) base++; }
-        var extra = mt.slice(base);
-        var inp = null; try { var el = document.getElementById('inp'); inp = (el && el.value) ? String(el.value) : null; } catch (e) {}
-        out.base = base; out.extra = extra.length; out.input = inp ? 1 : 0;
-        var R = window.__v292DfixRESCUE1;
-        if ((extra.length || inp) && R && R.armed === true && typeof R.store === 'function'){
-          var dt = 0; try { var od = JSON.parse(lsg('chr6_slot_' + id) || 'null'); dt = (od && Array.isArray(od.turns)) ? od.turns.length : 0; } catch (e) {}
-          var rec = R.store(id, { storyId: id, why: 'SAVEUI_ADOPT_SERVER', fromTurn: base, memTurns: mt.length, diskTurns: dt, turns: extra, pendingInput: inp, build: BUILD });
-          if (rec){ out.rescued = true; st.adoptRescued++; } else st.adoptRescueRefused++;
+        out.baseFrom = srvT ? 'server' : 'draft';
+        if (!srvT && back && back.snapshot) srvT = turnsOfRecord(JSON.parse(back.snapshot[key] || 'null'));
+        var base = srvT ? Math.min(first, common(rows, srvT)) : first;
+        out.base = base; out.extra = mt.length - base; out.input = inp ? 1 : 0;
+        var R = window.__v292DfixRESCUE1, saved = null;
+        function complete(rec){
+          if (!rec || rec.storyId !== id || !Array.isArray(rec.turns) || (inp && rec.pendingInput !== inp)) return false;
+          /* 既保存の先頭部分なら省略されてもよい。後ろの必要分は全文を照合する。 */
+          if (first < rows.length && !(rec.fromTurn <= first && rec.fromTurn + rec.turns.length >= rows.length)) return false;
+          for (var i = first; i < rows.length; i++) if (textOf(rec.turns[i - rec.fromTurn]) !== rows[i]) return false;
+          return true;
         }
-      } catch (e) { out.rescueErr = String(e && e.message || e).slice(0, 60); }
+        if (out.extra || inp){
+          try {
+            if (R && R.armed){
+              var rk = R.PFX + id, old = localStorage.getItem(rk);
+              if (old && !required) old = ''; /* 別の既存の控えを今回の成功には数えない */
+              if (old == null){
+                var src = { storyId:id, why:'SAVEUI_ADOPT_SERVER', fromTurn:base, memTurns:mt.length,
+                  diskTurns:disk.length, turns:mt.slice(base), pendingInput:inp, build:BUILD };
+                var pr = R.prepare(id, src), list = R.list(), lim = R.limits;
+                if (pr.rec && complete(pr.rec) && list.length < lim.MAX_N &&
+                    list.reduce(function(sum, item){ return sum + item.len; }, pr.js.length) <= lim.MAX_TOTAL &&
+                    R.store(id, src)) old = localStorage.getItem(rk);
+              }
+              if (old && R.mine(id).ok){
+                var rec = JSON.parse(old);
+                if (!R.sweepVerdict(id, rec.acct, rec.at) && complete(rec)) saved = old;
+              }
+            }
+          } catch (e) {}
+          if (saved){ out.rescued = true; st.adoptRescued++; } else st.adoptRescueRefused++;
+        }
+        if (required && !saved) return hold();
+      } catch (e) { return hold(); }
       /* (b) 今の端末の内容で Recovery Draft を作り直す（読み戻し確認つき）。作れなければ切り替えない */
       try {
         G.draftCreate(id, { schema: schemaNow(), reason: 'SAVEUI_ADOPT_REFRESH',
@@ -157,7 +223,20 @@
             out.draft = ok ? String(newId || '').slice(-24) : ('FAIL:' + String(err || ''));
             st.lastAdopt = out;
             if (!ok){ st.adoptFail++; return cb(false, err || 'DRAFT_FAILED'); }
-            st.adoptDraft++; cb(true);
+            st.adoptDraft++;
+            /* fix781 の最後の読み戻し後にも、待機中の編集と退避先の変更を確認。 */
+            cb(true, null, function(d){
+              try {
+                var now = G.marker(id), s = getS();
+                return ready(id, s) && settingsSaved(s, body) && now && now.state === m.state && now.localGeneration === m.localGeneration &&
+                  now.pendingServerRev === m.pendingServerRev && now.pendingServerHash === m.pendingServerHash &&
+                  newId && now.draftId === newId && d.id === newId && d.storyId === id && d.snapshot[key] === raw &&
+                  G.keys(id).every(function(k){ return d.snapshot[k] === localStorage.getItem(k); }) &&
+                  s.turns.length === rows.length && common(rows, s.turns) === rows.length &&
+                  (document.getElementById('inp').value || null) === inp &&
+                  (!required || (R.mine(id).ok && !R.sweepVerdict(id, rec.acct, rec.at) && localStorage.getItem(rk) === saved));
+              } catch (e) { return false; }
+            });
           });
       } catch (e) { st.adoptFail++; cb(false, 'DRAFT_THREW'); }
     };
@@ -177,10 +256,11 @@
       var id = sid(); var msgEl = bn.querySelector('span');
       if (!id){ btn.__saveuiBusy = false; btn.disabled = false; return; }
       try { if (msgEl) msgEl.textContent = 'この端末の内容を退避しています…'; } catch (e) {}
-      prepareAdopt(id, function(ok, why){
+      prepareAdopt(id, function(ok, why, check){
         btn.__saveuiBusy = false; btn.disabled = false;
-        if (!ok){ try { if (msgEl) msgEl.textContent = 'この端末の内容を退避できなかったため、クラウド版には切り替えていません（' + String(why || '') + '）。'; } catch (e) {} return; }
-        btn.__saveuiPass = true; btn.click();
+        if (!ok){ try { if (msgEl) msgEl.textContent = why === 'EDIT' ? EDIT_MSG : why === 'HOLD' ? '入力や本文の退避を確認できず、切り替えていません。この画面を閉じずに、入力と本文を控えてください。' : 'この端末の内容を退避できなかったため、クラウド版には切り替えていません（' + String(why || '') + '）。'; } catch (e) {} return; }
+        btn.__saveuiPass = true; btn.__saveuiCheck = check;
+        try { btn.click(); } finally { btn.__saveuiPass = false; delete btn.__saveuiCheck; }
       });
     } catch (e) {}
   }
@@ -190,7 +270,7 @@
     build: BUILD,
     on: function(){ return !off(); },
     reasonText: reasonText, localOnlyText: localOnlyText,
-    bandUndecided: bandUndecided, f635Blocking: f635Blocking, gateWhy: gateWhy,
+    localChoiceIssue: localChoiceIssue, bandUndecided: bandUndecided, f635Blocking: f635Blocking, gateWhy: gateWhy,
     state: function(){ try { return JSON.parse(JSON.stringify({ on: !off(), gateOn: !gateOff(), adoptOn: !adoptOff(), band: bandUndecided(), f635: f635Blocking(), stats: st })); } catch (e) { return null; } }
   };
   try { console.log(TAG, 'loaded (' + BUILD + (off() ? ', off' : '') + ')'); } catch (e) {}

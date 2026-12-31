@@ -36,7 +36,10 @@ const mkStory = () => { const t1 = { id: 1 }, t2 = { id: 2 }; const S = { turns:
   b.els.sendBtn.disabled = false; b.K._tick(); b.K._tick(); A(!!b.els['v292DfixRETRYKEEP1-note'], 'generation ended without a turn: notice again');
   b.els.inp = { value: '入力' };
   b.K._restore(); await new Promise(r => setTimeout(r, 5));
-  A(b.els.inp.value === '', 'restore: the same input left in the box is cleared');
+  // Retry now uses the previous turn directly. Even an identical line in the box belongs to the player.
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  A(html.includes("continuation=retry||choice==='cont'") && html.includes('retry?retry.playerText:') &&
+    html.includes("if(!continuation){inputEl.value=''") && b.els.inp.value === '入力', 'retry keeps an identical unsent draft on restore');
   A(s.n() === 1 && s.S.turns.length === 2 && s.S.turns[1] === s.t2 && !b.K.status().armed && b.K.status().stats.restored === 1, 'restore: same turn object back, let go');
   A(b.toasts.some(t => t[0] === '前の文章を戻しました。'), 'said so only after the restore resolved ok');
 }

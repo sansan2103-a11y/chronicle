@@ -38,29 +38,22 @@
     try { var R = window.__CHR_MODEL_REGISTRY; if (R && R.primary) return R.primary(); } catch(e){}
     return '';
   }
-  function getKey(){
-    try { var c = JSON.parse(localStorage.getItem(window.__chr6Key ? window.__chr6Key() : 'chr6') || '{}').cfg || {}; return c.orKey || ''; } catch(e){ return ''; }
+  function slotDoc(sfx,loc){
+    try{
+      const key=window.__chr6Key?window.__chr6Key():'chr6'
+      if(key!=='chr6'+sfx||('__chronicleDocumentStoryKey' in window&&window.__chronicleDocumentStoryKey!==key))return
+      const doc=JSON.parse(localStorage.getItem(key))
+      if(!loc||!doc?.scene?.loc||doc.scene.loc===loc)return doc
+    }catch{}
   }
+  function getKey(sfx=slotSfx(),loc){return slotDoc(sfx,loc)?.cfg?.orKey||''}
   function getState(){
     try { if (typeof S !== 'undefined' && S) return S; } catch(e){}
     return window.S || null;
   }
   // ★fix299b: スロット厳密化用ヘルパ(fix307eと同型)。
   function slotSfx(){ try { if (typeof window.__chr6Key === 'function'){ var k = window.__chr6Key(); return (k && k !== 'chr6') ? k.replace(/^chr6/, '') : ''; } } catch(e){} return ''; }
-  function slotBlobLoc(sfx){ try { var b = JSON.parse(localStorage.getItem('chr6' + sfx) || 'null'); return (b && b.scene) ? (b.scene.loc || null) : null; } catch(e){ return null; } }
 
-  // ---------- v292Dfix170D2: single-writer ガード ----------
-  // 背景(非表示)タブ・古い世代(epoch)のタブは longmem を書かない。これで「裏で開いた
-  // 古い状態のタブのポーラが worldinfo を書き戻してリセットを巻き戻す」clobberを防ぐ。
-  // 書くのは前面かつ最新epochのタブだけ＝single-writer。読み込みは常に許可。
-  function _lmCanWrite(){
-    try {
-      if (typeof document !== 'undefined' && document.hidden) return false;        // 背景タブは書かない
-      var ep = +(localStorage.getItem('chr6_epoch') || 0);
-      if (window.__chrEpoch && ep > window.__chrEpoch) return false;               // 別タブがreset済=stale
-    } catch(e){}
-    return true;
-  }
   // fix299: 保存専用ゲート。epoch(単一writer)だけを見る。document.hiddenは見ない
   //   = 前面で始めた要約の結果を、応答到着時にタブが背景化していても保存できる
   //   (ユーザーが20-40秒の生成中に別タブへ移ると結果が捨てられていた根本問題の解消)。
@@ -70,14 +63,32 @@
   }
 
   // ---------- storage ----------
+  const fields=[LSP_SUMMARY,LSP_WORLDINFO,LSP_EVENTS,LSP_LASTBUILD];
+  function snapshot(){try{return fields.map(k=>localStorage.getItem(k));}catch{return null;}}
+  function saveGroup(old,r,t,sfx){
+    const cur=old.slice(),ok=()=>slotSfx()===sfx&&_lmCanSave(), same=()=>ok()&&fields.every((k,i)=>localStorage.getItem(k)===cur[i]);
+    const put=(k,v)=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v);
+    function apply(i,v){
+      if(cur[i]===v)return;
+      if(!same())throw 0;
+      cur[i]=v;put(fields[i],v);
+    }
+    try{
+      const list=a=>a.length?JSON.stringify(a):null;
+      const next=[r.summary,list(r.worldinfo),list(r.events),String(t)];
+      next.forEach((v,i)=>apply(i,v));
+      if(same())return true;
+    }catch{}
+    for(let i=fields.length-1;i>=0;i--)try{
+      const k=fields[i];
+      if(cur[i]!==old[i]&&ok()&&localStorage.getItem(k)===cur[i])put(k,old[i]);
+    }catch{}
+    return false;
+  }
   function loadSummary(){ try { return localStorage.getItem(LSP_SUMMARY) || ''; } catch(e){ return ''; } }
-  function saveSummary(s){ if(!_lmCanSave())return; try { localStorage.setItem(LSP_SUMMARY, String(s || '').slice(0, 800)); } catch(e){} }
   function loadWorldInfo(){ try { return JSON.parse(localStorage.getItem(LSP_WORLDINFO) || '[]') || []; } catch(e){ return []; } }
-  function saveWorldInfo(arr){ if(!_lmCanSave())return; try { localStorage.setItem(LSP_WORLDINFO, JSON.stringify((arr || []).slice(0, 40))); } catch(e){} }
   function loadEvents(){ try { return JSON.parse(localStorage.getItem(LSP_EVENTS) || '[]') || []; } catch(e){ return []; } }
-  function saveEvents(arr){ if(!_lmCanSave())return; try { localStorage.setItem(LSP_EVENTS, JSON.stringify((arr || []).slice(0, 20))); } catch(e){} }
   function loadLastBuild(){ try { return parseInt(localStorage.getItem(LSP_LASTBUILD) || '-1', 10); } catch(e){ return -1; } }
-  function saveLastBuild(idx){ if(!_lmCanSave())return; try { localStorage.setItem(LSP_LASTBUILD, String(idx)); } catch(e){} }
 
   // ---------- LLM call ----------
   /* ★MEM3（laneMEM3・2026-11-17・Local 試作・既定 OFF: localStorage v292DfixMEM3On='1'・kill v292DfixMEM3Off='1'。毎回評価）
@@ -90,11 +101,11 @@
   /* ★MEM3 r3（AB3 の A3 4 本: 「確定」に入った「現在…」の瞬間の状態〔時計の針・残り時間・立ち位置・迷い・やりかけ〕が古いまま渡り、巻き戻り・固まり・聞き直しを 5 件起こした）:
      「確定：」は変わりにくい事実だけの欄、筋は「経過：」の欄（済んだ出来事として）、と書式で分ける。瞬間の状態はどの欄の対象でもない形にする（禁止文の行は足さない） */
   /* ★MEM3 r7（r3〜r6 の内容を 1 つの説明に整理して短くした。r6 で足した例外はこれ以上増やさない） */
-  var M3_SUM_NEW = '  "summary": "Japanese, 500 chars max, in three labelled parts. 確定：lasting facts — names (full names), affiliations/workplaces, roles, relationships, agreed dates, times and deadlines (e.g. pickup next Friday 18:00, closing at 11), where things are kept and who holds them, settled arrangements; keep each from PREVIOUS SUMMARY until NEW TURNS change it, then write only the new value. 経過：the plot so far as finished happenings. 未定：what is planned, guessed, still to be checked or said with uncertainty (確認する・かもしれない・たしか・〜だったと思う・予定), written as undecided. The current moment (clock time or minutes left, where people stand, hesitation, a half-done task) goes in no part. Each matter goes in one part only; if unsure, 未定. Never 確定: the protagonist\'s feelings the text has not established (a guess goes in 未定); a point where the text conflicts with ESTABLISHED SETTINGS, unless the text formally changes the setting — put in 未定 only what the text says, as unresolved, and never copy setting content into any field; a false or mistaken statement, recorded as 「Aは〜と言った」.",\n';
+  var M3_SUM_NEW = "  \"summary\": \"Japanese, 500 chars max, in three labelled parts. 確定：lasting facts (full names, roles, workplaces, ties, custody, dates, times, agreements); keep each until NEW TURNS change it, then only the latest. 経過：brief completed plot. 未定：open questions, plans, doubts, attributed claims and conflicts with ESTABLISHED SETTINGS unless formally changed. One part per fact; when unsure use 未定. No assumed feelings, momentary positions or partial actions. Never copy setting content into any field.\",\n";
   var M3_EV_OLD = '"event": "1 line Japanese: a major event (death/escape/encounter/loss/key decision)"';
-  var M3_EV_NEW = '"event": "1 line Japanese: a major event (death/escape/encounter/loss/key decision) — only what the text says happened at that turn, with the values as they were at that turn; a plan stays a plan"';   /* ★MEM3 r3: 出来事は起きたターンの値のまま */
+  var M3_EV_NEW = "\"event\": \"Japanese, one short clause (~20 chars). Key event at this turn only. Plans are not outcomes.\"";   /* ★MEM3 r3: 出来事は起きたターンの値のまま */
   var M3_RULE_OLD = 'Update/replace previous summary entirely.';
-  var M3_RULE_NEW = 'Rewrite the summary for the current state, but never drop a 確定 fact unless NEW TURNS change it. Keep each older event exactly as it was at its own turn; when NEW TURNS change a value (e.g. a date), add a new event at the turn of the change, and update only the summary to the new value.';   /* ★MEM3 r3: 変更は新しい行として・更新はあらすじだけ */
+  var M3_RULE_NEW = "Compact JSON, aim below 1200 tokens total. Avoid repeating details across fields. Keep key events as they were at their own turns. Add changes at their actual turns; preserve refusals and corrections. Never revive revoked obligations.";   /* ★MEM3 r3: 変更は新しい行として・更新はあらすじだけ */
   /* ★MEM3 r6/r7 (b): この物語の設定の要点（読むだけ・今の S だけ）。秘密を渡さないための守り（r7）:
        ・Vault で隠した物語・物語 id が分からないとき → 何も渡さない（fail-closed）
        ・lore は改行を潰す前に LORE1 の splitGm で GM の節を外す。LORE1 が無い・失敗 → lore を渡さない
@@ -180,6 +191,38 @@
   }
   window.__v292DfixMEM3 = { on: mem3On, prompt: mem3Prompt, settings: mem3Settings, filter: function(r, pw, bad){ return mem3Filter(r, pw, bad); }, badGrams: function(sb, ref){ return m3BadGrams(sb, ref); }, stats: function(){ return JSON.parse(JSON.stringify(m3Stat)); } };
 
+  function expParts(newTurns,startIdx){return newTurns.map(function(t, i){ return { i: startIdx + i, pt: String((t && t.playerText) || ''), nr: String((t && t.narrative) || ''), says: ((t && Array.isArray(t._convSays)) ? t._convSays : []).slice(0, 40).map(function(c){ return { who: String((c && c.who) || ''), say: String((c && c.say) || '').slice(0, 80) }; }) }; });}
+  function activeProof(){const m=window.__v292DfixMEM2;return m?.proofOn?.()?m:null;}
+  const cloudCheck=()=>!!(window.__v292Dfix697?.checkChanges||window.__v292Dfix697?.cloudMemory);
+  function recent(lb=loadLastBuild(),now=getState()?.turns?.length-1){
+    return lb>=0&&lb<=now&&(cloudCheck()?lb===now:now-lb<REBUILD_INTERVAL)
+  }
+  function usable(){
+    if(!recent())return false
+    if(cloudCheck()&&(!window.__v292Dfix697.observeAuto()||'chr6'+slotSfx()!==window.__chronicleDocumentStoryKey))return false
+    return !window.__v292Dfix301api?.isStale()&&(activeProof()?.current()??!cloudCheck())
+  }
+  function verified(wi,S=getState(),lb=loadLastBuild(),past=false){
+    if(!wi.some(w=>w?.exp))return wi
+    const x=window.__v292DfixEXP1
+    try{if(x?.on())return x.history(wi,S,lb,past)}catch{}
+    return past?[]:wi.map(({exp,...r})=>r)
+  }
+  function checkedCast(){
+    if(!cloudCheck())return recent()?verified(loadWorldInfo()).filter(w=>w.desc):[]
+    if(!usable())return []
+    const rows=verified(loadWorldInfo()).filter(w=>w.desc)
+    if(registeredRows)for(const w of rows)if(w?.type==='character'&&w.name)registeredRows[w.name]={...w}
+    return rows
+  }
+  let registeredRows
+  function rosterByName(){
+    const before=registeredRows,found=registeredRows=Object.create(null)
+    try{
+      for(const w of window.__longmem.raw.loadWorldInfo())if(w?.name&&w.type==='character'&&(w.desc||!found[w.name]?.desc))found[w.name]=w
+      return found
+    }finally{registeredRows=before}
+  }
   function buildPrompt(prevSummary, prevWorldInfo, prevEvents, newTurns, startIdx){
     var newText = newTurns.map(function(t, i){
       var pt = (t.playerText || '').slice(0, 80);
@@ -227,7 +270,6 @@
   function call(prompt, cb){
     var key = getKey();
     if (!key){ cb(null); return; }
-    var body;
     var _m = getModel(); if (!_m){ cb(null); return; }   /* v292Dsmrc1: 集中定義が取れないときは送信しない(fail-closed) */
     try {
       var _b = {
@@ -236,57 +278,82 @@
         max_tokens: _mf1Tok(2000),   /* ★MEMFIX1: 同じ所で 2 回続けて失敗した後の 1 回だけ 4000（kill・長期記憶 OFF は 2000 のまま） */
         messages: [{ role: 'user', content: prompt }]
       };
-      /* ★v292Dsmrc2b: MODEL-SPECIFIC REQUEST POLICY。effective model（_m = registry.primary()）で
-         registry の 1 本の関数を呼ぶだけ（merge ロジックをこの file に複製しない）。
-         registry が無い環境では従来どおり policy なしの body を送る（fail-open）。
-         sampling（temperature）・max_tokens は触らない。 */
-      try { var _R = window.__CHR_MODEL_REGISTRY; if (_R && _R.applyRequestPolicy) _R.applyRequestPolicy(_b, _m); } catch(e){}
-      body = JSON.stringify(_b);
-    } catch(e){ cb(null); return; }
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('POST', ENDPOINT, true);
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.setRequestHeader('Authorization', 'Bearer ' + key);
-      xhr.timeout = 90000;
-      xhr.onload = function(){
-        if (xhr.status >= 200 && xhr.status < 300){
-          try {
-            var j = JSON.parse(xhr.responseText);
-            var content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-            var _pr = parse(content); if (!_pr){ try { var Fs = _mf1(); if (Fs && Fs.on()) _pr = Fs.salvage(content); } catch(eS){ _pr = null; } }   /* ★MEMFIX1 (a): 途中で切れた JSON から読めた分 */
-            cb(_pr);
-          } catch(e){ cb(null); }
-        } else { cb(null); }
-      };
-      xhr.onerror   = function(){ cb(null); };
-      xhr.ontimeout = function(){ cb(null); };
-      xhr.send(body);
-    } catch(e){ cb(null); }
+      Api.background(ENDPOINT,key,_b,'summary',(content,_,end)=>{
+        if(!content)return cb(null)
+        let value
+        try{ var _pr = parse(content); if (!_pr){ try { var Fs = _mf1(); if (Fs && Fs.on()) _pr = Fs.salvage(content); } catch(eS){ _pr = null; } } value=_pr }catch{}
+        cb(value||null,end)
+      })
+    }catch{cb(null)}
   }
 
   function parse(text){
-    if (!text) return null;
-    var s = String(text), i = s.indexOf('{'), j = s.lastIndexOf('}');
-    if (i < 0 || j < 0 || j < i) return null;
-    try {
-      var obj = JSON.parse(s.slice(i, j + 1));
-      if (!obj || typeof obj !== 'object') return null;
-      return {
-        summary: String(obj.summary || '').slice(0, 800),
-        worldinfo: Array.isArray(obj.worldinfo) ? obj.worldinfo.filter(function(w){ return w && w.name && w.type && w.desc; }).slice(0, 40) : [],
-        events: Array.isArray(obj.events) ? obj.events.filter(function(e){ return e && e.event && typeof e.turnIdx === 'number'; }).slice(0, 20) : []
-      };
-    } catch(e){ return null; }
+    const t=String(text).trim(), match=/^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t)
+    try{return JSON.parse(match?match[1]:t)}catch{return null}
+  }
+  function group(v){
+ function fits(rows){
+   const used=new Map()
+   let plain=0
+   for(const r of rows){
+     if(r.desc)plain++
+     if(used.has(r.name)&&(used.get(r.name)||r.exp?.length))return false
+     used.set(r.name,!!r.exp?.length)
+   }
+   return plain<=40&&(rows.length<=40||rows.length-plain<=20)
+ }
+ const str=x=>typeof x==='string'&&x.trim().length>0
+ const keys=(x,a)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>a.includes(k))
+ const inRange=i=>Number.isSafeInteger(i)&&i>=0&&i<=v.lb
+ const item=x=>keys(x,['k','s','t'])&&str(x.k)&&str(x.s)&&inRange(x.t)
+ const cast=w=>keys(w,['name','type','desc','exp'])&&str(w.name)&&str(w.type)&&(str(w.desc)||w.desc===''&&w.exp?.length>0)&&
+    (!('exp' in w)||w.type==='character'&&Array.isArray(w.exp)&&w.exp.every(item))
+ const event=e=>keys(e,['turnIdx','event','importance'])&&str(e.event)&&inRange(e.turnIdx)&&
+    (!('importance' in e)||Number.isFinite(e.importance))
+ return !!(keys(v,['summary','worldinfo','events','lb','b'])&&str(v.b)&&v.b.length<96&&inRange(v.lb)&&
+    str(v.summary)&&v.summary.length<=800&&
+    Array.isArray(v.worldinfo)&&v.worldinfo.length<=60&&v.worldinfo.every(cast)&&fits(v.worldinfo)&&
+    Array.isArray(v.events)&&v.events.length<=20&&v.events.every(event)&&
+    new TextEncoder().encode(JSON.stringify(v)).length<=65536)
+}
+function omitted(rows,before){
+ if(!before?.people)return
+ const index=new Map(rows.map((r,i)=>[r.name,i]))
+ let left=40-rows.filter(w=>w.desc).length,out
+ for(const [name,p] of before.people){
+   if(!left)break
+   const i=index.get(name)
+   if(rows[i]?.desc||before.find(name)!==p.id)continue
+   out??=rows.slice()
+   out[i??out.length]={...(rows[i]||{name,type:'character'}),desc:'T'+p.t+' '+p.s}
+   left--
+ }
+ return out
+}
+  function complete(r,to,internal=false){
+    const has=s=>typeof s==='string'&&s.trim()
+    return has(r?.summary)&&r.summary.length<=800&&
+      Array.isArray(r.worldinfo)&&(internal||r.worldinfo.length<=40)&&r.worldinfo.every(w=>has(w?.name)&&has(w.type)&&(has(w.desc)||internal&&w.desc===''&&w.type==='character'&&w.exp?.length>0))&&
+      Array.isArray(r.events)&&r.events.length<=20&&r.events.every(e=>has(e?.event)&&Number.isSafeInteger(e.turnIdx)&&e.turnIdx>=0&&e.turnIdx<=to)
   }
 
   // ---------- rebuild check & trigger ----------
-  var BUSY = false;
+  var BUSY = false, missed, issued;
+  function committed(ticket,open){
+    const g=window.__v292Dfix697, base=g?.turnBase?.(), turns=getState()?.turns
+    if(!g?.cloudMemory||!base||!ticket?.[0]||ticket[0]===issued?.op||!turns?.length)return
+    issued={op:ticket[0],scope:JSON.stringify(base),pos:turns.length}
+    activeProof()?.observe(getState(),open,base)
+    lastTurnCount=-1
+  }
   function maybeRebuild(){
-    if (BUSY) return;
+    if (BUSY || document.hidden || !_lmCanSave()) return;
+    if(cloudCheck()&&!issued?.pos)return
+   if (window.__v292Dfix697?.qaUnsettled?.('summary')){ lastTurnCount=-1;return; }
     var st = getState();
     if (!st || !st.turns || !st.turns.length) return;
     var curTurn = st.turns.length - 1;
+    if(cloudCheck()&&(issued.pos!==curTurn+1||issued.scope!==JSON.stringify(window.__v292Dfix697.turnBase?.())))return
     // ★fix299b: スロット厳密化。要約の保存先キーは fix246 が「書込時のアクティブスロット」へ
     //   リダイレクトする。切替/起動の中間状態(キー=新スロット・S=前の物語)で要約を走らせ
     //   コールバックで保存すると、別スロットの longmem(あらすじ/worldinfo/events)に前の物語が
@@ -294,71 +361,141 @@
     //   物語か」を固定検証し、コールバックでも再確認する。
     var startSfx = slotSfx();
     var startLoc = (st.scene && st.scene.loc) || null;
-    var startBlobLoc = slotBlobLoc(startSfx);
-    if (startBlobLoc && startLoc && startBlobLoc !== startLoc) return; // 中間状態(S≠このスロット) → 触らない
-    var lastBuild = loadLastBuild();
+    if(!getKey(startSfx,startLoc)||!getModel()){lastTurnCount=-1;return}
+    let old=snapshot();
+    if(!old)return;
+    var lastBuild = parseInt(old[3]||'-1',10);
+    if(missed?.s===startSfx&&(missed.t===curTurn||
+      missed.lb===lastBuild&&curTurn>missed.t&&curTurn-missed.t<REBUILD_INTERVAL))return;
+    const waiting=missed?.s===startSfx?missed:null
     // v292Dfix177: ターン数が前回ビルド時より減った = 物語リセット/新ゲーム開始。
     //   longmemは累積方式(前のworldinfo/eventsをLLMに渡して更新)なので、検出せずに放置すると
     //   前ゲームのキャラ・出来事(例: 白い手/ミリアが襲われる/存在しないT2のevent)が引き継がれ続け、
     //   キャラ一覧にリセット前の残骸が出る。縮小を検出したら前データをクリアして新ゲームから作り直す。
-    if (lastBuild >= 0 && curTurn < lastBuild && _lmCanWrite()){
+    if (lastBuild >= 0 && curTurn < lastBuild && !activeProof()){
       try { console.log(TAG, 'turn count regressed (cur ' + curTurn + ' < built ' + lastBuild + ') — reset/new game detected, clearing stale long-mem'); } catch(_){}
       reset();
+      old=snapshot();if(!old||old.some(v=>v!==null))return;
       lastBuild = -1;
     }
     /* ★MEM4R r2（既定 ON・kill v292DfixMEM4ROff）: 印の無い記憶は材料にせず消し、空の記憶・大きく遅れた記憶は、この物語の本文から 0 ターン目（続き）より分けて作り直す。kill・条件外・1 回で届く時は r4 = null（土台どおり） */
-    var r4 = null; if (_lmCanWrite()){ try { var R4 = window.__v292DfixMEM4R; if (R4 && typeof R4.plan === 'function') r4 = R4.plan({ curTurn: curTurn, lastBuild: lastBuild, turns: st.turns, sfx: startSfx }); } catch(eR4){ r4 = null; } }
+    var r4 = null; try { var R4 = window.__v292DfixMEM4R; if (R4 && typeof R4.plan === 'function') r4 = R4.plan({ curTurn: curTurn, lastBuild: lastBuild, turns: st.turns, sfx: startSfx }); } catch(eR4){ r4 = null; }
     var r4Fresh = !!(r4 && r4.reset && !r4.wait); if (r4 && r4.reset) lastBuild = -1;   /* ★MEM4R r3: 先に消さない。前の記憶を材料にせず 0 から作り、保存できたら置き換える（下） */
-    if (r4 && r4.wait) return;
+    if(r4?.wait||cloudCheck()&&!activeProof())return;
     if (curTurn < 2) return;                                  // need at least 3 turns
     if (!(r4 && r4.catchup) && lastBuild >= 0 && curTurn - lastBuild < REBUILD_INTERVAL) return;
-    BUSY = true;
-    var prevSum = loadSummary();
-    var prevWI  = loadWorldInfo();
-    var prevEv  = loadEvents();
-    if (r4Fresh){ prevSum = ''; prevWI = []; prevEv = []; }   /* ★MEM4R r3: 印の無い古い記憶は材料にしない（今までどおり） */
+    const gate=activeProof();
+    if(!r4Fresh&&gate&&!gate.current(true)){
+      if(!gate.replaceAtBoundary())return;
+      r4Fresh=true;lastBuild=-1;
+    }
+    let prevSum='',prevWI=[],prevEv=[];
+    if(!r4Fresh)try{
+      prevSum=old[0]||'';prevWI=JSON.parse(old[1]||'[]');prevEv=JSON.parse(old[2]||'[]');
+      if(!Array.isArray(prevWI)||!Array.isArray(prevEv))return;
+    }catch{return;}
+    BUSY=true;
     var startIdx = lastBuild + 1;
     // fix299: 初回(lastBuild<0)に大量ターンが溜まっていると全要約で巨大プロンプト→タイムアウト永久失敗。
     //   直近FIRST_CAPターンだけに絞り、以降は増分(REBUILD_INTERVAL)で進める。
     var FIRST_CAP = 12;
     if (lastBuild < 0 && (curTurn + 1) > FIRST_CAP) startIdx = curTurn - FIRST_CAP + 1;
     var curAll = curTurn; if (r4 && r4.catchup){ startIdx = r4.from; curTurn = r4.to; }   /* ★MEM4R: 追いつく範囲（1 回 12 ターン・本文 12,000 字まで）。この回の作り直しは curTurn までとして保存・知らせる（OFF は変わらない） */
+    const initial=cloudCheck()&&!r4?.catchup&&lastBuild<0
+    if(initial&&waiting?.base&&startIdx>waiting.from&&curTurn>=waiting.to){
+      const a=gate?.readBasis(st,Math.max(0,waiting.from-1),startSfx), b=waiting.base
+      if(a&&a.a===b.a&&a.h===b.h&&a.b===b.b){
+        startIdx=waiting.from
+        curTurn=waiting.to
+      }
+    }
     var mfP = null; try { var MFx = _mf1(); if (MFx) mfP = MFx.plan({ sfx: startSfx, lb: lastBuild, from: startIdx, to: curTurn, cur: curAll }); } catch(eMF){ mfP = null; }   /* ★MEMFIX1 (b): 続けて失敗した所のやり直しの段取り */
     if (mfP && mfP.wait){ BUSY = false; return; }
     if (mfP && typeof mfP.from === 'number'){ startIdx = mfP.from; curTurn = mfP.to; try { _mf1().setTokens(mfP.tokens); } catch(eMt){} }
     var newTurns = st.turns.slice(startIdx, curTurn + 1);
-    var prompt = buildPrompt(prevSum, prevWI, prevEv, newTurns, startIdx);
-    call(prompt, function(result){
-      BUSY = false;
-      if (!result){ try { var MFf = _mf1(); if (MFf) MFf.fail({ sfx: startSfx, lb: lastBuild, to: curTurn, cur: curAll }); } catch(eMf){} try { console.log(TAG, 'rebuild returned null (timeout/parse-fail)'); } catch(_){} return; }
-      try { var MFo = _mf1(); if (MFo && MFo.on()){ if (result._cut) result = MFo.fill(result, prevWI, prevEv); result.summary = MFo.cutSummary(result.summary); } } catch(eMo){}   /* ★MEMFIX1 (a)(c): 切れた項目は前の版で補う・summary は文の区切りで切る */
+    var before=gate?.readBasis(st,curTurn,startSfx);
+    var inputKey = function(rows){return JSON.stringify(rows.map(t => [t.playerText,t.narrative,t._convSays,t._convSayMeta]));}, initialKey=!gate&&inputKey(newTurns);
+
+    if(gate&&!before){BUSY=false;return;}
+    const stored=prevWI
+    if(stored.some(w=>w?.exp?.length))prevWI=verified(stored,st,lastBuild)
+    var prompt = buildPrompt(prevSum, prevWI.filter(w=>w.desc), prevEv, newTurns, startIdx);
+    const defer=hard=>{
+      missed={s:startSfx,t:curAll,lb:hard?undefined:lastBuild}
+      if(initial&&before&&gate.validBasis(before,st,curTurn,startSfx))
+        Object.assign(missed,{base:gate.readBasis(st,Math.max(0,startIdx-1),startSfx),from:startIdx,to:curTurn})
+    }
+    missed=null
+    let sent=false;
+    function failed(){
+      m3Ctx=null;
+      if(!sent)return;
+      defer(true)
+      try{_mf1()?.fail({sfx:startSfx,lb:lastBuild,to:curTurn,cur:curAll});}catch{}
+    }
+    const autoScope=cloudCheck()&&issued?.scope,visible=autoScope&&window.__v292Dfix697.observeAuto(autoScope)
+  if(cloudCheck())issued.pos=0
+    call(prompt,function(result,end){
+      BUSY=false
+      if(autoScope&&!visible?.()){m3Ctx=null;return}
+      if(!result)return failed()
+      const wait=()=>{
+        m3Ctx=null
+        defer(false)
+      }
+      if(end!=='stop'||result._cut||!complete(result,curTurn)||
+         prevWI.length&&!result.worldinfo.length||prevEv.length&&!result.events.length)return wait()
+      try { var MFo = _mf1(); if (MFo && MFo.on()){ result.summary = MFo.cutSummary(result.summary); } } catch(eMo){}   /* ★MEMFIX1 (a)(c): summary は文の区切りで切る */
       // ★fix299b: 要約中(最大90s)にスロット切替/物語差替が起きていたら、このスロットには保存しない。
       var s2 = getState();
       if (!s2 || !s2.scene || (s2.scene.loc || null) !== startLoc){ try { console.log(TAG, 'story changed during summarize — discarded (no cross-slot write)'); } catch(_){} return; }
       if (slotSfx() !== startSfx){ try { console.log(TAG, 'active slot changed during summarize — discarded'); } catch(_){} return; }
-      if (m3Ctx){ var m3c = m3Ctx; m3Ctx = null; try { if (!m3c.bad) throw new Error('no grams'); result = mem3Filter(result, prevWI, m3c.bad); m3Fail[m3c.sfx] = 0; } catch(eF){ m3Fail[m3c.sfx] = (m3Fail[m3c.sfx] || 0) + 1; m3Stat.filterErr++; m3Stat.discarded++; try { console.log(TAG, 'MEM3 r8: settings check failed — this rebuild is not saved'); } catch(_){} return; } }   /* ★MEM3 r8 (2): MEM3On かつ設定の要点を渡した回だけ */
-      try { var X1 = window.__v292DfixEXP1; if (X1 && typeof X1.merge === 'function') result = X1.merge(result, prevWI, { from: startIdx, to: curTurn, text: newTurns.map(function(t){ return String((t && t.playerText) || '') + '\n' + String((t && t.narrative) || ''); }).join('\n'), parts: newTurns.map(function(t, i){ return { i: startIdx + i, pt: String((t && t.playerText) || ''), nr: String((t && t.narrative) || ''), says: ((t && Array.isArray(t._convSays)) ? t._convSays : []).slice(0, 40).map(function(c){ return { who: String((c && c.who) || ''), say: String((c && c.say) || '').slice(0, 80) }; }) }; }), hero: (st && st.cast && st.cast.hero && st.cast.hero.name) ? String(st.cast.hero.name) : '', gender: (function(){ var g = {}; try { if (st && st.cast){ if (st.cast.hero && st.cast.hero.name) g[st.cast.hero.name] = String(st.cast.hero.gender || ''); (st.cast.npcs || []).forEach(function(n){ if (n && n.name) g[n.name] = String(n.gender || ''); }); } } catch(eG){} return g; })(), older: st.turns.slice(Math.max(0, startIdx - 12), startIdx).map(function(t, k){ return { i: Math.max(0, startIdx - 12) + k, pt: String((t && t.playerText) || ''), nr: String((t && t.narrative) || ''), says: ((t && Array.isArray(t._convSays)) ? t._convSays : []).slice(0, 40).map(function(c){ return { who: String((c && c.who) || ''), say: String((c && c.say) || '').slice(0, 80) }; }) }; }) }) || result; } catch(eX1){}
-      try { var MSx = _ms1(); if (MSx && MSx.on()) result = MSx.fix(result) || result; } catch(eMS){}   /* ★MEMSTATE1: EXP1 の検査を通った経験の技について、人物の desc と summary の古い「未経験」の節を落とす。★EXP1 r7: older＝この範囲より前の 12 ターン */   /* ★EXP1 r4: ターンごとの本文と会話のタグ（parts）・主人公の名前（hero）・登録の性（gender）も渡す（ターン番号のずれを本文で直す・本人の「できた」・★r5 代名詞と省略の主語・入力の行の taught）。OFF・kill は merge が何もしない */   /* ★EXP1: 型の検査と引き継ぎ（OFF は何もしない） */
-      if (!_lmCanSave()){ try { console.log(TAG, 'rebuild OK but save blocked (stale epoch)'); } catch(_){} }
-      var r4Old = null; if (r4Fresh){ if (!_lmCanSave()){ try { window.__v292DfixMEM4R.replaced(false); } catch(eRk){} return; } try { r4Old = {}; [LSP_SUMMARY, LSP_WORLDINFO, LSP_EVENTS, LSP_LASTBUILD].forEach(function(k){ r4Old[k] = localStorage.getItem(k); }); reset(); var M2f = window.__v292DfixMEM2; if (M2f && typeof M2f.trust === 'function') M2f.trust(); } catch(eRo){} }   /* ★MEM4R r3: 新しい記憶ができた今、保存の直前に古い記憶を外す（MEM4 が空を見てから見届ける） */
-      if (result.summary) saveSummary(result.summary);
-      if (result.worldinfo && result.worldinfo.length) saveWorldInfo(result.worldinfo);
-      if (result.events && result.events.length) saveEvents(result.events);
-      saveLastBuild(curTurn);
-      try { var m4h = window.__v292DfixMEM4Done; if (typeof m4h === 'function') m4h({ sfx: startSfx, loc: startLoc, lb: curTurn, ok: _lmCanSave(), r: result }); } catch(_){}   /* ★MEM4 r2/r3: 作り直しの完了を知らせるだけ（保存は上で済んでいる・受け手が無ければ何もしない）。r3: 保存しようとした結果 r を渡す（受け手が保存のとおりかを確かめる） */
-      if (r4Fresh && r4Old){ var r4ok = false; try { r4ok = localStorage.getItem(LSP_LASTBUILD) === String(curTurn); } catch(eRv){} if (!r4ok){ try { Object.keys(r4Old).forEach(function(k){ if (r4Old[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, r4Old[k]); }); } catch(eRr){} } try { window.__v292DfixMEM4R.replaced(r4ok); } catch(eRk2){} }   /* ★MEM4R r3: 保存できなければ古い記憶を戻す（両方無い状態を残さない） */
-      try { if (r4 && r4.catchup && window.__v292DfixMEM4R) window.__v292DfixMEM4R.finished(startSfx, curTurn, curAll); } catch(eR4f){}   /* ★MEM4R */
+      if (activeProof()!==gate || !s2.turns || (gate ? !gate.validBasis(before,s2,curTurn,startSfx) : inputKey(s2.turns.slice(startIdx,curTurn+1))!==initialKey)){m3Ctx=null; return;}
+      if (m3Ctx){ var m3c = m3Ctx; m3Ctx = null; try { if (!m3c.bad) throw new Error('no grams'); result=mem3Filter(result,null,m3c.bad); m3Fail[m3c.sfx] = 0; } catch(eF){ m3Fail[m3c.sfx] = (m3Fail[m3c.sfx] || 0) + 1; m3Stat.filterErr++; m3Stat.discarded++; try { console.log(TAG, 'MEM3 r8: settings check failed — this rebuild is not saved'); } catch(_){} return; } }   /* ★MEM3 r8 (2): MEM3On かつ設定の要点を渡した回だけ */
+      let checked
+      try{
+        const X=window.__v292DfixEXP1
+        const prior=before?.keep?.length?X?.merge({worldinfo:before.keep},prevWI,{state:s2,from:0,to:curTurn})?.worldinfo:prevWI
+        if(prior&&X?.history)checked=X.merge(result,prior,{state:s2,from:startIdx,to:curTurn,
+        seen:cloudCheck()?gate.attested(before,s2,window.__v292Dfix697.turnBase()):null})
+      }catch{}
+      if(!checked){
+        if(before?.keep?.length)return wait()
+        result.worldinfo=result.worldinfo.map(({exp,...r})=>r)
+      }else result=checked
+      if(stored.some((w,i)=>w?.exp?.length&&(!checked||prevWI[i].exp?.length!==w.exp.length)))return wait()
+      if(!_lmCanSave())return;
+      if(!complete(result,curTurn,true))return wait()
+      if(r4Fresh&&!before?.replace)return;
+      function checkedDoc(worldinfo){
+      if(!worldinfo)return
+      const b=gate?gate.bindSkill(before,worldinfo,s2,curTurn):'-'
+      const v={summary:result.summary,worldinfo,events:result.events,lb:curTurn,b}
+      if(b&&group(v))return v
+    }
+    const doc=(!r4Fresh&&checkedDoc(omitted(result.worldinfo,before)))||checkedDoc(result.worldinfo)
+    if(!doc)return wait()
+    if(gate)before.b=doc.b
+    result.worldinfo=doc.worldinfo
+    const saved=saveGroup(old,result,curTurn,startSfx);
+      if(r4?.reset)try{window.__v292DfixMEM4R.replaced(saved);}catch{}
+      if(!saved){defer(false);return}
+      if(initial&&curTurn<curAll)missed={s:startSfx,t:curAll,lb:curTurn}
+      try { var m4h = window.__v292DfixMEM4Done; if (typeof m4h === 'function') m4h({ sfx: startSfx, loc: startLoc, lb: curTurn, basis:before?.b, later:before?.later,replacing:r4Fresh?before:null, through:r4?.bounded&&curTurn<curAll?curAll:undefined, ok: _lmCanSave(), r: result }); } catch(_){}   /* ★MEM4 r2/r3: 作り直しの完了を知らせるだけ（保存は上で済んでいる・受け手が無ければ何もしない）。r3: 保存しようとした結果 r を渡す（受け手が保存のとおりかを確かめる） */
+      if(autoScope&&gate?.current()&&before?.b){
+    window.__v292Dfix697.offerAuto(autoScope,doc)
+  }
+  try { if (r4 && r4.catchup && window.__v292DfixMEM4R) window.__v292DfixMEM4R.finished(startSfx, curTurn, curAll); } catch(eR4f){}   /* ★MEM4R */
       try { var MFk = _mf1(); if (MFk) MFk.ok({ sfx: startSfx }); } catch(eMk){}   /* ★MEMFIX1 */
       try { console.log(TAG, 'rebuilt at turn', curTurn, '— summary:', (result.summary||'').length, 'chars, worldinfo:', result.worldinfo.length, ', events:', result.events.length); } catch(_){}
     });
+    sent=true;
   }
 
   // ---------- reset (called on story reset) ----------
   function reset(){
-    try { localStorage.removeItem(LSP_SUMMARY); } catch(e){}
-    try { localStorage.removeItem(LSP_WORLDINFO); } catch(e){}
-    try { localStorage.removeItem(LSP_EVENTS); } catch(e){}
-    try { localStorage.removeItem(LSP_LASTBUILD); } catch(e){}
+    missed=issued=null;
+    for(const key of fields)try{localStorage.removeItem(key);}catch{}
   }
 
   // v292Dfix143: stronger scene-relevance scoring for B. Uses last 3 turns' narrative
@@ -386,12 +523,8 @@
     return { hero: heroName, npcs: npcNames };
   }
 
-  // ---------- public API ----------
-  window.__longmem = {
-    getSummary: function(){ return loadSummary(); },
-    // v292Dfix143: limit defaults to 8; pass smaller for compression mode (A)
-    getWorldInfoFor: function(text, limit){
-      var wi = loadWorldInfo();
+  function rankedWorld(text,limit){
+      var wi = verified(loadWorldInfo()).filter(w=>w.desc);
       if (!wi.length) return [];
       limit = (typeof limit === 'number' && limit > 0) ? limit : 8;
       // Build relevance text = explicit `text` + recent 3-turn context
@@ -409,13 +542,11 @@
       });
       scored.sort(function(a, b){ return b.score - a.score; });
       return scored.filter(function(s){ return s.score > 0; }).map(function(s){ return s.w; }).slice(0, limit);
-    },
-    // v292Dfix143: limit defaults to 6; pass smaller for compression mode (A).
-    // Scoring: importance×2 + recency_bonus(closer turn=+) + mention_in_recent_text(+3).
-    getKeyEvents: function(limit){
+    }
+  function rankedEvents(limit){
       limit = (typeof limit === 'number' && limit > 0) ? limit : 6;
       var ev = loadEvents().filter(function(e){ return e.importance >= 2; });
-      if (!ev.length) return [];
+      if (!ev.length) return [[],[]];
       var relText = recentTextForRelevance();
       // v292Dfix153a(2026-05-30): 圧縮guard。fix150 緊急圧縮は getKeyEvents(1) を呼ぶため、
       //   直前ターンで起きた重要事象（キャラ死亡/負傷/拘束など）が limit に押し出されて
@@ -452,18 +583,35 @@
         .filter(function(s){ return typeof s.e.turnIdx === 'number' && (recentRef - s.e.turnIdx) <= (PROTECT_RECENT - 1); })
         .map(function(s){ return s.e; })
         .sort(function(a, b){ return (a.turnIdx || 0) - (b.turnIdx || 0); });
-      var protectedSet = protectedEv.slice();   // copy for membership test
-      var rest = scored
-        .map(function(s){ return s.e; })
-        .filter(function(e){ return protectedSet.indexOf(e) < 0; });
-      // 保護分が limit を超える場合でも、保護分は全て残す（直近3ターンは絶対削らない）。
-      var out = protectedEv.concat(rest);
-      var keep = (protectedEv.length >= limit) ? protectedEv : out.slice(0, limit);
-      return keep;
+      const seen=new Set(protectedEv)
+      const out=protectedEv.concat(scored.map(s=>s.e).filter(e=>!seen.has(e)))
+      return [out.slice(0,Math.max(limit,seen.size)),out.slice(0,Math.max(1,seen.size))]
+  }
+  window.__longmem = { get running(){return BUSY},
+    getSummary(){return usable()?loadSummary():""},
+    getWorldInfoFor(text,limit){return usable()?rankedWorld(text,limit):[]},
+    getKeyEvents(limit){return usable()?rankedEvents(limit)[0]:[]},
+    forNarration(text,n,k){
+      if(!usable())return {summary:"",world:[],events:[],smallWorld:[],smallEvents:[]}
+      const world=rankedWorld(text,n), [events,smallEvents]=rankedEvents(k)
+      return {summary:loadSummary(),world,events,smallEvents,smallWorld:world.slice(0,1)}
     },
     rebuild: maybeRebuild,
     reset: reset,
-    raw: { loadSummary: loadSummary, loadWorldInfo: loadWorldInfo, loadEvents: loadEvents, loadLastBuild: loadLastBuild }
+    restoreAuto(doc){
+    if(!window.__v292Dfix697?.consumeAuto?.(doc))return
+    const gate=activeProof(),sfx=slotSfx(),st=getState(),prior=snapshot()
+    if(!window.__v292Dfix697?.turnBase?.()||!sfx||'chr6'+sfx!==window.__chronicleDocumentStoryKey||
+       BUSY||!prior||!gate?.current(true)||!group(doc)||!_lmCanSave())return
+    const t=doc.lb,base=gate.readBasis(st,t,sfx)
+    if(!base||!gate.validBasis(base,st,t,sfx)||base.replace||gate.bindSkill(base,doc.worldinfo,st,t,doc.b)!==doc.b)return
+    if(prior.some(x=>x!==null)&&(!gate.current()||loadLastBuild()>=t))return
+    if(!saveGroup(prior,doc,t,sfx))return
+    window.__v292DfixMEM4Done({sfx,loc:st.scene?.loc,lb:t,basis:doc.b,ok:true,r:doc})
+    return gate.current()
+  },
+  committed,recent,verified,rosterByName,characterNames(){return checkedCast().filter(w=>w?.type==='character'&&w.name).map(w=>String(w.name).trim())},
+    raw:{loadSummary,loadWorldInfo:checkedCast,loadEvents,loadLastBuild}
   };
 
   // ---------- periodic check: poll every 5s for new turn ----------
@@ -472,7 +620,7 @@
     var st = getState();
     if (!st || !st.turns) return;
     var tc = st.turns.length;
-    if (tc !== lastTurnCount){
+    if (!BUSY && tc !== lastTurnCount){
       lastTurnCount = tc;
       maybeRebuild();
     }
@@ -515,7 +663,9 @@
     if (!f894Booted()) return;                         /* ★fix894 */
     var st = getState();
     if (!st || !st.turns) return;
-    if (st.turns.length === 0 && _hasStaleLongMem()){
+    if (!st.turns.length && _hasStaleLongMem()){
+      const doc=slotDoc(slotSfx(),st.scene?.loc)
+      if(doc===undefined||doc?.turns?.length||!_lmCanSave()||window.__v292Dfix697?.qaUnsettled?.())return
       reset();
       try { localStorage.removeItem('v292Dfix77States'); } catch(_){}
       try { if (window.__v292Dfix77Store){ Object.keys(window.__v292Dfix77Store).forEach(function(k){ delete window.__v292Dfix77Store[k]; }); } } catch(_){}

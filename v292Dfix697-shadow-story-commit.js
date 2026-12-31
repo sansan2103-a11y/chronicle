@@ -93,7 +93,10 @@
   function g781(){ try { return window.__v292Dfix781 || null; } catch(e){ return null; } }
   function g781InFlight(id, fp){ try { var G = g781(); if (G) G.noteInFlight(id, fp); } catch(e){} }
   function g781Refine(id, fp){   try { var G = g781(); if (G) G.refineInFlight(id, fp); } catch(e){} }
-  function g781Clear(id){        try { var G = g781(); if (G) G.clearInFlight(id); } catch(e){} }
+  function g781Clear(id){
+    try {g781()?.clearInFlight(id)}catch{}
+    if(typeof UI!=='undefined'&&id===storyId()&&!pushTimer)UI.changeResult?.(sn1Marker(id)?.state==='CLEAN')
+  }
   function g781Confirm(id, rev, fp){ try { var G = g781(); if (G) G.confirm(id, rev, fp); } catch(e){} }
   /* ■fix781: response handler の **同期本体が終わってから** 後片付けする。
      先に clear すると g781Confirm が inFlightSave.generation と突き合わせられず
@@ -859,7 +862,6 @@
     return true;
   }
   /* 互換: boot 時の一括初期化は行わない（UNKNOWN のまま始める）。 */
-  function initDocRev(){ return; }
   function advanceDocRev(id, rev){
     // ★この document 自身の 200 normal / 200 noop / SEED_EQUIVALENT からのみ呼ばれる
     setDocRevKnown(id, rev, 'COMMIT_OK');
@@ -1332,7 +1334,7 @@
            ・PUT body（rec）は canonicalSend の部分参照だけで組む。
            ・ARMED_CAS を書いた後に projectionV2() を呼び直すことは **禁止**。
              （readback の deep-equal も canonicalSendStr と比較する） */
-      var canonicalSend = projectionV2(id);
+      var sentMarks = wrapStats.marks, canonicalSend = projectionV2(id);
       if (!canonicalSend){ cstats.netFail++; note({ kind: 'C2_BUILD_FAILED', id: id }); return fin(); }
       var canonicalSendStr = null;
       try { canonicalSendStr = canonicalString(canonicalSend); } catch(eCS){ canonicalSendStr = null; }
@@ -1350,7 +1352,7 @@
           if (srvHash && srvHash === v2hash){
             /* 既に収束済み → write 0 */
             cstats.convergedNoWrite++; canonCtx = { id: id, rev: srvRev, hash: srvHash };
-            note({ kind: 'CANONICAL_CONVERGED_NO_WRITE', id: id, rev: srvRev, schema: 2 });
+            note({ kind: 'CANONICAL_CONVERGED_NO_WRITE', id: id, rev: srvRev, schema: 2, savedMarks: sentMarks });
             f697pClear(id, 'CONVERGED_NO_WRITE');            /* ★fix697p: server 側が最新 = journal 完了 */
             f697kLanded(id, canonicalSend, 'f697-converged');
             f697pNotifyLanded(id, srvRev, srvHash, (canonicalSend && canonicalSend.body && canonicalSend.body.turns) ? canonicalSend.body.turns.length : null);   /* ★fix802 Rev2: 4 番目の LANDED 境界（CONVERGED_NO_WRITE） */
@@ -1379,26 +1381,57 @@
              これで rec は canonicalSend の **部分参照のみ**で構成され、field 単位で同一になる。 */
           var rec = { schema: 2, title: canonicalSend.title, deleted: canonicalSend.deleted === true,
                       body: canonicalSend.body, sidecar: canonicalSend.sidecar };
+          const grant=editLease,link=grant&&typeof G!=='undefined'?G.qaLink:null,ticket=link?.receipt
           var mid = 'pc2:' + id + ':' + srvRev + ':' + v2hash;    /* ★決定的（retry で新 mid を作らない） */
           cstats.sent++;
           putCanonicalOnceImpl({ id: id, expectedRev: srvRev, expectedHash: srvHash,
                                  record: rec, mid: mid,
                                  clientMeta: { device: (navigator.userAgent || '').slice(0, 60), build: BUILD } },
             function(r, err){
+            const current=()=>ticket&&ticket===link.receipt&&grant===editLease&&editable(id)
+            const stop=()=>{if(current())link.settle(ticket,false);return fin()}
+            const done=()=>{
+              if(!ticket)return condClearDirty(fin)
+              if(!current())return stop()
+              return condClearDirty(()=>{fin();link.settle(ticket,current())})
+            }
             var readbackConverge = function(kindOk, kindKeep){
-              postSaveOnce({ op: 'getstory', id: id, clientCanonicalSchemaMax: 2 }, function(g2, ge2){
+              const request={op:'getstory',id,clientCanonicalSchemaMax:2}
+              if(grant)request.checkCommit=[grant.epoch,grant.holder,srvRev,...(ticket||[])]
+              postSaveOnce(request, async function(g2, ge2){
                 if (ge2 || !g2 || g2.status !== 200 || !(g2.j && g2.j.ok)){
-                  cstats.ambiguous++; note({ kind: 'CANONICAL_WRITE_AMBIGUOUS', id: id }); return fin(); }
+                  cstats.ambiguous++; note({ kind: 'CANONICAL_WRITE_AMBIGUOUS', id: id }); return stop(); }
                 var j2 = g2.j;
+              if(editMode==='owned'){
+                try{
+                  if(!editable(id)||j2.id!==id||j2.migration!=='owned'||j2.deleted||j2.authority!=='canonical'||
+                     j2.editEpoch!==editLease.epoch||j2.rev!==srvRev+1||
+                     !await validSnapshot(id,j2)||grant!==editLease||!grant.account||accountNow()!==grant.account||
+                     JSON.stringify(j2.checkedCommit)!==JSON.stringify(request.checkCommit)||!editable(id)){
+                    cstats.ambiguous++;return stop()
+                  }
+                                 if(j2.serverHash!==v2hash){
+                   const a=j2.record, b=canonicalSend.body
+                   const expected={...canonicalSend,body:{...b,cast:a.body.cast,bindings:a.body.bindings}}
+                   if(canonicalString(expected)!==canonicalString(a)||
+                      canonicalString(projectionV2(id))!==canonicalSendStr||
+                      !window.__v292Dav2Map?.acceptAssigned(id,b,a.body)||
+                      canonicalString(projectionV2(id))!==canonicalString(a))return stop()
+                   canonicalSend=a
+                   v2hash=j2.serverHash
+                   g781Refine(id,v2hash)
+                 }
+                }catch(e){cstats.ambiguous++;return stop()}
+              }
                 if (String(j2.serverHash || '') === v2hash){
                   canonCtx = { id: id, rev: (typeof j2.rev === 'number' ? j2.rev : null), hash: v2hash };
                   if (kindOk === 'CANONICAL_CONVERGED_AFTER_CONFLICT') cstats.convergedAfterConflict++;
                   else cstats.confirmedByReadback++;
-                  note({ kind: kindOk, id: id, rev: j2.rev, schema: 2 });
+                  note({ kind: kindOk, id: id, rev: j2.rev, schema: 2, savedMarks: sentMarks });
                   f697pClear(id, kindOk);                    /* ★fix697p: readback で着地確認 = journal 完了 */
                   f697kLanded(id, canonicalSend, 'f697-readback');
                   f697pNotifyLanded(id, canonCtx.rev, canonCtx.hash, (canonicalSend && canonicalSend.body && canonicalSend.body.turns) ? canonicalSend.body.turns.length : null);   /* ★fix802 */
-                  return condClearDirty(fin);
+                  return done();
                 }
                 if (kindKeep === 'CANONICAL_WRITE_CONFLICT'){
                   cstats.conflicts++; canonHold[id] = true;
@@ -1411,15 +1444,18 @@
                 } else {
                   cstats.ambiguous++; note({ kind: kindKeep, id: id, serverRev: j2.rev });
                 }
-                return fin();
+                return stop();
               });
             };
-            if (err || !r){ /* network / 不明瞭 → readback 最大 1 回（V2-capable） */
+            if (err || !r || editMode==='owned' && r.status>=500 && r.status<600){ /* network / 不明瞭 → readback 最大 1 回（V2-capable） */
               return readbackConverge('CANONICAL_COMMIT_CONFIRMED_BY_READBACK', 'CANONICAL_WRITE_UNSETTLED'); }
             var jj = r.j || {};
             if (r.status === 200 && jj.ok){
+              if(ticket&&(!current()||JSON.stringify(jj.checkedCommit)!==JSON.stringify([grant.epoch,grant.holder,srvRev,...ticket])||jj.id!==id||jj.authority!=='canonical'||jj.deleted!==false||jj.rev!==srvRev+1||jj.serverHash!==v2hash))
+                return readbackConverge('CANONICAL_COMMIT_CONFIRMED_BY_READBACK','CANONICAL_WRITE_UNSETTLED')
               var ackHash = String(jj.serverHash || '');
               if (ackHash !== v2hash){
+              if(grant)return readbackConverge('CANONICAL_COMMIT_CONFIRMED_BY_READBACK','CANONICAL_WRITE_UNSETTLED')
                 /* ★★fix697p Rev3(P0-3 本丸): 200 で着地しているのに serverHash が一致しない。
                    Rev2 はここで黙って fin() していたため「server は rev を進めたのに client は
                    confirm も journal clear もしない」= CANONICAL_LANDED_NOCONFIRM になった（T23 実測）。
@@ -1436,11 +1472,11 @@
               }
               canonCtx = { id: id, rev: (typeof jj.rev === 'number' ? jj.rev : null), hash: v2hash };
               if (jj.noop) cstats.noop++; else cstats.ok++;
-              note({ kind: 'CANONICAL_COMMIT_OK', id: id, rev: jj.rev, noop: !!jj.noop, why: why, schema: 2 });
+              note({ kind: 'CANONICAL_COMMIT_OK', id: id, rev: jj.rev, noop: !!jj.noop, why: why, schema: 2, savedMarks: sentMarks });
               f697pClear(id, 'CANONICAL_COMMIT_OK');         /* ★fix697p: ACK 確定 = journal 完了 */
               f697kLanded(id, canonicalSend, 'f697-ack');
               f697pNotifyLanded(id, canonCtx.rev, canonCtx.hash, (canonicalSend && canonicalSend.body && canonicalSend.body.turns) ? canonicalSend.body.turns.length : null);   /* ★fix802 */
-              return condClearDirty(fin);
+              return done();
             }
             if (r.status === 409){
               f924LastCode = (jj && jj.errorCode) ? String(jj.errorCode) : null;   /* ■fix924 */
@@ -1451,7 +1487,7 @@
               }
               return readbackConverge('CANONICAL_CONVERGED_AFTER_CONFLICT', 'CANONICAL_WRITE_CONFLICT'); }
             cstats.netFail++; note({ kind: 'C2_HTTP_' + r.status, id: id, errorCode: jj.errorCode || null });
-            return fin();
+            return stop();
           });
         });
       });
@@ -2356,7 +2392,20 @@
   /* 消去を見送った時だけ verdict に印を付ける（消した時・消せなかった時の verdict 名は従来どおり）。 */
   function f697pClearVerdict(v, cr){ return (cr === 'JOURNAL_CLEAR_SKIPPED_STALE') ? (String(v) + '_CLEAR_SKIPPED_STALE') : String(v); }
   /* ★fixKNW: a pc2 landing (ACK hash == sent / readback == sent / converged no-write) confirms canonicalSend.body → av2 known refresh (memory only) */
-  function f697kLanded(id, cs, src){ try { var Mk = window.__v292Dav2Map; if (Mk && typeof Mk.confirmedCanonical === 'function' && cs && cs.body) Mk.confirmedCanonical(id, cs.body, src); } catch(_){} }
+  function f697kLanded(id, cs, src){
+    // Account only for the confirmed snapshot. A timer for a later edit is separate.
+    try {
+      if (editMode==='owned' && id===storyId() && editable(id) && cs &&
+          canonicalString(projectionV2(id))===canonicalString(cs)) {
+        const now=fp();
+        if (now!=null) {
+          lastFp=now;
+          if (pushTimer && pushTimer===pollTimer) {
+            clearTimeout(pushTimer); pushTimer=pollTimer=null; firstDirtyTs=0;
+          }
+        }
+      }
+    } catch {} try { var Mk = window.__v292Dav2Map; if (Mk && typeof Mk.confirmedCanonical === 'function' && cs && cs.body) Mk.confirmedCanonical(id, cs.body, src); } catch(_){} }
   function f697pNotifyLanded(id, rev, hash, turnCount){ try{ var o=window.__v292Dfix802; o && o.onLanded && o.onLanded(id, rev, hash, turnCount); }catch(_){} }   /* ★fix802: REFRESH_SETTLED one-line notify（Orchestrator 不在なら no-op・判断ロジック 0） */
 
   /* ■fix745/748/798 barrier: fix793(:344-351) と同一の read-only 述語。
@@ -2388,7 +2437,9 @@
     return true;
   }
 
+  var openingProof;
   function f697pFinish(id, verdict, extra){
+    openingProof?.(id,verdict,extra)
     f697pLast = { verdict: String(verdict), id: String(id || ''), at: Date.now() };
     if (extra){ for (var k in extra){ if (Object.prototype.hasOwnProperty.call(extra, k)) f697pLast[k] = extra[k]; } }
     try { note({ kind: 'F697P_' + String(verdict), id: String(id || ''),
@@ -2481,7 +2532,7 @@
        STOP / error（unsafe）・release 後の not fresh・route≠canonical は従来どおり resume 0。 */
     if (!f914Off() && !f.err && f.a5 && f.a5.unsafe !== true && f.a5.fresh !== true && f914NotReady(f.a5)){
       if (!f914Armed){
-        f914Armed = true; f914.waits++;
+        f914Armed = { id, rec, serverRev }; f914.waits++;
         try { note({ kind: 'F914_RESUME_WAIT_AUTHORITY', id: String(id), phase: String(f.a5.phase || '') }); } catch(eN){}
         try {
           var h914 = function(){
@@ -2490,6 +2541,7 @@
             setTimeout(function(){ try { f914Armed = false; f697pResume(id, rec, serverRev, 0); } catch(e9){} }, 0);
           };
           window.addEventListener('chr:f705-released', h914, false);
+          openingProof?.(id, 'WAIT_AUTHORITY');
         } catch(eL){}
       }
       return;                                                   /* ★verdict を書かない（journal は不変・budget 消費 0） */
@@ -2780,6 +2832,10 @@
   function f781cDrain(){
     try {
       if (tlDrain()) return;                                 /* ■fix729t-L: 待っている title を先に通す（本文は release 後に再発火） */
+      if(!inFlight&&pendingView){
+        Promise.resolve().then(pendingView).catch(()=>{})
+        pendingView=null
+      }
       if (!f781cPending) return;
       f781cPending = false;                                  /* ★consume してから発火（1 回のみ） */
       if (f781cOff()) return;
@@ -3059,6 +3115,7 @@
   try {
     window.addEventListener('online', function(){ setTimeout(function(){ try { f928Fire('online'); } catch(e){} }, 300); }, false);
     document.addEventListener('visibilitychange', function(){
+      try { if(document.hidden){openFrame=false;relay.away();openingProof?.()} viewLease() } catch(e){}
       try { if (document.visibilityState === 'visible') setTimeout(function(){ try { f928Fire('visible'); } catch(e){} }, 300); } catch(e){}
     }, false);
   } catch(e){}
@@ -3117,13 +3174,16 @@
       var m0 = sn1Marker(id);
       if (!pushTimer && !inFlight && (!m0 || m0.state === 'CLEAN')) { resolve({ ok: true, why: 'NOTHING_PENDING', ms: 0 }); return; }
       if (pushTimer) { try { clearTimeout(pushTimer); } catch(e){} pushTimer = null; firstDirtyTs = 0; commit('nav-flush'); }
-      var sawFlight = inFlight;
+      var sawFlight = inFlight, reconciled=false;
       var c = sn1cActive() ? { retry: 0, tR: 0, sawR: false, ext: 0 } : null;   /* ★SN1c: null = 従来どおり（kill・段階の外） */
       var nt = function(row){ if (c){ row.sn1cRetry = c.retry; row.sn1cExt = c.ext; } note(row); };
       (function poll(){
         var m = sn1Marker(id), ms = Date.now() - t0;
         if (inFlight) { sawFlight = true; if (c && c.retry) c.sawR = true; }
         if (!inFlight && !pushTimer && m && m.state === 'CLEAN') { nt({ kind: 'SN1_NAV_FLUSH', id: id, ok: true, ms: ms }); resolve({ ok: true, why: 'ACK', ms: ms }); return; }
+        if (sawFlight && !reconciled && !inFlight && !pushTimer && editMode==='owned' && editable(id) && m && m.state==='DIRTY_LOCAL' && m.lastConfirmed && !m.inFlightSave) {
+          reconciled=true; f898Eval('ack-same'); setTimeout(poll,100); return;
+        }
         if (!inFlight && !pushTimer && ms >= 600 && !sawFlight) { nt({ kind: 'SN1_NAV_FLUSH', id: id, ok: false, why: 'NOT_SENT', state: m && m.state, ms: ms }); resolve({ ok: false, why: 'NOT_SENT', state: m && m.state, ms: ms }); return; }
         /* ★SN1c A1: 送信は終わったが CLEAN でなく、fix781c が予約を作り直した → その予約を今すぐ 1 回だけ送る */
         if (c && !c.retry && !inFlight && sawFlight && pushTimer && !(m && m.state === 'CLEAN')) {
@@ -3239,7 +3299,7 @@
   try { setInterval(function(){ wrapStats.rearmChecks++; try { wrapSave(); } catch(e){} }, REARM_MS); } catch(e){}
 
   // ---- トリガ2: sidecar 指紋 poll（read-only・aiInstr/genderMap 変更を拾う） ----
-  var lastFp = null;
+  var lastFp = null, pollTimer = null;
   function f697qOff(){ try { return lsg('v292Dfix697qOff') === '1'; } catch(e){ return false; } }
   function fnv1a32(str){ var h = 0x811c9dc5; for (var i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0; } return h.toString(16); }
   function fp(){
@@ -3305,7 +3365,11 @@
       if (!on()) return;
       var f = fp();
       if (f == null) return;
-      if (lastFp != null && f !== lastFp) markDirty();
+      if (lastFp != null && f !== lastFp) {
+        const onlyPoll = !pushTimer || pushTimer === pollTimer;
+        markDirty();
+        pollTimer = onlyPoll ? pushTimer : null;
+      }
       lastFp = f;
       try { f898Eval('t2-poll'); } catch(e898){}      /* ■fix898: 既存 T2 poll に相乗り（新 poller なし） */
       try { f911ApplyStash('t2-poll'); } catch(e911){}  /* ■fix911: 同じ T2 poll に相乗り（新 poller なし） */
@@ -3496,6 +3560,15 @@
        inFlightSave なし / fix697 inFlight なし / pushTimer なし / active journal なし /
        現在の contentHashV2 == lastConfirmed.fingerprint / hash 計算の前後で marker の generation と状態が不変。
      ・書くのは guard marker だけ（story / sidecar への書込 0）。 */
+  window.addEventListener('chr:f705-released',function(){
+    const lease=editLease
+      if(lease&&editHeld){
+        const ready=fresh705(lease.id).a5
+        if(ready?.phase==="released"&&ready.authority==="canonical"&&ready.rev===editRevision&&ready.hash===lease.hash)editHeld=false
+      }
+    if(lease?.auto)relay.open(lease).catch(()=>{})
+    if(lease&&editable(lease.id))window.__v292DfixFLW5?.released?.(lease.id,sha256hex,()=>editLease===lease&&editable(lease.id)&&storyId()===lease.id)
+  },{once:true})
   var f898Busy = false, f898Last = null, f898Count = 0;
   function f898Off(){ try { return lsg('v292Dfix898Off') === '1'; } catch(e){ return false; } }
   function f898Marker(id){ try { var m = JSON.parse(lsg('v292Dfix402_f781g_' + id) || 'null'); return (m && typeof m === 'object') ? m : null; } catch(e){ return null; } }
@@ -3565,7 +3638,7 @@
   /* ★barrier / readiness の待機は pagehide で必ず cancel する（GPT REVISE 3-(4)）。 */
   try {
     if (f697pEnabled() && typeof window.addEventListener === 'function'){
-      window.addEventListener('pagehide', function(){ try { f697pCancelWait('PAGEHIDE'); } catch(e){} }, false);
+      window.addEventListener('pagehide', function(){ try { openingProof?.(); f697pCancelWait('PAGEHIDE'); } catch(e){} }, false);
     }
   } catch(e){}
 
@@ -3617,7 +3690,833 @@
       B.onSaved(String(body.id), j.histSaved);
     } catch(e){}
   }
+    // C1. Only a fresh home click can start acquisition. Never persist the lease.
+  var openFrame=!document.hidden,editMode=null,editLease=null,editPending=false, editSeen=-1,editRevision=-1,editHeld=false;
+  // Local-only check. A probe can disprove available space, never guarantee future quota.
+function comparePlanned(rec,read) {
+ const F=window.__v292Dfix697
+ const o=F.projectionV2From(rec.id,read)
+ if(!o)return null
+ if(Object.hasOwn(rec.sidecar,'memoryV1'))o.sidecar.memoryV1=JSON.parse(read('v292Dmem1_slot_'+rec.id))
+ return F.canonicalString(o)
+}
+function space(id,record){
+ const g=window.__v292Dfix543, ls=localStorage
+ if(!g||g.off()||g.unsaved().active)return 'unsaved'
+ const nativeGet=k=>ls.getItem(k)
+ const plan=window.__v292DfixCC2.buildWritePlan(id,record,{nativeGet})
+ const writes=new Map(plan.map(p=>[p.key,p.newValue]))
+ if(comparePlanned(record,key=>writes.has(key)?writes.get(key):nativeGet(key))!==window.__v292Dfix697.canonicalString(record))return 'not-reproducible'
+ let need=0
+ for(const {key,newValue} of plan){
+  if(newValue==null)continue
+  const old=nativeGet(key)
+  need+=Math.max(0,newValue.length+(old===null?key.length:-old.length))
+ }
+ if(!need)return null
+ const free=g.headroom(true)
+ return need<=free?null:g.headroomIsLowerBound()?'unknown-size':'no-space'
+}
+
+function validSnapshot(id,j){
+ const x=j?.record
+ return new Promise(done=>{
+  if(!x||x.id!==id||x.schema!==2||x.deleted||!j.serverHash||x.turnCount!==x.body?.turns?.length)return done(false)
+  sha256hex(canonicalString(x),hash=>done(!!hash&&hash===j.serverHash))
+ })
+}
+function legacyHold(id,detail=false){
+ const hold=s=>detail?s:true
+ try{
+  const get=k=>localStorage.getItem(k)
+  for(const t of ['721_txn','705_hydrateTxn','750_matTxn'])if(get('v292Dfix'+t)!==null)return hold(t)
+  const list=(k,d)=>{const r=get('v292Dfix587_'+k);return r===null?d:JSON.parse(r)}
+  const conflicts=list('dl2conflict',{})
+  if(!conflicts||typeof conflicts!=='object'||Array.isArray(conflicts))return true
+  if(Object.hasOwn(conflicts,id))return hold('conflict')
+  for(const k of ['pending','blocked']){
+   const rows=list(k,[])
+   if(!Array.isArray(rows))return true
+   for(const r of rows){
+    if(k==='blocked'&&typeof r?.superseded==='string'&&r.superseded)continue
+    const sid=r?.slotId??r?.storyId
+    if(typeof sid!=='string'||!sid||(r.storyId!==undefined&&r.storyId!==sid))return true
+    if(sid===id)return hold(k)
+   }
+  }
+  return false
+ }catch{return true}
+}
+// Scope of a pending turn, never text or a usable write grant. Consume on the next same-tab document.
+const unfinished=(()=>{
+ const k='chr_c1_open',home=/^\/home(?:\.html)?\/?$/.test(location.pathname)
+ let x=null
+ function take(){
+   if(location.origin!=='https://chronicle-app.pages.dev'||window!==top||window.opener)return
+   const v=JSON.parse(sessionStorage.getItem(k)||'null'),p=v?.returnTurn
+   if(!p)return
+   delete v.returnTurn
+   if(v.id)sessionStorage.setItem(k,JSON.stringify(v));else sessionStorage.removeItem(k)
+   const from=window.navigation?.activation?.from
+   if(from?.id&&p.from===from.id&&p.key===from.key&&Date.now()>=p.at&&Date.now()-p.at<15000&&
+      p.data?.saved&&(home||new URLSearchParams(location.search).get('story')===p.data.base[0]))x=p.data
+ }
+ try{take()}catch{}
+ window.addEventListener('pagehide',()=>{openFrame=false;relay.away()
+   const a=window.navigation?.currentEntry
+   if(!x?.saved||!a?.id||window!==top||window.opener)return
+   try{
+    const v=JSON.parse(sessionStorage.getItem(k)||'{}')
+    if(v.id&&v.id!==x.base[0])return
+    v.returnTurn={from:a.id,key:a.key,at:Date.now(),data:x}
+    sessionStorage.setItem(k,JSON.stringify(v))
+   }catch{}
+ })
+ function valid(id){
+   const o=window.__v292Diso2?.owner?.()
+   return !!x&&x.base[0]===id&&o?.doc&&!o.bad&&o.doc===o.now&&x.who===o.doc&&!!accountNow()
+ }
+ function match(id,j){
+   return valid(id)&&x.base[1]===j.editEpoch&&x.base[3]===j.rev&&x.base[4]===j.serverHash
+ }
+ async function check(id,attempt){
+   if(!valid(id)||document.hidden)return
+   const cur=x,{base,nonce}=x,action=attempt?'releaseTurn':'inspectTurn'
+   const a=(await stepReply(action,nonce,attempt,base))?.state
+   return valid(id)&&cur===x&&Array.isArray(a)&&a.length===2&&typeof a[1]==='string'&&a[1]&&a
+ }
+ async function release(id,attempt,j,safe){
+   if(!safe()||!match(id,j)||!attempt)return false
+   const before=await check(id)
+   if(!before||before[1]!==attempt||!safe())return false
+   if(before[0]==='ready')await check(id,attempt)
+   else if(before[0]!=='released')return false
+   const after=await check(id)
+   if(!after||after[0]!=='released'||after[1]!==attempt||!safe())return false
+   const fresh=await snapshot(id)
+   return fresh&&match(id,fresh)&&safe()
+ }
+ async function snapshot(id){
+   const a=await new Promise(done=>postSaveOnce({op:'getstory',id,clientCanonicalSchemaMax:2},(r,e)=>done(!e&&r?.status===200&&r.j)))
+   return a?.ok&&a.id===id&&a.authority==='canonical'&&a.migration==='owned'&&a.deleted===false&&a.recordSchema===2&&a.originSupported===true&&await validSnapshot(id,a)&&a
+ }
+ const allow=async id=>{
+   const mine=window.__v292DfixSOL1,{held,pending}=await navigator.locks.query()
+   const match=x=>x.name==='chronicle:story-open:'+id
+   return mine?.held&&mine.id===id&&held.filter(match).length===1&&!pending.some(match)
+ }
+ async function inPlace(ready,copy){
+   const id=storyId(),field=document.getElementById('inp'),before=field.value
+   if(!valid(id)||x.saved||!ready()||!await allow(id))return
+   const guard=window.__v292Dfix543
+   if(copy?.pending)return '生成結果の控えを確認しています。しばらくしてからもう一度お試しください。'
+   const room=()=>guard.ownsWithdrawal(copy)&&guard.headroom(true)>0&&guard.headroomIsLowerBound()
+   if(copy&&!room())return '空き容量を確保してから、もう一度確認してください。'
+   const token=x,g=window.__v292Dfix781,state=await check(id)
+   if(state?.[0]==='pending')return '生成結果を確認できません。入力を残し、自動再送せずに待っています。'
+   if(!state||!['ready','released'].includes(state[0]))return
+   const j=await snapshot(id)
+   const generation=g.generation(id)
+   const hasCopy=()=>!!copy?.saved&&window.__v292DfixSAVEQ1?.list()?.some(k=>k.id===copy.saved&&k.storyId===id)
+   const kept=hasCopy()
+   const safe=()=>{
+     if(copy&&(kept!==hasCopy()||generation!==g.generation(id)||!window.__chrUndoGuard?.matches(localStorage.getItem(window.__chronicleDocumentStoryKey),JSON.stringify(window.__chronicleGetState('verify')?.turns))))return false
+     const m=localClean(id,g,copy)
+     return !!m&&j&&m.serverRev===j.rev&&m.fingerprint===j.serverHash&&match(id,j)&&x===token&&ready()&&
+      editable(id)&&!legacyHold(id)&&!inFlight&&!pushTimer&&document.hasFocus()&&field.value===before&&
+      canonicalString(projectionV2(id))===canonicalString(j.record)
+   }
+   if(!safe()||!await offerDraft(id,j.record,j.record,safe,false,{before,copy:copy&&{saved:kept}})||!safe()||!await allow(id))return
+   if(copy&&!room()||!await release(id,state[1],j,safe)||!await allow(id)||!safe()||copy&&!room())return
+   if(!copy)return true
+   if(g.state(id)!=='CLEAN'&&(!g.transition(id,'CLEAN')||g.state(id)!=='CLEAN'))return
+   return safe()&&copy.finish()
+ }
+ return {
+  match,check,release,inPlace,allow,
+  get saved(){return x?.saved},
+  async bind(base,nonce){
+    const hash=await copyHash(['resume',nonce,base])
+    const o=window.__v292Diso2?.owner?.()
+    if(!hash||!o?.doc||o.bad||o.doc!==o.now||JSON.stringify(base)!==JSON.stringify(turnBase()))return false
+    x={base:[base[0],base[1],hash,base[3],base[4]],nonce,who:o.doc}
+    return true
+  },
+  picked(op,h){if(x?.nonce===op)x.saved=h},
+  clear(op){if(op===x?.nonce)x=null},
+  forget(id){if(x?.base[0]===id)x=null}
+ }
+})()
+function localClean(id,g,copy){
+ const m=g.marker(id),iso=window.__v292Diso2,o=iso?.owner(),t=iso?.stampOf(id)
+ if(copy?!window.__v292Dfix543?.ownsWithdrawal(copy):window.__v292Dfix543?.unsaved?.()?.active!==false)return null
+ if(!m||m.storyId!==id||(m.state!=='CLEAN'&&!(copy&&m.state==='DIRTY_LOCAL'))||!m.lastConfirmed||m.inFlightSave||m.adopt||m.draftId||m.userChoice||m.intake)return null
+ if(!o||o.bad||!t||o.doc!==t.c||t.c!==t.w||iso.check({op:'putcanonical',id},'refresh'))return null
+ if(localStorage.getItem('v292Dfix402_f697p_'+id)!==null||localStorage.getItem('v292Dfix945_rescue_'+id)!==null)return null
+ return m.lastConfirmed
+}
+  function fromHome(intent){
+    try{
+      const nav=window.navigation
+      const from=nav&&'activation' in nav?nav.activation?.from?.url:intent.from
+      return !!from&&from===document.referrer&&new URL(from).origin===location.origin&&/^\/home(?:\.html)?\/?$/.test(new URL(from).pathname)
+    }catch{return false}
+  }
+  function editIntent(id,peek){
+    try{
+      var k='chr_c1_open', stamp=sessionStorage.getItem(k);
+      if(!stamp)return false;
+      var intent=JSON.parse(stamp), nav=performance.getEntriesByType('navigation')[0];
+      const a=JSON.parse(sessionStorage.getItem('v292Dfix705_applied')||'null')
+      const resume=nav?.type==='reload'&&intent.active===true&&intent.used===true&&
+        a?.storyId===id&&a.serverHash===intent.target&&a.serverRev===intent.revision
+      if(!(nav && (resume||(!intent.used&&nav.type==='navigate')) && intent.id===id && (peek?window.__v292Dfix705?.docAuthority?.()?.id:storyId())===id &&
+        intent.nonce===location.hash.slice(4) && location.hash.indexOf('#c1=')===0 &&
+        Number.isSafeInteger(intent.epoch) && intent.scope && Date.now()>=intent.at && Date.now()-intent.at<15000))return false;
+      if(peek)return true;
+      intent.used=true;delete intent.active;
+      sessionStorage.setItem(k,JSON.stringify(intent));intent.resume=resume;
+      return intent;
+    }catch(_){return false;}
+  }
+
+function stampOK(r){
+ return Number.isSafeInteger(r.editEpoch)&&r.editEpoch>=0&&Number.isSafeInteger(r.rev)&&r.rev>0&&typeof r.serverHash==='string'&&/^[0-9a-f]{64}$/.test(r.serverHash)
+}
+function openIndex(j,status){
+ const byId=new Map()
+ if(j?.ok===true&&status===200&&j.editScope&&Array.isArray(j.stories))
+  for(const r of j.stories)if(typeof r?.id==='string')byId.set(r.id,byId.has(r.id)?null:r)
+ return old=>{
+  const r=byId.get(old.id)
+  return r&&j.editScope===old.editScope&&r.authority==='canonical'&&r.locked===false&&r.deleted===false&&
+   typeof r.editPending==='boolean'&&stampOK(old)&&stampOK(r)&&r.editEpoch>=old.editEpoch&&r.rev>=old.rev&&
+   (r.rev===old.rev)===(r.serverHash===old.serverHash)?r:null
+ }
+}
+function foreground(){
+ let away=false,seq=0
+ return ()=>{
+  if(document.hidden){away=true;seq++;return}
+  if(!away)return
+  away=false
+  const seen=seq,at=performance.now()
+  return ()=>!document.hidden&&seq===seen&&performance.now()-at<8000
+ }
+}
+const relay=(function client({current,visible,hash,shape,restore,post,settled}){
+ let view=0,approved
+ const away=()=>{view++;approved=null}
+ function capture(target){
+   const {lease,base}=current()||{}
+   if(!lease||!base||!lease.scope)return
+   const at=view,bound=JSON.stringify(base),owner=lease.scope
+   const live=()=>{
+     if(at!==view||!visible())return false
+     const x=current()
+     return x?.lease===lease&&lease.scope===owner&&JSON.stringify(x.base)===bound
+   }
+   if((target===undefined||target===bound)&&live())return {base,lease,owner,live,bound}
+ }
+ const consume=doc=>{if(!doc||doc!==approved)return false;approved=null;return true}
+ async function open(lease){
+   const packet=lease.auto
+   delete lease.auto
+   const t=capture()
+   if(!t||lease!==t.lease||!packet||lease.serial!==undefined||lease.autoView!==view)return
+   const {seq,memo,proof,base}=JSON.parse(JSON.stringify(packet))
+   if(JSON.stringify(base)!==t.bound||!proof||!Number.isSafeInteger(seq)||seq<0||
+      (memo===null?false:!seq||!memo)||proof!==await hash(shape('read',t.owner,base,seq,memo))||!t.live())return
+   lease.serial=seq
+   if(!memo)return true
+   approved=memo
+   try{return restore(memo)}finally{approved=null}
+ }
+ async function offer(target,doc){
+   const t=capture(target)
+   if(!t||!settled())return
+   const {base,lease,owner,live,bound}=t
+   let seq=lease.serial
+   if(!Number.isSafeInteger(seq)||seq<0||lease.writing)return
+   const data=JSON.parse(JSON.stringify(doc))
+   lease.writing=true
+   const active=()=>live()&&settled()&&seq===lease.serial
+   try{
+    for(let i=0;i<2;i++){
+     const proof=await hash(shape('write',owner,base,seq,data))
+     if(!proof||!active())return
+     const previous=lease.unconfirmed
+     lease.unconfirmed={base,proof}
+     const r=await post({op:'qa-summary',base,seq,doc:data,proof,previous}),j=r?.j
+     if(!active()||!j?.proof||j.seq!==seq+1||JSON.stringify(j.base)!==bound)return
+     if(r.status===200&&j.ok===true&&j.proof===proof){delete lease.unconfirmed;lease.serial=j.seq;return true}
+     const checkpoint=previous&&j.match===true?'confirmed':'retired'
+     if(i||r.status!==409||j.ok!==false||j.proof!==await hash(shape(checkpoint,owner,base,j.seq,data))||!active())return
+     delete lease.unconfirmed;lease.serial=seq=j.seq
+    }
+   }finally{lease.writing=false}
+ }
+ return {open,offer,away,consume,get view(){return view},observe:target=>capture(target)?.live}
+})({
+       current(){const b=window.__v292Dfix697?.related('summary');if(b)return {lease:editLease,base:b.slice(0,5)}},
+       visible:()=>!document.hidden,hash:copyHash,shape:function shape(verb,owner,base,seq,doc){
+ return ['qa-summary',verb,owner,base,seq,doc]
+},
+       restore:v=>window.__longmem?.restoreAuto?.(v),
+       post:r=>new Promise(done=>postSaveOnce({...r,qaAutoRows:"60P"},(x,err)=>done(err?null:x))),
+       settled:()=>!window.__v292Dfix697.qaUnsettled()
+     })
+     const returned=foreground(),accountNow=()=>{try{return window.__v292Dfix893?.serverMe?.()?.accountId}catch{return null}}
+let pendingView
+function viewLease(fresh=returned(),a=editLease){
+ if(!fresh||!a||!a.account)return
+ const active=()=>{
+  const o=window.__v292Diso2?.owner?.()
+  return fresh()&&a===editLease&&a.id===storyId()&&on()&&editable(a.id)&&
+   o&&!o.bad&&o.doc&&o.doc===o.now&&accountNow()===a.account
+ }
+ if(!active())return
+ if(inFlight){pendingView=()=>viewLease(fresh,a);return}
+ const known=sn1Marker(a.id)?.lastConfirmed
+ const old={id:a.id,editScope:a.scope,editEpoch:a.epoch,rev:known?.serverRev??a.rev,serverHash:known?.fingerprint??a.hash}
+ if(!stampOK(old)||old.rev<a.rev)return
+ postSaveOnce({op:'listshadow'},(r,err)=>{
+  if(err||inFlight||!active())return
+  const x=openIndex(r?.j,r?.status)(old)
+  if(x&&x.editEpoch>a.epoch)window.__v292Dfix697.qaSuperseded(a.id,a.epoch)
+ })
+}
+// A previous import may have completed even if ownership changed before the reload.
+function freshApply(id,base){
+ const raw=sessionStorage.getItem('v292Dfix705_applied')
+ if(raw===null)return true
+ const a=JSON.parse(raw)
+ return a?.storyId===id&&a.serverRev===base.serverRev&&a.serverHash===base.fingerprint
+}
+
+// A confirmed copy is a local reading aid, never an upload source.
+async function localShelf(id){
+  const g=window.__v292Dfix781,iso=window.__v292Diso2,account=accountNow()
+  function own(){
+    const o=iso?.owner(),t=iso?.stampOf(id)
+    return !!account&&account===accountNow()&&storyId()===id&&g?.on()&&!document.hidden&&
+      o?.doc&&!o.bad&&o.doc===o.now&&t?.c===o.doc&&t.w===o.doc&&
+      !iso.check({op:'putcanonical',id},'refresh')&&window.__v292DfixRESCUE1?.vaultOf(id)==='visible'
+  }
+  if(!own())return
+  const key=await copyHash([account,id])
+  if(!key||!own())return
+  const prefix='C1-'+key+'-'
+  const get=async k=>{
+    if(!k||!k.startsWith(prefix)||!own())return
+    const b=await new Promise(done=>g.draftGet(k,done))
+    if(b?.id!==k||b.storyId!==id||b.reason!=='LOCAL_COPY'||b.schemaVersion!==2||
+        !b.snapshot||!k.endsWith('-'+await copyHash(b.snapshot))||!own())return
+    const local=projectionV2From(id,n=>n==='chr6_slots_meta'?localStorage.getItem(n):b.snapshot[n])
+    if(!local)return
+    const mem=b.snapshot[window.__v292DfixCC2.keysFor(id).memoryV1]
+    if(mem!=null)local.sidecar.memoryV1=JSON.parse(mem)
+    else delete local.sidecar.memoryV1
+    return {b,local}
+  }
+  return {g,own,prefix,get}
+}
+function copyHash(data){return new Promise(done=>sha256hex(JSON.stringify(data),done))}
+function storyCopy(id,record,read=k=>localStorage.getItem(k)){
+  const C=window.__v292DfixCC2,ks=C.keysFor(id),snap={}
+  for(const [name,k] of Object.entries(ks)){
+    let value=read(k)
+    if(name==='body'){
+      const b=JSON.parse(value)
+      b.cfg=canonicalStoryCfg(b.cfg)
+      value=JSON.stringify(b)
+    }
+    if(name==='memoryV1'&&value===null&&record.sidecar.memoryV1)value=JSON.stringify(record.sidecar.memoryV1)
+    snap[k]=value
+  }
+  return snap
+}
+async function reviewOther(id,r,valid,local=false){
+   const base=[id,r.editEpoch,r.editScope,r.rev,r.serverHash]
+   const send=async (action,ref)=>valid()&&(await stepReply(action,crypto.randomUUID(),ref,base))?.review
+   const ref=await send('peekUnfinished',null)
+   if(!valid()||typeof ref!=='string'||!/^[0-9a-f]{64}$/.test(ref))return
+   const end=async()=>await send('endUnfinished',ref)===true
+   if(local)return end
+   if(!await offerDraft(id,null,null,valid,false,{title:r.title||'この物語'}))return 'declined'
+   return await end()?'ended':'check'
+ }
+function offerDraft(id,local,server,valid,stored=false,ending=false){
+  const dialog=document.createElement('dialog')
+  dialog.id='cloud-rescue'
+  dialog.style.cssText='margin:auto;color:#eeeefa;background:#151425;border:1px solid #5a567b;border-radius:16px;padding:20px;width:min(490px,88vw);max-height:84dvh;box-sizing:border-box;line-height:1.7'
+  function add(k,t,to=dialog){
+    const a=document.createElement(k);a.textContent=t||'';to.append(a);return a
+  }
+  add('strong',stored?'この端末に残した変更':'未同期の変更があります')
+  dialog.setAttribute('aria-label',dialog.firstChild.textContent)
+  const note=add('p',stored?'ここから自動で物語に書き戻すことはありません。必要な箇所を選んでコピーできます。':'この端末の変更はクラウドに送りません。最新版から再開したあとも、設定から端末の控えを確認できます。')
+  const elsewhere=!!ending?.title,input=ending&&typeof ending==='object'&&!elsewhere
+  if(elsewhere){
+    dialog.id='review-pending'
+    dialog.firstChild.textContent='未保存の生成が1件あります'
+    dialog.setAttribute('aria-label',dialog.firstChild.textContent)
+    note.textContent='「'+ending.title+'」の生成処理は終了しました。続きの本文はクラウドに保存されていません。元の画面を開ける場合は、先にそちらで保存内容を確認してください。'
+    add('p','終了すると、この回の結果が後から届いても反映されません。元端末だけの変更はここには移せません。生成料金は取り消されない場合があります。').id='review-cost'
+    dialog.setAttribute('aria-describedby','review-cost')
+  }else if(ending==='review')note.textContent='この端末の変更を控えに残してから、未保存の生成1件を終了します。後から届いた結果は反映されません。別端末の変更は移せません。生成料金は取り消されない場合があります。'
+  else if(input){
+   dialog.firstChild.textContent='生成の応答は完了しています'
+   dialog.setAttribute('aria-label',dialog.firstChild.textContent)
+   note.textContent=ending.copy?'前回の保存地点に戻ります。'+(ending.copy.saved?'入力と端末に保存した控えは消しません。':'生成結果の控えは確認できません。今回の続きは失われます。')+'生成料金は取り消されない場合があります。':'新しい本文は保存されていません。この操作を終えると、受け取れなかった結果は利用できません。入力はこの画面に残ります。生成料金は取り消されない場合があります。'
+  }else if(ending)note.textContent='生成された続きはまだクラウドに保存されていません。変更をこの端末の控えに残し、前の確定版から再開できます。控えは設定から確認できます。生成料金は取り消されない場合があります。'
+  note.style.cssText='margin:8px 0;color:#cac8de;font-size:14px'
+  const details=add('details');details.open=stored;details.style.cssText='margin:12px 0;max-height:38dvh;overflow:auto;overscroll-behavior:contain;text-align:left'
+  add('summary',stored?'控えの内容':'この端末に残っている変更を確認する',details)
+  const label={cfg:'設定',cast:'人物と口調',scene:'場面',turns:'本文',mode:'入力方法',states77:'人物の状態',relations:'関係',memoryV1:'記憶',aiInstr:'追加指示',charStates:'人物の状態',charFlags:'人物の設定',roster307:'登場人物',turnSummaryOverrides:'ターンの要約',sceneBreaks:'場面の切れ目',sceneSummaries:'場面の要約',pendingDice:'判定',chapterTitles:'章タイトル',coverSeed:'表紙'}
+  const fields=(a,b)=>new Set([...Object.keys(a),...Object.keys(b)])
+  function pair(name,a,b){
+    if(canonicalString(a)===canonicalString(b))return
+    const one=add('details','',details)
+    one.style.cssText='padding:4px 0;border-top:1px solid #3c3955'
+    add('summary',name,one)
+    one.ontoggle=()=>{if(one.open)details.scrollTop+=one.getBoundingClientRect().top-details.getBoundingClientRect().top}
+    for(const [title,v] of [[stored?'端末の控え':'この端末',a],[stored?'現在の物語':'クラウド',b]]){
+      const box=add('textarea','',add('label',title,one))
+      box.readOnly=true;box.rows=name==='本文'&&typeof v==='string'?(v.length<22?2:3):4
+      box.style.cssText='width:100%;box-sizing:border-box;font:inherit;font-size:16px;display:block;margin:4px 0 8px;padding:8px 10px;border:1px solid #514c79;border-radius:8px'
+      box.value=v==null?'（なし）':typeof v==='string'?v:JSON.stringify(v,null,2)
+    }
+  }
+  if(!elsewhere)for(const area of ['body','sidecar']){
+    const x=local[area],y=server[area]
+    for(const k of fields(x,y)){
+      const a=x[k],b=y[k]
+      if(k==='turns'&&Array.isArray(a)&&Array.isArray(b)){
+        const left={},right={}
+        for(const i of fields(a,b))if(canonicalString(a[i])!==canonicalString(b[i])){
+          const t=(Number(i)+1)+'ターン目'
+          left[t]=a[i]??null;right[t]=b[i]??null
+        }
+        const prose=o=>Object.entries(o).map(([turn,r])=>turn+'\n'+(r?.narrative??r?.text??r?.n??'（なし）')).join('\n\n')
+        pair(label[k],prose(left),prose(right))
+        const rest=o=>Object.fromEntries(Object.entries(o).map(([turn,t])=>{
+          if(!t||typeof t!=='object')return [turn,t]
+          const {narrative,...extra}=t
+          return [turn,extra]
+        }))
+        pair('入力と発言の記録',rest(left),rest(right))
+      }else pair(label[k]||k,a,b)
+    }
+  }
+  if(input&&ending.before)pair('入力欄',ending.before,null)
+  if(details.children.length===1)add('p','現在の物語と同じ内容です。',details)
+  for(const el of details.querySelectorAll('summary'))el.style.cssText='cursor:pointer;padding:10px 0;line-height:1.6;color:#dcd6ff;font-weight:600'
+  return new Promise(resolve=>{
+    const release=ok=>{
+      document.removeEventListener('visibilitychange',cancel)
+      window.removeEventListener('pagehide',cancel)
+      dialog.close();dialog.remove();resolve(ok)
+    }
+    const cancel=()=>release(false)
+    function btn(t,ok){
+      const b=add('button',t)
+      b.type='button';b.className=ok?'btn-p':'btn-s'
+      b.style.cssText='width:100%;min-height:44px;margin-top:12px'
+      b.onclick=e=>{if(e.isTrusted)release(ok&&valid())}
+    }
+    if(elsewhere){
+      details.hidden=true
+      btn('今は終了しない',false);btn('この生成を終了して確定版を開く',true)
+    }else if(ending==='review')btn('控えを残して、この生成を終了し再開する',true)
+    else if(input)btn('この生成を終了して入力に戻る',true)
+    else if(!stored)btn(ending?'未保存の内容を退避して、クラウドの確定版から再開する':'クラウドの最新版から再開する',true)
+    if(!elsewhere)btn(stored?'閉じる':'今は再開しない',false)
+    dialog.oncancel=cancel
+    document.addEventListener('visibilitychange',cancel)
+    window.addEventListener('pagehide',cancel,{once:true})
+    document.body.append(dialog);dialog.showModal();details.firstChild.focus({preventScroll:true})
+  })
+}
+
+
+// Called only after a foreground HOME open. A reload alone cannot pick a side.
+async function chooseCopy(id,j,intent,current){
+ const tools=await localShelf(id)
+ if(!tools||!await validSnapshot(id,j))return
+ const {g,own,prefix,get}=tools,C=window.__v292DfixCC2
+ const mark=g.markerKey(id),raw=localStorage.getItem(mark),m=JSON.parse(raw)
+ const known=m?.lastConfirmed,here=projectionV2(id),rev=j.rev,source=j.serverHash
+ const notCurrent=()=>!current()||intent.id!==id||!own()||!document.hasFocus()||inFlight||pushTimer||
+   window.__v292Dfix543?.unsaved?.()?.active!==false||legacyHold(id)||localStorage.getItem('v292Dfix945_rescue_'+id)!==null
+ if(!fromHome(intent)||!window.__chrEngineBoot?.__ran||notCurrent()||!here||C.validateServerRecord(here)||C.validateServerRecord(j.record)||here.title!==j.record.title||
+    m?.storyId!==id||m.state!=='DIRTY_LOCAL'||!known||!Number.isSafeInteger(known.serverRev)||known.serverRev>rev||
+    (rev===known.serverRev)!==(known.fingerprint===source)||m.draftId||m.adopt||m.userChoice||m.intake||m.inFlightSave||
+    !g.keySetFull(id)||!stampOK(j)||!f697pEnabled()||!navigator.locks?.request)return
+ const alone=()=>unfinished.allow(id)
+ const snapshot=storyCopy(id,here),atOpen=canonicalString(here)
+ const rawSend=localStorage.getItem(f697pKey(id)),rec=f697pRead(id)
+ const unchanged=()=>!notCurrent()&&localStorage.getItem(mark)===raw&&localStorage.getItem(f697pKey(id))===rawSend
+ const keys=Object.keys(snapshot),initial=keys.map(k=>localStorage.getItem(k))
+ function safe(){
+   try{return unchanged()&&keys.every((k,i)=>localStorage.getItem(k)===initial[i])}catch{return false}
+ }
+ const hash=await new Promise(done=>sha256hex(atOpen,done))
+ if(!hash||!safe()||!await alone()||canonicalString(projectionV2(id))!==atOpen)return
+ if(rec?rawSend!==rec.__f697pRaw||rec.lastConfirmedRev!==known.serverRev||rec.lastConfirmedHash!==known.fingerprint||
+    !(rec.state===F697P_PREPARED&&!rec.outgoingV2Hash||
+      rec.preServerRev===known.serverRev&&rec.preServerHash===known.fingerprint&&rec.outgoingV2Hash===rec.intendedCanonicalHash)
+    :rawSend!==null)return
+ const [last]=await g.pastDrafts(prefix),saved=await get(last)
+ const b=saved?.b
+ let retry=false
+ if(b&&b.localGeneration===m.localGeneration&&b.baseServerRev===known.serverRev&&b.baseServerHash===known.fingerprint&&
+    (b.observedServerRev===rev||b.observedServerRev<rev&&b.localFingerprint===hash&&JSON.stringify(b.snapshot)===JSON.stringify(snapshot))&&(!rec||b.localFingerprint===rec.intendedCanonicalHash)){
+   // Only recognize an exact prefix of the actual write plan, never merge different local edits.
+   const plan=C.buildWritePlan(id,j.record,{nativeGet:k=>localStorage.getItem(k)})
+   const writes=new Map(plan.map(p=>[p.key,p.newValue]))
+   const target=storyCopy(id,j.record,k=>writes.has(k)?writes.get(k):b.snapshot[k])
+   let rest=false
+   retry=plan.every(({key:k})=>{
+     if(snapshot[k]===b.snapshot[k]){
+       if(snapshot[k]!==target[k])rest=true
+       return true
+     }
+     return !rest&&snapshot[k]===target[k]
+   })&&keys.every(k=>writes.has(k)||snapshot[k]===b.snapshot[k])
+ }
+ if(!retry&&(hash===source||rec&&rec.intendedCanonicalHash!==hash))return
+ const local=retry?saved.local:here,copy=retry?b.snapshot:snapshot,fp=retry?b.localFingerprint:hash
+ const remote=intent.pendingTurn==='review'
+ const end=remote&&await reviewOther(id,{...j,editScope:intent.scope},safe,true)
+ if(remote&&!end)return
+ const pending=!remote&&unfinished.match(id,j)
+ const step=pending&&await unfinished.check(id)
+ if(pending&&(!step||!['ready','released'].includes(step[0])||unfinished.saved!==fp))return
+ if(!safe()||!await offerDraft(id,local,j.record,safe,false,remote?'review':step?.[0]==='ready')||!safe()||!await alone()||space(id,j.record))return
+ const size=window.__v292DfixSTORYSIZE1,check=size.measureStr(JSON.stringify(j.record))
+ if(check.over||check.chars>size.LIMITS.LIMIT_CHARS||check.bytes>size.LIMITS.HARD_BYTES)return
+ const digest=await copyHash(copy)
+ if(!digest||!safe())return
+ const cut={snapshot:copy,check:safe,fp,prefix,digest}
+ const k=retry?last:await new Promise(done=>g.draftCreate(id,{schema:2,reason:'LOCAL_COPY',serverRev:rev,detached:cut},(ok,e,k)=>done(ok&&k)))
+ if(!k||!safe())return
+ const backup=await get(k)
+ if(!backup||backup.b.localFingerprint!==fp||JSON.stringify(backup.b.snapshot)!==JSON.stringify(copy)||!safe())return
+ if(step&&(!await alone()||!await unfinished.release(id,step[1],j,safe)))return
+ if(remote&&(!await alone()||!await end()||!safe()))return
+ const live=await new Promise(done=>postSaveOnce({op:'listshadow'},(r,e)=>done(!e&&openIndex(r?.j,r?.status)({id,rev,serverHash:source,editEpoch:j.editEpoch,editScope:intent.scope}))))
+   if(!live||live.editPending||live.editEpoch!==j.editEpoch+Number(remote)||live.rev!==rev||live.serverHash!==source||!safe())return
+ if(remote){intent.epoch=live.editEpoch;delete intent.pendingTurn}
+ if(!await alone()||!safe())return
+ const done=()=>{
+        if(!unchanged()||canonicalString(projectionV2(id))!==canonicalString(j.record))return false
+        if(!g.confirm(id,rev,source,raw))return false
+        if(rec&&f697pClearIfCurrent(id,rec,'LOCAL_COPY',rev)!=='JOURNAL_CLEARED')return false
+        const next=localClean(id,g)
+        return !notCurrent()&&next?.serverRev===rev&&next.fingerprint===source
+      }
+ const at=Date.now();intent.at=at
+ if(hash===source)return done()
+ sessionStorage.setItem('chr_c1_open',JSON.stringify({...intent,active:true}))
+ return {start:r=>r===j.record&&safe()&&canonicalString(projectionV2(id))===atOpen&&!space(id,r)&&Date.now()>=at&&Date.now()-at<15000,done}
+}
+
+
+// Only list same-account copies when the settings sheet is opened.
+async function showLocalCopies(){
+ const id=storyId(),foot=document.getElementById('cfgFeedback')
+ document.getElementById('local-copies')?.remove()
+ if(editMode!=='owned'||!foot||!on()||!editable(id))return
+ const v=await localShelf(id)
+ if(!v)return
+ const {g,own,prefix,get}=v
+ if(indexedDB.databases&&!(await indexedDB.databases()).some(d=>d.name==='chr6_unsynced_recovery'))return
+ const ids=await g.pastDrafts(prefix)
+ if(!ids.length||!own()||!editable(id))return
+ document.getElementById('local-copies')?.remove()
+ const list=document.createElement('details'),summary=document.createElement('summary')
+ summary.style.cssText='cursor:pointer;padding:10px 0;color:#dcd6ff';list.id='local-copies';summary.textContent='この端末に残した変更（'+ids.length+'件）';list.append(summary)
+ for(const k of ids){
+   const b=document.createElement('button');b.type='button';b.className='btn-s'
+   b.textContent=new Date(Number(k.slice(prefix.length).split('-')[0])).toLocaleString('ja-JP')+' の控え'
+   b.onclick=async ev=>{
+     const ok=()=>own()&&editable(id)&&b.isConnected&&document.hasFocus()
+     if(!ev.isTrusted||!ok())return
+     const saved=await get(k)
+     if(!ok())return
+     const active=projectionV2(id)
+     if(!saved||!active){foot.textContent='控えの内容を確認できません。物語は変更していません。';return}
+     await offerDraft(id,saved.local,active,ok,true)
+   }
+   list.append(b)
+ }
+ foot.before(list)
+}
+
+let localOpening
+  const oldReplies=new WeakMap()
+  function fromDevice(id){return sameLocalReader(id)&&Date.now()-localOpening.at<15000}
+  function sameLocalReader(id){
+    try{
+      const o=window.__v292Diso2?.owner(),s=window.__v292Diso2?.stampOf(id),a=localOpening
+      return !!(a&&a.id===id&&a.localOwner===accountNow()&&openFrame&&!document.hidden&&document.hasFocus()&&
+        Date.now()>=a.at&&o?.doc&&!o.bad&&o.doc===o.now&&s?.c===o.doc&&s.w===o.doc&&
+        storyId()===id&&window.__v292DfixVAULTGATE2?.state(id)==='visible'&&!editLease&&!editPending)
+    }catch{return false}
+  }
+function editGet(id,cb,reply){
+    var read={op:'getstory',id:id,clientCanonicalSchemaMax:2};
+    var intent=editIntent(id);
+    if(intent?.localOwner&&!intent.creating&&intent.epoch===0&&!intent.resume&&fromHome(intent)){
+      localOpening=intent
+      sessionStorage.removeItem('chr_c1_open')
+      intent=false
+    }
+    const receipt=oldReplies.get(reply)
+    if(receipt){oldReplies.delete(reply);editHeld=true}
+    if(!intent&&!editLease&&new URLSearchParams(location.search).get('new')==='1'){
+      editHeld=true;return cb(null,'EDIT_HOLD')
+    }
+
+    function observe(r){
+      const a=r?.j
+      if(!a?.ok||a.id!==id)return
+      const {editEpoch:epoch,rev,migration}=a
+      if(!Number.isSafeInteger(epoch)||!Number.isSafeInteger(rev)||epoch<0||rev<0||
+         epoch<editSeen||rev<editRevision||editMode==='owned'&&migration!=='owned'||
+         migration==='legacy'&&epoch!==0)return false
+      editMode=migration;editSeen=epoch;editRevision=rev
+      if(editLease&&editLease.epoch<epoch)editLease=null
+    }
+    if(!intent)return postSaveOnce(read,async function(r,e){if(observe(r)===false)return cb(null,'EDIT_STALE');
+      if(receipt){
+        const a=r?.j,allowed=receipt.manual?sameLocalReader:fromDevice
+        if(!receipt.manual&&receipt.id===id&&sameLocalReader(id)&&!a?.ok&&
+          (e==='NETWORK_FAILED'||[408,502,503,504,522,524].includes(r?.status))){
+          oldReplies.set(reply,{...receipt,manual:true})
+          return cb(null,'DEVICE_READ_INTERRUPTED')
+        }
+        try{
+          if(!e&&r?.status===200&&a.ok&&a.id===id&&a.rev===receipt.rev&&a.serverHash===receipt.hash&&
+            a.migration==='owned'&&a.editEpoch===0&&a.authority==='canonical'&&a.recordSchema===2&&a.deleted===false&&
+            a.originSupported===true&&!a.locked&&receipt.id===id&&allowed(id)&&await validSnapshot(id,a)&&
+            allowed(id)&&canonicalString(projectionV2(id))===canonicalString(a.record))return cb(r,null)
+        }catch{}
+        return cb(null,'EDIT_HOLD')
+      }
+      if(!e&&r?.j?.authority==='canonical'&&!editable(id))return cb(null,'EDIT_HOLD');cb(r,e);});
+    function current(){
+      try{return JSON.parse(sessionStorage.getItem('chr_c1_open')).nonce===intent.nonce;}catch(_){return false;}
+    }
+    editPending=true;editHeld=true;editLease=null;
+    function finish(r,e){editPending=false;if(current())sessionStorage.removeItem("chr_c1_open");cb(r,e);}
+    const holder=crypto.randomUUID(),account=accountNow()
+    const priorSave=!intent.resume&&f697pRead(id)
+    const owns=(a,epoch)=>a?.ok===true&&a.editEpoch===epoch&&a.id===id&&a.rev===intent.revision&&a.serverHash===intent.target&&
+      a.migration==='owned'&&a.authority==='canonical'&&a.recordSchema===2&&a.deleted===false&&a.originSupported===true;
+    function currentOpen(g){
+ const o=window.__v292Diso2?.owner?.()
+ if(!openFrame||!o?.doc||o.bad||o.doc!==o.now)return false
+ const m=g.state(id);
+ return (m==='CLEAN'||(m===null&&localStorage.getItem("v292Dfix402_f781g_"+id)===null))&&
+  storyId()===id&&account&&accountNow()===account&&!legacyHold(id)&&current()&&
+  Date.now()>=intent.at&&Date.now()-intent.at<15000&&!document.hidden&&window.__chrEngineBoot?.__ran&&
+  (intent.resume?!!localClean(id,g):
+  fromHome(intent))
+    }
+    const stop=()=>finish(null,'EDIT_HOLD')
+    let minted
+    async function create(){
+      try{
+        const g=window.__v292Dfix781
+        const ok=()=>!intent.resume&&!!g&&g.state(id)===null&&currentOpen(g)&&!priorSave
+        if(!ok())return stop()
+        const record=projectionV2(id)
+        if(record?.turnCount!==0||space(id,record))return stop()
+const map=window.__v292Dav2Map
+const paths=record.body.assetSchema===2?map.idlessPaths(record.body):[]
+if(paths.length?(typeof map.verifyOurs!=='function'||map.regWaiting(id)||map.regStalled(id)):av2Hold(id,record))return stop()
+        const hash=await new Promise(done=>sha256hex(canonicalString(record),done))
+        if(!ok()||!hash)return stop()
+        const request={...read,op:'checkcreate',nonce:intent.nonce,scope:intent.scope,hash}
+        const valid=j=>j?.ok&&j.id===id&&j.scope===intent.scope&&j.nonce===intent.nonce&&j.editEpoch===0&&j.rev===1&&
+  (j.sourceHash===hash||j.sourceHash===undefined&&!paths.length&&j.serverHash===hash)&&
+  (paths.length?typeof j.serverHash==='string'&&/^[a-f0-9]{64}$/.test(j.serverHash)&&j.serverHash!==hash:j.serverHash===hash)
+        const receive=(r,e)=>{
+          if(e||!valid(r?.j)||!ok())return stop()
+          if(paths.length)minted={record,hash,paths}
+intent.target=r.j.serverHash;intent.revision=1;intent.creating=false
+          lookup()
+        }
+        postSaveOnce({...request,op:'create2',record},(r,e)=>{
+          if(!e&&valid(r?.j))return receive(r)
+          if(!ok())return stop()
+          postSaveOnce(request,receive)
+        })
+      }catch(_){stop()}
+    }
+    function lookup(){postSaveOnce(read,async function(r,e){
+      if(intent.creating)return !e&&r?.status===404&&r.j?.errorCode==='not-found'?create():stop()
+      if(e||r?.status!==200)return finish(null,'EDIT_HOLD');
+      var j=r&&r.j;
+      if(e||!j||!j.ok||j.id!==id||!Number.isSafeInteger(j.editEpoch)||j.deleted||j.authority!=='canonical')return finish(r,e);
+      if(observe(r)===false)return finish(null,"EDIT_STALE");
+      if(editMode==='legacy'&&j.editEpoch===0){editHeld=false;return finish(r,e)}
+      if(editMode!=='owned')return finish(null,'EDIT_HOLD');
+      if(!current()||editSeen>intent.epoch||!owns(j,intent.epoch)||intent.pendingTurn&&(intent.pendingTurn==='review'?window.__v292Dfix781?.state(id)!=='DIRTY_LOCAL':!unfinished.match(id,j)))return finish(null,'EDIT_HOLD');
+      var g=window.__v292Dfix781;
+      const recovering=!!priorSave
+      function okLocal(){
+ if(recovering){
+   const proof=localClean(id,g)
+   if(proof?.fingerprint!==j.serverHash||proof?.serverRev!==j.rev)return false
+ }
+ return currentOpen(g)
+ }
+      try{
+        if(recovering&&g?.state(id)==='DIRTY_LOCAL'&&!f697pLast?.verdict){
+          if(!account||openingProof||document.hidden||!stampOK(j))return finish(null,'EDIT_HOLD')
+          // 同じ未送信分がこの画面の判定待ちなら、成功とはみなさず既存の退避確認へ。
+          const waitingHere=()=>f914Armed && f914Armed.id===id && f914Armed.serverRev===j.rev &&
+            typeof priorSave.__f697pRaw==='string' && f914Armed.rec.__f697pRaw===priorSave.__f697pRaw &&
+            f697pGet(f697pKey(id))===priorSave.__f697pRaw
+          if(!waitingHere()&&!await new Promise(done=>{
+            const timer=setTimeout(()=>openingProof?.(),F697P_WAIT_MS)
+            openingProof=(sid,v,o)=>{
+              if(v==='WAIT_AUTHORITY'&&(sid!==id||!waitingHere()))return
+              clearTimeout(timer);openingProof=null
+              done(sid===id&&v==='CLEARED_STALE_LANDED'&&o?.serverRev===j.rev&&o.journalClear==='JOURNAL_CLEARED')
+            }
+          })&&g.state(id)!=='DIRTY_LOCAL')return finish(null,'EDIT_HOLD')
+        }
+        if(!g||!okLocal()){
+          const chosen=g&&!intent.resume&&g.state(id)==='DIRTY_LOCAL'&&await chooseCopy(id,j,intent,current)
+          if(chosen?.start)return cb(r,null,chosen)
+          if(chosen!==true||!okLocal())return finish(null,'EDIT_HOLD')
+        }
+        var claim=Object.assign({},read,{qaAutoRows:"60P",receiptOk:true,editOpen:{epoch:intent.epoch,scope:intent.scope,holder:holder,rev:j.rev,hash:j.serverHash}});
+      }catch(_){return finish(null,'EDIT_HOLD');}
+      try{
+        const guard=window.__v292DfixSTORYSIZE1, m=guard.measureStr(JSON.stringify(j.record))
+        if(m.over||m.chars>guard.LIMITS.LIMIT_CHARS||m.bytes>guard.LIMITS.HARD_BYTES)return finish(null,'EDIT_HOLD')
+      }catch(e){return finish(null,'EDIT_HOLD')}
+      contentHashV2(id,async function(h){
+        if(!await validSnapshot(id,j))return finish(null,'EDIT_HOLD')
+        if(minted){
+  try{
+    const {record,hash,paths}=minted,map=window.__v292Dav2Map
+    const after=j.record, original=canonicalString(record), landed=canonicalString(after)
+    const expected={...record,body:{...record.body,cast:after.body.cast,bindings:after.body.bindings}}
+    const ready=()=>!intent.resume&&okLocal()&&g.state(id)===null&&!priorSave&&!inFlight&&!pushTimer&&
+      !map.regWaiting(id)&&!map.regStalled(id)&&window.__v292Dfix543?.unsaved()?.active===false
+    if(h!==hash||!ready()||!map.verifyOurs(record.body,after.body,paths)?.ok||
+       canonicalString(expected)!==landed||space(id,after))return stop()
+    const start=rec=>rec===after&&ready()&&canonicalString(rec)===landed&&
+      canonicalString(projectionV2(id))===original&&!space(id,rec)
+    const done=()=>ready()&&canonicalString(projectionV2(id))===landed&&
+      g.confirm(id,j.rev,j.serverHash)&&localClean(id,g)?.fingerprint===j.serverHash
+    sessionStorage.setItem('chr_c1_open',JSON.stringify({...intent,active:true}))
+    return cb(r,null,{start,done})
+  }catch{return stop()}
+}
+if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
+       try{
+        if(!okLocal()||space(id,j.record))return finish(null,'EDIT_HOLD');
+        const safe=localClean(id,g)
+        if(safe?.fingerprint===h&&Number.isSafeInteger(safe.serverRev)&&safe.serverRev<j.rev&&
+           freshApply(id,safe)){
+          sessionStorage.setItem('chr_c1_open',JSON.stringify({...intent,active:true}))
+          return cb(r,null)
+        }
+       }catch(e){}
+      }
+      if(!h||h!==j.serverHash||!okLocal()||!document.getElementById('sendBtn')||!document.getElementById('story'))return finish(null,'EDIT_HOLD')
+      postSaveOnce(claim,async function(x,err){
+        const a=x?.j
+        let granted=false
+        try{
+          if(!err&&x?.status===200&&owns(a,claim.editOpen.epoch+1)){
+            const same='readReceipt' in a
+            if((same?a.readReceipt===holder&&!('record' in a):await validSnapshot(id,a))&&okLocal()&&observe(x)!==false){
+              if(same)a.record=j.record
+              editLease={id,epoch:a.editEpoch,holder,hash:a.serverHash,scope:intent.scope,rev:a.rev,account,auto:a.auto,autoView:relay.view};granted=true
+            }
+          }
+        }catch(_){}
+        if(granted){unfinished.forget(id);return finish(x,null)}
+        finish(null,'EDIT_HOLD');
+      });
+      });
+    });}
+    lookup();
+  }
+  function editable(id){
+    return !editHeld&&!editPending&&((editMode==='legacy'&&editSeen===0)||
+      (editMode==='owned'&&editLease&&editLease.id===id&&editLease.epoch===editSeen&&!legacyHold(id)));
+  }
+  function turnBase(a=editLease){
+    if(location.origin!=='https://chronicle-app.pages.dev'||!a||a!==editLease||!editable(a.id)||a.id!==storyId()||!a.account||accountNow()!==a.account)return
+    const v=canonCtx?.id===a.id&&canonCtx.rev>=a.rev?canonCtx:a
+    return [a.id,a.epoch,a.holder,v.rev,v.hash]
+  }
+  function stepReply(action,nonce,args,base){
+    return new Promise(done=>postSaveOnce({op:'turnstep',action,base,nonce,args},(r,e)=>{
+      if(r?.status===409){
+        if(r.j?.newer)window.__v292Dfix697.qaSuperseded(base[0],base[1])
+        return done(false)
+      }
+      const j=r?.j
+      done(!e&&r?.status===200&&j?.ok===true&&j.action===action&&j.nonce===nonce&&JSON.stringify(j.base)===JSON.stringify(base)?j:null)
+    }))
+  }
+  async function turnStep(action,nonce,args){
+    const base=turnBase()
+    if(!base||!nonce)return false
+    const v=await stepReply(action,nonce,args,base)
+    return v&&(JSON.stringify(turnBase())===JSON.stringify(base)||null)
+  }
+  function editWrite(body,cb){
+    if(body.op!=='putcanonical')return true;
+    if(!editable(body.id)||editLease&&typeof G!=='undefined'&&G.qaLink?.preparing){cb(null,'EDIT_HOLD');return false;}
+    if(editLease){
+      body.editProof={epoch:editLease.epoch,holder:editLease.holder}
+      const tag=typeof G!=='undefined'&&G.qaLink?.selected
+      if(tag)body.turnProof=tag
+    }
+    return true;
+  }
+
+
+  function homeDocument(){
+    return /^\/home(?:\.html)?\/?$/.test(location.pathname)&&!!window.__v292DhomeRS1
+  }
+  async function restoreHistory(body, ticket, cb){
+    const hold=()=>cb(null,'EDIT_HOLD')
+    try{
+      const {id,expectedRev:rev,expectedHash:hash}=body
+      const take=window.__v292DhomeRS1.takeRestore(ticket,id,rev,hash)
+      if(!take?.current()||body.record.schema!==2||body.record.deleted!==false||
+         !await validSnapshot(id,{record:body.record,serverHash:body.restoreFrom.hash})||!take.current())return hold()
+      const {epoch,scope}=take,holder=crypto.randomUUID()
+      const read={op:'getstory',id,clientCanonicalSchemaMax:2,receiptOk:true,editOpen:{epoch,scope,holder,rev,hash}}
+      const a=await new Promise(done=>postSaveOnce(read,(r,e)=>done(!e&&r?.status===200&&r.j)))
+      if(!take.current()||!a?.ok||a.id!==id||a.rev!==rev||a.serverHash!==hash||a.editEpoch!==epoch+1||
+         a.authority!=='canonical'||a.recordSchema!==2||a.deleted!==false||a.migration!=='owned'||
+         a.readReceipt!==holder||!a.originSupported)return hold()
+      const store=window.__v292DfixSTORE1b
+      if(await store.restoreCheck(id))return hold()
+      const check=await store.restoreProof(id)
+      if(check?.why||check?.rev!==rev||check?.fp!==hash||!take.current())return hold()
+      body.editProof={epoch:epoch+1,holder}
+      return sendOnce(body,cb)
+    }catch{return hold()}
+  }
   function postSaveOnce(body, cb){
+    if (!editWrite(body,cb))return;
+    return sendOnce(body,cb)
+  }
+  function sendOnce(body,cb){
     if (!isLoggedIn()){ cb(null, 'NOT_LOGGED_IN'); return; }
     try { f733SidePortAttempt(body); } catch(e){}          /* ★fix733: 送信を試みた時点で invalidate */
     var ac = null, timer = null;
@@ -3676,6 +4575,13 @@
        ・値は caller の申告をそのまま流さず 2 に正規化する（capability 詐称の余地を作らない）。
          schema2 を送る client は定義上 v2-capable であり、それ以外の値に意味は無い。 */
     if (p.record.schema === 2) body.clientCanonicalSchemaMax = 2;
+    if(p.record.schema===2&&editMode==='legacy'&&fromDevice(id))return postSaveOnce(body,(r,e)=>{
+      const v=r?.j
+      if(!e&&r?.status===200&&v?.ok&&v.canonicalWrite&&v.id===id&&v.rev===xr+1&&v.serverHash&&fromDevice(id))
+        oldReplies.set(v,{id,rev:v.rev,hash:v.serverHash})
+      cb(r,e)
+    })
+    if(body.restoreFrom&&homeDocument())return restoreHistory(body,p.restoreTicket,cb)
     postSaveOnce(body, cb);
   }
 
@@ -3807,7 +4713,7 @@
   }
 
   window.__v292Dfix697 = {
-    __armed: true,
+    __armed: true, ensureSave:wrapSave,
     assetV2Read: assetV2ReadImpl,
     assetV2EnsureFirst: assetV2EnsureFirstImpl,
     assetV2Write: assetV2WriteImpl,
@@ -3874,7 +4780,50 @@
     /* ★fix719: 規約検証用 read-only（書込 0） */
     canonicalStoryCfg: canonicalStoryCfg,
     projection: projection,
-    canonicalString: canonicalString,
+    canonicalString, validSnapshot, legacyHold,
+    showLocalCopies,qaHeads:{openIndex,stampOK,foreground,opening:id=>editIntent(id,true),match:unfinished.match,review:reviewOther},
+    checkLocal:unfinished.inPlace,armTurn:unfinished.bind,markStage:unfinished.picked,endStage:unfinished.clear,
+    qaCommit:(why='adopted')=>editMode==='owned'&&editable(storyId())&&!inFlight&&lsf1Flush(why),
+    offerAuto:(scope,doc)=>relay.offer(scope,doc).catch(()=>{}),
+    observeAuto:relay.observe,consumeAuto:relay.consume,
+    qaUnsettled:task=>editMode==="owned"&&(task&&document.hidden||task==="summary"&&window.__v292Dfix307api?.running||task==="cast"&&window.__longmem?.running||!!inFlight||!!pushTimer||!editable(storyId())||sn1Marker(storyId())?.state!=="CLEAN"),
+    get cloudMemory(){return editMode==='owned'},
+    get checkChanges(){return editMode!=='legacy'},
+    holdForEdit:()=>editHeld||editMode==='owned'&&!editable(storyId()),
+    related(kind,main,reply){
+      if(editMode==='legacy')return
+      const b=turnBase(),who=window.__v292Diso2?.owner?.()
+      if(!b||!who?.doc||who.bad||who.doc!==who.now)return false
+      if(!main)return [...b,kind]
+      return JSON.stringify(main.base)===JSON.stringify(b)&&reply?.qaAttempt&&reply.qaOp===main.nonce?
+        [...b,kind,main.nonce,reply.qaAttempt]:false
+    },
+    matches(base,reply){
+      const claim=JSON.stringify(base)
+      if(!base)return false
+      if(JSON.stringify(reply?.moved)===claim)this.qaSuperseded(base[0],base[1])
+      return claim===JSON.stringify(reply?.qaOK)&&
+        JSON.stringify(base.slice(0,6))===JSON.stringify(this.related(base[5]))
+    },
+    turnBase,turnStep,acceptRaw:async(req,j,text)=>{
+      const hash=await new Promise(ok=>sha256hex(JSON.stringify(text),ok))
+      return !!hash&&j.qaReceipt===hash&&j.qaOp===req.nonce&&JSON.stringify(req.base)===JSON.stringify(turnBase())&&G.qaLink.accept(j)
+    },
+    qaSuperseded:(id,epoch)=>{
+      if(editMode!=='owned'||storyId()!==id||!editLease||editLease.epoch!==epoch)return false
+      editHeld=true;editLease=null;
+      if(typeof UI!=='undefined')UI.editNotice?.(true)
+      const wrap=document.getElementById('composer'),inp=document.getElementById('inp')
+      if(wrap&&!document.getElementById('qa-switch')){
+        const note=document.createElement('div')
+        note.id='qa-switch';note.setAttribute('role','status');note.style.cssText='padding:6px;color:#f3d19b;font-size:14px;line-height:1.5'
+        note.textContent='別の画面に操作が移りました。'+(inp?.value?'入力した文は、この画面を閉じる前にコピーできます。':'')
+        for(const b of document.querySelectorAll('#composer button, #story .edit-btn'))b.disabled=true
+        if(inp)inp.readOnly=true
+        wrap.prepend(note)
+      }
+      return true
+    },
     /* ■fix911 v2 */
     s2BaseRoster: function(id){ return baseRoster911(id || storyId()); },
     s2Proof: function(id, remoteRec, m, cb){ return s2Proof911(id, remoteRec, m, cb); },
@@ -3885,7 +4834,7 @@
     f913: function(){ return { off: f913Off(), lastWait: f913LastWait, stats: JSON.parse(JSON.stringify(f913)) }; },
     s2InProgress: function(id){ return f913StashInProgress(id || storyId()); },
     s2ApplyStash: function(src){ return f911ApplyStash(src || 'api'); },
-    f914: function(){ return { off: f914Off(), armed: f914Armed, stats: JSON.parse(JSON.stringify(f914)) }; },
+    f914: function(){ return { off: f914Off(), armed: !!f914Armed, stats: JSON.parse(JSON.stringify(f914)) }; },
     /* ★fix871 診断口（read-only・書込 0・通信 0）。harness と現場の切り分け用。 */
     originState: function(){ return { fix: 'v292Dfix871', off: f871Off(),
                                       workerSupported: f871WorkerOrigin, projecting: f871Supported(), learned: f871Learned }; },
@@ -4018,11 +4967,13 @@
            新 fetch 0 / 新 endpoint 0 / 新 auth 0 / 新 Worker op 0。
          ・callback は fix697 正式契約 **cb(result, errorCode)**。
          ・ROW_ABSENT(404) / schema1(200) / schema2(200) をすべてこの1本で読める。 */
-    getStoryV2Once: function(storyId, cb){
+    fromDevice,sameLocalReader,
+    getStoryV2Once: function(storyId, cb, reply){
       if (typeof cb !== 'function') return;
       if (typeof storyId !== 'string' || !storyId){ cb(null, 'BAD_STORY_ID'); return; }
       /* ★caller の申告を一切流さず whitelist から組み直す。 */
-      postSaveOnce({ op: 'getstory', id: storyId, clientCanonicalSchemaMax: 2 }, cb);
+      if(homeDocument())return postSaveOnce({op:'getstory',id:storyId,clientCanonicalSchemaMax:2},cb)
+      editGet(storyId,cb,reply);
     },
     /* ★★RESTORE1（CLOUDHIST1 の復元・Worker v46.58）: 物語の過去の版を読む **狭い read 口**（getStoryV2Once と同じ作法）。
        ・通すのは op 'listhistory'（版の一覧。本文なし）と 'gethistory'（1 版の正本）の 2 つだけ。caller が渡せるのは

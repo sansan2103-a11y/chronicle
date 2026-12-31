@@ -53,6 +53,79 @@
 // priority 目安: 100=core role / 80=cast/setting / 60=rules / 40=style / 20=fallback
 // =====================================================================
 
+{
+// 旧ログと復旧表示で描画だけ共有。人物の照合条件と読出元は混ぜない。
+const legacyDialogue = (function(){
+  'use strict';
+  function genUrl(name, desc, gender){
+    if (!name) return '';
+    var prompt = 'anime portrait of ';
+    prompt += (gender === '男性') ? 'a young man, ' : 'a young woman, ';
+    prompt += name + ', ';
+    if (desc){
+      var d = String(desc).replace(/^性別:\s*[男女][性]?[。、]?/, '').slice(0, 60);
+      prompt += d + ', ';
+    }
+    prompt += 'character portrait, head and shoulders, visible clothing, detailed face, dark fantasy, dim moody lighting, muted desaturated colors, dark shadowy background, pale skin, somber gothic horror atmosphere, high quality'; /* v292Dfix285: 顔アップ緩和+服が見える(リナ基準) */
+    var seed = 0;
+    for (var i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) & 0x7fffffff;
+    return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
+           '?width=384&height=384&seed=' + seed + '&nologo=true&model=flux';
+  }
+  function escHtml(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function append(stream, speaker, text, hero, av, attr){
+    var card = document.createElement('div');
+    card.className = 'v292-dlg-card' + (hero ? ' hero-card' : '');
+    if (attr) card.setAttribute(attr, 'true');
+    var image = av ? '<img src="' + escHtml(av) + '" alt="' + escHtml(speaker) + '" loading="lazy" onerror="this.parentNode.textContent=String.fromCharCode(63)">' : '?';
+    card.innerHTML = '<div class="dlg-av">' + image + '</div><div class="dlg-body"><div class="dlg-name">' + escHtml(speaker || '???') + '</div><div class="dlg-text">' + escHtml(text) + '</div></div>';
+    stream.appendChild(card);
+  }
+  function portrait(cast, name){
+    if (!name) return '';
+    function fallback(c){
+      try { return genUrl(c.name || '', c.desc || '', c.gender || ''); }
+      catch(e){ return ''; }
+    }
+    if (cast.hero && cast.hero.name === name) return cast.hero.avatar || fallback(cast.hero);
+    var npcs = cast.npcs;
+    if (Array.isArray(npcs)) for (var i = 0; i < npcs.length; i++){
+      var n = npcs[i];
+      if (n && n.name && (n.name === name || name.indexOf(n.name) !== -1)) return n.avatar || fallback(n);
+    }
+    return '';
+  }
+  function render(read, extract, skipRecorded){
+    var stream = document.getElementById('dialogue-stream');
+    if (!stream) return;
+    stream.innerHTML = '';
+    var st = read(), turns = st.turns || [], cast = st.cast || {}, hero = (cast.hero || {}).name;
+    // 描画終了後は保持しない。話者の変更・別作品・次ターンに持ち越さない。
+    var byName = new Map();
+    function show(name, text, isHero){
+      if (!byName.has(name)) byName.set(name, portrait(cast, name));
+      append(stream, name, text, isHero, byName.get(name));
+    }
+    for (var i = 0; i < turns.length; i++){
+      var t = turns[i];
+      if (!t || (skipRecorded && Array.isArray(t._convSays))) continue;
+      if (t.playerText && t.inputType === 'SAY') show(hero || '主人公', t.playerText, true);
+      var ds = extract(t.narrative, t);
+      for (var j = 0; j < ds.length; j++){
+        var d = ds[j], name = d.speaker;
+        show(name, d.text, d.isHero || (name && hero && (hero === name || name.indexOf(hero) !== -1)));
+      }
+    }
+    stream.scrollTop = stream.scrollHeight;
+  }
+  return { genUrl: genUrl, render: render, append: append };
+})();
 (function bootstrap(){
   'use strict';
 
@@ -2006,64 +2079,6 @@
       } catch(e){ return {}; }
     }
 
-    function isHero(name){
-      if (!name) return false;
-      var st = getState();
-      var h = ((st.cast || {}).hero || {}).name;
-      return !!(h && (h === name || name.indexOf(h) !== -1));
-    }
-
-    function avatarUrlLocal(name, desc, gender){
-      if (!name) return '';
-      var prompt = 'anime portrait of ';
-      prompt += (gender === '男性') ? 'a young man, ' : 'a young woman, ';
-      prompt += name + ', ';
-      if (desc){
-        var d = String(desc).replace(/^性別:\s*[男女][性]?[。、]?/, '').slice(0, 60);
-        prompt += d + ', ';
-      }
-      prompt += 'character portrait, head and shoulders, visible clothing, detailed face, dark fantasy, dim moody lighting, muted desaturated colors, dark shadowy background, pale skin, somber gothic horror atmosphere, high quality'; /* v292Dfix285: 顔アップ緩和+服が見える(リナ基準) */
-      var seed = 0;
-      for (var i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) & 0x7fffffff;
-      return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-             '?width=384&height=384&seed=' + seed + '&nologo=true&model=flux';
-    }
-
-    function getAvatar(name){
-      if (!name) return '';
-      var st = getState();
-      var cast = st.cast || {};
-      // v292-D fix7: avatarUrl は index.html の IIFE 内 local function で
-      //   window に露出してないので、ローカル実装 avatarUrlLocal を使う。
-      //   Pollinations URL は name+desc+gender から決定的なので、⟳ 未クリックでも
-      //   ⟳ 済みと同じ URL が出る後方互換。
-      function genUrl(c){
-        try { return avatarUrlLocal(c.name || '', c.desc || '', c.gender || ''); }
-        catch(e){ return ''; }
-      }
-      if (cast.hero && cast.hero.name === name){
-        return cast.hero.avatar || genUrl(cast.hero);
-      }
-      var npcs = cast.npcs || [];
-      if (Array.isArray(npcs)){
-        for (var i = 0; i < npcs.length; i++){
-          var n = npcs[i];
-          if (n && n.name && (n.name === name || name.indexOf(n.name) !== -1)){
-            return n.avatar || genUrl(n);
-          }
-        }
-      }
-      return '';
-    }
-
-    function escHtml(s){
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
     /* --- narrative から (speaker, dialogue) を抽出 --- */
     function extractDialogues(narrSrc, turn){
       if (!narrSrc) return [];
@@ -2185,49 +2200,8 @@
       return out;
     }
 
-    /* --- 1 ターン分の dialogue cards を stream に描画 --- */
-    function addCard(speaker, text, isHeroFlag){
-      var stream = document.getElementById('dialogue-stream');
-      if (!stream) return;
-      var av = getAvatar(speaker);
-      var avHtml = av
-        ? '<img src="' + escHtml(av) + '" alt="' + escHtml(speaker) + '" loading="lazy"'
-          + ' onerror="this.parentNode.textContent=String.fromCharCode(63)">'
-        : '?';
-      var card = document.createElement('div');
-      card.className = 'v292-dlg-card' + (isHeroFlag ? ' hero-card' : '');
-      card.innerHTML =
-        '<div class="dlg-av">' + avHtml + '</div>'
-        + '<div class="dlg-body">'
-        +   '<div class="dlg-name">' + escHtml(speaker || '???') + '</div>'
-        +   '<div class="dlg-text">' + escHtml(text) + '</div>'
-        + '</div>';
-      stream.appendChild(card);
-    }
-
-    /* --- 全 turns を回して dialogue-stream を再構築 --- */
     function renderStream(){
-      if (window.__v292ConvlogSolo) return;   // v292Dfix200: fix66 が唯一の書き手
-      var stream = document.getElementById('dialogue-stream');
-      if (!stream) return;
-      stream.innerHTML = '';
-      var st = getState();
-      var turns = st.turns || [];
-      for (var i = 0; i < turns.length; i++){
-        var t = turns[i];
-        if (!t) continue;
-        // SAY モードでプレイヤーの直接発言があれば主人公カードを先に
-        if (t.playerText && t.inputType === 'SAY'){
-          var __heroName1 = (st && st.cast && st.cast.hero && st.cast.hero.name) ? st.cast.hero.name : '主人公';
-          addCard(__heroName1, t.playerText, true);
-        }
-        var ds = extractDialogues(t.narrative, t);
-        for (var j = 0; j < ds.length; j++){
-          var d = ds[j];
-          addCard(d.speaker, d.text, d.isHero || isHero(d.speaker));
-        }
-      }
-      stream.scrollTop = stream.scrollHeight;
+      if (!window.__v292ConvlogSolo) legacyDialogue.render(getState, extractDialogues, false);
     }
 
     function register(){
@@ -2387,7 +2361,7 @@
        card.dataset.npcIdx が描画時の位置なので、その位置の **in-memory の NPC object** を使う（character_id があればそれを優先）。
        kill = localStorage v292DngsOff='1'（旧挙動）。 */
     function ngsOff(){ try { return localStorage.getItem('v292DngsOff') === '1'; } catch(e){ return false; } }
-    function ngsArr(){ try { if (typeof S !== 'undefined' && S && S.cast && Array.isArray(S.cast.npcs)) return S.cast.npcs; } catch(e){} return null; }
+    function ngsArr(){return UI.settingsNpcs()}
     function ngsObjForCard(card, fallbackIdx){
       var arr = ngsArr(); if (!arr || !card) return null;
       var cid = card.getAttribute && card.getAttribute('data-ngs-cid');
@@ -2411,7 +2385,7 @@
         var heroDesc = ov.querySelector('#cfgHDesc');
         var heroName = ov.querySelector('#cfgHName');
         if (heroName){
-          var heroRow = buildRow('主人公', 'hero', function(){ return ((getCast().cast || {}).hero || {}).gender || ''; });
+          var heroRow = buildRow('主人公', 'hero', ()=>UI.settingsPage?.gender??S.cast.hero?.gender??'');
           var anchor = heroDesc || heroName;
           if (anchor.parentNode) anchor.parentNode.insertBefore(heroRow, anchor.nextSibling);
         }
@@ -2446,6 +2420,14 @@
       row.querySelectorAll('input').forEach(function(r){
         if (r.value === cur) r.checked = true;
         r.addEventListener('change', function(){
+          const page=UI.settingsPage
+          if(window.__v292Dfix697?.checkChanges!==false){
+            if(!page?.rows)return
+            page.dirty=true
+            if(target==='hero')page.gender=r.value
+            else{const n=ngsObjForCard(r.closest('.npc-card'));if(n)n.gender=r.value}
+            return
+          }
           var s = getCast();
           s.cast = s.cast || {};
           if (target === 'hero'){
@@ -2502,77 +2484,6 @@
           setTimeout(injectOnce, 200);
           return r;
         };
-      }
-      if (typeof UI.saveSettings === 'function' && !UI.__v292GR_SS){
-        var origSS = UI.saveSettings.bind(UI);
-        UI.saveSettings = function(){
-          // v292-D fix8: form の性別ラジオから gender を読んで S.cast に入れる。
-          //   原本 saveSettings は cast.hero.name/desc と NPC name/desc/psych のみ書き込み、
-          //   gender を touch しないので、ラジオ checked が失われていた。
-          // v292Dfix201b: 性別が勝手に「未設定」へ戻るバグの根治。
-          //   旧実装は (1) ラジオを v108g_npc{idx} の記名で引くため、カード削除/fix149自動掃除で
-          //   indexがずれると null → '' 上書き＝未設定化 (2) origSSがnpcs配列を再構築するので
-          //   ラジオ不在時の保険も無かった。新設計＝非破壊: チェック済みラジオが実在する時だけ
-          //   その値を書く。無ければ保存前の名前→gender スナップショットから復元する。
-          //   ユーザーが「未設定」を選んだ場合はそのラジオ(value='')がchecked＝意図として尊重される。
-          var __gsnap = {};
-          try {
-            if (typeof S !== 'undefined' && S.cast){
-              (S.cast.npcs || []).forEach(function(n){ if (n && n.name && n.gender !== undefined) __gsnap[n.name] = n.gender; });
-              if (S.cast.hero && S.cast.hero.gender !== undefined) __gsnap['\u0000hero'] = S.cast.hero.gender;
-            }
-          } catch(e){}
-          try {
-            var hg = document.querySelector('input[name="v108g_hero"]:checked');
-            if (typeof S !== 'undefined' && S.cast && S.cast.hero && hg){
-              S.cast.hero.gender = hg.value;
-            }
-          } catch(e){}
-          /* fixNGS: origSS（名前の無い NPC を filter で落とす）の **前に**、カードごとに「どの NPC object か」と選ばれている値を対にしておく。 */
-          var __ngsPairs = null;
-          if (!ngsOff()){
-            try {
-              __ngsPairs = [];
-              document.querySelectorAll('#npcList .npc-card').forEach(function(card, idx){
-                var o = ngsObjForCard(card, idx); if (!o) return;
-                var gv = null; var rads = card.querySelectorAll('.v292-grow input[type="radio"]');
-                for (var q = 0; q < rads.length; q++){ if (rads[q].checked){ gv = rads[q].value; break; } }
-                __ngsPairs.push({ o: o, g: gv });
-              });
-            } catch(e){ __ngsPairs = null; }
-          }
-          var r = origSS.apply(this, arguments);
-          if (__ngsPairs){
-            try {
-              if (typeof S !== 'undefined' && S.cast && S.cast.hero && S.cast.hero.gender === undefined && __gsnap['\u0000hero'] !== undefined){
-                S.cast.hero.gender = __gsnap['\u0000hero'];
-              }
-              var arrNow = (typeof S !== 'undefined' && S.cast && Array.isArray(S.cast.npcs)) ? S.cast.npcs : [];
-              /* 落とされた（名前の無い）NPC の object は配列に居ないので書かない。radio が無い（null）なら object の値をそのまま残す。 */
-              __ngsPairs.forEach(function(pr){ if (pr.g !== null && arrNow.indexOf(pr.o) >= 0) pr.o.gender = pr.g; });
-              if (typeof S !== 'undefined' && typeof S.save === 'function') (typeof S.saveD==='function'?S.saveD('features.npcGenderForm'):S.save());
-            } catch(e){}
-            return r;
-          }
-          // origSS が S.cast.npcs を rebuild した後、NPC ごとの gender を入れる
-          try {
-            if (typeof S !== 'undefined' && S.cast && S.cast.hero && S.cast.hero.gender === undefined && __gsnap['\u0000hero'] !== undefined){
-              S.cast.hero.gender = __gsnap['\u0000hero'];
-            }
-            document.querySelectorAll('#npcList .npc-card').forEach(function(card, idx){
-              if (typeof S !== 'undefined' && S.cast && S.cast.npcs && S.cast.npcs[idx]){
-                var __gv = null;
-                var __rads = card.querySelectorAll('.v292-grow input[type="radio"]');
-                for (var __ri = 0; __ri < __rads.length; __ri++){ if (__rads[__ri].checked){ __gv = __rads[__ri].value; break; } }
-                if (__gv !== null){ S.cast.npcs[idx].gender = __gv; }
-                else if (__gsnap[S.cast.npcs[idx].name] !== undefined){ S.cast.npcs[idx].gender = __gsnap[S.cast.npcs[idx].name]; }
-              }
-            });
-            if (typeof S !== 'undefined' && typeof S.save === 'function') (typeof S.saveD==='function'?S.saveD('features.npcGenderForm'):S.save());
-          } catch(e){}
-          return r;
-        };
-        UI.__v292GR_SS = true;
       }
       if (typeof UI.randomFill === 'function' && !UI.__v292GR_RF){
         var origRF = UI.randomFill.bind(UI);
@@ -2873,11 +2784,12 @@
       // JSON っぽいキー（"narrative": 等）を除去
       s = s.replace(/"[A-Za-z_][A-Za-z0-9_]*"\s*:/g, ' ');
       // 文・行に分割して日本語の地の文だけ残す
-      var parts;
-      try { parts = s.split(/\n+|(?<=[。！？」])/); }
-      catch(_re){ parts = s.split(/\n+/); }   // 古い環境で lookbehind 不可なら行分割のみ
-      parts = parts.map(function(x){ return x.replace(/\s+/g, ' ').trim(); })
-        .filter(function(x){ return x && x.length >= 2 && /[぀-ゟ゠-ヿ一-龥]/.test(x); });
+      // fix61 restores a protected utterance one line at a time. Keep each complete quoted line intact.
+      const parts=s.split(/\n+/).flatMap(line=>
+        /\uE000[^\uE000-\uE002\n<>]{1,24}\uE001[^\uE000-\uE002\n<>]+\uE002|「[^「」\n]+」/u.test(line)
+          ?[line.trim()]
+          :line.split(/(?<=[。！？」])/).map(x=>x.replace(/\s+/g,' ').trim())
+      ).filter(x=>x.length>=2&&/[぀-ゟ゠-ヿ一-龥]/.test(x))
       var out = [];
       for (var i = 0; i < parts.length; i++){ if (parts[i] !== out[out.length - 1]) out.push(parts[i]); }
       return out.length ? out.slice(0, 40) : null;
@@ -3355,47 +3267,29 @@
   (function avatarAutofill(){
     var TAG = '[v292-D fix11]';
 
-    function genUrl(name, desc, gender){
-      if (!name) return '';
-      var prompt = 'anime portrait of ';
-      prompt += (gender === '男性') ? 'a young man, ' : 'a young woman, ';
-      prompt += name + ', ';
-      if (desc){
-        var d = String(desc).replace(/^性別:\s*[男女][性]?[。、]?/, '').slice(0, 60);
-        prompt += d + ', ';
-      }
-      prompt += 'character portrait, head and shoulders, visible clothing, detailed face, dark fantasy, dim moody lighting, muted desaturated colors, dark shadowy background, pale skin, somber gothic horror atmosphere, high quality'; /* v292Dfix285: 顔アップ緩和+服が見える(リナ基準) */
-      var seed = 0;
-      for (var i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) & 0x7fffffff;
-      return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-             '?width=384&height=384&seed=' + seed + '&nologo=true&model=flux';
-    }
+    var genUrl = legacyDialogue.genUrl;
 
-    function autofill(){
+    // 従来の画像だけ。Asset-v2と未判定の文書には触れない。
+    function fill(url,reason,force=false,stage=false){
       try {
-        if (typeof S === 'undefined' || !S || !S.cast) return 0;
-        /* ★av2d (GPT 913 Q2: SCHEMA2_PORTRAIT_AUTHORITY = ASSET_V2_ONLY / EFXF run1): never write a legacy avatar URL into an Asset-v2 (or undecidable) document */
-        try { var __av2m = window.__v292Dav2Map; if (__av2m && typeof __av2m.docSchema2 === 'function' && __av2m.docSchema2() !== false) return 0; } catch(__e){}
-        var n = 0;
-        function fillFor(c){
-          if (!c || !c.name) return;
-          if (!c.avatar){
-            var u = genUrl(c.name, c.desc || '', c.gender || '');
-            if (u){ c.avatar = u; n++; }
-          }
+        if(typeof S==='undefined' || !S?.cast || window.__v292Dav2Map?.docSchema2?.()!==false)return 0;
+        const changes=[];
+        for(const c of [S.cast.hero,...(S.cast.npcs||[])]){
+          if(!c?.name || (!force && c.avatar))continue;
+          const v=url(c.name,c.desc||'',c.gender||'');
+          if(v && v!==c.avatar)changes.push([c,v,Object.hasOwn(c,'avatar'),c.avatar]);
         }
-        if (S.cast.hero) fillFor(S.cast.hero);
-        if (Array.isArray(S.cast.npcs)) S.cast.npcs.forEach(fillFor);
-        if (n > 0){
-          try { if (S.save) (typeof S.saveC==='function'?S.saveC('features.avatarFill3258'):S.save()); } catch(e){}
-          try { if (typeof UI !== 'undefined' && UI && typeof UI.renderAll === 'function') UI.renderAll(); } catch(e){}
-        }
-        return n;
-      } catch(e){
-        console.warn(TAG, 'autofill err:', e && e.message);
-        return 0;
-      }
+        if(!changes.length)return 0;
+        for(const [c,v] of changes)c.avatar=v;
+        if(stage)return ()=>{for(const [c,v,had,old] of changes)if(c.avatar===v){
+          if(had)c.avatar=old;else delete c.avatar;
+        }};
+        try { if(S.save) S.saveC ? S.saveC(reason) : S.save(); } catch(_){}
+        try { if(typeof UI!=='undefined')UI?.renderAll?.(); } catch(_){}
+        return changes.length;
+      } catch(e){ console.warn(TAG,'autofill err:',e&&e.message);return 0; }
     }
+    function autofill(){return fill(genUrl,'features.avatarFill3258');}
 
     function register(){
       if (typeof UI !== 'object' || !UI || UI.__v292Fix11) return;
@@ -3429,7 +3323,7 @@
       window.__v292 = window.__v292 || {};
       window.__v292.avatarAutofill = {
         genUrl: genUrl,
-        autofill: autofill
+        autofill, fill, stage:()=>fill(genUrl,null,false,true)||null
       };
       UI.__v292Fix11 = true;
       console.log(TAG, 'avatar autofill registered');
@@ -4095,60 +3989,6 @@
     } catch(e){ return {}; }
   }
 
-  function escHtml(s){
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function isHero(name){
-    if (!name) return false;
-    var st = getState();
-    var h = ((st.cast || {}).hero || {}).name;
-    return !!(h && (h === name || name.indexOf(h) !== -1));
-  }
-
-  function avatarUrlLocal(name, desc, gender){
-    if (!name) return '';
-    var prompt = 'anime portrait of ';
-    prompt += (gender === '男性') ? 'a young man, ' : 'a young woman, ';
-    prompt += name + ', ';
-    if (desc){
-      var d = String(desc).replace(/^性別:\s*[男女][性]?[。、]?/, '').slice(0, 60);
-      prompt += d + ', ';
-    }
-    prompt += 'character portrait, head and shoulders, visible clothing, detailed face, dark fantasy, dim moody lighting, muted desaturated colors, dark shadowy background, pale skin, somber gothic horror atmosphere, high quality'; /* v292Dfix285: 顔アップ緩和+服が見える(リナ基準) */
-    var seed = 0;
-    for (var i = 0; i < name.length; i++) seed = (seed * 31 + name.charCodeAt(i)) & 0x7fffffff;
-    return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-           '?width=384&height=384&seed=' + seed + '&nologo=true&model=flux';
-  }
-
-  function getAvatar(name){
-    if (!name) return '';
-    var st = getState();
-    var cast = st.cast || {};
-    function genUrl(c){
-      try { return avatarUrlLocal(c.name || '', c.desc || '', c.gender || ''); }
-      catch(e){ return ''; }
-    }
-    if (cast.hero && cast.hero.name === name){
-      return cast.hero.avatar || genUrl(cast.hero);
-    }
-    var npcs = cast.npcs || [];
-    if (Array.isArray(npcs)){
-      for (var i = 0; i < npcs.length; i++){
-        var n = npcs[i];
-        if (n && n.name && (n.name === name || name.indexOf(n.name) !== -1)){
-          return n.avatar || genUrl(n);
-        }
-      }
-    }
-    return '';
-  }
-
   function castInfo(){
     var st = getState();
     var cast = st.cast || {};
@@ -4440,55 +4280,13 @@
     return out;
   }
 
-  function addCard(speaker, text, isHeroFlag){
-    var stream = document.getElementById('dialogue-stream');
-    if (!stream) return;
-    var av = getAvatar(speaker);
-    var avHtml = av
-      ? '<img src="' + escHtml(av) + '" alt="' + escHtml(speaker) + '" loading="lazy"'
-        + ' onerror="this.parentNode.textContent=String.fromCharCode(63)">'
-      : '?';
-    var card = document.createElement('div');
-    card.className = 'v292-dlg-card' + (isHeroFlag ? ' hero-card' : '');
-    card.innerHTML =
-      '<div class="dlg-av">' + avHtml + '</div>'
-      + '<div class="dlg-body">'
-      +   '<div class="dlg-name">' + escHtml(speaker || '???') + '</div>'
-      +   '<div class="dlg-text">' + escHtml(text) + '</div>'
-      + '</div>';
-    stream.appendChild(card);
-  }
-
   function renderStreamV15(){
-    // v292Dfix200: 単一権威モードでは base は描かない(wipeもしない)。fix66 が全責任を持つ。
     if (window.__v292ConvlogSolo){
-      try { var __ns66 = window.__v292Dfix66; if (__ns66 && typeof __ns66.repair === 'function') __ns66.repair(); } catch(__e200){}
+      try { var h = window.__v292Dfix66; if (h && typeof h.repair === 'function') h.repair(); } catch(_){}
       return;
     }
-    var stream = document.getElementById('dialogue-stream');
-    if (!stream) return;
-    stream.innerHTML = '';
-    var st = getState();
-    var turns = st.turns || [];
-    for (var i = 0; i < turns.length; i++){
-      var t = turns[i];
-      if (!t) continue;
-      // v292Dfix178: fix169対象ターン(t._convSaysが配列=会話ログはgenConvLog由来)は、
-      //   このbaseレンダラーで本文「」から抽出してカードを作らない。fix66が_convSaysから描く。
-      //   baseが本文「」を拾うと、解決不能な発話を???話者にしたり、fix66の正規カードと二重になる。
-      //   旧ターン(_convSays無し)は従来通りbaseが描く(互換)。生成スキップなのでカード削除は起きずfix128ループ無し。
-      if (Array.isArray(t._convSays)) continue;
-      if (t.playerText && t.inputType === 'SAY'){
-        var __heroName1 = (st && st.cast && st.cast.hero && st.cast.hero.name) ? st.cast.hero.name : '主人公';
-        addCard(__heroName1, t.playerText, true);
-      }
-      var ds = extractDialoguesEnhanced(t.narrative, t);
-      for (var j = 0; j < ds.length; j++){
-        var d = ds[j];
-        addCard(d.speaker, d.text, d.isHero || isHero(d.speaker));
-      }
-    }
-    stream.scrollTop = stream.scrollHeight;
+    // 旧版のみを再構築。_convSays がある回は従来通り fix66 に任せる。
+    legacyDialogue.render(getState, extractDialoguesEnhanced, true);
   }
 
   function removeOldHook(UI){
@@ -4950,30 +4748,7 @@
   }
 
   function autofillV22(opts){
-    opts = opts || {};
-    try {
-      if (typeof S === 'undefined' || !S || !S.cast) return 0;
-      /* ★av2d (GPT 913 Q2: SCHEMA2_PORTRAIT_AUTHORITY = ASSET_V2_ONLY / EFXF run1): never write a legacy avatar URL into an Asset-v2 (or undecidable) document */
-      try { var __av2m = window.__v292Dav2Map; if (__av2m && typeof __av2m.docSchema2 === 'function' && __av2m.docSchema2() !== false) return 0; } catch(__e){}
-      var n = 0;
-      function fillFor(c){
-        if (!c || !c.name) return;
-        if (opts.force || !c.avatar){
-          var u = genUrlV22(c.name, c.desc || '', c.gender || '');
-          if (u && u !== c.avatar){ c.avatar = u; n++; }
-        }
-      }
-      if (S.cast.hero) fillFor(S.cast.hero);
-      if (Array.isArray(S.cast.npcs)) S.cast.npcs.forEach(fillFor);
-      if (n > 0){
-        try { if (S.save) (typeof S.saveC==='function'?S.saveC('features.avatarFill4797'):S.save()); } catch(e){}
-        try { if (typeof UI !== 'undefined' && UI && typeof UI.renderAll === 'function') UI.renderAll(); } catch(e){}
-      }
-      return n;
-    } catch(e){
-      console.warn(TAG, 'autofill err:', e && e.message);
-      return 0;
-    }
+    return window.__v292.avatarAutofill.fill(genUrlV22,'features.avatarFill4797',!!opts?.force);
   }
 
   // window.__v292.avatarAutofill が登録されたら上書き
@@ -5879,31 +5654,23 @@
     return out;
   }
 
-  // narrative (string | array) を全部走査して { text: speaker } map を返す
-  function buildCorrectionMap(narrative, names, ambOut){   /* ★SAMELINE1: ambOut（任意）に、同じ台詞を別の人が言っている台詞を入れる */
-    var srcs = [];
-    if (typeof narrative === 'string') srcs.push(narrative);
-    else if (Array.isArray(narrative)) {
-      for (var i = 0; i < narrative.length; i++){
-        var n = narrative[i];
-        if (typeof n === 'string') srcs.push(n);
-        else if (n && typeof n === 'object' && typeof n.text === 'string') srcs.push(n.text);
+  function buildCorrectionMap(narrative,names,unique){
+    const rows=[].concat(narrative).map(row=>typeof row==='string'?row:row?.text||'')
+    const map=Object.create(null)
+    for(const row of rows)for(const {text,speaker} of extractToParticleAttributions(row,names)){
+      if(text&&speaker)map[text]=speaker
+    }
+    if(unique&&Object.keys(map).length){
+      const seen=new Set()
+      for(const row of rows)for(const q of row.matchAll(/[「『〝]([^」』〟]+)[」』〟]/g)){
+        const value=q[1].trim()
+        if(seen.has(value))delete map[value]
+        seen.add(value)
       }
     }
-    var map = {};
-    for (var k = 0; k < srcs.length; k++){
-      var matches = extractToParticleAttributions(srcs[k], names);
-      for (var j = 0; j < matches.length; j++){
-        if (matches[j].text && matches[j].speaker){
-          if (ambOut && Object.prototype.hasOwnProperty.call(map, matches[j].text) && map[matches[j].text] !== matches[j].speaker) ambOut[matches[j].text] = 1;
-          map[matches[j].text] = matches[j].speaker;
-        }
-      }
-    }
-    return map;
+    return map
   }
 
-  // DOM の dialogue cards を sweep して訂正
   function fixDomCards(){
     var stream = document.getElementById('dialogue-stream');
     if (!stream) return 0;
@@ -5913,25 +5680,19 @@
           : (typeof window !== 'undefined' && window.S) ? window.S : null;
     if (!st || !st.turns) return 0;
 
-    // 全 turn の narrative から global correction map を構築
-    var globalMap = {};
-    /* ★SAMELINE1（2026-12-13・kill localStorage v292DfixSAMELINE1Off='1' → 前の動き）: 同じ短い台詞（「そうだね」「……」「うん」）を
-       2 人が言うと、台詞の文字だけで引く表が後に書かれた人で上書きされ、もう 1 人のカードの名前を書き換えていた（fix66 がそれを「足りない」と見て 1 枚足す）。
-       カードのターン（data-t66 → data-ti）が分かればそのターンの本文の表で引き、同じ範囲で別の人も同じ台詞を言っていれば直さない。 */
-    var sl1 = false; try { sl1 = localStorage.getItem('v292DfixSAMELINE1Off') !== '1'; } catch(_sl){ sl1 = false; }
-    var perTurn = sl1 ? [] : null, ambTurn = sl1 ? [] : null, ambAll = sl1 ? {} : null;
-    for (var ti = 0; ti < st.turns.length; ti++){
-      var t = st.turns[ti];
-      if (!t || !t.narrative) continue;
-      var tAmb = sl1 ? {} : null;
-      var tm = buildCorrectionMap(t.narrative, ci.names, tAmb);
-      if (sl1){ perTurn[ti] = tm; ambTurn[ti] = tAmb; for (var ak in tAmb) ambAll[ak] = 1; }
-      for (var key in tm){
-        if (Object.prototype.hasOwnProperty.call(tm, key)){
-          if (sl1 && Object.prototype.hasOwnProperty.call(globalMap, key) && globalMap[key] !== tm[key]) ambAll[key] = 1;
-          globalMap[key] = tm[key];
-        }
+    // Only correct a card against its own turn and a unique source quote in that turn.
+    let sl1=false
+    try{sl1=localStorage.getItem('v292DfixSAMELINE1Off')!=='1'}catch{}
+    const maps=new Map()
+    function speakerAt(at,text){
+      const key=sl1?at:'all'
+      if(!maps.has(key)){
+        const out=Object.create(null)
+        for(const t of sl1?[st.turns[at]]:st.turns)if(t?.narrative)
+          Object.assign(out,buildCorrectionMap(t.narrative,ci.names,sl1))
+        maps.set(key,out)
       }
+      return maps.get(key)[text]
     }
 
     var corrections = 0;
@@ -5943,13 +5704,11 @@
       if (!textEl || !nameEl) continue;
       var text = (textEl.textContent || '').trim();
       var currentSpeaker = (nameEl.textContent || '').trim();
-      var correctSpeaker = globalMap[text];
-      if (sl1){   /* ★SAMELINE1 */
-        var cti = card.getAttribute('data-t66'); if (cti == null || cti === '') cti = card.getAttribute('data-ti');
-        cti = (cti != null && /^\d+$/.test(cti)) ? +cti : -1;
-        if (cti >= 0 && perTurn[cti] && Object.prototype.hasOwnProperty.call(perTurn[cti], text)) correctSpeaker = ambTurn[cti][text] ? null : perTurn[cti][text];
-        else if (ambAll[text]) correctSpeaker = null;
-      }
+      const at=card.getAttribute('data-t66')||card.getAttribute('data-ti')
+      if(sl1&&!/^\d+$/.test(at))continue
+      const ciAt=card.getAttribute('data-ci')
+      if(at!=null&&ciAt!=null&&st.turns[at]?._convSays?.[ciAt]?.say===text)continue
+      const correctSpeaker=speakerAt(+at,text)
       if (!correctSpeaker || currentSpeaker === correctSpeaker) continue;
       try { var _sfl1 = window.__v292DfixSFL1; if (_sfl1 && typeof _sfl1.protectsCard === 'function' && _sfl1.protectsCard(card, currentSpeaker, text)) continue; } catch(_sfl1e){}   /* ★SFL-01: 人手で直した話者のカードは表示層でも書き換えない（保存済みの有効な訂正が無いカードでは従来どおり（flag の ON/OFF/kill と無関係・止めるキーは無い・r4）） */
 
@@ -6207,11 +5966,8 @@
     try { var v = localStorage.getItem(k); return v != null ? JSON.parse(v) : def; }
     catch(_){ return def; }
   }
-  function lsSet(k, v){
-    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(_){ return false; }
-  }
-  function lsRemove(k){
-    try { localStorage.removeItem(k); } catch(_){}
+  function lsSet(k,v,check){
+    try {const value=JSON.stringify(v);localStorage.setItem(k,value);return !check||localStorage.getItem(k)===value} catch{return false}
   }
 
   // ---- Slot meta management ----
@@ -6307,10 +6063,10 @@
     if (!o || typeof o !== 'object' || Object.prototype.toString.call(o) === '[object Array]') return null;
     var oid = o.scenarioId, orv = o.scenarioRev;
     if (typeof oid === 'string' && oid.length >= 1 && oid.length <= 64 && /^[A-Za-z0-9_-]+$/.test(oid) &&
-        typeof orv === 'number' && isFinite(orv) && Math.floor(orv) === orv && orv >= 0 && orv <= 2147483647) return { scenarioId: oid, scenarioRev: orv };
+        typeof orv === 'number' && isFinite(orv) && Math.floor(orv) === orv && orv >= 0 && orv <= 2147483647) return { scenarioId: oid, scenarioRev: orv, ...(o.synced===1?{synced:1}:{}) };
     return null;
   }
-  function orgCacheSet(k, v){ orgCache[k] = v ? { scenarioId: v.scenarioId, scenarioRev: v.scenarioRev } : null; }
+  function orgCacheSet(k, v){ orgCache[k] = v ? orgValid(v) : null; }
   function orgCacheGet(k){ return Object.prototype.hasOwnProperty.call(orgCache, k) ? orgCache[k] : null; }
   /* cache を使ってよいのは「対象 slot が一時的に隠されている」と確証できるときだけ（#125-R B）:
      ・この document の authority key（__chr6WriteKey）が同じ key（= story ID 完全一致）
@@ -6443,10 +6199,11 @@
             else { var prevD = null, prevOk = false; try { prevD = JSON.parse(prevRaw); prevOk = true; } catch(eP){ prevOk = false; }
                    if (prevOk){ oKeep = orgValid(prevD && typeof prevD === 'object' ? prevD.origin : null); orgCacheSet(wk, oKeep); }
                    else { oKeep = null; orgStat.parseFail++; } }
-            if (oKeep){ payload.origin = { scenarioId: oKeep.scenarioId, scenarioRev: oKeep.scenarioRev }; orgStat.kept++; }
+            if (oKeep){ payload.origin = orgValid(oKeep); orgStat.kept++; }
           }
         } catch(eO){}
-        lsSet(wk, payload);
+        const checked=window.__v292Dfix697?.checkChanges===true
+        if(!lsSet(wk,payload,checked)&&checked)return {hold:true,reason:'LOCAL_WRITE'}
         touchSlot(wk.indexOf('chr6_slot_') === 0 ? wk.slice(10) : 'default');
       } catch(e){
         console.warn(TAG, 'save error:', e && e.message);
@@ -6489,6 +6246,8 @@
            RECOMPUTATION_TRIGGER = 次の S.save（ターン確定 TURN_COMMIT は必ず来る。
              加えて各 module 自身の timer / repair 再実行）。 */
     S.saveC = function(who){
+      // Class C は再計算可能。確認済み操作またはターン確定とまとめる。
+      if(window.__v292Dfix697?.checkChanges===true)return {deferred:true};
       var self = this === undefined ? S : this;
       var A = window.__v292DfixDAdm;
       if (!A || typeof A.persistC !== 'function') return S.save.call(self);
@@ -7534,18 +7293,18 @@
     if (busy || !undoStack.length || window.__chrUndoGuard.blocked()) return;
     var item=undoStack[undoStack.length-1], prior=base, result;
     busy=true;
-    try { result=await G._dadmRun('REDO',function(){ return applyRedo(item,prior); }); }
+    try { result=await G.historyStep('REDO',function(){ return applyRedo(item,prior); }); }
     catch(_){} finally { busy=false; updateRedoButton(); }
     if (window.__chrUndoGuard.blocked()) return;
     if (!result?.ran || result.result!==true) {
-      showToast('保存先や記録の一致を確認できません。変更を守るため、取消を戻しませんでした。',true);
+      UI.setStatus('保存先や記録の一致を確認できません。取消を戻していません。',true);
       return;
     }
-    UI.renderAll(); UI.renderBranches(S.scene.branches); UI.setStatus('戻しました');
-    showToast('↪ 1 ターン戻した');
+    UI.renderAll(); UI.renderBranches(S.scene.branches); UI.pendingEdit('戻しました');
   }
   function actRedo(event){
     if (paired) { if (!(event && event.detail>1)) return redoPair(); return; }
+    if (window.__v292Dfix697?.checkChanges) {showToast('人物記録と一緒に戻せないため、この画面では復元できません。',true);return;}
     if (window.__chrUndoGuard?.blocked()) return;
     if (!undoStack.length){ showToast('戻すターンがありません', true); return; }
     if (typeof S === 'undefined' || !S || !Array.isArray(S.turns)){ showToast('S 未初期化', true); return; }
@@ -7598,7 +7357,8 @@
     var btn = document.getElementById('v33-redo-btn');
     if (!btn) return;
     var hasStack = undoStack.length > 0;
-    btn.disabled = !hasStack;
+    var gate=window.__v292Dfix697;
+    btn.disabled = !hasStack || !!gate?.holdForEdit?.() || (gate?.checkChanges && (!paired || gate.qaUnsettled()));
     btn.style.opacity = hasStack ? '1' : '.5';
     btn.title = hasStack ? 'やり直した内容を戻す (' + undoStack.length + ' ターン分 保持)' : '戻すターンがありません';
   }
@@ -7631,7 +7391,7 @@
       if (typeof G !== 'undefined' && G && typeof G.undo === 'function' && !G.__v292Dfix33Wrapped){ if (wrapUndo()) console.log(TAG, 'G.undo re-wrapped'); }
     }
   }, 5000);
-  window.__v292Dfix33 = { redo: actRedo, restoringTurn: restoringTurn, capture: paired ? captureUndo : null,
+  window.__v292Dfix33 = { redo: actRedo, refresh:updateRedoButton, restoringTurn: restoringTurn, capture: paired ? captureUndo : null,
     getStack: function(){ return paired ? undoStack.map(function(x){return JSON.parse(x.text);}) : undoStack.slice(); }, clear: clearStack, getStackSize: function(){ return undoStack.length; } };
   init();
 })();
@@ -8102,6 +7862,13 @@
  *   - S.cast schema 不侵入 (localStorage 外部保存)
  *   - fix30 active slot 連動
  */
+const castNames = function(){
+    try { var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !st.cast) return [];
+      var out = []; if (st.cast.hero && st.cast.hero.name) out.push(String(st.cast.hero.name).trim());
+      if (Array.isArray(st.cast.npcs)){ st.cast.npcs.forEach(function(n){ if (n && n.name) out.push(String(n.name).trim()); }); }
+      return out.filter(function(n){ return !!n; });
+    } catch(_){ return []; }
+  };
 (function v292Dfix36(){
   if (window.__v292Dfix36Active) return;
   var TAG = '[v292Dfix36]';
@@ -8118,13 +7885,6 @@
       r[k] = { trust: clamp(parseInt(data.trust, 10) || 0, 0, 10), intimacy: clamp(parseInt(data.intimacy, 10) || 0, 0, 10), label: (data.label || '').slice(0, 40), notes: (data.notes || '').slice(0, 200) };
     } else { delete r[k]; }
     saveRelations(r);
-  }
-  function castNames(){
-    try { var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !st.cast) return [];
-      var out = []; if (st.cast.hero && st.cast.hero.name) out.push(String(st.cast.hero.name).trim());
-      if (Array.isArray(st.cast.npcs)){ st.cast.npcs.forEach(function(n){ if (n && n.name) out.push(String(n.name).trim()); }); }
-      return out.filter(function(n){ return !!n; });
-    } catch(_){ return []; }
   }
   function buildRelationsContext(){
     var rels = loadRelations(); var names = castNames(); if (!names.length) return '';
@@ -8356,7 +8116,6 @@
     style.textContent = ['.v37-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9998;display:flex;align-items:center;justify-content:center;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI",sans-serif}','.v37-modal{background:var(--s1,#111119);color:var(--tx,#e0dcf0);border:1px solid var(--border,rgba(139,118,240,.3));border-radius:8px;width:660px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.6)}','.v37-head{padding:14px 18px;border-bottom:1px solid var(--border,rgba(139,118,240,.2));display:flex;align-items:center;gap:10px}','.v37-head h2{margin:0;font-size:15px;color:var(--acc,#8b76f0);font-weight:600;flex:1}','.v37-close{background:none;border:none;color:var(--dim,#888);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:4px}','.v37-close:hover{background:var(--s2,#17172a);color:var(--tx)}','.v37-body{flex:1;overflow:auto;padding:14px 18px}','.v37-intro{font-size:11px;color:var(--dim,#888);line-height:1.6;margin-bottom:14px;padding:8px 10px;background:var(--bg,#09090f);border-radius:4px;border-left:3px solid var(--acc,#8b76f0)}','.v37-section-title{font-size:11px;color:var(--dim,#888);text-transform:uppercase;letter-spacing:.5px;font-weight:600;margin:14px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border,rgba(139,118,240,.15))}','.v37-scene{border:1px solid var(--border,rgba(139,118,240,.15));border-radius:6px;padding:10px 12px;margin-bottom:8px;background:var(--bg,#09090f)}','.v37-scene.current{border-color:var(--acc,#8b76f0);background:var(--s2,#17172a)}','.v37-scene-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}','.v37-scene-num{font-weight:600;color:var(--acc,#8b76f0);font-size:13px}','.v37-scene-range{font-size:11px;color:var(--dim,#888)}','.v37-scene-badge{margin-left:auto;font-size:10px;background:var(--acc,#8b76f0);color:#fff;padding:1px 6px;border-radius:3px;font-weight:600}','.v37-scene-summary{margin-top:6px}','.v37-scene-summary textarea{width:100%;background:var(--bg,#09090f);color:var(--tx,#e0dcf0);border:1px solid var(--border,rgba(139,118,240,.2));border-radius:4px;padding:6px 8px;font-size:12px;font-family:inherit;line-height:1.4;resize:vertical;min-height:34px;box-sizing:border-box}','.v37-scene-summary textarea:focus{outline:none;border-color:var(--acc,#8b76f0)}','.v37-scene-summary textarea.custom{border-color:var(--acc,#8b76f0)}','.v37-breaks{margin-top:10px}','.v37-turn-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:4px;font-size:12px;border-bottom:1px solid var(--border,rgba(139,118,240,.1))}','.v37-turn-row:hover{background:var(--s2,#17172a)}','.v37-turn-num{font-weight:600;color:var(--dim,#888);min-width:50px}','.v37-turn-preview{flex:1;color:var(--tx,#e0dcf0);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}','.v37-toggle-btn{background:var(--s2,#17172a);color:var(--dim,#888);border:1px solid var(--border,rgba(139,118,240,.2));border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;font-family:inherit;white-space:nowrap}','.v37-toggle-btn.on{background:var(--acc,#8b76f0);color:#fff;border-color:var(--acc,#8b76f0)}','.v37-toggle-btn:hover{border-color:var(--acc,#8b76f0)}'].join('\n');
     document.head.appendChild(style);
   }
-  function escAttr(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function escHtml(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function renderManager(){
     closeManager(); ensureStyles();
@@ -8493,13 +8252,6 @@
   function setCharStat(name, key, value){ var all = loadStates(); all[name] = all[name] || defaultState(); all[name][key] = Math.max(0, Math.min(10, parseInt(value, 10) || 0)); saveStates(all); }
   function setCharNotes(name, notes){ var all = loadStates(); all[name] = all[name] || defaultState(); all[name].notes = (notes || '').slice(0, 60); saveStates(all); }
   function resetChar(name){ var all = loadStates(); delete all[name]; saveStates(all); }
-  function castNames(){
-    try { var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !st.cast) return [];
-      var out = []; if (st.cast.hero && st.cast.hero.name) out.push(String(st.cast.hero.name).trim());
-      if (Array.isArray(st.cast.npcs)){ st.cast.npcs.forEach(function(n){ if (n && n.name) out.push(String(n.name).trim()); }); }
-      return out.filter(function(n){ return !!n; });
-    } catch(_){ return []; }
-  }
   function describeState(state){
     if (!state) return '';
     var parts = [];
@@ -8665,13 +8417,6 @@
     all[name] = all[name].filter(function(t){ return t !== tag; });
     if (!all[name].length) delete all[name];
     saveFlags(all);
-  }
-  function castNames(){
-    try { var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !st.cast) return [];
-      var out = []; if (st.cast.hero && st.cast.hero.name) out.push(String(st.cast.hero.name).trim());
-      if (Array.isArray(st.cast.npcs)){ st.cast.npcs.forEach(function(n){ if (n && n.name) out.push(String(n.name).trim()); }); }
-      return out.filter(function(n){ return !!n; });
-    } catch(_){ return []; }
   }
   function buildFlagsContext(){
     var names = castNames(); if (!names.length) return '';
@@ -8868,7 +8613,6 @@
     style.textContent = ['.v40-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9998;display:flex;align-items:center;justify-content:center;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI",sans-serif}','.v40-modal{background:var(--s1,#111119);color:var(--tx,#e0dcf0);border:1px solid var(--border,rgba(139,118,240,.3));border-radius:8px;width:480px;max-width:96vw;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.6)}','.v40-head{padding:14px 18px;border-bottom:1px solid var(--border,rgba(139,118,240,.2));display:flex;align-items:center;gap:10px}','.v40-head h2{margin:0;font-size:15px;color:var(--acc,#8b76f0);font-weight:600;flex:1}','.v40-close{background:none;border:none;color:var(--dim,#888);font-size:18px;cursor:pointer;padding:4px 8px;border-radius:4px}','.v40-close:hover{background:var(--s2,#17172a);color:var(--tx)}','.v40-body{padding:18px}','.v40-intro{font-size:11px;color:var(--dim,#888);line-height:1.6;margin-bottom:14px;padding:8px 10px;background:var(--bg,#09090f);border-radius:4px;border-left:3px solid var(--acc,#8b76f0)}','.v40-diff-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}','.v40-diff-btn{background:var(--bg,#09090f);border:2px solid;border-radius:6px;padding:14px 10px;text-align:center;cursor:pointer;transition:all .15s;font-family:inherit}','.v40-diff-btn:hover{filter:brightness(1.2);transform:translateY(-1px)}','.v40-diff-label{font-size:18px;font-weight:600;margin-bottom:4px}','.v40-diff-pct{font-size:11px;color:var(--dim,#888);margin-bottom:2px}','.v40-diff-desc{font-size:10px;color:var(--dim,#888);font-style:italic}','.v40-result{padding:18px 14px;border-radius:6px;text-align:center;margin-bottom:14px;background:var(--bg,#09090f);border:2px solid var(--border,rgba(139,118,240,.3))}','.v40-result.success{border-color:#6aaf78;background:rgba(106,175,120,.08)}','.v40-result.fail{border-color:#e06060;background:rgba(224,96,96,.08)}','.v40-result-status{font-size:22px;font-weight:600;margin-bottom:6px}','.v40-result-status.success{color:#6aaf78}','.v40-result-status.fail{color:#e06060}','.v40-result-detail{font-size:12px;color:var(--dim,#888);line-height:1.5}','.v40-result-roll{font-size:32px;font-weight:600;color:var(--acc,#8b76f0);margin:4px 0}','.v40-hint{font-size:11px;color:var(--dim,#888);line-height:1.5;padding:10px;background:var(--bg,#09090f);border-radius:4px;border-left:3px solid var(--acc,#8b76f0)}','.v40-actions{display:flex;gap:8px;margin-top:12px}','.v40-actions button{flex:1;background:var(--s2,#17172a);color:var(--tx);border:1px solid var(--border,rgba(139,118,240,.2));border-radius:4px;padding:8px;font-size:12px;cursor:pointer;font-family:inherit}','.v40-actions button:hover{background:var(--acc,#8b76f0);color:#fff;border-color:var(--acc)}'].join('\n');
     document.head.appendChild(style);
   }
-  function escAttr(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function escHtml(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function renderDicePanel(result){
     closeDicePanel(); ensureStyles();
@@ -8999,7 +8743,6 @@
       npcs: [{ id: 'a', name: '宗右衛門', desc: '40代の浪人、剣の腕は確か。気だるげだが誠実。', personality: '皮肉屋だが芯は熱い', coreDesire: '失った家名を取り戻す', coreFear: '無意味に生き続ける', wound: '主家を失った過去' },
         { id: 'b', name: 'お春', desc: '近所の若い娘、明るく好奇心旺盛、紫苑を慕う。', personality: '元気で素直', coreDesire: '広い世界を見たい', coreFear: '長屋の閉じた日常', wound: '病弱で外出制限された幼少期' }] } });
 
-  function getActiveSlotId(){ try { if (window.__v292Dfix30 && typeof window.__v292Dfix30.getActive === 'function') return window.__v292Dfix30.getActive(); } catch(_){} return 'default'; }
   function applyTemplate(tpl, options){
     /* ============================================================
      * ★★ v292DfixP0 (L0) : シナリオテンプレ適用の緊急封鎖 (hard stop)
@@ -9327,6 +9070,79 @@
 /* v292Dfix44: JSON parse 失敗時の dialogue 救出
  * Hermes JSON が壊れた時に raw text から {type:"dialogue",speaker,text} を regex 抽出して会話ログに追加
  */
+// 形式ごとの抽出、実行時刻と公開APIは維持。復元に必要な照合は1回の処理内で共有。
+const legacyRescue = (function(){
+  function getNarrText(narrative){
+    if (typeof narrative === 'string') return narrative;
+    if (Array.isArray(narrative)){
+      var s = '';
+      for (var i = 0; i < narrative.length; i++){
+        var n = narrative[i];
+        if (typeof n === 'string') s += n + '\n';
+        else if (n && typeof n === 'object' && typeof n.text === 'string') s += n.text + '\n';
+      }
+      return s;
+    }
+    return '';
+  }
+  function collect(read, attr, tag, suffix){
+    var stream = document.getElementById('dialogue-stream');
+    if (!stream) return 0;
+    var st = typeof S !== 'undefined' && S;
+    if (!st || !Array.isArray(st.turns) || !st.turns.length) return 0;
+    var seen, avatars, hero, added = 0;
+    function member(p){
+      if (p && p.name && p.avatar && !avatars.has(p.name)) avatars.set(p.name, p.avatar);
+    }
+    function write(f){
+      if (!seen) seen = new Set(Array.from(stream.querySelectorAll('.v292-dlg-card .dlg-text'), function(el){ return el.textContent.trim(); }));
+      if (seen.has(f.text)) return;
+      if (!avatars){
+        var cast = st.cast || {};
+        avatars = new Map();
+        hero = cast.hero;
+        member(hero);
+        if (Array.isArray(cast.npcs)) cast.npcs.forEach(member);
+      }
+      legacyDialogue.append(stream, f.speaker, f.text, hero && hero.name === f.speaker, avatars.get(f.speaker), attr);
+      seen.add(f.text);
+      added++;
+    }
+    st.turns.forEach(function(t){
+      var txt = t && getNarrText(t.narrative);
+      if (txt) read(txt).forEach(write);
+    });
+    if (added) console.log(tag, 'rescued ' + added + ' missing dialogue(s)' + suffix);
+    return added;
+  }
+  function install(key, run, hook, tag){
+    var flag = key + 'Active';
+    function attach(){
+      var ui;
+      try { ui = (0, eval)('typeof UI !== "undefined" ? UI : null'); } catch(_){}
+      if (!ui || !Array.isArray(ui._renderHooks)) return false;
+      if (!ui._renderHooks[key]){
+        ui._renderHooks.push(hook);
+        ui._renderHooks[key] = true;
+        if (window[flag]) console.log(tag, 'hook reinstalled');
+      }
+      return true;
+    }
+    function ready(message){
+      try { run(); } catch(_){}
+      window[flag] = true;
+      console.log(tag, message);
+    }
+    setInterval(function(){ if (window[flag]) attach(); }, 5000);
+    if (attach()) return ready('installed');
+    var tries = 0, interval = setInterval(function(){
+      tries++;
+      if (attach()){ clearInterval(interval); ready('installed (deferred ' + tries + ')'); }
+      else if (tries > 80){ clearInterval(interval); console.warn(tag, 'gave up'); }
+    }, 200);
+  }
+  return { collect: collect, install: install };
+})();
 (function v292Dfix44(){
   if (window.__v292Dfix44Active) return;
   var TAG = '[v292Dfix44]';
@@ -9342,91 +9158,13 @@
     }
     return out;
   }
-  function getNarrText(narrative){
-    if (typeof narrative === 'string') return narrative;
-    if (Array.isArray(narrative)){
-      var s = '';
-      for (var i = 0; i < narrative.length; i++){
-        var n = narrative[i];
-        if (typeof n === 'string') s += n + '\n';
-        else if (n && typeof n === 'object' && typeof n.text === 'string') s += n.text + '\n';
-      }
-      return s;
-    }
-    return '';
-  }
-  function castInfo(){
-    var st = (typeof S !== 'undefined' && S) ? S : null;
-    if (!st || !st.cast) return { hero: null, members: [] };
-    var members = [];
-    if (st.cast.hero && st.cast.hero.name) members.push(st.cast.hero);
-    if (Array.isArray(st.cast.npcs)) st.cast.npcs.forEach(function(n){ if (n && n.name) members.push(n); });
-    return { hero: st.cast.hero || null, members: members };
-  }
-  function escHtml(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function addCard(speaker, text, stream){
-    var ci = castInfo();
-    var isHero = !!(ci.hero && ci.hero.name === speaker);
-    var avatarUrl = '';
-    for (var i = 0; i < ci.members.length; i++){
-      if (ci.members[i].name === speaker && ci.members[i].avatar){ avatarUrl = ci.members[i].avatar; break; }
-    }
-    var card = document.createElement('div');
-    card.className = 'v292-dlg-card' + (isHero ? ' hero-card' : '');
-    card.setAttribute('data-v44-rescued', 'true');
-    var avHtml = avatarUrl ? '<img src="' + escHtml(avatarUrl) + '" alt="' + escHtml(speaker) + '" loading="lazy" onerror="this.parentNode.textContent=String.fromCharCode(63)">' : '?';
-    card.innerHTML = '<div class="dlg-av">' + avHtml + '</div><div class="dlg-body"><div class="dlg-name">' + escHtml(speaker || '???') + '</div><div class="dlg-text">' + escHtml(text) + '</div></div>';
-    stream.appendChild(card);
-  }
   function rescueMissingDialogues(){
-    var stream = document.getElementById('dialogue-stream');
-    if (!stream) return 0;
-    var st = (typeof S !== 'undefined' && S) ? S : null;
-    if (!st || !Array.isArray(st.turns) || !st.turns.length) return 0;
-    var allFragments = [];
-    st.turns.forEach(function(t){
-      if (!t || !t.narrative) return;
-      var txt = getNarrText(t.narrative);
-      var frags = extractJsonDialogues(txt);
-      frags.forEach(function(f){ allFragments.push(f); });
-    });
-    if (!allFragments.length) return 0;
-    var existingTexts = Array.from(stream.querySelectorAll('.v292-dlg-card .dlg-text')).map(function(el){ return el.textContent.trim(); });
-    var added = 0;
-    allFragments.forEach(function(f){
-      if (existingTexts.indexOf(f.text) >= 0) return;
-      addCard(f.speaker, f.text, stream);
-      existingTexts.push(f.text);
-      added++;
-    });
-    if (added > 0) console.log(TAG, 'rescued ' + added + ' missing dialogue(s)');
-    return added;
+    return legacyRescue.collect(extractJsonDialogues, 'data-v44-rescued', TAG, '');
   }
-  function getUIRef(){ try { return (0, eval)('typeof UI !== "undefined" ? UI : null'); } catch(_){ return null; } }
-  function installHook(){
-    var UI = getUIRef(); if (!UI || !Array.isArray(UI._renderHooks)) return false;
-    if (UI._renderHooks.__v292Dfix44) return true;
-    UI._renderHooks.push(function dialogueLayoutHookV44(){ try { setTimeout(rescueMissingDialogues, 60); } catch(_){} });
-    UI._renderHooks.__v292Dfix44 = true;
-    return true;
-  }
-  function init(){
-    if (installHook()){ try { rescueMissingDialogues(); } catch(_){} window.__v292Dfix44Active = true; console.log(TAG, 'installed'); return; }
-    var tries = 0;
-    var iv = setInterval(function(){
-      tries++;
-      if (installHook()){ clearInterval(iv); try { rescueMissingDialogues(); } catch(_){} window.__v292Dfix44Active = true; console.log(TAG, 'installed (deferred ' + tries + ')'); }
-      else if (tries > 80){ clearInterval(iv); console.warn(TAG, 'gave up'); }
-    }, 200);
-  }
-  setInterval(function(){
-    if (window.__v292Dfix44Active){
-      var UI = getUIRef();
-      if (UI && Array.isArray(UI._renderHooks) && !UI._renderHooks.__v292Dfix44){ installHook(); console.log(TAG, 'hook reinstalled'); }
-    }
-  }, 5000);
   window.__v292Dfix44 = { rescueMissingDialogues: rescueMissingDialogues, extractJsonDialogues: extractJsonDialogues };
-  init();
+  legacyRescue.install('__v292Dfix44', rescueMissingDialogues, function dialogueLayoutHookV44(){
+    try { setTimeout(rescueMissingDialogues, 60); } catch(_){}
+  }, TAG);
 })();
 
 /* v292Dfix45: 物語推進力 prompt 強化
@@ -9498,13 +9236,6 @@
 (function v292Dfix47(){
   if (window.__v292Dfix47Active) return;
   var TAG = '[v292Dfix47]';
-  function castNames(){
-    try { var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !st.cast) return [];
-      var out = []; if (st.cast.hero && st.cast.hero.name) out.push(String(st.cast.hero.name).trim());
-      if (Array.isArray(st.cast.npcs)) st.cast.npcs.forEach(function(n){ if (n && n.name) out.push(String(n.name).trim()); });
-      return out.filter(function(n){ return !!n; });
-    } catch(_){ return []; }
-  }
   function roster(){
     var names = castNames(); if (!names.length) return null;
     var set = {}; names.forEach(function(n){ set[n] = true; });
@@ -9526,93 +9257,19 @@
   }
   function extractBrokenDialogues(text){ return extract(text, undefined, true); }
   function extractRobustDialogues(text){ return extract(text, undefined, false); }
-  function getNarrText(narrative){
-    if (typeof narrative === 'string') return narrative;
-    if (Array.isArray(narrative)){
-      var s = '';
-      for (var i = 0; i < narrative.length; i++){
-        var n = narrative[i];
-        if (typeof n === 'string') s += n + '\n';
-        else if (n && typeof n === 'object' && typeof n.text === 'string') s += n.text + '\n';
-      }
-      return s;
-    }
-    return '';
-  }
-  function castInfo(){
-    var st = (typeof S !== 'undefined' && S) ? S : null;
-    if (!st || !st.cast) return { hero: null, members: [] };
-    var members = [];
-    if (st.cast.hero && st.cast.hero.name) members.push(st.cast.hero);
-    if (Array.isArray(st.cast.npcs)) st.cast.npcs.forEach(function(n){ if (n && n.name) members.push(n); });
-    return { hero: st.cast.hero || null, members: members };
-  }
-  function escHtml(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function addCard(speaker, text, stream){
-    var ci = castInfo();
-    var isHero = !!(ci.hero && ci.hero.name === speaker);
-    var avatarUrl = '';
-    for (var i = 0; i < ci.members.length; i++){
-      if (ci.members[i].name === speaker && ci.members[i].avatar){ avatarUrl = ci.members[i].avatar; break; }
-    }
-    var card = document.createElement('div');
-    card.className = 'v292-dlg-card' + (isHero ? ' hero-card' : '');
-    card.setAttribute('data-v47-rescued', 'true');
-    var avHtml = avatarUrl ? '<img src="' + escHtml(avatarUrl) + '" alt="' + escHtml(speaker) + '" loading="lazy" onerror="this.parentNode.textContent=String.fromCharCode(63)">' : '?';
-    card.innerHTML = '<div class="dlg-av">' + avHtml + '</div><div class="dlg-body"><div class="dlg-name">' + escHtml(speaker) + '</div><div class="dlg-text">' + escHtml(text) + '</div></div>';
-    stream.appendChild(card);
-  }
   function rescueBrokenJsonDialogues(){
-    var stream = document.getElementById('dialogue-stream'); if (!stream) return 0;
-    var st = (typeof S !== 'undefined' && S) ? S : null; if (!st || !Array.isArray(st.turns) || !st.turns.length) return 0;
-    var allFragments = [], set;
-    st.turns.forEach(function(t){
-      if (!t || !t.narrative) return;
-      var txt = getNarrText(t.narrative);
-      if (!txt) return;
+    var set;
+    return legacyRescue.collect(function(txt){
       if (set === undefined) set = roster();
-      var f1 = extract(txt, set, true);
-      var f2 = extract(txt, set, false);
-      f1.concat(f2).forEach(function(f){ allFragments.push(f); });
-    });
-    if (!allFragments.length) return 0;
-    var existingTexts = Array.from(stream.querySelectorAll('.v292-dlg-card .dlg-text')).map(function(el){ return el.textContent.trim(); });
-    var added = 0;
-    allFragments.forEach(function(f){
-      if (existingTexts.indexOf(f.text) >= 0) return;
-      addCard(f.speaker, f.text, stream);
-      existingTexts.push(f.text);
-      added++;
-    });
-    if (added > 0) console.log(TAG, 'rescued ' + added + ' missing dialogue(s) from broken JSON');
-    return added;
+      return extract(txt, set, true).concat(extract(txt, set, false));
+    }, 'data-v47-rescued', TAG, ' from broken JSON');
   }
-  function getUIRef(){ try { return (0, eval)('typeof UI !== "undefined" ? UI : null'); } catch(_){ return null; } }
-  function installHook(){
-    var UI = getUIRef(); if (!UI || !Array.isArray(UI._renderHooks)) return false;
-    if (UI._renderHooks.__v292Dfix47) return true;
-    UI._renderHooks.push(function dialogueLayoutHookV47(){ try { setTimeout(rescueBrokenJsonDialogues, 80); } catch(_){} });
-    UI._renderHooks.__v292Dfix47 = true;
-    return true;
-  }
-  function init(){
-    if (installHook()){ try { rescueBrokenJsonDialogues(); } catch(_){} window.__v292Dfix47Active = true; console.log(TAG, 'installed'); return; }
-    var tries = 0;
-    var iv = setInterval(function(){
-      tries++;
-      if (installHook()){ clearInterval(iv); try { rescueBrokenJsonDialogues(); } catch(_){} window.__v292Dfix47Active = true; console.log(TAG, 'installed (deferred ' + tries + ')'); }
-      else if (tries > 80){ clearInterval(iv); console.warn(TAG, 'gave up'); }
-    }, 200);
-  }
-  setInterval(function(){
-    if (window.__v292Dfix47Active){
-      var UI = getUIRef();
-      if (UI && Array.isArray(UI._renderHooks) && !UI._renderHooks.__v292Dfix47){ installHook(); console.log(TAG, 'hook reinstalled'); }
-    }
-  }, 5000);
   window.__v292Dfix47 = { rescueBrokenJsonDialogues: rescueBrokenJsonDialogues, extractBrokenDialogues: extractBrokenDialogues, extractRobustDialogues: extractRobustDialogues };
-  init();
+  legacyRescue.install('__v292Dfix47', rescueBrokenJsonDialogues, function dialogueLayoutHookV47(){
+    try { setTimeout(rescueBrokenJsonDialogues, 80); } catch(_){}
+  }, TAG);
 })();
+}
 
 
 /* v292Dfix49: JSON 残骸 narrative cleaner
@@ -10100,71 +9757,23 @@
 })();
 
 /* =====================================================================
- * v292Dfix93: reset hygiene — clear accumulated scenario state on reset
- * ---------------------------------------------------------------------
- * Root cause of "設定スルー" (settings/old-characters bleeding into a new
- * scenario): character/scenario state accumulates across scenarios in MANY
- * stores — localStorage (v292Dfix77States [GLOBAL], chr6_char_states_*,
- * chr6_char_flags_*, chr6_relations_*, chr6_*_summaries_*, etc.) AND in-memory
- * caches (window.__v292Dfix77Store) AND saved few-shot examples. The reset
- * buttons only cleared the main "chr6" save, so every other store survived and
- * old characters (e.g. ミリア/フィオナ from a previous game) kept getting
- * injected into a fresh scene's system prompt.
- *
- * Earlier attempt (build-time localStorage pruning) was INEFFECTIVE because the
- * worst offender reads an in-memory cache, not localStorage, and names are also
- * baked into output-format examples. The robust, source-agnostic fix is to make
- * reset clear EVERY accumulating store and then RELOAD — a reload re-initialises
- * all in-memory caches from the (now-cleared) localStorage, so nothing stale can
- * survive a reset. resetAll wipes everything; resetStory keeps cfg + cast + scene
- * settings (the "chr6" main save) and only wipes per-scenario state.
- * ===================================================================== */
+ * v292Dfix93: 物語単位のリセット確認。権限と保存の確定は G が担当。
+ */
 (function v292Dfix93(){
   if (window.__v292Dfix93) return;
   window.__v292Dfix93 = true;
   var TAG = '[v292Dfix93]';
 
-  // Per-scenario state stores (safe to wipe on 物語リセット; cfg/cast/scene live
-  // in the main "chr6" key and in slot meta, which are preserved).
   function scenarioStoreKeys(){
-    var out = [];
-    try {
-      for (var i = 0; i < localStorage.length; i++){
-        var k = localStorage.key(i);
-        if (k === 'v292Dfix77States' ||
-            /^chr6_(char_states|char_flags|relations|scene_summaries|scene_breaks|turn_summaries|chapter_titles|pending_dice)_/.test(k)){
-          out.push(k);
-        }
-      }
-    } catch(e){}
-    // v292Dfix246: fix77状態はスロット分離(実キー=v292Dfix77States_slot_x)になり上の
-    //   スキャン完全一致では拾えない。base名を明示追加すると fix246ラッパーが remove を
-    //   activeスロットへリダイレクト=正しいスロットだけクリアされる(OFF時はbaseを直接削除)。
-    try { if (out.indexOf('v292Dfix77States') < 0) out.push('v292Dfix77States'); } catch(e){}
-    return out;
+    const map=G.resetScope()?.keys
+    return map?['states77','relations','charStates','charFlags','pendingDice','turnSummaryOverrides','chapterTitles','sceneBreaks','sceneSummaries'].map(k=>map[k]).filter(Boolean):[]
   }
-  // Everything this app owns (for 完全リセット).
-  function allAppKeys(){
-    var out = [];
-    try {
-      for (var i = 0; i < localStorage.length; i++){
-        var k = localStorage.key(i);
-        if (/^chr6/.test(k) || /^v292Dfix/.test(k) || /^v100/.test(k) || /^_dbg/.test(k) || /^__torture/.test(k)){
-          out.push(k);
-        }
-      }
-    } catch(e){}
-    return out;
+  function clearScenarioStores(){
+    const keys=scenarioStoreKeys()
+    for(const k of keys)localStorage.removeItem(k)
+    return keys.length
   }
-  function removeKeys(keys){
-    var n = 0;
-    keys.forEach(function(k){ try { localStorage.removeItem(k); n++; } catch(e){} });
-    return n;
-  }
-  function clearScenarioStores(){ var n = removeKeys(scenarioStoreKeys()); try { console.log(TAG, 'cleared', n, 'scenario stores'); } catch(e){} return n; }
-
-  // expose for manual / diagnostic use
-  window.__v292Dfix93 = { clearScenarioStores: clearScenarioStores, scenarioStoreKeys: scenarioStoreKeys, allAppKeys: allAppKeys };
+  window.__v292Dfix93={confirm:__v292ResetConfirm,clearScenarioStores,scenarioStoreKeys}
 
   // ---------- v292Dfix258: confirm非依存のリセット確認(iOS Chrome/Brave=WebKit対策) ----------
   //   真因: iOS Safari/WebKit(=iOSのChrome/Braveも中身はWebKit)は、サイトが何度かダイアログを
@@ -10195,58 +9804,6 @@
   }
   try { window.__v292ResetConfirm = __v292ResetConfirm; } catch(e){}
 
-  function wrapReset(){
-    if (typeof G === 'undefined' || !G) return false;
-
-    // 物語リセット（設定は保持）: clear turns + ALL per-scenario stores, then reload
-    // so in-memory caches (e.g. window.__v292Dfix77Store) re-init empty.
-    if (typeof G.resetStory === 'function' && !G.__v292Dfix93RS){
-      G.resetStory = function(force){
-        if (!force){ __v292ResetConfirm('物語をリセットしますか？\n設定・APIキー・NPC設定は保持されます。\n（蓄積された旧シナリオの状態も消去します）', function(){ try { G.resetStory(true); } catch(e){} }); return; } /* v292Dfix258: confirm非依存(iOS抑制回避) */
-        // NOTE: S is a top-level const, NOT on window — must use the lexical binding,
-        // not window.S (which is undefined → would skip clearing turns → reset no-op).
-        var _S = (typeof S !== 'undefined' && S) ? S : (window.S || null);
-        try {
-          if (_S){
-            _S.turns = [];
-            if (_S.scene) _S.scene.branches = [];
-            // v292Dfix95: reset NPC appearance — a fresh story starts with all NPCs
-            // dormant again (they re-enter when their name is mentioned).
-            if (_S.cast && Array.isArray(_S.cast.npcs)) _S.cast.npcs.forEach(function(n){ if (n) delete n.appeared; });
-            if (typeof _S.save === 'function') (typeof _S.saveD==='function'?_S.saveD('features.wrapReset'):_S.save());
-          }
-        } catch(e){}
-        // v292Dfix204: このwrapがfix154版resetStoryを丸ごと置換していたため、
-        //   chr6_epoch更新(=多タブclobberガードfix170Dの起動スイッチ)とlongmem消去が
-        //   死んでいた。→開きっぱなしの古いタブがreloadも保存ブロックもされず、
-        //   古い物語を表示し続け/保存し直して「リセットが効かない」(実測確認)。
-        //   index.html側の G._clearDerivedState(epoch bump+longmem+fix77同期クリア)を必ず呼ぶ。
-        try { if (typeof G._clearDerivedState === 'function') G._clearDerivedState(); } catch(e){}
-        try { clearScenarioStores(); } catch(e){}
-        location.reload();
-      };
-      G.__v292Dfix93RS = true;
-    }
-
-    // 完全リセット: wipe every app-owned key, then reload.
-    if (typeof G.resetAll === 'function' && !G.__v292Dfix93RA){
-      G.resetAll = function(force){
-        if (!force){ __v292ResetConfirm('すべてのデータ（APIキー・設定を含む）を削除しますか？\nこの操作は取り消せません。', function(){ try { G.resetAll(true); } catch(e){} }); return; } /* v292Dfix258: confirm非依存(iOS抑制回避) */
-        try { if (typeof G._clearDerivedState === 'function') G._clearDerivedState(); } catch(e){}   // v292Dfix204
-        try { removeKeys(allAppKeys()); } catch(e){}
-        // v292Dfix204: allAppKeysでchr6_epochも消えるので、再bumpして古いタブの保存をブロック
-        try { localStorage.setItem('chr6_epoch', String(Date.now())); } catch(e){}
-        try { location.reload(); } catch(e){}
-      };
-      G.__v292Dfix93RA = true;
-    }
-    return true;
-  }
-
-  if (!wrapReset()){
-    var tries = 0;
-    var iv = setInterval(function(){ tries++; if (wrapReset() || tries > 120) clearInterval(iv); }, 200);
-  }
   try { console.log(TAG, 'reset hygiene armed'); } catch(e){}
 })();
 
@@ -10839,18 +10396,14 @@
             var _wiLimit = _compress143 ? 3 : 8;
             var _evLimit = _compress143 ? 2 : 6;
             try {
-              if (window.__longmem){
-                var _sum = window.__longmem.getSummary();
-                if (_sum) _summary = '--- 内部メモ：あらすじ（本文に絶対書かない・参考のみ） ---\n' + _sum + '\n--- 内部メモここまで ---';
-                var _wi = window.__longmem.getWorldInfoFor(_lastN143, _wiLimit);
-                if (_wi && _wi.length){
-                  _worldInfo = '--- 内部メモ：登場人物・場所・物（本文に絶対書かない・整合性維持用） ---\n' + _wi.map(function(w){ return '・' + w.name + '（' + w.type + '）：' + w.desc; }).join('\n') + '\n--- 内部メモここまで ---';
-                }
-                var _ev = window.__longmem.getKeyEvents(_evLimit);
-                if (_ev && _ev.length){
-                  _events = '--- 内部メモ：重要事象（本文に絶対書かない・必ず引き継ぐ） ---\n' + _ev.map(function(e){ return '・T' + e.turnIdx + '：' + e.event; }).join('\n') + '\n--- 内部メモここまで ---';
-                }
-              }
+              var lm143=window.__longmem, bundle=lm143?.forNarration?.(_lastN143,_wiLimit,_evLimit)
+              var legacy=!bundle&&!window.__v292Dfix697?.cloudMemory?lm143:null
+              const display=(title,body)=>body?'--- 内部メモ：'+title+'（本文に絶対書かない・'+(title==='あらすじ'?'参考のみ':title==='重要事象'?'必ず引き継ぐ':'整合性維持用')+'） ---\n'+body+'\n--- 内部メモここまで ---':''
+              var asWorld=rows=>display('登場人物・場所・物',rows?.map(w=>'・'+w.name+'（'+w.type+'）：'+w.desc).join('\n'))
+              var asEvents=rows=>display('重要事象',rows?.map(e=>'・T'+e.turnIdx+'：'+e.event).join('\n'))
+              _summary=display('あらすじ',bundle?.summary??legacy?.getSummary())
+              _worldInfo=asWorld(bundle?.world??legacy?.getWorldInfoFor(_lastN143,_wiLimit))
+              _events=asEvents(bundle?.events??legacy?.getKeyEvents(_evLimit))
             } catch(_e135){}
             r.sys = r.sys + '\n\n' + _rep + (_drama ? ('\n\n' + _drama) : '') + (_continueHint138 ? ('\n\n' + _continueHint138) : '') + (_react ? ('\n\n' + _react) : '') + (_dlg ? ('\n\n' + _dlg) : '') + (_voice ? ('\n\n' + _voice) : '') + '\n\n' + _banter + '\n\n' + _depict + '\n\n' + _continuity + (_continuityNeo ? ('\n\n' + _continuityNeo) : '') /* v292Dfix155③: _charState(fix133)はfix77状態ブロック+点呼と重複しsysを膨らませる主因なのでassemblyから除外 */ + (_summary ? ('\n\n' + _summary) : '') + (_worldInfo ? ('\n\n' + _worldInfo) : '') + (_events ? ('\n\n' + _events) : '') + '\n\n' + _fewshot + '\n\n' + _reactVoice + '\n\n' + _speakerExc + '\n\n' + _guard;
 
@@ -10863,10 +10416,8 @@
             try {
               if (r.sys.length > 9000){
                 // emergency shrink: worldinfo 1件、events 1件、few-shot 2例
-                var _wi150 = (window.__longmem && window.__longmem.getWorldInfoFor) ? window.__longmem.getWorldInfoFor(_lastN143, 1) : [];
-                var _ev150 = (window.__longmem && window.__longmem.getKeyEvents) ? window.__longmem.getKeyEvents(1) : [];
-                var _worldInfo2 = (_wi150 && _wi150.length) ? '--- 内部メモ：登場人物・場所・物（本文に絶対書かない・整合性維持用） ---\n' + _wi150.map(function(w){ return '・' + w.name + '（' + w.type + '）：' + w.desc; }).join('\n') + '\n--- 内部メモここまで ---' : '';
-                var _events2 = (_ev150 && _ev150.length) ? '--- 内部メモ：重要事象（本文に絶対書かない・必ず引き継ぐ） ---\n' + _ev150.map(function(e){ return '・T' + e.turnIdx + '：' + e.event; }).join('\n') + '\n--- 内部メモここまで ---' : '';
+                var _worldInfo2=asWorld(bundle?.smallWorld??legacy?.getWorldInfoFor?.(_lastN143,1))
+                var _events2=asEvents(bundle?.smallEvents??legacy?.getKeyEvents?.(1))
                 // shrink few-shot to 2 (scene-aware: keep top 2 by tone score from fix143)
                 var _fewshot2;
                 try {
@@ -10970,69 +10521,6 @@
   }, true);
 
   try { console.log('[v292Dfix106] NPC typed-field protector armed (capture-phase guard)'); } catch(e){}
-})();
-
-/* =====================================================================
- * v292Dfix107: stop NPC add/delete from wiping unsaved NPC edits
- * ---------------------------------------------------------------------
- * おしん report 2026-05-27: adding NPC2 erases NPC1's typed info.
- * Root cause: UI.addNpc() pushes an empty npc to S.cast.npcs then calls
- * _renderNpcList(), which does el.innerHTML='' and rebuilds every card
- * from S.cast.npcs. Field text the user typed but hasn't Saved lives only
- * in the DOM inputs (Save = saveSettings writes DOM->S.cast). So the
- * rebuild repopulates existing cards from the still-empty S.cast and the
- * typed data vanishes. Same hazard on _delNpc (delete re-renders too).
- * Fix (root cause, via the only safe channel — index.html is uneditable):
- * UI/S are reachable from this classic script's global lexical scope, so
- * wrap UI.addNpc & UI._delNpc to first commit the current DOM card values
- * into S.cast.npcs (what saveSettings does, minus the empty-name filter &
- * without persisting), THEN run the original. The rebuild now has the
- * latest values and keeps them. Idempotent. Retries until UI exists.
- * ===================================================================== */
-(function v292Dfix107(){
-  if (window.__v292Dfix107) return;
-  var FIELDS = ['name','desc','personality','coreDesire','coreFear','wound'];
-
-  function getUI(){ try { if (typeof UI !== 'undefined') return UI; } catch(e){} return (window.UI || null); }
-  function getS(){ try { if (typeof S !== 'undefined') return S; } catch(e){} return (window.S || null); }
-
-  function commitDomToCast(){
-    try {
-      var st = getS();
-      if (!st || !st.cast || !st.cast.npcs) return;
-      var cards = document.querySelectorAll('#npcList .npc-card');
-      for (var i = 0; i < cards.length; i++){
-        if (!st.cast.npcs[i]) continue;
-        for (var j = 0; j < FIELDS.length; j++){
-          var el = cards[i].querySelector('[data-f="' + FIELDS[j] + '"]');
-          if (el) st.cast.npcs[i][FIELDS[j]] = el.value;
-        }
-        /* fixNGS: 性別もカードと一緒に object へ移す（'' = 未設定を含む）。値が変わるときだけ書く（性別の key が無い旧 NPC に '' を足して canonical を動かさない。独立監査 F1）。kill = v292DngsOff */
-        try { if (localStorage.getItem('v292DngsOff') !== '1'){ var gr = cards[i].querySelector('.v292-grow input[type="radio"]:checked'); if (gr && gr.value !== (st.cast.npcs[i].gender || '')) st.cast.npcs[i].gender = gr.value; } } catch(e){}
-      }
-    } catch(e){}
-  }
-
-  function arm(){
-    var U = getUI();
-    if (!U || typeof U.addNpc !== 'function') return false;
-    if (U.__v292Dfix107) return true;
-    var origAdd = U.addNpc.bind(U);
-    U.addNpc = function(){ commitDomToCast(); return origAdd.apply(this, arguments); };
-    if (typeof U._delNpc === 'function'){
-      var origDel = U._delNpc.bind(U);
-      U._delNpc = function(){ commitDomToCast(); return origDel.apply(this, arguments); };
-    }
-    U.__v292Dfix107 = true;
-    window.__v292Dfix107 = true;
-    try { console.log('[v292Dfix107] NPC add/delete now commits DOM->cast first (no edit loss)'); } catch(e){}
-    return true;
-  }
-
-  if (!arm()){
-    var n = 0;
-    var iv = setInterval(function(){ n++; if (arm() || n > 200) clearInterval(iv); }, 200);
-  }
 })();
 
 /* =====================================================================
@@ -11353,7 +10841,11 @@
     }
     if (typeof U.closeSettings === 'function'){
       var origCS = U.closeSettings.bind(U);
-      U.closeSettings = function(){
+      U.closeSettings = function(done){
+        if(U.settingsPage?.rows){
+          if(!done&&U.settingsPage.dirty)return U.confirmSettings(true)
+          return origCS.apply(this,arguments)
+        }
         try { cleanEmpty(); } catch(e){}
         return origCS.apply(this, arguments);
       };
@@ -11411,7 +10903,6 @@
   // frozen on the first description). Bumped to v4 for the new key format.
   var LSP = 'chrAiAv4:';
   function hashDesc(name){ return hash(descFor(name) || ''); }
-  function lsKey(name){ return LSP + name + '::' + hashDesc(name); }
   // have(): is a prompt cached for this name AT ITS CURRENT description? If the desc
   // changed, drop the stale in-memory entry so a fresh generation kicks in.
   function have(name){
@@ -11528,16 +11019,19 @@
       FO.busy = false; foPump();
     }
     wd = setTimeout(function(){ fin('fail'); }, FO_WATCHDOG);
-    try { genNow(it.name, it.desc, function(kind){ if (kind === 'sent'){ sentAny = true; FO.sent++; return; } fin(kind); }); } catch(e){ fin('fail'); }
+    try { genNow(it.name, it.desc, it.still, function(kind){ if (kind === 'sent'){ sentAny = true; FO.sent++; return; } fin(kind); }); } catch(e){ fin('fail'); }
   }
   function genAsync(name, desc){
-    if (!foOn()) return genNow(name, desc, null);
+    const basis=()=>isCast(name)?'C'+descFor(name):'E'+entityContext(name)
+    const start=basis(),doc=window.__chronicleDocumentStoryKey
+    const still=()=>doc===window.__chronicleDocumentStoryKey&&window.__aiAvatar.enabled()&&basis()===start
+    if (!foOn()) return genNow(name, desc, still, null);
     if (FO.gaveUp[name]){ pending[name] = true; return; }
     for (var i = 0; i < FO.q.length; i++){ if (FO.q[i].name === name) return; }
-    FO.q.push({ name: name, desc: desc }); foPump();
+    FO.q.push({name,desc,still});foPump()
   }
   try { window.__v292DfixFANOUT1 = { VER: 'fanout1-20261116-a', on: foOn, status: function(){ var g = 0; for (var k in FO.gaveUp) g++; return { on: foOn(), queued: FO.q.length, busy: FO.busy, sent: FO.sent, failed: FO.failed, gaveUp: g, waitedInFlight: FO.waitedInFlight, gapMs: FO_GAP, retryMax: FO_RETRY }; } }; } catch(e){}
-  function genNow(name, desc, cb){
+  function genNow(name, desc, still, cb){
     var fin0 = function(k){ if (cb) { try { cb(k); } catch(e){} } };   /* ★FANOUT1（cb が無い＝kill: 土台と同じ） */
     /* ★fix634r1 (FIX634_AIAV_CROSS_DEVICE_OVERWRITE_RACE / AV2_WRAP118_BOOT_ORDER_GAP):
        (1) Asset v2 document（docSchema2() === true）では legacy AI avatar を生成しない。av2-portrait の wrap118 と同じ規約
@@ -11545,6 +11039,10 @@
            fix66 lookupAvatar → urlFor → genAsync が wrap より先に走って schema2 文書でも LLM 生成していた（本番 2 call の正体）。
        (2) schema1 文書では fix634 の authority gate（server 束の pull 完了前）を待つ。どちらも pending を解いて return
            するので、gate 解除後の 1.2s sweep が拾い直す（従来の生成は遅延するだけで失われない）。 */
+    const gate=window.__v292Dfix697
+    if(document.hidden||!still()||gate?.holdForEdit?.()||gate?.qaUnsettled?.()){
+      delete pending[name];fin0('skip');return
+    }
     try { var M634 = window.__v292Dav2Map; if (M634 && typeof M634.docSchema2 === 'function'){ var d634 = M634.docSchema2(); if (d634 === true){ delete pending[name]; fin0('skip'); return; } if (d634 === null){ var li634 = false; try { li634 = !!((typeof window.__chronicleSessionId === 'function' && window.__chronicleSessionId()) || (typeof window.__chronicleGoogleId === 'function' && window.__chronicleGoogleId()) || (window.__v292Dfix634 && typeof window.__v292Dfix634.loggedIn === 'function' && window.__v292Dfix634.loggedIn())); } catch(e634){}   /* ★r4 (audit R3-1 / B-5): same logged-in predicate as fix634 (session | google token | pass), evaluated only while undecidable */ if (li634){ delete pending[name]; fin0('skip'); return; } } } } catch(e){}   /* ★r3 (audit D-3): schema2 = never; undecidable = hold only for logged-in users (anonymous keeps production timing) */
     try { var F634 = window.__v292Dfix634; if (F634 && typeof F634.holdGen === 'function' && F634.holdGen()){ delete pending[name]; fin0('skip'); return; } } catch(e){}
     var st = getS(); var cfg = (st && st.cfg) || {};
@@ -11561,30 +11059,19 @@
       sys = 'You write ONE concise English image prompt for an entity that appears in a story. FIRST infer from the context what it is — an ordinary person, a creature/monster, a ghost/spirit, or an object/phenomenon — then describe its appearance faithfully and appropriately for that type: a person becomes a character portrait; a creature is depicted as that creature; a spirit/object as fitting. Do NOT force it to be human, and do NOT force it to be a monster — follow the context. Do NOT mention art style, medium, rendering or camera. Output ONLY the description, no quotes or preamble.';
       user = 'Entity name/label: ' + name + '\nStory context describing THIS entity: ' + (ctx || 'an unknown presence in the scene') + '\nStory tone: ' + (tone || 'neutral') + '\nWrite the appearance description now.';
     }
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.__chrPurpose = 'img';   /* ★VAULTSEND1: the appearance judge for a picture — SendGate asks VAULTGATE2 first */
-      xhr.open('POST', 'https://openrouter.ai/api/v1/chat/completions', true);
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.setRequestHeader('Authorization', 'Bearer ' + cfg.orKey);
-      xhr.timeout = 60000;
-      xhr.onload = function(){
-        var okF = false;   /* ★FANOUT1 */
-        try {
-          if (xhr.status !== 200) throw new Error('http ' + xhr.status);
-          var j = JSON.parse(xhr.responseText);
-          var t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
-          t = String(t).replace(/^[\s"'`]+|[\s"'`]+$/g, '').replace(/\s+/g, ' ').slice(0, 400);
-          if (t){ cache[name] = t; saveCache(name, t); swapAvatar(name); okF = true; }
-        } catch(e){}
-        delete pending[name];
-        fin0(okF ? 'ok' : 'fail');
-      };
-      xhr.onerror = function(){ delete pending[name]; fin0('fail'); };
-      xhr.ontimeout = function(){ delete pending[name]; fin0('fail'); };
-      xhr.send(JSON.stringify({ model: /* v292Dm3: 同上（__aiAvatar 経路）。 */ (window.__CHR_MODEL_REGISTRY ? window.__CHR_MODEL_REGISTRY.resolve(cfg.orModel) : (cfg.orModel || '')), temperature: 0.5, max_tokens: 160, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }));
-      fin0('sent');
-    } catch(e){ delete pending[name]; fin0('fail'); }
+    try{
+      if(Api.background('https://openrouter.ai/api/v1/chat/completions',cfg.orKey,
+        { model: /* v292Dm3: 同上（__aiAvatar 経路）。 */ (window.__CHR_MODEL_REGISTRY ? window.__CHR_MODEL_REGISTRY.resolve(cfg.orModel) : (cfg.orModel || '')), temperature: 0.5, max_tokens: 160, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] },'img',(t,unsent)=>{
+          let status=unsent?'skip':'fail'
+          try{
+            if(!still())status='skip'
+            else if(t){
+              t = String(t).replace(/^[\s"'`]+|[\s"'`]+$/g, '').replace(/\s+/g, ' ').slice(0, 400);
+              if(t){cache[name]=t;saveCache(name,t);swapAvatar(name);status='ok'}
+            }
+          }finally{delete pending[name];fin0(status)}
+        }))fin0('sent')
+    }catch{delete pending[name];fin0('fail')}
   }
   window.__aiAvatar = {
     enabled: function(){ var st = getS(); return !!(st && st.cfg && (+st.cfg.aiAvatar) === 1); },

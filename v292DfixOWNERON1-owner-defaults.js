@@ -37,8 +37,8 @@
 
   /* owner() → { on: bool, why } — 読むだけ */
   function owner() { return acctOf(false); }
-  function member() { return acctOf(true); }   /* ★ALLON core: ログイン中のアカウント（owner か beta）なら ON。条件は owner() と同じ（答え・写し・印・匿名経路・全体の kill）で、entitlement だけ owner か beta。未ログイン・none・答えなしは OFF */
-  function acctOf(any) {
+  function member(purpose) { return acctOf(true, purpose); }   /* ★ALLON core: ログイン中のアカウント（owner か beta）なら ON。条件は owner() と同じ（答え・写し・印・匿名経路・全体の kill）で、entitlement だけ owner か beta。未ログイン・none・答えなしは OFF */
+  function acctOf(any, purpose) {
     var k = lsGet(KILL);
     if (k === undefined) return { on: false, why: 'storage-unreadable' };
     if (k === '1') return { on: false, why: 'killed' };
@@ -47,7 +47,10 @@
     var me = null, snap = null;
     try { me = F.serverMe(); snap = F.flagsSnap(); } catch (e) { return { on: false, why: 'read-error' }; }
     if (!me) return { on: false, why: 'no-server-me' };
-    if (me.entitlement !== 'owner' && !(any === true && me.entitlement === 'beta')) return { on: false, why: 'not-owner' };
+    var paidStory = any === true && (purpose === 'mem' || purpose === 'a2') &&
+      me.entitlement === 'paid' && snap && snap.st === 'ok' && snap.flags &&
+      typeof snap.flags === 'object' && !Array.isArray(snap.flags);
+    if (!paidStory && me.entitlement !== 'owner' && !(any === true && me.entitlement === 'beta')) return { on: false, why: 'not-owner' };
     if (me.status !== 'active') return { on: false, why: 'not-active' };
     var acct = String(me.accountId || '');
     if (!ACCT_RE.test(acct)) return { on: false, why: 'bad-account' };

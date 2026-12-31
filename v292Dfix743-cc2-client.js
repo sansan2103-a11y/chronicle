@@ -111,7 +111,13 @@ function collectField(deps, storyId, field){
   return { state: 'READ_OK_PRESENT', field, key, value: v };
 }
 
-function buildSchema2Record(deps, storyId){
+function scenarioOrigin(o){
+    if(!isPlainObject(o))return null
+    const {scenarioId,scenarioRev}=o
+    return typeof scenarioId==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(scenarioId)&&
+      Number.isSafeInteger(scenarioRev)&&scenarioRev>=0&&scenarioRev<=2147483647?{scenarioId,scenarioRev}:null
+  }
+  function buildSchema2Record(deps, storyId){
   if (!storyId || typeof storyId !== 'string') return { hold: { code: 'NO_STORY_AUTHORITY' } };
   if (storyId === 'default' || storyId === 'chr6') return { hold: { code: 'DEFAULT_STORY_UNSUPPORTED_IN_C1' } };
   const K = keysFor(storyId);
@@ -181,7 +187,12 @@ function buildSchema2Record(deps, storyId){
   { const M = (typeof window !== 'undefined') ? window.__v292Dav2Map : null;
     if (M && typeof M.push === 'function'){ try { rbody = M.push(rbody, storyId); } catch (e){ return { hold: { code: 'AV2_PUSH_THREW' } }; } }
     else if (isPlainObject(rbody.cast) && rbody.cast.av2 !== undefined) return { hold: { code: 'AV2_MAP_MISSING' } }; }
-  const record = { schema: 2, title, deleted: false, body: rbody, sidecar };
+  if(body.origin?.synced===1){
+      const origin=scenarioOrigin(body.origin)
+      if(!origin)return {hold:{code:'BAD_ORIGIN'}}
+      rbody.origin=origin
+    }
+    const record = { schema: 2, title, deleted: false, body: rbody, sidecar };
   return { record, sources };
 }
 
@@ -210,6 +221,7 @@ function validateServerRecord(rec){
     if (!typeOk(f, rec.sidecar[f])) return 'BAD_FIELD_TYPE:' + f;
   }
   if (!isPlainObject(rec.body)) return 'BAD_BODY';
+    if ('origin' in rec.body && !scenarioOrigin(rec.body.origin)) return 'BAD_ORIGIN';
   return null;
 }
 
@@ -219,8 +231,8 @@ function buildWritePlan(storyId, rec, deps){
   const plan = [];
   /* body（cfg=hydrateMergedCfg: server権威=allowlist通過分のみ・local非allowlistは保持） */
   const HY_CFG_ALLOW = ['authorNote','bannedPhrases','creepyMode','dialogueLevel','dramaLevel','engineMode','genrePresets','outLen','reactionLevel','toneKey','artPreset'];   /* ★FG-3: fix697 / fix705 / Worker と同じ 11 本 */
-  let locCfg = null;
-  try { const lb = JSON.parse(deps.nativeGet(K.body) || 'null'); locCfg = lb && lb.cfg; } catch (e){ locCfg = null; }
+  let locCfg = null, priorOrigin;
+  try { const lb = JSON.parse(deps.nativeGet(K.body) || 'null'); locCfg = lb && lb.cfg; priorOrigin = lb?.origin; } catch (e){ locCfg = null; }
   const mergedCfg = {};
   if (isPlainObject(locCfg)) for (const k in locCfg){ if (HY_CFG_ALLOW.indexOf(k) < 0) mergedCfg[k] = locCfg[k]; }
   if (isPlainObject(rec.body.cfg)) for (const k in rec.body.cfg){ if (HY_CFG_ALLOW.indexOf(k) >= 0) mergedCfg[k] = rec.body.cfg[k]; }
@@ -228,7 +240,10 @@ function buildWritePlan(storyId, rec, deps){
   let castLocal = (rec.body.cast === undefined ? null : rec.body.cast);
   { const M = (typeof window !== 'undefined') ? window.__v292Dav2Map : null;
     if (rec.body.assetSchema === 2 || rec.body.assetIdPrep === 1){ if (!M || typeof M.pullCast !== 'function') throw new Error('AV2_MAP_MISSING'); castLocal = M.pullCast(rec.body, storyId); } }
-  const bodyStr = JSON.stringify({ cfg: mergedCfg, cast: castLocal,
+  const source=scenarioOrigin(rec.body.origin)
+    if ('origin' in rec.body && !source) throw new Error('BAD_ORIGIN')
+    const origin=source?{...source,synced:1}:priorOrigin?.synced===1?null:scenarioOrigin(priorOrigin)
+    const bodyStr = JSON.stringify({ ...(origin?{origin}:{}), cfg: mergedCfg, cast: castLocal,
     scene: (rec.body.scene === undefined ? null : rec.body.scene),
     turns: Array.isArray(rec.body.turns) ? rec.body.turns : [], mode: (rec.body.mode === undefined ? null : rec.body.mode) });
   plan.push({ key: K.body, newValue: bodyStr, field: 'body' });

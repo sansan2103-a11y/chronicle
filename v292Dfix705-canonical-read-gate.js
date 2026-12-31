@@ -289,6 +289,7 @@
     var m = f781Marker();
     if (!m) return false;
     if (m.state !== 'DIVERGED' && m.state !== 'BOOTSTRAP_HOLD') return false;
+    if(m.state==='BOOTSTRAP_HOLD'&&m.intake)return true;
     /* hold 中はユーザーが選べるように banner を出す（storage write 0 / network 0） */
     try { var G = window.__v292Dfix781; if (G && typeof G.banner === 'function') G.banner(STORY_ID, m.state); } catch(eb){}
     return true;
@@ -332,11 +333,6 @@
   /* ★書込許可リスト（コード固定・この2つだけ）。native body writer はこれ以外を書けない。
      ★fix706: chr6_slots_meta はこの list にも WRITE HOLD にも入れない（title hydration を行わないため）。 */
   function allowList(){ return BODY_KEY ? (AI_KEY ? [BODY_KEY, AI_KEY] : [BODY_KEY]) : []; }
-  function isAllowed(k){
-    var a = allowList();
-    for (var i = 0; i < a.length; i++) if (a[i] === String(k)) return true;
-    return false;
-  }
   /* ★★fix706(POST-CANARY SAFETY REVISION)
      WRITE HOLD の対象は「body / aiInstr」だけに戻す。
      ・chr6_slots_meta は **HOLD しない**。
@@ -355,6 +351,7 @@
   // =====================================================================
   // state / stats
   // =====================================================================
+  var chosenDraft;
   var state = {
     build: BUILD, storyId: STORY_ID, bodyKey: BODY_KEY, aiKey: AI_KEY,
     held: false, holdInstalled: false, resolved: false,
@@ -646,6 +643,7 @@
     try { Storage.prototype.setItem.call(localStorage, k, v); return lsg(k) === v; } catch(e2){ return false; }
   }
   function resolve781(j){
+    if(chosenDraft)return {action:'ALLOW',reason:'USER_ADOPT_SERVER'}
     if (f781Off()) return null;
     /* ■fix781d ★QA専用 fault injection（fixture/実機受入で「意図的throw→fail-closed」を実測するための検証口。
        本番では立てない。fix476.__rng と同系の作法。 */
@@ -835,7 +833,9 @@
     var W755 = window.__v292Dfix697;
     if (!W755 || typeof W755.getStoryV2Once !== 'function')
       { var r840a = cb(stop('NETWORK', { detail: 'NO_V2_READ_PATH' })); f840Schedule(); return r840a; }
-    W755.getStoryV2Once(STORY_ID, function(r, e){
+    W755.getStoryV2Once(STORY_ID, function(r, e, choice){
+      chosenDraft=choice||null
+      if(e==='EDIT_HOLD'||e==='EDIT_REOPEN'||e==='EDIT_STALE')return cb(stop(e));
       if (e === 'NOT_LOGGED_IN') { stats.netFail++; return cb(stop('AUTH', { detail: e })); }
       if (e || !r) { stats.netFail++; var r840b = cb(stop('NETWORK', { detail: e ? String(e) : 'no response' })); f840Schedule(); return r840b; }
       if (r.status === 404) {
@@ -964,7 +964,7 @@
         function afterHash(){
         /* ■fix911 v2（S2・kill v292Dfix911Off）: DIRTY かつ Cloud が lastConfirmed から進んでいるときだけ、
            resolve781 の前に fix697 の exact 証明（非同期・書込 0・network 0）を 1 回だけ求める。 */
-        if (!f911Asked && f911Need(j)){
+        if (!chosenDraft && !f911Asked && f911Need(j)){
           f911Asked = true;
           try {
             window.__v292Dfix697.s2Proof(STORY_ID, j.record, f781Marker(), function(r){
@@ -1414,6 +1414,7 @@
       var evk755 = evkPatchPlan(plan755, rec);
       if (evk755){ stats.evkeep = (stats.evkeep || 0) + evk755; note({ evkeep: 'RESTORED', fields: evk755 }); }
       var hy1 = hydrb1Off() ? null : [];   /* ★HYDRB1: この取り込みが書くキーの、書く前の値（kill のときは覚えない） */
+      if(chosenDraft&&(!hy1||!chosenDraft.start(rec)))return cb(stop('EDIT_HOLD'))
       applyWindow = true;
       var wrote755 = 0, skipped755 = 0, fail755 = null;
       try {
@@ -1466,13 +1467,9 @@
             wrote: wrote755, skipped: skipped755
           }));                                        /* ★reload しない / 再 apply しない */
         }
-        stats.applies++;
-        state.verdict = 'CANONICAL_APPLIED'; state.phase = 'applied';
-        note({ apply: 'ok', schema: 2, keys: stats.bypass.keys.slice(),
+        if(chosenDraft&&!chosenDraft.done())return cb(stop('EDIT_HOLD'))
+        return applied(cb, { apply: 'ok', schema: 2, keys: stats.bypass.keys.slice(),
                wrote: wrote755, skipped: skipped755, serverRev: state.serverRev });
-        stats.reloads++;
-        try { setTimeout(function(){ try { location.reload(); } catch(e){} }, 300); } catch(e){}
-        return cb({ verdict: 'CANONICAL_APPLIED', serverRev: state.serverRev, reload: true, schema: 2 });
       });
     }
 
@@ -1543,15 +1540,8 @@
           wroteBody: wroteBody, wroteAi: wroteAi
         }));                                            /* ★reload しない / 再 apply しない */
       }
-      stats.applies++;
-      state.verdict = 'CANONICAL_APPLIED'; state.phase = 'applied';
-      note({ apply: 'ok', keys: stats.bypass.keys.slice(),
+      return applied(cb, { apply: 'ok', keys: stats.bypass.keys.slice(),
              skippedBody: skippedBody, skippedAi: skippedAi, serverRev: state.serverRev });
-
-      /* ★F2: 実行中 document は S を再読しないので reload が必須 */
-      stats.reloads++;
-      try { setTimeout(function(){ try { location.reload(); } catch(e){} }, 300); } catch(e){}
-      return cb({ verdict: 'CANONICAL_APPLIED', serverRev: state.serverRev, reload: true });
     });
   }
 
@@ -1727,7 +1717,19 @@
     return out;
   }
 
+  function applied(cb, event) {
+    stats.applies++;
+    state.verdict = 'CANONICAL_APPLIED'; state.phase = 'applied';
+    note(event);
+    stats.reloads++;
+    try { setTimeout(function(){ try { location.reload(); } catch(e){} }, 300); } catch(e){}
+    var result = { verdict: state.verdict, serverRev: state.serverRev, reload: true };
+    if (event.schema === 2) result.schema = 2;
+    return cb(result);
+  }
   window.__v292Dfix705 = {
+    // A replacement document runs its own boot reads after applying the canonical record.
+    bootRead: function(fn, ms){ return setTimeout(function(){ if(state.phase !== 'applied') fn(); }, ms); },
     __armed: true, on: on, off: off, docAuthority: docAuthority,
     status: function(){
       return { on: on(), off: off(), build: BUILD, loggedIn: isLoggedIn(),

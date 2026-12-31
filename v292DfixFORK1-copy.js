@@ -332,7 +332,7 @@
     } else if (M.phase === 'running') {
       h += '<div class="fk1btns"><button type="button" disabled>' + (M.confirming ? '結果を確かめています…' : '新しい物語を作っています…') + '</button></div>';
     } else {
-      h += '<div class="fk1btns">' + (M.retry ? '<button type="button" class="fk1go" data-fk1="go">もう一度試す</button>' : '') + '<button type="button" data-fk1="close">閉じる</button></div>';
+      h += '<div class="fk1btns">' + (M.resume ? '<button type="button" data-fk1="resume">この物語を開く</button>' : '') + (M.retry ? '<button type="button" class="fk1go" data-fk1="go">もう一度試す</button>' : '') + '<button type="button" data-fk1="close">閉じる</button></div>';
     }
     box.innerHTML = h + '</div>';
   }
@@ -341,33 +341,36 @@
     if (t === root.document.getElementById(SHEET)) { closeSheet(); return; }
     var b = t.closest('[data-fk1]'); if (!b || !M) return; var k = b.getAttribute('data-fk1');
     if (k === 'close') { closeSheet(); return; }
+    if(k==='resume'&&e.isTrusted&&M.phase==='done'&&M.resume){
+      if(M.resume(e))return closeSheet()
+      M.resume=null
+      M.msg+=' 一覧を確認して、物語を選び直してください。'
+      draw()
+      return
+    }
     if (k === 'go' && (M.phase === 'confirm' || (M.phase === 'done' && M.retry))) go();
   }
-  function waitList(ms) {   /* HOME の一覧（fix757）を取り直し、答えが来るまで（最大 ms）待つ */
-    return new Promise(function (res) {
-      var F = null; try { F = root.__v292Dfix757; } catch (e) {}
-      var started = false; try { started = !!(F && typeof F.refresh === 'function' && F.refresh()); } catch (e) { started = false; }
-      if (!started) { res(false); return; }
-      var t0 = Date.now();
-      (function tick() {
-        var c = null; try { c = F.status().code; } catch (e) { c = null; }
-        if (c !== 'REFRESH' || Date.now() - t0 >= ms) { res(c === 'OK'); return; }
-        root.setTimeout(tick, 200);
-      })();
-    });
-  }
-  function openNew(m, newId) {
-    if (M !== m) return;   /* シートを閉じたら開かない */
-    try { var H = root.__v292DhomeRS1; if (H && typeof H.open === 'function') H.open(newId); else root.location.href = 'index.html?story=' + encodeURIComponent(newId); } catch (e) {}
-  }
   function go() {
+    const prepare=root.__v292DhomeRS1?.prepare?.()
     var m = M; m.phase = 'running'; m.msg = ''; m.kind = ''; m.confirming = false; m.retry = false; draw();
     run(m.src, m.row, { title: m.newTitle, onPhase: function (ph) { if (M === m && ph === 'confirming') { m.confirming = true; m.msg = '通信が途中で切れました（時間切れ）。結果を確かめています…（自動では送り直しません）'; draw(); } } }).then(function (res) {
       if (M !== m) return;
       m.phase = 'done'; m.confirming = false; m.pend = false;
       if (res.code === 'copied') {
-        m.kind = 'ok'; m.msg = '新しい物語「' + m.newTitle + '」を作りました（元の物語はそのままです）。一覧を読み直して開きます…'; draw();
-        waitList(8000).then(function () { root.setTimeout(function () { openNew(m, res.newId); }, 300); });
+        m.kind='ok'
+        const result='新しい物語「' + m.newTitle + '」を作りました（元の物語はそのままです）。'
+        m.msg=result
+        m.resume=null
+        draw()
+        if(!m.noOpen){
+          const show=open=>{
+            if(M!==m)return
+            m.resume=open
+            m.msg=result+(open?'':' ホームの一覧を更新してから開いてください。')
+            draw()
+          }
+          Promise.resolve(prepare?.(res.newId)).then(show,()=>show(null))
+        }
         return;
       }
       m.kind = 'ng';

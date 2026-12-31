@@ -62,7 +62,8 @@
     for (var j = 0; j < ks.length; j++){ if (v[ks[j]] === undefined) continue; o.push(JSON.stringify(ks[j]) + ':' + stable(v[ks[j]])); }
     return '{' + o.join(',') + '}';
   }
-  function semKey(raw){
+  function settings(o){return stable({cfg:o.cfg,scene:o.scene,mode:o.mode})}
+  function semKey(raw,part){
     if (typeof raw !== 'string' || !raw) return null;
     var o = null; try { o = JSON.parse(raw); } catch(e){ return null; }
     if (!o || typeof o !== 'object' || Object.prototype.toString.call(o) === '[object Array]') return null;
@@ -71,11 +72,31 @@
     try { var kn = o.cast && o.cast.av2 && o.cast.av2.known;
       if (kn && typeof kn === 'object' && Object.prototype.toString.call(kn) !== '[object Array]'){
         var ids = Object.keys(kn); for (var k = 0; k < ids.length; k++){ var e = kn[ids[k]]; if (e && typeof e === 'object') delete e.appeared; } } } catch(eK){ return null; }   /* 非意味の差 2: known.*.appeared */
+    if(part){part.value=settings(o);delete o.cfg;delete o.scene;delete o.mode}
     try { return stable(o); } catch(eS){ return null; }
   }
   function memRaw(S){ try { return JSON.stringify({ cfg: S.cfg, cast: S.cast, scene: S.scene, turns: S.turns, mode: S.mode }); } catch(e){ return null; } }
   function fin(why, extra){ stats.last = { why: why, t: Date.now(), x: extra || null }; try { console.log(TAG, 'home:', why, 'p2run=' + stats.p2run, 'p2reverted=' + stats.p2reverted); } catch(e){} }
-  var busy = false;
+  var busy = false, initial;
+  function released(id,hash,valid){
+    const S=getS(), key=window.__chr6WriteKey?.()
+    function proof(){
+      const m=marker(id);
+      return valid()&&getS()===S&&!S.inFlight&&key===window.__chr6WriteKey()&&m?.state==='CLEAN'&&m.storyId===id&&!m.inFlightSave&&
+        m.lastConfirmed?.fingerprint&&JSON.stringify([m.lastConfirmed,m.localGeneration])
+    }
+    const guard=key&&S&&proof()
+    if(!guard)return
+    try{
+      const stamp=settings(JSON.parse(lsg(key)))+'\0'+settings(S)
+      hash(stamp,atOpen=>{if(atOpen)initial=(left,right,check)=>{
+        if(guard!==proof())return false
+        hash(left+'\0'+right,now=>check(atOpen===now&&guard===proof()))
+        return true
+      }})
+    }catch(_){}
+  }
+
   /* 戻り値 true = この押下を引き受けた（go を必ず 1 回呼ぶ）／false = 従来の fix527 の道へ */
   function homeClick(btn, go){
     if (off() || lsg('v292Dfix527NoopHomeSaveOff') === '1') return false;
@@ -89,19 +110,25 @@
       var cur = lsg(wk);
       if (cur != null && cur === candidate(S, cur, wk)){ stats.sameNoWrite++; fin('SAME_NO_WRITE'); goOnce(); return true; }
       /* ★r2 ①: 意味の比較（origin と known.*.appeared だけ外す）で一致すれば書かない */
-      var curSem = (cur != null) ? semKey(cur) : null, memSem = semKey(memRaw(S));
-      if (curSem != null && memSem != null && curSem === memSem){ stats.semNoWrite++; fin('SAME_SEMANTIC_NO_WRITE'); goOnce(); return true; }
+      var raw=memRaw(S), left={},right={},curSem=semKey(cur,left),memSem=semKey(raw,right);
+      var same=curSem!=null&&curSem===memSem;
+      if (same && left.value===right.value){ stats.semNoWrite++; fin('SAME_SEMANTIC_NO_WRITE'); goOnce(); return true; }
       /* ★r3（GPT #127-PG）: ② は本番から外した。① で一致しないときは従来どおり保存するだけ（印には一切触れない。CLEAN に戻す道は無い） */
-      var after = function(){ stats.saved++; stats.kept++; fin('SAVED'); goOnce(); };
+      function finish(ok){
+        if(called)return;
+        if(ok&&cur===lsg(wk)&&raw===memRaw(S)){stats.semNoWrite++;fin('SAME_OPEN');goOnce();return}
+        var after = function(){ stats.saved++; stats.kept++; fin('SAVED'); goOnce(); };
       var r = null;
       try { r = (typeof S.saveD === 'function') ? S.saveD('fix527.injectHomeButton') : S.save(); } catch(eS){ r = null; }
       if (r && typeof r.then === 'function'){
         var capped = setTimeout(function(){ if (!called){ stats.kept++; fin('SAVE_SLOW'); goOnce(); } }, 2000);
         r.then(function(){ clearTimeout(capped); if (!called) after(); }, function(){ clearTimeout(capped); if (!called){ stats.kept++; fin('SAVE_REJECTED'); goOnce(); } });
       } else after();
+      }
+      if(!same||!initial||!initial(left.value,right.value,finish))finish(false);
     } catch(e){ fin('ERROR'); goOnce(); }
     return true;
   }
-  window.__v292DfixFLW5 = { version: VERSION, off: off, homeClick: homeClick, candidate: candidate, semKey: semKey,
+  window.__v292DfixFLW5 = { version: VERSION, off: off, homeClick: homeClick, released: released, candidate: candidate, semKey: semKey,
                             status: function(){ return { version: VERSION, off: off(), stats: JSON.parse(JSON.stringify(stats)) }; } };
 })();

@@ -8,10 +8,10 @@
 <script src="v292Dvault2-sendgate.js?cb=20261122-vaultsend1r2"></script>
 <script src="v292Dvault2-copygate.js?cb=20261203-restore1"></script>
 <script src="v292DfixF0S-nonspeech-shadow.js?cb=20261211-castshadow2"></script>
-<script src="v292DfixLEAN1-lean-sys.js?cb=20261231-dialogue2"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
+<script src="v292DfixLEAN1-lean-sys.js?cb=20261231-sync1"></script><!-- ★LEAN1 r2（試験専用・既定 OFF）: 送信の最も内側で、表現の制限に当たる system の見出しを外す（GPT #127-YJ） -->
 <script src="v292DfixPUNCTR-rule.js?cb=20261212-punct2o"></script><!-- ★PUNCTR: 読点の規則（純関数） -->
 <script src="v292DfixPUNCTVIEW1-punct-view.js?cb=20261214-vg1b"></script><!-- ★PUNCTVIEW1: 表示だけ・既定 OFF -->
-<script src="v292DfixA2SEND1-a2-send.js?cb=20261227-memtail1"></script>
+<script src="v292DfixA2SEND1-a2-send.js?cb=20261231-sync1"></script>
 <script src="v292DfixBEAT1-continue-beat.js?cb=20261223-beat1"></script><!-- ★A2SEND1（2026-12-10・GPT #FUN1-23）: 手直し版（A2）の物語の本文の送信を組み立て直す。LEAN1 の直後＝指示を足す部品より内側・LEAN1 より外側。物語の scene.a2send・Owner・kill で有効（既定は無効） -->
 <script src="v292DfixEVMEM1-event-memory.js?cb=20261219-evmem1r43"></script><!-- ★EVMEM1 r4.3（Owner 試用専用・既定 OFF・メモリ限定）: 出来事の記憶。A2SEND1 の送信の直前に、関係する過去の本文の抜き書きを足す。鍵 v292DfixEVMEM1On＝1 ＋ Owner ＋ 対象の物語（v292DfixEVMEM1Stories）がそろったときだけ動く。kill は v292DfixEVMEM1Off＝1。記録はメモリの中だけ（セーブ・送信に書かない） -->
 <script src="v292DfixCP1-final-tap.js?cb=20261023-bundle43a-r5"></script><!-- CP1 tap r43e (GPT #127-JY/#127-KA/#127-KK/#127-LA/#127-LC): 送信直前の body を CP1 に見せる観測口（送る中身は不変）。読み込み時に v292DfixCP1On='1'（かつ v292DfixCP1Off≠'1'）のときだけ fetch を包む。OFF/kill は何もしない。CP1 を使ったターンの途中でアカウント・物語・Owner 権限が変わった・kill されたときは、その送信を出さない／送信後に変わったら応答を捨てる。止めたターンは自動で送り直さない -->
@@ -39,13 +39,13 @@
 <script src="v292DfixISO1-local-only-foreign-hide.js?cb=20261107-iso1e"></script><!-- v292DfixISO1: 別アカウントのlocal-only物語を隠す・開かせない。OFF=localStorage v292DfixISO1Off=1 -->
 <script src="v292DfixADMF1-account-flags.js?cb=20261214-a2all2"></script><!-- ★admg1: +lc1 / ld1 / rc1 / oma1（管理者画面の機能スイッチ・全体の値）。★admf2: 話者の訂正（sfl1）と NPC 場面整合（npres1・行なし=OFF）。★ADMF-1 r3: 管理者画面のアカウント機能スイッチ（/auth/me accountFlags）で SFL を使うかを決める（読むだけ・書き込み 0）。OFF=localStorage v292DfixADMF1Off=1（= SFL OFF） -->
 <!-- ★BAV2 (GPT #127-DV/#127-EE): beta を最初から Asset v2 で始める（client 側は使い勝手だけ。安全は Worker。Worker が features.assetV2Beta を返さない間は何もしない） -->
-<script src="v292Dbav2-beta.js?cb=20261125-draft1on"></script>
+<script src="v292Dbav2-beta.js?cb=20261231-sync1"></script>
 <!-- ★fix990 (GPT #127-EN D): 旧画像 op が ASSET_V2_REQUIRED で断られたら、このタブではその op を 10 分送らない（fix523/633/634 より前に置く）。kill: localStorage v292Dfix990Off=1 -->
 <script src="v292Dfix990-legacy-img-breaker.js?cb=20261115-imgstop1r3"></script>
 <script src="v292DfixS1-entry-notice.js?cb=20261019-bundle31-a"></script><!-- v292DfixS1: github.io でだけ正式な入口の案内（自動転送なし）。OFF=localStorage v292DfixS1Off=1 -->
 <!-- ★fix946 第1段(2026-10-14 / GPT #125-GR): アイコン画像のアカウント境界だけ（M3）。キーは不変。fix889 より前（fetch の関所）・fix197/346 より前（退避が mem 読込より先）。kill: localStorage v292Dfix946Off=1 -->
 <script src="v292Dfix946-img-isolation.js?cb=20261014-iso1c"></script>
-<script src="v292Diso2-owner-send-guard.js?cb=20261203-restore1"></script>
+<script src="v292Diso2-owner-send-guard.js?cb=20261231-sync1"></script>
 <script src="v292Dp8d-image-egress-guard.js?cb=20261009-p8d2"></script>
 <script src="v292DfixIMGSAFE-core.js?cb=20261102-bundle89-r1920-b"></script>
 <script src="v292Dfix905-me-owner-gate.js?cb=20260929-ac17"></script>
@@ -286,7 +286,7 @@
 </script>
 <!-- ■fix781(Phase 2.5A): UNSYNCED_LOCAL_PROGRESS_OVERWRITE Client Protection。fix654 の直後（= body への最初の書込より前）に置く必要がある。
      既定 ON / kill=v292Dfix781Off=1 (サブ=v292Dfix781bOff / v292Dfix781cOff) -->
-<script src="v292Dfix781-unsynced-guard.js?cb=20261019-bundle31-a"></script>
+<script src="v292Dfix781-unsynced-guard.js?cb=20261231-sync1"></script>
 <script src="v292Dfix745-gws-lock.js?cb=20260830-fix756"></script>
 <script src="v292Dfix746-slot-isolation-authority.js?cb=20260829-fix748"></script>
 <script src="v292Dfix748-class-d-admission.js?cb=20260829-fix748"></script>
@@ -304,21 +304,21 @@
        あの 6 本は読み込み時に window.fetch を掴むので、この位置が
        「絵の送信に物語の印を必ず添える」（D-C4）の成立条件そのものである。
      ★kill = localStorage['v292Dfix889Off']='1' は **UI だけ**を消す。絞り込みと扉は止まらない。 -->
-<script src="v292Dfix889-secret-vault.js?cb=20261211-saveq1"></script>
+<script src="v292Dfix889-secret-vault.js?cb=20261231-sync1"></script>
 <!-- ★VAULTGATE2: 「隠した物語か・解錠中で開いてよいか」の 1 か所（vault2 と fix889）。kill = localStorage v292DfixVAULTGATE2Off=1 -->
 <script src="v292DfixVAULTGATE2-vault-open.js?cb=20261126-perf1on"></script>
 <script src="v292DfixVAULTUNI1-vault-unify.js?cb=20261123-vaultuni1on"></script><!-- ★VAULTUNI1（既定 ON・kill v292DfixVAULTUNI1Off=1）: v1 だけだった 8 か所の Vault 判定を VAULTGATE2 にそろえる -->
 <!-- ★av2 (GPT 904 C1): Asset v2 client data plane. save core (fix697/fix705/fix743) が呼ぶ純関数 + registrar。kill = localStorage v292Dav2Off=1 -->
-<script src="v292Dav2-data.js?cb=20261203-fk2"></script>
+<script src="v292Dav2-data.js?cb=20261231-sync1"></script>
 <!-- ★fix859 STORY_PASSCODE: story 単位の unlock token supplier。★fix705 より前に読む -->
 <script src="v292Dfix859-story-session.js?cb=20260916-sp2"></script>
-<script src="v292Dfix705-canonical-read-gate.js?cb=20261203-restore1"></script>
+<script src="v292Dfix705-canonical-read-gate.js?cb=20261231-sync1"></script>
 <script src="v292Dfix900-hydrate-ui-gate.js?cb=20260928-ac8"></script>
 <!-- ★si1 v292Dfix892 SAVE_INTEGRITY_HELD_INPUT_GUARD（packet SAVE_INTEGRITY_P1_20260927_01 / GPT GO_WITH_FIXES B'）: fix705 HOLD 中は送信を生成前に止める。read-only。★head・fix705 の直後＝送信 UI（#sendBtn 等）より先に同期ロードし、document capture で入口を押さえる（GPT SAVE_INTEGRITY_P1_20260927_02 条件 1 = load-order）。kill=v292Dfix892Off=1 -->
-<script src="v292Dfix892-held-input-guard.js?cb=20261011-s1b"></script>
+<script src="v292Dfix892-held-input-guard.js?cb=20261231-sync1"></script>
 <script src="v292DfixLAT1-press-feedback.js?cb=20261112-lat1"></script>
 <script src="v292DfixTOAST1-toast.js?cb=20261203-restore1"></script><!-- ★TOAST1（既定 ON・kill v292DfixTOAST1Off）: index.html が呼んでいる全体の showToast が未定義だったので 1 つ用意する（表示だけ） -->
-<script src="v292DfixRETRYKEEP1-retry-keep.js?cb=20261203-restore1"></script><!-- ★RETRYKEEP1（既定 ON・kill v292DfixRETRYKEEP1Off）: 「生成し直す」で消したターンを、新しいターンが確定するまでメモリに預け、止まったままなら「前の文章を戻す」を出す -->
+<script src="v292DfixRETRYKEEP1-retry-keep.js?cb=20261231-sync1"></script><!-- ★RETRYKEEP1（既定 ON・kill v292DfixRETRYKEEP1Off）: 「生成し直す」で消したターンを、新しいターンが確定するまでメモリに預け、止まったままなら「前の文章を戻す」を出す -->
 <script src="v292DfixSTORYSIZE1-story-size.js?cb=20261115-storysize1"></script><!-- ★STORYSIZE1 (GPT #127-UN): 1 物語の大きさの上限（Worker 100 万字・D1 200 万バイト）を保存の直前に測り、注意域は知らせ・危険域は送信と続きを書くを止める・上限を確実に超える本文は送らない（Worker の 413 と同じ形）。kill: v292DfixSTORYSIZE1Off='1' -->
 <script src="v292DfixHOLDNOTE2-hold-kinds.js?cb=20261222-onenote1"></script><!-- ★HOLDNOTE2 (GPT #127-UF): 状態のために保存が止まったとき（404・状態の食い違い・削除済み・av2 BLOCKED）に状態ごとの知らせを 1 回。表示だけ。kill: v292DfixHOLDNOTE2Off='1' -->
 <script src="v292DfixHOLDNOTE1-hold-note.js?cb=20261222-onenote1"></script><!-- ★HOLDNOTE1: クラウドへの保存が黙って止まったとき（fix697 canonHold の F924_SKIP・av2 登録の衝突 HOLD）に、入力欄の上に消えない知らせを 1 回。表示だけ。kill: v292DfixHOLDNOTE1Off='1' -->
@@ -345,7 +345,7 @@
      read-only の状態確認（fix750.recoveryStatus 1 回）へ繋ぐ。
      UI から resume / complete / journalClear / rollback / delete を実行させない。
      localStorage write 0 / cloud write 0 / auto retry 0。kill = v292Dfix827Off='1'。 -->
-<script src="v292Dfix827-mat-recovery-ux.js?cb=20261121-vicon1"></script>
+<script src="v292Dfix827-mat-recovery-ux.js?cb=20261231-sync1"></script>
 <script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="index"></script><!-- ★HOLD2（GPT #127-VZ 1a/1b・既定 ON・kill v292DfixHOLD2Off / v292DfixHOLD2bOff）: fix827 の通知に条件つきの「削除してやり直す」・昇格中の外見保存の待機 -->
 <script src="v292Dfix580-meta-sync-coordinator.js?cb=v292Dfix583"></script>
 <!-- fix590: コミット台帳（「送ったけど結果を受け取れていない」を記録する。挙動は変えない） -->
@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20261231-dialogue2';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20261231-sync1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -539,6 +539,8 @@ body {
   background: var(--s1); border-radius: 0 0 14px 14px;
 }
 .mpanel-footer-main { display: flex; gap: 8px; }
+.mpanel-footer-danger:has(button:disabled) ~ .v292-reset-note-wrap {display:none}
+.mpanel-footer-danger button:disabled {opacity:.48;cursor:not-allowed}
 .mpanel-footer-danger { display: flex; gap: 8px; margin-top: 8px; }
 .mclose { background: none; border: none; color: var(--dim); font-size: 22px; cursor: pointer; padding: 4px; line-height: 1; }
 .sec { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; margin: 16px 0 8px; }
@@ -643,6 +645,7 @@ html[data-undo-notice] #v292-fix545-unsaved [data-saveq1-state="ok"] { display:n
 
 <!-- Composer -->
 <div id="composer">
+  <div role="status" id="editSync" hidden style="color:#f3d19b;font-size:14px"></div>
   <div class="mode-row">
     <button class="mdbtn" data-m="DO"    onclick="G.setMode('DO')">⚔ DO 行動</button>
     <button class="mdbtn" data-m="SAY"   onclick="G.setMode('SAY')">💬 SAY 話す</button>
@@ -650,7 +653,7 @@ html[data-undo-notice] #v292-fix545-unsaved [data-saveq1-state="ok"] { display:n
   </div>
   <div class="inp-row">
     <textarea id="inp" rows="1" placeholder="行動を入力..."
-      onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){event.preventDefault();G.submit()}"
+      onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){event.preventDefault();if(!this.readOnly)G.submit()}"
       oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea>
     <button id="sendBtn" onclick="G.submit()">送信 ▶</button>
   </div>
@@ -997,7 +1000,7 @@ html[data-undo-notice] #v292-fix545-unsaved [data-saveq1-state="ok"] { display:n
     </div>
     <div class="mpanel-footer">
       <div class="mpanel-footer-main">
-        <button class="btn-p" id="cfgSaveBtn" onclick="UI.saveSettings()">✔ 保存してゲーム開始</button>
+        <button class="btn-p" id="cfgSaveBtn" onclick="UI.confirmSettings()">✔ 保存してゲーム開始</button>
         <button class="btn-s" onclick="UI.closeSettings()">閉じる</button>
       </div>
       <div style="margin-top:8px">
@@ -1008,6 +1011,8 @@ html[data-undo-notice] #v292-fix545-unsaved [data-saveq1-state="ok"] { display:n
         <div id="b37-dice-note" style="margin-top:4px;font-size:11.5px;color:var(--dim);line-height:1.5">埋めるのは設定の空いている文字欄だけです（外見の確定や絵の作成はしません）。キャラのアイコン（絵）の外見は、👥 キャラ の「外見を設定」から決めます。</div>
       </div>
       <script>try{(function(){var _sh=function(){var _ob=document.getElementById('v292-omakase-settings-btn');if(_ob)_ob.style.display='';};var _dv=function(){return localStorage.getItem('v292Dfix335')==='1';};var _A=window.__v292DfixADMF1;if(_A&&typeof _A.whenOn==='function')_A.whenOn('oma1',_dv,_sh);})();}catch(e){}</script><!-- ★admg1: おまかせのボタンは管理者画面（ADMF1 'oma1'）が ON のとき出す（答えが後から届いても出す） -->
+      <div hidden id="cfgSkip"><button type="button" id="cfgExit" class="btn-s" onclick="UI.closeSettings(true)">保存せず閉じる</button></div>
+      <div id="cfgFeedback" role="status" aria-live="polite" style="line-height:1.55;color:#f3d19b"></div>
       <div class="mpanel-footer-danger">
         <button class="btn-d" onclick="G.resetStory()">物語リセット（設定は保持）</button>
         <button class="btn-d" onclick="G.resetAll()">完全リセット</button>
@@ -1023,9 +1028,11 @@ html[data-undo-notice] #v292-fix545-unsaved [data-saveq1-state="ok"] { display:n
 <div id="editOv">
   <div id="editPanel">
     <h3>本文を編集</h3>
+    <div role="status" id="editInfo" style="color:#f3d19b;font-size:14px"></div>
+    <details id="editGuide" style="font-size:14px;line-height:1.65;margin:0 0 8px"><summary style="cursor:pointer;color:#f3d19b;padding:4px 0">編集すると続きはどうなる？</summary>直した本文をもとに続きを遊べます。すでに書かれた続きは自動で変わりません。大切なことは、会話の中でそっと思い出させることもできます。</details>
     <textarea id="editTa"></textarea>
     <div class="edit-acts">
-      <button class="btn-p" onclick="UI.saveEdit()">保存</button>
+      <button class="btn-p" onclick="UI.confirmEdit()">保存</button>
       <button class="btn-s" onclick="UI.closeEdit()">キャンセル</button>
     </div>
   </div>
@@ -1367,6 +1374,31 @@ const PsychEngine = {
 // API
 // ─────────────────────────────────────────────────────────────
 const Api = {
+  background(url,key,payload,kind,cb){
+    const photo=kind==='img',g=window.__v292Dfix697,base=g?.related?.(kind)
+    if(base===false||base&&document.hidden)return cb(null,true)
+    if(!photo)try{window.__CHR_MODEL_REGISTRY?.applyRequestPolicy?.(payload,payload.model)}catch{}
+    if(base)payload.qaBase=base
+    let settled=false
+    const finish=(value,end)=>{if(!settled){settled=true;kind==="summary"?cb(value,false,end):cb(value)}}
+    try{
+      const x=new XMLHttpRequest()
+      if(photo)x.__chrPurpose=kind
+      x.open('POST',url,true)
+      x.setRequestHeader('Content-Type','application/json')
+      x.setRequestHeader('Authorization','Bearer '+key)
+      x.timeout=photo?60000:90000
+      x.onload=()=>{
+        let j
+        try{j=JSON.parse(x.responseText)}catch{}
+        let ok=false
+        try{ok=(!base||g.matches(base,j))&&(photo?x.status===200:x.status>=200&&x.status<300)}catch{}
+        finish(ok?j?.choices?.[0]?.message?.content||null:null,ok?j?.choices?.[0]?.finish_reason:null)
+      }
+      x.onerror=x.ontimeout=x.onabort=()=>finish(null)
+      x.send(JSON.stringify(payload));return true
+    }catch{finish(null)}
+  },
   normalize(raw) {
     if (!raw) return '';
     let s = String(raw).trim();
@@ -1540,6 +1572,7 @@ const Api = {
         try { var _R = window.__CHR_MODEL_REGISTRY; if (_R && _R.applyRequestPolicy) _R.applyRequestPolicy(body, model); } catch(e){}
         /* ★RETRY2: 1 回の操作に 1 つの要求 ID（本編の送信だけ・送り直しは同じ init＝同じ ID）。既定 OFF（v292DfixRETRY2IdOn='1' のときだけ本文に chrReqId）。DESIGN.md §4 */
         try { var _r2i = window.__v292DfixRETRY2; if (__e65aMain && _r2i && typeof _r2i.reqIdFor === 'function') { var _r2id = _r2i.reqIdFor(Api.__e65aTurn, !!(opts && opts.__fbModel)); if (_r2id) body.chrReqId = _r2id; } } catch(_r2e){}
+        if(__e65aMain)body.qaMain=G.qaLink.start();
         // Tier 1: OpenRouter の JSON モード（Hermes 系のみ。Llama 微調整系は対象外）
         if (/hermes/i.test(model)) {
           /* v292Dfix87: disabled json_object - fix58 outputs prose, not JSON */ void 0;
@@ -1567,6 +1600,7 @@ const Api = {
       if (!text) throw new Error('OpenRouterから出力がありませんでした');
 
       lastResult = { text, body: null, fin: (json.choices && json.choices[0] && typeof json.choices[0].finish_reason === 'string') ? json.choices[0].finish_reason : null };   /* ★LEAK1: finish_reason をメモリ内の result に持たせるだけ（保存・送信には出ない。読むのは v292DfixLEAK1 だけ） */
+      if(__e65aMain)G.qaLink.mark(lastResult,json);
       try{window.__chrAloudTake?.(res,lastResult);}catch(_al){}
 
       // v292 Tier 1.5 Fix G: also retry on incomplete Hermes responses
@@ -2173,25 +2207,21 @@ narrativeの注意: 各要素は「〜した」「〜と言った」形式の完
          CL1-f の <say> の枝は、外側の fix61 が <say> を U+E000 who U+E001 本文 U+E002 に包んでから呼ぶため一度も当たっていなかった（実測 66 ターン）。その形も見る。
          中国語専用の字（CL1-f と同じ表）を含む行・中国語の機能語（我你他她的了是不在…）を 2 字以上含む行・登録名でない who・13 字以上・地の文は従来どおり捨てる。kill: v292DfixFF1bOff='1'。 */
       try {
-        if (localStorage.getItem('v292DfixFF1bOff') !== '1') {
-          const q1b = line.match(/^\s*(?:\uE000([^\uE001\uE002]*)\uE001([^\uE002]*)\uE002|<say\s+who="([^"]*)"\s*>([^<]*)<\/say>)\s*$/);
-          if (q1b) {
-            const w1b = String(q1b[1] != null ? q1b[1] : q1b[3] || '').trim();
-            const in1b = String(q1b[1] != null ? q1b[2] : q1b[4] || '').replace(/[\s　。、．，！？!?…‥・ー〜—―「」『』]/g, '');
-            const cast1b = [heroName].concat(((S.cast && S.cast.npcs) || []).map(n => n && n.name)).filter(Boolean);
-            if (w1b && cast1b.indexOf(w1b) >= 0 && in1b && in1b.length <= 12 && /^[一-鿿々〇0-9０-９]+$/.test(in1b)
-                && !/[你您们这那么吗呢吧没说话还让给对从东几亲爱觉哪谁怎样围过现谢请问听见时间什]/.test(in1b)
-                && (in1b.match(/[我你他她它的了是不在有个和吗呢吧么]/g) || []).length < 2) return true;
-          }
+        const tag=line.match(/^\s*(?:\uE000([^\uE001\uE002]*)\uE001([^\uE002]*)\uE002|<say\s+who="([^"]*)"\s*>([^<]*)<\/say>)\s*$/);
+        const who=String(tag?.[1]??tag?.[3]??'').trim()
+        const words=tag?.[2]??tag?.[4]
+        if (who&&localStorage.getItem('v292DfixFF1bOff')!=='1') {
+          const key=words.replace(/[\s　。、．，！？!?…‥・ー〜—―「」『』]/g,'');
+          if (key&&key.length<=12&&/^[一-鿿々〇0-9０-９]+$/.test(key)&&
+              !/[你您们这那么吗呢吧没说话还让给对从东几亲爱觉哪谁怎样围过现谢请问听见时间什]/.test(key)&&
+              (key.match(/[我你他她它的了是不在有个和吗呢吧么]/g)||[]).length<2&&
+              (who===heroName||S.cast?.npcs?.some(n=>n?.name===who)))return true
         }
-      } catch(_e1b){}
-      /* ★CL1-f（GPT #125-BG 残件・かな無し台詞行）: 日本語の短い台詞「何？」「嘘……」<say>本当！</say> を守る。
-         対象は台詞行だけ・中身が漢字 1〜4 字（記号を除く）・中国語専用の字を含まない時だけ。地の文の言語フィルタは不変。OFF: v292DfixCL1fOff='1'。 */
-      try {
-        if (localStorage.getItem('v292DfixCL1fOff') === '1') return false;
-        const q = line.match(/^\s*(?:<say\b[^>]*>\s*([^<]*?)\s*<\/say>|[「『]([^」』]*)[」』])\s*$/);
-        if (!q) return false;
-        let inner = String(q[1] != null ? q[1] : q[2] || '').replace(/[\s　。、．，！？!?…‥・ー〜「」『』]/g, ''); /* ★KANA1（GPT #127-TT 3・既定 ON・kill v292DfixKANA1Off='1'）: ダッシュ —― も記号として除く（FF1b の表と同じ）。「朔、足——」が「朔足——」になって保護に当たらず、本文ごと消えていた。受け入れる形（台詞 1 つだけの行・中身が漢字 1〜4 字・中国語専用字なし）は CL1-f のまま */ if (inner && localStorage.getItem('v292DfixKANA1Off') !== '1') { const _k1 = inner.replace(/[—―]/g, ''); if (_k1 !== inner && _k1 && _k1.length <= 4 && /^[一-鿿々]+$/.test(_k1) && !/[你您们这那么吗呢吧没说话还让给对从东几亲爱觉哪谁怎样围过现谢请问听见时间什]/.test(_k1)) { try { const o = (window.__v292DfixKANA1 = window.__v292DfixKANA1 || { kept: 0 }); o.kept++; } catch(_eK1){} } inner = _k1; }
+        if (localStorage.getItem('v292DfixCL1fOff')==='1')return false;
+        const q=line.match(/^\s*(?:<say\b[^>]*>\s*([^<]*?)\s*<\/say>|[「『]([^」』]*)[」』])\s*$/)
+        if(!q&&!tag)return false
+        let inner = String(words??q[1]??q[2]??'').replace(/[\s　。、．，！？!?…‥・ー〜「」『』]/g, ''); /* ★KANA1（GPT #127-TT 3・既定 ON・kill v292DfixKANA1Off='1'）: ダッシュ —― も記号として除く（FF1b の表と同じ）。「朔、足——」が「朔足——」になって保護に当たらず、本文ごと消えていた。受け入れる形（台詞 1 つだけの行・中身が漢字 1〜4 字・中国語専用字なし）は CL1-f のまま */ if (inner && localStorage.getItem('v292DfixKANA1Off') !== '1') { const _k1 = inner.replace(/[—―]/g, ''); if (_k1 !== inner && _k1 && _k1.length <= 4 && /^[一-鿿々]+$/.test(_k1) && !/[你您们这那么吗呢吧没说话还让给对从东几亲爱觉哪谁怎样围过现谢请问听见时间什]/.test(_k1)) { try { const o = (window.__v292DfixKANA1 = window.__v292DfixKANA1 || { kept: 0 }); o.kept++; } catch(_eK1){} } inner = _k1; }
+        if(tag?.[1]!==undefined&&(!who||(inner.match(/[我你他她它的了是不在有个和吗呢吧么]/g)||[]).length>=2))return false
         if (!inner || inner.length > 4 || !/^[一-鿿々]+$/.test(inner)) return false;
         if (/[你您们这那么吗呢吧没说话还让给对从东几亲爱觉哪谁怎样围过现谢请问听见时间什]/.test(inner)) return false;
         return true;
@@ -2225,12 +2255,16 @@ window.__chrUndoGuard = (() => {
   let stopped = false, ticket = null, used = false, target = null, expected = null;
   const blocked = () => stopped || ticket !== null;
   function allow(arg) {
-    if (stopped) return false;
+    if (stopped||window.__v292Dfix302api?.drafting) return false;
     if (!ticket) return true;
     if (used || !target || arg !== ticket) return false;
     if (target !== window.__chr6WriteKey() || expected !== JSON.stringify(S.turns)) return false;
     used = true;
     return true;
+  }
+  function matches(body,planned) {
+    const saved=JSON.parse(body)?.turns
+    return Array.isArray(saved)&&JSON.stringify(saved)===planned&&JSON.stringify(S.turns)===planned
   }
   function save(checkRedo, stageRedo, discardRedo) {
     if (blocked()) return false;
@@ -2253,9 +2287,7 @@ window.__chrUndoGuard = (() => {
       if (used && key === window.__chronicleDocumentStoryKey && key === window.__chr6WriteKey() && !result?.hold &&
           !window.__v292Dfix543?.unsaved?.()?.active) {
         const body = localStorage.getItem(key);
-        const saved = JSON.parse(body);
-        ok = Array.isArray(saved?.turns) && JSON.stringify(saved.turns) === planned &&
-             JSON.stringify(S.turns) === planned;
+        ok = matches(body,planned);
         if (ok && checkRedo) ok = checkRedo(body) === true;
       }
     } catch (_) {
@@ -2280,7 +2312,7 @@ window.__chrUndoGuard = (() => {
     }
     return ok;
   }
-  return Object.freeze({ blocked, allow, save, redoPair: true });
+  return Object.freeze({ blocked, allow, save, matches, redoPair: true });
 })();
 
 const UI = {
@@ -2422,20 +2454,73 @@ const UI = {
     document.getElementById('cfgLoc').value   = S.scene.loc  || '';
     document.getElementById('cfgObj').value   = S.scene.obj  || '';
     document.getElementById('cfgTone').value  = S.scene.tone || '';
+    const p=this.settingsPage={hero:S.cast.hero}
+    this.mountVoice?.(document.getElementById('cfgHDesc'),p.hero)
+    if(window.__v292Dfix697?.checkChanges!==false){
+      p.list=S.cast.npcs.slice()
+      p.rows=p.list.map(row=>({...row}))
+      p.original=new Map(p.rows.map((r,i)=>[r,p.list[i]]))
+    }
     this._renderNpcList();
     try { window.__chrSaveLabel(); } catch(e){}   /* ★UI4a: 決定ボタンの名前をターン数に合わせる */
+    document.getElementById('cfgFeedback').textContent=''
+    window.__v292Dfix697?.showLocalCopies?.().catch(()=>{})
+    document.getElementById('cfgSkip').hidden=true
+    const row=document.querySelector('#settingsOv .mpanel-footer-danger')
+    const allowed=G.resetScope()
+    if(row){
+      const [one,all]=row.querySelectorAll('button')
+      one.disabled=!allowed
+      all.disabled=true
+      row.style.flexWrap='wrap'
+      const note=row.querySelector('p')||row.appendChild(document.createElement('p'))
+      note.style.cssText='flex:1 0 100%;margin:0;font-size:13px;line-height:1.6;color:var(--dim)'
+      note.textContent=allowed?'この物語だけをリセットできます。ほかの物語は残ります。':'この画面からはリセットできません。新しく始めるにはホームで別の物語を作成してください。'
+    }
     document.getElementById('settingsOv').classList.add('open');
     /* ★v292Dfix854: APIキー未設定が理由で開いた時だけ ⚙システム タブを初期選択にする
        (通常の手動 open は reason 無し = 従来どおり)。詳細は v292Dfix854-firstrun-key-tab.js */
     if (reason === 'key-missing') { try { window.__v292Dfix854KeyMissing = Date.now(); if (window.__v292Dfix854) window.__v292Dfix854.focusSystemTab(); } catch(e){} }
   },
 
-  closeSettings() { document.getElementById('settingsOv').classList.remove('open'); },
+  closeSettings() { this.settingsPage=null;document.getElementById('settingsOv').classList.remove('open'); },
+  async confirmSettings(draft=false){
+    const page=this.settingsPage,gate=window.__v292Dfix697,box=document.getElementById('settingsOv')
+    if(!page||page.busy||!box.classList.contains('open'))return
+    if(gate?.checkChanges===false)return this.saveSettings()
+    const feedback=document.getElementById('cfgFeedback')
+    const attached=()=>{const a=box.querySelectorAll('#npcList .npc-card');return a.length===page.rows.length&&page.rows.every((r,i)=>a[i].formRow===r)}
+    const cancel=()=>page.changed=true
+    page.busy=true;page.changed=false
+    for(const ev of ['input','change'])box.addEventListener(ev,cancel,true)
+    const skip=document.getElementById('cfgSkip')
+    skip.hidden=true
+    feedback.textContent='保存先を確認中…'
+    try{
+      if(await G.qaLink.before('edit',S,null,()=>{
+        if(page!==this.settingsPage||page.changed||!box.classList.contains('open')||!page.list||page.hero!==S.cast.hero||!attached()||
+            page.list.length!==S.cast.npcs.length||!page.list.every((v,i)=>v===S.cast.npcs[i]))return false
+        feedback.textContent=''
+        if(draft){
+          this.readSettingsForm(true)
+          this.persistSettings(true)
+        }else this.saveSettings()
+        return page.writing?.then(()=>true)
+      }))return
+    }catch{}finally{
+      for(const ev of ['input','change'])box.removeEventListener(ev,cancel,true)
+      page.busy=false
+    }
+    if(page!==this.settingsPage)return
+    if(page.writing){feedback.textContent='前の保存結果をご確認ください。';return}
+    skip.hidden=false
+    feedback.textContent=gate?.holdForEdit?.()?'この画面では保存できません。入力内容を控え、ホームから開き直してください。':'保存していません。通信と入力内容を確認し、もう一度保存してください。'
+  },
 
   _renderNpcList() {
     const el = document.getElementById('npcList'); el.innerHTML = '';
-    S.cast.npcs.forEach((npc, i) => {
-      const card = document.createElement('div'); card.className = 'npc-card'; card.dataset.npcIdx = i;
+    this.settingsNpcs().forEach((npc, i) => {
+      const card = document.createElement('div'); card.className = 'npc-card'; card.dataset.npcIdx = i; card.formRow=npc;
       card.innerHTML = `
         <div class="npc-hdr">
           <span>${this.esc(npc.name || `NPC ${i+1}`)}</span>
@@ -2461,19 +2546,51 @@ const UI = {
         <div class="fld">
           <label>傷・過去（例: 幼少期に家族を失った / 信頼した人に裏切られた）</label>
           <textarea data-f="wound">${this.esc(npc.wound||'')}</textarea></div>`;
+      this.mountVoice?.(card.querySelector('[data-f="desc"]'),npc)
       el.appendChild(card);
     });
   },
 
+  settingsNpcs(sync=false,commit=false){
+    const page=this.settingsPage,rows=page?.rows||S.cast.npcs
+    if(!sync)return rows
+    if(page){page.dirty=true;if(!commit)page.changed=true}
+    const cards=document.querySelectorAll('#npcList .npc-card')
+    return Array.from(cards,(card,i)=>{
+      const row=rows[i]
+      const n=commit&&page?.original?.get(row)||row
+      for(const k of ['name','desc','personality','coreDesire','coreFear','wound']){
+        const el=card.querySelector('[data-f="'+k+'"]')
+        if(el)n[k]=commit?el.value.trim():el.value
+      }
+      const radio=card.querySelector('.v292-grow input[type="radio"]:checked')
+      const gender=radio?.value??row.gender
+      if(gender!=null&&gender!==(n.gender||''))n.gender=gender
+      if(commit)this.applyVoice?.(row,n)
+      return n
+    })
+  },
+  readSettingsForm(draft){
+    const val=k=>document.getElementById('cfg'+k).value.trim()
+    const hero=S.cast.hero
+    this.applyVoice?.(hero,hero)
+    hero.name=val('HName');hero.desc=val('HDesc')
+    const g=document.querySelector('[name="v108g_hero"]:checked')?.value??this.settingsPage?.gender
+    if(g!=null&&g!==(hero.gender||''))hero.gender=g
+    Object.assign(S.scene,{lore:val('Lore'),loc:val('Loc'),obj:val('Obj'),tone:val('Tone')})
+    const list=this.settingsNpcs(true,true)
+    S.cast.npcs=draft?list:list.filter(n=>n.name)
+  },
   addNpc() {
-    S.cast.npcs.push({
+    this.settingsNpcs(true)
+    this.settingsNpcs().push({
       id: 'npc' + Date.now(), name: '', desc: '',
       personality: '', coreDesire: '', coreFear: '', wound: ''
     });
     this._renderNpcList();
   },
 
-  _delNpc(i) { S.cast.npcs.splice(i, 1); this._renderNpcList(); },
+  _delNpc(i) { this.settingsNpcs(true);this.settingsNpcs().splice(i,1); this._renderNpcList(); },
 
   randomFill() {
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -2585,40 +2702,31 @@ const UI = {
     { var _pkS = document.getElementById('cfgPollKey'); if (_pkS) S.cfg.pollKey = (_pkS.value || '').replace(/[\s\u200B\uFEFF\u00A0]/g, ''); }
     var _om272 = document.getElementById('cfgOrModel').value; if (String(_om272||'').trim()) S.cfg.orModel = _om272; /* v292Dfix272: 空値でorModelを上書きしない */
     S.cfg.naiKey   = (document.getElementById('cfgNaiKey').value || '').replace(/[\s\u200B\uFEFF\u00A0]/g, '');
-    S.cfg.model    = document.getElementById('cfgModel').value;
+    if(S.cfg.provider!=='openrouter'||window.__v292Dfix697?.checkChanges!==true) S.cfg.model=document.getElementById('cfgModel').value
     S.cfg.debug    = document.getElementById('cfgDbg').checked;
     S.cfg.showInner = document.getElementById('cfgShowInner').checked;
 
-    S.cast.hero.name = document.getElementById('cfgHName').value.trim();
-    S.cast.hero.desc = document.getElementById('cfgHDesc').value.trim();
-    S.scene.lore = document.getElementById('cfgLore').value.trim();
-    S.scene.loc  = document.getElementById('cfgLoc').value.trim();
-    S.scene.obj  = document.getElementById('cfgObj').value.trim();
-    S.scene.tone = document.getElementById('cfgTone').value.trim();
-
-    document.querySelectorAll('#npcList .npc-card').forEach((card, i) => {
-      if (!S.cast.npcs[i]) return;
-      ['name','desc','personality','coreDesire','coreFear','wound'].forEach(f => {
-        const el = card.querySelector(`[data-f="${f}"]`);
-        if (el) S.cast.npcs[i][f] = el.value.trim();
-      });
-    });
-    S.cast.npcs = S.cast.npcs.filter(n => n.name);
-
-    /* ★fix748(C9 = Class D): 設定保存はユーザーの確定操作。書けなければ
-       「保存しました」と出さない（silent success 禁止）。設定画面も閉じない。 */
-    const _s748 = this;
-    (typeof S.saveD === 'function' ? S.saveD('UI.saveSettings') : Promise.resolve({ ran:true, result: S.save() }))
-      .then(function(x){
-        if (!x || x.ran !== true){ _s748.setStatus('設定を保存できませんでした。もう一度お試しください', true); return; }
-        /* ★SAVE P1（GPT #125）: S.save 自体が書かずに hold を返した（fix945 XTAB_STALE / fix748 refuse）なら成功表示しない・閉じない */
-        /* ★SAVEUI（GPT #127-SC）: 止めた理由ごとの短い文（fix635 = 別の物語の混入）。差分の帯が未選択の間は「この端末にだけ」と言う。kill v292DfixSAVEUIOff → 前の文 */
-        var _su = window.__v292DfixSAVEUI;
-        if (x.result && typeof x.result === 'object' && x.result.hold === true){ _s748.setStatus('設定を保存できませんでした（' + ((_su && _su.reasonText && _su.reasonText(x.result)) || 'この画面は最新ではありません。再読み込みしてください') + '）', true); return; }
-        _s748.closeSettings(); _s748.setStatus((_su && _su.localOnlyText && _su.localOnlyText('設定')) || '設定を保存しました');
-        if (S.turns.length === 0) _s748._showIntro();
-      });
+    this.readSettingsForm(false)
+    this.persistSettings(false)
   },
+  persistSettings(draft){
+    const page=this.settingsPage,feedback=document.getElementById('cfgFeedback')
+    const reason=draft?'fix351.commitDraft':'UI.saveSettings'
+    const su=window.__v292DfixSAVEUI
+    page.writing=Promise.resolve().then(()=>S.saveD?S.saveD(reason):{ran:true,result:S.save()}).then(x=>{
+      if(!x?.ran||x.result?.hold){
+        feedback.textContent=x?.result?.reason==='LOCAL_WRITE'?'端末への保存を確認できません。入力を控え、重ねて保存せずに同期状態をご確認ください。':su?.reasonText?.(x?.result)||'設定を保存できませんでした。入力内容を控えてください。'
+        return
+      }
+      if(page===this.settingsPage){
+        if(page.changed)feedback.textContent='確認中に入力が変わりました。新しい入力はまだ保存していません。'
+        else this.closeSettings(true)
+      }
+      this.pendingEdit(su?.localOnlyText?.('設定')||(draft?'下書きを保存しました':'設定を保存しました'))
+      if(!draft&&!S.turns.length)this._showIntro()
+    }).catch(()=>{feedback.textContent='保存を確認できませんでした。入力内容を控えてください。'})
+  },
+
 
   _showIntro() {
     const wl = document.getElementById('welcome'); if (!wl) return;
@@ -2646,11 +2754,58 @@ const UI = {
   // ── Edit ──
   openEdit(idx) {
     if (window.__chrUndoGuard.blocked()) return;
+    this.editPage={src:this.editState(S.turns[idx])}
+    this.editNotice(window.__v292Dfix697?.holdForEdit?.())
     S.editIdx = idx;
     document.getElementById('editTa').value = S.turns[idx]?.narrative || '';
+    document.getElementById('editGuide').open = false;
     document.getElementById('editOv').classList.add('open');
   },
-  closeEdit() { document.getElementById('editOv').classList.remove('open'); S.editIdx = -1; },
+  editState(t) { return JSON.stringify([t?.narrative,t?._convSays,t?._sflCorrections]) },
+  editNotice(moved,msg='') {
+    document.querySelector('#editPanel .btn-p').disabled=!!moved
+    document.getElementById('editTa').readOnly=!!moved
+    document.getElementById('editInfo').textContent=moved?'別の画面で開かれたため保存できません。入力した文はコピーできます。':msg
+  },
+  async confirmEdit() {
+    const cloud=window.__v292Dfix697,page=this.editPage,i=S.editIdx,t=S.turns[i]
+    if(!page||page.busy||!t||window.__chrUndoGuard.blocked())return false
+    if(cloud?.checkChanges===false){this.saveEdit();return true}
+    const el=document.getElementById('editTa'),text=el.value
+    const fields=()=>JSON.stringify(window.__v292DfixSFL1?.readChanges?.().changes||[]),picks=fields()
+    if(page.src!==this.editState(t)){this.editNotice(false,'内容が変わったため、保存していません。入力した文を控えて開き直してください。');return false}
+    if(text===t.narrative&&picks==='[]'){this.closeEdit();return true}
+    const valid=()=>page===this.editPage&&i===S.editIdx&&t===S.turns[i]&&page.src===this.editState(t)&&el.value===text&&fields()===picks
+    page.busy=true
+    this.editNotice(cloud?.holdForEdit?.(),'保存先を確認中…')
+    try{
+      if(await G.qaLink.before('edit',S,null,()=>{
+        if(!valid()||window.__chrUndoGuard.blocked())return false
+        this.editNotice(false)
+        this.saveEdit()
+        return true
+      }))return true
+    }catch{}finally{page.busy=false}
+    if(this.editPage===page)this.editNotice(cloud?.holdForEdit?.(),'保存していません。通信と入力内容を確認して、もう一度保存してください。')
+    return false
+  },
+  pendingEdit(done){
+    const gate=window.__v292Dfix697
+    if(!gate?.checkChanges){if(done)this.setStatus(done);return}
+    const bar=document.getElementById('editSync')
+    bar.hidden=false
+    bar.textContent='変更をクラウドに保存中…'
+    this.setStatus('')
+    queueMicrotask(()=>{if(!gate.qaCommit('edit'))this.changeResult(false)})
+  },
+  changeResult(ok) {
+    const bar=document.getElementById('editSync')
+    if(!bar||bar.hidden)return
+    window.__v292Dfix33?.refresh?.()
+    if(ok){bar.hidden=true; this.setStatus('変更を保存しました')}
+    else {bar.textContent='変更はこの画面に残っています。クラウドへの保存は未確認です。';this.setStatus('保存未確認')}
+  },
+  closeEdit() { this.editPage=null;document.getElementById('editOv').classList.remove('open'); S.editIdx = -1; },
   saveEdit() {
     if (window.__chrUndoGuard.blocked()) return;
     if (S.editIdx < 0) return;
@@ -2667,7 +2822,7 @@ const UI = {
           _e748.setStatus(_sw ? ('編集を保存できませんでした（' + _sw + '）') : '編集を保存できませんでした。もう一度お試しください', true);
           return;
         }
-        _e748.closeEdit(); _e748.renderAll(); _e748.renderBranches(S.scene.branches);
+        _e748.closeEdit(); _e748.renderAll(); _e748.renderBranches(S.scene.branches); _e748.pendingEdit();
       });
   }
 };
@@ -2807,14 +2962,15 @@ const G = {
   _dadm() { try { return window.__v292DfixDAdm || null; } catch(e){ return null; } },
   _dadmRun(label, fn) {
     // 待機中に停止していたら、応答を確定する前に中断。
-    const run = fn;
+    const run=fn, stopped={};
     fn = (...args) => {
+      if (window.__v292Dfix697?.holdForEdit?.())return stopped;
       if (window.__chrUndoGuard.blocked()) throw new Error('取り消し後の保存が未確認です');
       return run(...args);
     };
     const A = this._dadm();
-    if (!A || typeof A.run !== 'function') return Promise.resolve({ ran:true, result: fn(), legacy:true });
-    return A.run(label, fn);
+    const done=A?.run?A.run(label, fn):Promise.resolve({ran:true,result:fn(),legacy:true});
+    return done.then(x=>x?.result===stopped?this.qaLink.hold():x);
   },
   /* ★TURNKEEP1（GPT #COWORK-3187 A2・kill v292DfixTURNKEEP1Off='1'）: 応答が届いた後の関門だけが使う。断られても応答を捨てず、持ったまま同じ関門に入り直す。部品なし・kill = 従来の _dadmRun そのもの */
   _dadmKeep(label, fn, c) { let K = null; try { K = window.__v292DfixTURNKEEP1 || null; } catch(e){} return (K && typeof K.runKeep === 'function' && !K.off()) ? K.runKeep((l, f) => this._dadmRun(l, f), label, fn, c) : this._dadmRun(label, fn); },
@@ -2894,9 +3050,133 @@ const G = {
     return null;
   },
 
-  async submit() {
+  qaLink: (function compose(){
+ const answers=new WeakMap();let raw,base,plan
+ const sameOwner=()=>{const a=window.__v292Diso2?.owner?.();return !!a?.doc&&!a.bad&&a.doc===a.now}
+ const compare=(proof,done)=>{
+  const c=window.__v292Dfix697
+  if(!proof||!op||proof[2]!==op||!sameOwner())return false
+  return new Promise(resolve=>c.contentHashV2(c.status().storyId,h=>resolve(h&&proof[2]===op&&sameOwner()&&done(h))))
+ }
+ let beforeActors,busy=false,armed=false,op='',picked=null,received=null,blocked=false,waiting,resume
+ const complete=ok=>{
+  if(ok){window.__v292Dfix697.endStage(op);op='';picked=received=null}
+  resume?.(ok);waiting=resume=null
+ }
+ const pause=(text,copy)=>{
+  blocked=true
+  const host=document.getElementById('composer')
+  if(!host||document.getElementById('qa-stop'))return
+  const note=document.createElement('div')
+  note.id='qa-stop';note.setAttribute('role','status')
+  note.style.cssText='padding:6px;color:#f3d19b;font-size:14px;line-height:1.5'
+  note.textContent=text
+  const recover=[],controls=host.querySelectorAll('#sendBtn,[onclick="G.cont()"],[onclick="G.retry()"]')
+  for(const b of controls){
+   const old=[b.inert,b.getAttribute('aria-disabled'),b.style.opacity]
+   recover.push(()=>{b.inert=old[0];if(old[1]===null)b.removeAttribute('aria-disabled');else b.setAttribute('aria-disabled',old[1]);b.style.opacity=old[2]})
+   b.inert=true;b.setAttribute('aria-disabled','true');b.style.opacity='.52'
+  }
+  host.prepend(note)
+  const btn=document.createElement('button'),gate=window.__v292Dfix697
+  btn.className='btn-s';btn.type='button';btn.style.cssText='display:block;min-height:44px;margin:5px 0'
+  btn.id='check-turn'
+  const tell=s=>note.replaceChildren(s,btn)
+  btn.textContent=copy?'前回の保存地点を確認する':picked?'ホームで未保存分を確認する':'生成状況を確認する'
+  if(picked)tell('クラウドへの保存が未確認です。このタブのホームで同じ物語を選ぶと、変更を確認できます。')
+  const guard=e=>{if(blocked&&(!picked||document.getElementById('inp')?.value.trim())){e.preventDefault();e.returnValue=true}}
+  window.addEventListener('beforeunload',guard)
+  note.append(btn)
+  btn.onclick=async e=>{
+   if(!e.isTrusted||busy||!blocked||!sameOwner())return
+   if(picked){if(!document.getElementById('inp').value.trim())location.href='home.html'
+              else tell('入力欄に新しい文章が残っています。移動する前に手元に控えてください。');return}
+   busy=btn.disabled=true
+   try{
+    tell('保存状態を確認しています。未確定の間は再送しません。')
+    const result=await gate.checkLocal(()=>blocked&&!picked&&sameOwner()&&!!op,copy)
+    if(result!==true)return tell(result||'未確定の操作が残っています。入力を消さず、再送を止めています。')
+    blocked=false;complete(true);window.removeEventListener('beforeunload',guard)
+    note.remove()
+    for(const restore of recover)restore()
+    UI.setStatus('入力を残して再開しました')
+   }catch{tell('確認できません。この画面の入力を残したまま通信を確認してください。')}
+   finally{busy=btn.disabled=false}
+  }
+ }
+ const begin=async(action,state,pending,change)=>{
+  const gate=window.__v292Dfix697
+  if(busy||blocked||op)return false
+  const skip=()=>{if(!change)UI.setStatus('送信していません');return false}
+  const dirty=()=>gate.holdForEdit()||gate.qaUnsettled(action)||!change&&document.getElementById('editOv')?.classList.contains('open')
+   if(!gate?.ensureSave?.()||dirty())return skip()
+  busy=true
+  const field=document.getElementById('inp'),text=field.value,mode=state.mode,len=state.turns.length
+  try{
+   const yes=crypto.randomUUID()
+   const count=len+Number(!!pending),at=gate.turnBase(),[ok,mark]=await Promise.all([at&&gate.turnStep(action,yes,count),!change&&at&&gate.armTurn(at,yes)])
+   if(!ok||!change&&!mark||dirty()||change&&JSON.stringify(at)!==JSON.stringify(gate.turnBase())||field.value!==text||state.mode!==mode||state.turns.length!==len||state.inFlight)return skip()
+   if(change)return sameOwner()&&await change()
+   base=at;plan=[action,count]
+   beforeActors=window.__v292DfixMEM2?.actorMap?.(state);op=yes;picked=received=null
+   armed=action==='retry'&&(pending||state.turns[len-1])
+   return true
+  }finally{busy=false}
+ }
+ return {
+  before:begin,
+  take(turn){if(turn&&turn===armed){armed=false;return turn}},
+  abandon(){if(this.preparing&&received===null){armed=false;complete(true)}},
+  get checking(){return busy},
+  get preparing(){return !!op&&!picked},
+  start(){
+   if(!this.preparing||blocked||received===false)throw Error('Pending result')
+   if(!base||JSON.stringify(base)!==JSON.stringify(window.__v292Dfix697.turnBase()))throw Error('Hold')
+   const prev=received?.[0]||null
+   raw=null;received=false;return {base,nonce:op,prev,plan:prev?undefined:plan}
+  },
+  ready(answer){return received&&answers.get(answer)?.[2]===op&&sameOwner()&&!blocked},
+  settle(ticket,ok){
+   if(!ticket||ticket!==picked)return
+   if(ok)try{window.__longmem?.committed?.(ticket,beforeActors)}catch{}
+   complete(ok)
+   if(!ok)pause('クラウドへの保存を確認できません。送信を止めています。この画面は閉じずに残してください。')
+  },
+  get receipt(){return picked},
+  get canUpdate(){return !op&&!blocked&&sameOwner()},
+  get pending(){return op&&!blocked&&(waiting??=new Promise(r=>resume=r))},
+  accept(j){
+   if(raw||!j.qaAttempt||j.qaOp!==op||received!==false||!sameOwner())return false
+   raw=[j.qaAttempt,j.qaReceipt,op];return true
+  },
+  mark(answer,j){
+   if(!raw||j.qaAttempt!==raw[0]||j.qaReceipt!==raw[1]||j.qaOp!==op||!sameOwner())throw Error('Pending result')
+   answers.set(answer,received=raw)
+  },get selected(){return picked&&[picked[0],picked[1],picked.digest,picked.hash]},
+  recoverCopy(copy){
+   if(this.preparing&&sameOwner()){complete(false);pause('空きを確保し、前回の保存地点をご確認ください。',copy)}
+  },
+  async hold(){
+   const res={ran:false,reason:'LOCAL_HOLD',keepText:'保存を確認できないため、今回は進めていません。自動で再送はしません。'}
+   try{if(this.preparing&&sameOwner()&&(received===null||received&&await compare(received,h=>window.__v292Dfix697.turnStep('cancel',op,[received,h]))))op=''}catch{}
+   complete(!op)
+   if(this.preparing&&sameOwner())pause('生成結果が未確認です。再送は止めています。')
+   res.keepNoInput=!sameOwner()
+   return res
+  },
+  async select(answer){
+   const p=answers.get(answer),h=await compare(p,x=>x)
+   if(!h||op!==p[2])return false
+   picked=Object.assign([op,p[0]],{digest:p[1],hash:h})
+   window.__v292Dfix697.markStage(op,h)
+   window.__v292Dfix697.qaCommit()
+   return true
+  }
+ }
+})(),
+  async submit(choice) {
     if (window.__chrUndoGuard.blocked()) return;
-    var _cp1A = null, _cp1Att = null;   /* ★bundle43-a r5（GPT #127-LI G5）: CP1 を使う試行のときだけ値が入る。OFF・kill・非 Owner では null のまま＝以下はすべて従来の経路 */
+    var rollbackCopy, _cp1A = null, _cp1Att = null;   /* ★bundle43-a r5（GPT #127-LI G5）: CP1 を使う試行のときだけ値が入る。OFF・kill・非 Owner では null のまま＝以下はすべて従来の経路 */
     var _e64 = null;   /* ★E6-4 r2: finally からも見えるようにここで宣言（OFF では null のまま） */
     var _e65aId = 0;   /* ★E65-A: このターンの送信の予算の印（finally で閉じる） */
     var _pp797 = null, _done797 = false, _a797 = null;   /* ★E65-D r3（laneE65AD・Local）: fix797 が parse の前に棄却を決めたターンの採った書き直しの plan／fix797 を呼んだ印／中断の印 */
@@ -2913,6 +3193,7 @@ const G = {
       if (_g && typeof _g.unsaved === 'function' && !_g.off()){
         const _u = _g.unsaved();
         if (_u && _u.active){
+          if(_u.withdrawn)return;
           try { showToast('前のターンが保存できていません。画面下の[再保存]で保存してから続けてください。', true); } catch(e){}
           return;
         }
@@ -2920,7 +3201,9 @@ const G = {
     } catch (e) {}
     try { const _s64 = window.__v292DfixE64; if (_s64 && typeof _s64.stopped === 'function' && _s64.stopped()) { _s64.notifyStop(); return; } } catch(_e64g){}   /* ★E6-4 r3: 記録を安全に戻せなかった物語は続けない（kill でも解除しない） */
     const inputEl = document.getElementById('inp');
-    const text = inputEl.value.trim();
+    const retry=this.qaLink.take(choice?.retry),continuation=retry||choice==='cont'
+    if(choice?.retry&&!retry)return
+    const text=retry?retry.playerText:continuation?'続きを自然に進めてください。':inputEl.value.trim();
     if (!text) {
       inputEl.placeholder = '⬆ ここに行動や発言を入力してから送信してください';
       inputEl.style.borderColor = 'var(--acc)'; inputEl.focus();
@@ -2934,7 +3217,9 @@ const G = {
     const hasKey = prov === 'novelai' ? S.cfg.naiKey : prov === 'openrouter' ? S.cfg.orKey : S.cfg.key;
     if (!hasKey) { UI.setStatus(`まだ遊ぶ準備ができていません。設定を開きます`, true); UI.openSettings('key-missing'); return; }   /* ★v292Dfix854 */
 
-    inputEl.value = ''; inputEl.style.height = 'auto';
+    const submittedMode=retry?retry.inputType:continuation?'STORY':S.mode;
+    if(!retry&&!await this.qaLink.before(continuation?'cont':'submit',S))return;
+    if(!continuation){inputEl.value='';inputEl.style.height='auto'}
     UI.setLoading(true); UI.renderBranches([]);
     /* ★sp16(C-7): 本文生成は最長 150 秒待つ（v292Dfix268）。その間に出る待機文は 1 つだけで、
        初見の利用者は 2 分半の沈黙を「壊れた」と読む。30 秒で 1 文だけ途中経過を足す。
@@ -2951,8 +3236,8 @@ const G = {
          features.js userExt → clearPending（chr6_pending_dice_）が同期で走る。
          ダイス1回の消費は再構成できない = Class D。network より前・lock の外に network なし。 */
       { let _lwP = null; try { const _lw = window.__v292DfixLORE1; if (_lw && typeof _lw.waitFresh === 'function') _lwP = _lw.waitFresh(); } catch(_lwe){ _lwP = null; } if (_lwP) { let _lwR = null; try { _lwR = await _lwP; } catch(_lwe2){ _lwR = null; } if (_lwR && _lwR.changed === true) { const _lwM = '送信の準備中に物語の状態が変わったため、送信を取りやめました。もう一度お試しください。'; try { if (inputEl && text && !inputEl.value.trim()) inputEl.value = text; } catch(_lwe3){} try { UI.setStatus(_lwM, true); } catch(_lwe4){} try { showToast(_lwM, true); } catch(_lwe5){} return; } } }   /* ★LOREWAIT1（kill v292DfixLOREWAIT1Off='1'）: Vault の答えが古いときだけ、組み立ての前に新しい答えを待つ（通常の上限 1.5 秒）。待たないときは null＝await もしない。間に合わなければ今までどおり組み立てる。r2: 待っている間に物語・アカウント・ターン・入力の種類が変わっていたら、組み立てずに入力を戻して終わる（_dadmHold と同じ出口の形） */
-      const _b748 = await this._dadmRun('TURN_BUILD', () => { const _z1 = window.__v292DfixSCENE1; try { if (_z1 && _z1.begin) _z1.begin(S.mode, text); } catch(_z1e){} try { return Planner.build(S.mode, text); } finally { try { if (_z1 && _z1.end) _z1.end(); } catch(_z1f){} } });   /* ★SCENE1 c: 組み立ての間だけ入力の種類を知らせる（OFF は何もしない） */
-      if (!_b748.ran) { this._dadmHold(_b748, inputEl, text); return; }
+      const _b748 = await this._dadmRun('TURN_BUILD', () => { const _z1 = window.__v292DfixSCENE1; try { if (_z1 && _z1.begin) _z1.begin(submittedMode, text); } catch(_z1e){} try { const build=()=>Planner.build(submittedMode, text);const scope=window.__v292DfixMEM2?.during;return scope?scope(build):build(); } finally { try { if (_z1 && _z1.end) _z1.end(); } catch(_z1f){} } });   /* ★SCENE1 c: 組み立ての間だけ入力の種類を知らせる（OFF は何もしない） */
+      if (!_b748.ran) { this._dadmHold(_b748, inputEl, continuation?null:text); return; }
       const { sys, user } = _b748.result;
       try { _cp1A = window.__v292DfixCP1Att || null; _cp1Att = (_cp1A && typeof _cp1A.of === 'function') ? _cp1A.of(_b748.result) : null; } catch(_cp1e){ _cp1A = null; _cp1Att = null; }   /* ★r5: この build の試行（in-memory の印）を受け取る */
       const _cp1Call = (s, u) => (_cp1Att ? Api.call(s, u, undefined, { __cp1Att: _cp1Att }) : Api.call(s, u));   /* ★r5: 送信・fix265 の再送・書き直しは同じ試行を引き継ぐ（CP1 の包みが内側へ渡す前に取り除く） */
@@ -2960,7 +3245,11 @@ const G = {
       try { window.__v292Dfix797 && __v292Dfix797.beginTurnContext(S); } catch(_e797b){} /* ★v292Dfix797 Rev4: 今回の生成が始まる前の fix77 状態を 1 回だけ写す（ephemeral／書込 0）。未 load / flag OFF で no-op */
       const _tkC = { state: () => S, alive: () => !(_cp1Att && _cp1A && _cp1A.superseded(_cp1Att)), setMode: (m) => this.setMode(m), held: () => { try { if (this.__p888) { clearTimeout(this.__p888); this.__p888 = null; } } catch(e){} UI.setStatus('文章は届いています。保存の順番を待っています。'); } };   /* ★TURNKEEP1 */
       let result; try { result = await _cp1Call(sys, user); } catch (_e265) { var _m269 = String((_e265 && _e265.message) || _e265); var _is429 = /HTTP 429/.test(_m269); /* ★RETRY1（GPT #127-TR 4・P0）: 503 LEDGER_UNHEALTHY は送り直さない・別モデルへも切り替えない（そのまま下の失敗の枝＝入力を戻す・ERRNOTE1 の知らせ）。kill: v292DfixRETRY1Off='1' */ if (/HTTP 503\b/.test(_m269) && /"errorCode"\s*:\s*"LEDGER_UNHEALTHY"/.test(_m269) && (function(){ try { return localStorage.getItem('v292DfixRETRY1Off') !== '1'; } catch(_r1k){ return true; } })()) { try { window.__v292DfixRETRY1 = window.__v292DfixRETRY1 || { VER: 'retry1-20261114-a', failFast: 0, submitFast: 0 }; window.__v292DfixRETRY1.submitFast++; } catch(_r1c){} throw _e265; } /* ★RETRY2（GPT #127-TT）: 呼び直し（fix265）も別モデルへの切替（dscmf-1）も RETRY2 の判定に聞く。判定が返れば呼び直さない（429 の限られた送り直しは fix80 が同じ中身で済ませている）。切替は鍵 v292DfixRETRY2CmfOn='1' のときに 429・使える本文なし だけ。部品なし・kill v292DfixRETRY2Off='1' → 下の土台の動き */ var _r2p = null; try { var _r2m = window.__v292DfixRETRY2; if (_r2m && typeof _r2m.submitPlan === 'function') _r2p = _r2m.submitPlan(_e265); } catch(_r2x){ _r2p = null; } if (_r2p) { if (_r2p.cmf) { result = await this._cmfTry(sys, user, _e265, 1, _cp1Att); } else { throw _e265; } } else if (_is429 || /HTTP 5\d\d|Failed to fetch|NetworkError|load failed/i.test(_m269)) { UI.setStatus(_is429 ? '混み合っています。少し待って自動でもう一度試します…' : 'うまくつながりませんでした。自動でもう一度試します…'); await new Promise(function(_r){ setTimeout(_r, _is429 ? 8000 : 2000); }); try { result = await _cp1Call(sys, user); } catch (_e2cmf) { result = await this._cmfTry(sys, user, _e2cmf, 2, _cp1Att); } } else { result = await this._cmfTry(sys, user, _e265, 1, _cp1Att); } } /* v292Dfix269: 429(レート制限)はレート明けを8秒待って再試行 */ /* v292Dfix265: 5xx/ネットワーク一過性エラーは1回だけ透過リトライ。2回目失敗はfix263aトーストへ */ /* ★dscmf-1: 同一モデル retry を **使い切った最終段だけ** に cross-model fallback を足す（CF-1）。_cmfTry は gate OFF / 非対象なら受け取った err をそのまま throw するので、既定では throw _e265 と完全同値。commit 済み response には到達しない（この行は result 取得前）。 */
-      if (!result) { if (_cp1Att && _cp1A.superseded(_cp1Att)) return; try { if (text && !inputEl.value.trim()) inputEl.value = text; UI.setStatus('応答が得られませんでした。もう一度お試しください', true); } catch(_){} return; } /* v292Dfix263a2 */
+      if (result && window.__v292Dfix697?.holdForEdit?.()) {
+        this._dadmHold(await this.qaLink.hold(),inputEl,continuation?null:text);
+        return;
+      }
+      if (!result) { if (_cp1Att && _cp1A.superseded(_cp1Att)) return; try { if (!continuation && text && !inputEl.value.trim()) inputEl.value = text; UI.setStatus('応答が得られませんでした。もう一度お試しください', true); } catch(_){} return; } /* v292Dfix263a2 */
       /* ★LEAK1（laneLEAK1・GPT #127-SW 2）: 生の応答の検査。影（鍵なし）= 数えるだけで result.text は変えない。適用（v292DfixLEAK1Apply='1'・既定 OFF）= 内部ラベルだけの行・タグ領域の後ろの作業メモを parse の前に除く。
          finish=length で作業メモと本文の境界を決められない回は throw → 下の既存の catch（入力を戻す・「再試行」ボタン）。parse 0・保存 0・自動の再送 0。kill: v292DfixLEAK1Off='1'（部品が無い・例外でも従来どおり）。 */
       { let _lk1 = null; try { const _L1 = window.__v292DfixLEAK1; if (_L1 && typeof _L1.pre === 'function') _lk1 = _L1.pre(result, 'main'); } catch(_eL1){ _lk1 = null; } if (_lk1 && _lk1.hold === true) throw new Error('LEAK1_HOLD: 応答が途中で切れ、本文の終わりを決められませんでした。もう一度お試しください'); }
@@ -2978,7 +3267,7 @@ const G = {
          r5（GPT #127-MY Q3）: <state> の無い書き直しは中断せずに採る（このターンは状態が動かない応答）。それ以外のターンは従来の経路そのもの。 */
       try { if (window.__v292Dfix797 && typeof window.__v292Dfix797.willRewrite === 'function' && window.__v292DfixE64 && typeof window.__v292DfixE64.restoreIfRejected === 'function' && window.__v292Dfix797.willRewrite(result.text, S)) {   /* ★E65-D r4（GPT #127-MX）: E64 ON・OFF とも。E64 ON では 1 回目を parse しないので E64 の first/hold/alt は動かない（保存の保留だけが end() まで続く） */
         _done797 = true; let _r797p = null;
-        try { _r797p = await window.__v292Dfix797.turnHook({ text: result.text, plan: null, sys: sys, user: user, api: (_cp1Att ? _cp1A.api(_cp1Att) : Api), state: S, abortable: true, parse: (t) => this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(() => window.__v292DfixE64.restoreIfRejected(() => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(t, S.mode)) : Planner.parsePlan(t, S.mode)))), _tkC) }); } catch(_e797p){ _r797p = null; }
+        try { _r797p = await window.__v292Dfix797.turnHook({ text: result.text, plan: null, sys: sys, user: user, api: (_cp1Att ? _cp1A.api(_cp1Att) : Api), state: S, abortable: true, parse: (t) => this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(() => window.__v292DfixE64.restoreIfRejected(() => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(t, submittedMode)) : Planner.parsePlan(t, submittedMode)))), _tkC) }); } catch(_e797p){ _r797p = null; }
         if (_r797p && _r797p.adopted) { _pp797 = _r797p.plan; result = _r797p.result; } else if (_r797p && _r797p.abort) { _a797 = _r797p; }
       } } catch(_e797q){}
       if (_a797) { const _x797 = new Error('書き直した文章を確かめられなかったため、このターンは取りやめました。もう一度送ってください。'); _x797.code = 'FIX797_ABORT'; throw _x797; }   /* ★E65-D r3: 棄却した 1 回目へ戻さない＝既存の失敗の経路。1 回目は parse していないので戻すものは無い */
@@ -2986,8 +3275,9 @@ const G = {
       const _rwPair = !_pp797 && !_e64 && window.__v292DfixE64?.retryPair?.(
         ()=>_tkC.alive() && Api.__e65aTurn===rwOwner && (!rwOwner ||
           (rwOwner.live && rwOwner.holders===1 && rwOwner.id===_e65aId)));
-      const _p748 = _pp797 ? { ran: true, result: _pp797 } : await this._dadmKeep('TURN_PARSE', _cp1Wrap(_e64 ? () => _e64.first(() => Planner.parsePlan(result.text, S.mode)) : _rwPair ? () => _rwPair.first(() => Planner.parsePlan(result.text, S.mode)) : () => Planner.parsePlan(result.text, S.mode)), _tkC);
-      if (!_p748.ran) { this._dadmHold(_p748, inputEl, text); return; }
+      if(window.__v292Dfix302api?.drafting&&!_rwPair)throw new Error('やり直しを保存できないため、元の本文を残しました。');
+      const _p748 = _pp797 ? { ran: true, result: _pp797 } : await this._dadmKeep('TURN_PARSE', _cp1Wrap(_e64 ? () => _e64.first(() => Planner.parsePlan(result.text, submittedMode)) : _rwPair ? () => _rwPair.first(() => Planner.parsePlan(result.text, submittedMode)) : () => Planner.parsePlan(result.text, submittedMode)), _tkC);
+      if (!_p748.ran) { this._dadmHold(_p748, inputEl, continuation?null:text); return; }
       let plan = _p748.result;
       if (!plan) throw new Error('うまく物語を組み立てられませんでした。もう一度お試しください');
 
@@ -3006,8 +3296,6 @@ const G = {
            OFF: localStorage v292ShortGateOff='1' */
         const _recap235 = (_sents216.length >= 2 && _dup216 / _sents216.length > 0.6);
         const _short235 = (function(){ try { if (localStorage.getItem('v292ShortGateOff') === '1') return false; const lk = localStorage.getItem('v100_outputLen') || 'standard'; return lk !== 'short' && _sents216.length > 0 && _sents216.length < 4; } catch(e){ return false; } })();
-        // #3241 READALOUD retry: a receipt lives only inside this submit.
-        var aloudRetry=null;
         if (_recap235 || _short235){
           UI.setStatus((_recap235 ? '前ターンの再掲' : '短すぎる応答') + 'を検知 → 書き直し中…');
           try { if (_e64) _e64.hold(); } catch(_e64h){}   /* ★E6-4 r2: 書き直しを待つ間、採用前の 1 回目の state を端末キーに置かない（OFF では _e64=null） */
@@ -3023,8 +3311,8 @@ const G = {
             };
             var acct0=aloudGate(), op0=Api.__e65aTurn;
             if(acct0 && op0.sent===1 && result.fin==='stop' && result.text && plan.narrative.length){
-              var proof0=window.__chrAloudPrepare(result);
-              if(proof0)aloudFirst={proof:proof0,res:result,raw:result.text,plan:plan,body:plan.narrative.join('\n'),
+              var quietFirst=new Set(),proof0=window.__chrAloudTake?.(result,null,quietFirst);
+              if(proof0||quietFirst.size)aloudFirst={quiet:quietFirst,proof:proof0,res:result,raw:result.text,plan:plan,body:plan.narrative.join('\n'),
                 state:S,rows:S.turns,len:S.turns.length,prev:S.turns[S.turns.length-1],id:S.reqId,story:op0.story};
             }
           }catch(_ar0){}
@@ -3035,7 +3323,7 @@ const G = {
           try { if (!_e64 && result2 && result2.text && !_rj797 && window.__v292Dfix797 && typeof window.__v292Dfix797.noStateKeepFirst === 'function' && window.__v292Dfix797.noStateKeepFirst(result2.text, 'rw235')) _rj797 = true; } catch(_nk797e){}   /* ★E65-D r7（GPT #127-ND Q4）: E64 OFF では 1 回目はもう parse 済みで、その取り込み（fix77/fix190 の state・要約・fix27 の行・準登録台帳）が残っている（実測 D235F）。<state> の無い書き直しを採ると「書き直しの本文＋1 回目の状態」になるので採らず、1 回目をそのまま採る（本文と状態が同じ応答に由来・D235C／D235NI と同じ流れ）。E64 ON は E64 の alt が戻すので従来どおり。kill・fix797 OFF では noStateKeepFirst が null＝従来どおり */
           if (result2 && result2.text && !_rj797){
             /* ★fix748 D1(C7a): 書き直し経路も同じ Class D admission を通す */
-            const parseRetry = () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, S.mode)) : Planner.parsePlan(result2.text, S.mode));
+            const parseRetry = () => (window.__v292DfixE65 ? window.__v292DfixE65.guard(() => Planner.parsePlan(result2.text, submittedMode)) : Planner.parsePlan(result2.text, submittedMode));
             // Length of a normal recorded line, excluding its speaker metadata.
             const countSpeech = (() => {
               try { return localStorage.getItem('v292DfixRWLENOff')!=='1'; }
@@ -3059,58 +3347,48 @@ const G = {
             };
             const takeRetry = (_q) => !!(_q && Array.isArray(_q.narrative) && retryLength(_q.narrative) > 40);
             const _p2748 = await this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('rw216', parseRetry, takeRetry) : _rwPair ? () => _rwPair.retry(parseRetry, takeRetry) : parseRetry), _tkC);   /* ★E6-4: 採る条件は直後の if と同じ式 */
-            if (!_p2748.ran) { this._dadmHold(_p2748, inputEl, text); return; }
+            if (!_p2748.ran) { this._dadmHold(_p2748, inputEl, continuation?null:text); return; }
             const plan2 = _p2748.result;
             if (takeRetry(plan2)){ plan = plan2; result = result2; }
-            else if(aloudFirst && result2!==result && result2.fin==='stop' && plan2 && Array.isArray(plan2.narrative)
-              && plan2.narrative.join('').trim() && retryLength(plan2.narrative)<=40){
-              // Only a normally recorded, corroborating retry may attest completion.
-              try{
-                var secondProof=window.__chrAloudTake(result2);
-                if(secondProof){
-                  var confirmed=aloudFirst.proof(secondProof);
-                  if(confirmed){aloudFirst.proof=confirmed;aloudRetry=aloudFirst;}
-                  confirmed=null;
-                }
-              }catch(_ar1){}finally{secondProof=null;}
-            }
           }
         }
       } catch(_e216){}
       if (_rwPair && _rwPair.failed) throw _rwPair.failed;
-      try { if (window.__v292Dfix797 && !_done797) { const _r797 = await window.__v292Dfix797.turnHook({ text: result.text, plan: plan, sys: sys, user: user, api: (_e64 ? _e64.api(_cp1Att ? _cp1A.api(_cp1Att) : Api) : (_cp1Att ? _cp1A.api(_cp1Att) : Api)), state: S, parse: (t) => this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('fix797', () => Planner.parsePlan(t, S.mode), (_q) => !!_q) : () => Planner.parsePlan(t, S.mode)), _tkC) }); if (_r797 && _r797.adopted) { plan = _r797.plan; result = _r797.result; } } } catch(_e797){} /* ★v292Dfix797: 4A Layer2 v1. 既存 rewrite 入口の直後だけ。本 file 未 load / flag OFF で no-op（出力 byte 同一）*/
+      try { if (window.__v292Dfix797 && !_done797) { const _r797 = await window.__v292Dfix797.turnHook({ text: result.text, plan: plan, sys: sys, user: user, api: (_e64 ? _e64.api(_cp1Att ? _cp1A.api(_cp1Att) : Api) : (_cp1Att ? _cp1A.api(_cp1Att) : Api)), state: S, parse: (t) => this._dadmKeep('TURN_PARSE_REWRITE', _cp1Wrap(_e64 ? () => _e64.alt('fix797', () => Planner.parsePlan(t, submittedMode), (_q) => !!_q) : () => Planner.parsePlan(t, submittedMode)), _tkC) }); if (_r797 && _r797.adopted) { plan = _r797.plan; result = _r797.result; } } } catch(_e797){} /* ★v292Dfix797: 4A Layer2 v1. 既存 rewrite 入口の直後だけ。本 file 未 load / flag OFF で no-op（出力 byte 同一）*/
 
       try { if (_e64) _e64.settle(); } catch(_e64s){} if (_e64 && _e64.aborted()) throw _e64.abortError();   /* ★E6-4 r2: 書き直しを parse しなかったときだけ端末キーを 1 回目の値へ戻す */
+      if(!this.qaLink.ready(result))throw Error('Pending result')
       // 心理エンジンで NPC 状態を更新
       PsychEngine.process(plan);
 
       let narr = plan.narrative.join('\n');
-      // READALOUD: only exact, distinct rows from a matched pair, in original order.
-      var aloudAllow=new Set();
+      // Labeled and bare quotes can coexist. Check every quoted source row before preserving the text.
+      var aloudKeep=false,unspoken=new Set();
       try{
-        var aloudRows=narr.split('\n').map(x=>x.trim());
-        var aloudPairs=window.__chrAloudTake?.(result);
-        if(!aloudPairs && aloudRetry){
-          var ar=aloudRetry;
+
+        var aloudPairs=window.__chrAloudTake?.(result,null,unspoken);
+        let extra=0;
+        if(!aloudPairs && aloudFirst){
+          var ar=aloudFirst;
           if(result===ar.res && result.text===ar.raw && plan===ar.plan && narr===ar.body &&
              S===ar.state && S.turns===ar.rows && S.turns.length===ar.len && S.turns[ar.len-1]===ar.prev &&
              Number.isSafeInteger(S.reqId) && S.reqId===ar.id+1 && Api.__e65aTurn===op0 && op0.sent===2 &&
-             op0.story===ar.story && aloudGate()===acct0)aloudPairs=ar.proof;
+             op0.story===ar.story && aloudGate()===acct0){
+              aloudPairs=ar.proof;extra=1;
+              for(const offset of ar.quiet)unspoken.add(offset)
+            }
         }
-        for(var pair of aloudPairs||[]){
-          var w=aloudRows.indexOf(pair.written),v=aloudRows.indexOf(pair.spoken);
-          if(w<0||v<0||w===v||w!==aloudRows.lastIndexOf(pair.written)||v!==aloudRows.lastIndexOf(pair.spoken)||(w<v)!==pair.first)continue;
-          var bareAloud=narr.replace(/<say\b[^>]*>[\s\S]*?<\/say>/gi,'');
-          var sameAloud=(bareAloud.match(/「[^」]*」/g)||[]).filter(x=>x.replace(/[\s　。、！？!?…・「」『』]/g,'')===pair.clean);
-          if(sameAloud.length===1 && narr.split(pair.spoken).length===2)aloudAllow.add(pair.spoken);
-        }
-      }catch(_al){aloudAllow.clear();}finally{aloudRetry=aloudFirst=proof0=aloudPairs=ar=null;}
+        var originalTags=aloudPairs?.direct
+        if(aloudPairs&&!originalTags)aloudKeep=aloudPairs(narr,extra)
+      }catch(_al){aloudKeep=false;}finally{aloudFirst=proof0=aloudPairs=ar=null;}
 
       // v292Dfix195: 会話ログをモデル自身の <say who="名前"> タグから作る（話者＝その台詞を
       //   書いた本人＝正解）。genConvLog の話者推測は誤割り当ての温床だったため、<say>タグが
       //   1つも無いときだけのフォールバックに格下げ。新エンジンは全セリフを<say>で囲む契約。
       //   ※ <react ... 声="<say who='X'>…</say>"> の入れ子は who='…'(単引用)なので
       //     who="…"(二重引用)だけ拾うこの正規表現には掛からず、本文の発話のみ抽出される。
+      const _norm215=s=>String(s||'').replace(/[\s　。、！？!?…・「」『』]/g,'')
+      const own=submittedMode==='SAY'&&_norm215(text)
       let _convSays = [];
       try {
         var _body = String(result.text || '').split(/<react|<state|<scene_move/)[0]; /* v292Dfix645: scene_move の ev 内の「」が会話ログへ偽の発話として混ざるのを防ぐ */ _body = _body.replace(/<say(\s+who="[^"]*"\s*)>([^<\n]*)[」』](?=\s*(?:\n|$))/g, '<say$1>$2</say>'); /* v292Dfix214: 「」で閉じられた壊れsayタグを正規タグに修復(モデルが</say>でなく」で閉じる癖→会話ログ欠落の根治) */ var _heroNm = (S.cast && S.cast.hero && S.cast.hero.name) || ''; var _names = []; if (_heroNm) _names.push(_heroNm); if (S.cast && Array.isArray(S.cast.npcs)) S.cast.npcs.forEach(function(n){ if (n && n.name) _names.push(n.name); });
@@ -3201,26 +3479,25 @@ const G = {
         var _sp1bOn = function(){ try { if (localStorage.getItem('v292DfixSP1Off') === '1') return false; if (localStorage.getItem('v292DfixSP1BOff') === '1') return false; return localStorage.getItem('v292DfixSP1BOn') === '1'; } catch(e){ return false; } };
         var _sp1Addr = function(nm, say){ try { var f = String(nm).replace(/[\s\u3000]/g, ''), t = [f]; String(nm).split(/[\s\u3000・]+/).forEach(function(p){ if (p.length >= 2) t.push(p); }); if (/^[一-鿿]{4}$/.test(f)){ t.push(f.slice(0, 2)); t.push(f.slice(2)); } return t.some(function(x){ return new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:くん|君|さん|さま|様|ちゃん|、|，|！|!)').test(say); }); } catch(e){ return false; } };
         var _sp1Short = function(w, names){ try { var hits = {}; names.forEach(function(nm){ var f = String(nm).replace(/[\s\u3000]/g, ''), t = []; String(nm).split(/[\s\u3000・]+/).forEach(function(p){ if (p.length >= 2) t.push(p); }); if (/^[一-鿿]{4}$/.test(f)){ t.push(f.slice(0, 2)); t.push(f.slice(2)); } t.forEach(function(x){ var re = new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 'の(?:手|腕|指|肩|声|背|瞳|目|唇|髪)(?:が|は)', 'g'); if (re.test(w)) hits[nm] = 1; }); }); var k = Object.keys(hits); return k.length === 1 ? k[0] : null; } catch(e){ return null; } };
-        // RESAY: match exact source rows to surviving rows, in order. No guessed names.
+        // Only independent, ordered occurrences anchored to the same source and accepted rows.
         var rsEligible=new Map();
-        try {
+        try{
           if(localStorage.getItem('v292DfixRESAYOff')!=='1'){
-            var rsLines=plan.narrative.map(function(v){return String(v).trim();}),rsPos=0,rsOffset=0,rsPrev='';
-            for(var rsRaw of _body.split('\n')){
-              var rsLine=rsRaw.trim(),rsAt=rsOffset+rsRaw.indexOf(rsLine);
-              rsOffset+=rsRaw.length+1;
-              if(!rsLine || rsLine===rsPrev)continue;
-              rsPrev=rsLine;
-              if(!/^<say who="[^"]+">[^<]+<\/say>$/.test(rsLine))continue;
-              var rsFound=rsLines.indexOf(rsLine,rsPos);
-              if(rsFound<0)continue;
-              rsPos=rsFound+1;
-              rsEligible.set(rsAt,rsFound);
+            var rsLines=plan.narrative.map(v=>String(v).trim()), rsOffset=0, rsPos=0
+            for(const raw of _body.split('\n')){
+              const line=raw.trim(), start=rsOffset+raw.indexOf(line)
+              rsOffset+=raw.length+1
+              if(!line.includes('<say '))continue
+              const i=rsLines.indexOf(line,rsPos)
+              if(i<0)continue
+              rsPos=i+1
+              for(const m of line.matchAll(/<say who="[^"]+">[^<]+<\/say>/g))rsEligible.set(start+m.index,[i,m.index])
             }
           }
-        } catch(_rse){rsEligible.clear();}
-        var rsObjects=new Map();
+        }catch{rsEligible.clear()}
+        var rsObjects=new Map(),rsReply=new Set(),rsHero=false;
         while ((_sm = _sayRe.exec(_body))) {
+          if(unspoken.has(_sm.index))continue;
           try { var _if623 = window.__v292DfixINNERFORM1; if (_if623 && _if623.on() && ((_sm[1] != null && _if623.whoMark(_sm[1])) || _if623.endsMark(_body.slice(Math.max(0, _sm.index - 40), _sm.index)))) { _if623.note(_sm[1] != null ? 'skipSay' : 'skipBare'); continue; } } catch(_e623){} /* ★INNERFORM1（fix623・kill v292DfixINNERFORM1Off）: 独白（<say who="名前(心)">／名前(心)「…」／名前(心)<say …>）はカードにしない。本文には主体と内容が残る */
           var _ss2 = String((_sm[1] != null ? _sm[2] : _sm[3]) || '').trim().slice(0, (function(){ try { return localStorage.getItem('v292DfixCARD80Off') === '1' ? 80 : 1000; } catch(_c80){ return 80; } })()).replace(/([？！。…」])と(聞い|言っ|尋ね|呟い|囁い|叫ん|答え|返し|告げ)(た|だ)$/, '$1'); /* v292Dfix255c: モデルがsayタグ内に書いたト書き尻尾「？と聞いた」を切除(実測T6)。句読点直後のみ=「大丈夫だと言った」型の本物の伝聞セリフは残す */
           var _sw, _conf218 = false, _win218 = false; if (_sm[1] != null){ _sw = String(_sm[1] || '').trim().slice(0, 24); _conf218 = true; try { if (localStorage.getItem('v292TagFixOff') !== '1' && _names.indexOf(_sw) >= 0){ var _tp273 = _body.slice(0, _sm.index); var _ct273 = Math.max(_tp273.lastIndexOf('。'), _tp273.lastIndexOf('\n')); var _sg273 = (_ct273 >= 0 ? _tp273.slice(_ct273 + 1) : _tp273).slice(-80); if (/(ながら|つつ)[、，,\s　]*$/.test(_sg273)){ var _sj273 = null, _sx273 = -1; _names.forEach(function(n){ var p = _sg273.lastIndexOf(n); if (p >= 0 && /^[\s　]*は/.test(_sg273.slice(p + n.length)) && p > _sx273){ _sx273 = p; _sj273 = n; } }); if (_sj273 && _sj273 !== _sw){ try { console.log('[v292Dfix273]', 'tag-who矯正(行動主体):', _sw, '->', _sj273); } catch(_e){} _sw = _sj273; } } } } catch(_e273){} /* v292Dfix273: 「Xは…しながら<say who=Y>」型=タグwho自体の書き間違い(実測:心臓のあたり=カエデの所見がリナに)。同文の行動主体X(は限定)とタグwhoが共にCAST内で食い違う時だけwhoをXへ矯正。OFF: v292TagFixOff */ } else { var _pre = _body.slice(0, _sm.index); var _after218 = _body.slice(_sm.index + _sm[0].length); if (_spkw1){ _pre = _spkw1Exp(_pre); _after218 = _spkw1Exp(_after218); } /* ★SPKW1 W */ var _lh217 = /(^|\n)[\s　]*$/.test(_pre) && /^[\s　]*(\n|$)/.test(_after218); /* v292Dfix217: 独立セリフ行=行全体が引用のみ */ var _nm218 = _L217.namingPre.test(_pre); /* v292Dfix218: 「Xを「…」と呼ぶ」命名構文=発話でない */ var _post = _after218.slice(0, 50).replace(/^[\s　」』]+/, ''); var _pst = _post.search(/[「。\n]/); if (_pst >= 0) _post = _post.slice(0, _pst); var _mk218 = false; _sw = null; /* ★QUOTE1（GPT #127-UB・SPKW1 の鍵＝v292DfixSPKW1On か Owner の端末に載せる・kill: v292DfixQUOTE1Off='1'＝従来）: 行の途中の裸の「」の後ろが「という一言／言葉…」「という文字／貼り紙…」「と書かれ／記され…」のとき、同じ文に発声の行為（口にする・言う・叫ぶ・呟く・告げる・読み上げる・声 等）が無ければ台詞にしない（カードを作らない）。発声の行為があれば台詞として残し、話者はこの文で名前が主語のときだけ確定し、無ければ「???」（窓の推測で決めない）。実例: SMOKE5 T12「その「閉まっていた」という一言を自分でも呑み込めていない」が和代のカードになった。 */ var _q1k = ''; try { if (_spkw1 && localStorage.getItem('v292DfixQUOTE1Off') !== '1'){ var _q1p = String(_post || ''); if (/^[\s　]*(?:という[^。、「」\n]{0,6}(?:一言|言葉|言い回し|台詞|セリフ|文句|文字|字|文言|一文|一行|貼り紙|張り紙|札|メモ|書き置き|見出し|走り書き)|と(?:書か|記さ|刻ま|彫ら|印字さ|貼ら|綴ら)れ)/.test(_q1p)) _q1k = /(口にし|口にす|口に出|口走|言い放|言っ|言う|言いな|叫|呟|囁|つぶや|ささや|告げ|発し|発す|漏らし|繰り返|答え|返し|吐き捨て|声に出|読み上げ|声|悲鳴)/.test(_q1p) ? 'utter' : 'non'; } } catch(_q1e){ _q1k = ''; } if (_q1k !== 'non' && _L217.quoteLead.test(_post) && _L217.speechVerb.test(_post) && !(_L217.nonSpeech && _L217.nonSpeech.test(_post)) && !_neg811(_post, _ss2) && !_neg833(_post, _ss2)){ _mk218 = true; if (_q1k === 'utter'){ try { var _q1s = String(_pre || ''); var _q1c = Math.max(_q1s.lastIndexOf('。'), _q1s.lastIndexOf('\n')); _q1s = _q1s.slice(_q1c + 1); var _q1w = null, _q1x = -1; (_cands218 || []).forEach(function(n){ var p = _q1s.lastIndexOf(n); if (p >= 0 && p > _q1x && /^(?:さん|ちゃん|くん|君)?[はがも]/.test(_q1s.slice(p + n.length))){ _q1x = p; _q1w = n; } }); _sw = _q1w || '???'; } catch(_q1e2){} }   /* ★QUOTE1: 発声の行為がある引用は、話者を窓の推測で決めない */ var _vm218 = _post.match(_L217.speechVerb); var _seg218 = _vm218 ? _post.slice(0, _vm218.index + 1) : _post; _cands218.forEach(function(n){ if (_seg218.indexOf(n) >= 0) _sw = n; }); if (!_sw){ var _cm218 = _post.match(/のは([^。、\s　]{1,24})/); if (_cm218){ _cands218.forEach(function(n){ if (_cm218[1].indexOf(n) === 0) _sw = n; }); } } } /* v292Dfix200b改: 後置話者は「と〜発話動詞」区間内の名前だけ(次節の主語「…と呟いた刹那、妖怪は」を拾わない)+「呼んだのはX」のは構文 */ _cands218.forEach(function(n){ if (_post.indexOf(n) === 0 && (_post.slice(n.length).match(_L217.voiceNoun) || _post.slice(n.length).match(_L217.voicePost) || (_lh217 && /^[はがも]/.test(_post.slice(n.length)) && _sv217.test(_post.slice(n.length).replace(/(言葉|声)(を失|に詰ま|が出|を呑|を飲)/g,'')) && !(_L217.nonSpeech && _L217.nonSpeech.test(_post)) && ((function(){ try { return localStorage.getItem('v292DfixCL1dOff') === '1'; } catch(_x){ return false; } })() || !/^[はがも][^。「]{0,12}?(答え|言わ|話さ|喋ら|口を開か|返事をし|声を出さ)(ない|なかった|ず|ぬ)/.test(_post.slice(n.length)))))) { if (!(function(){ try { var F = window.__v292Dfix957; if (!F || !F.k1Intro) return false; var ls = String(_after218 || '').split('\n').slice(1).map(function(x){ return x.trim(); }).filter(Boolean); return ls.length >= 2 && ls[0].indexOf(n) >= 0 && /(応|答|返)/.test(ls[0]) && F.k1Intro(ls[1], n); } catch(_x974){ return false; } })()) { _mk218 = true; _sw = n; } } }); /* ★fix974-A（K1・fix973 を置換）: 次の行が「Xは…応えた／答えた／返した」で、その次が X の <say who> なら、それは次の台詞の導入＝この台詞の後置話者にしない（従来の推測へ）。判定は fix957 の k1Intro（明示タグだけ）。停止 v292Dfix974Off */ /* ★CL1-d: 「Xは答えない／言わなかった」＝話していない人を後置話者にしない */ /* v292Dfix255a: 独立セリフ行の次文後置話者「Xは…呟いた」型(と接続なし)を追加。実測:「何て強烈な力を……」\nリナは息を飲むように呟いた→旧は対象外で近接カエデに誤帰属。「言葉を失った/声を失った」型の非発話は除外 */ /* v292Dfix206: 「Xの金切り声が」型 + fix218b: 「Xが驚愕の声を上げた」型(主語+発声動詞) */ var _utt217 = !_nm218 && (_lh217 || _mk218); if (_utt217 && _mk218 && !_sw){ var _bs218 = -1, _bv218 = -1, _swS218 = null, _swV218 = null; _cands218.forEach(function(n){ var p = _pre.indexOf(n); while (p >= 0){ var _tl = _pre.slice(p + n.length, p + n.length + 8); if (_va217.test(_tl) && !(_spkw1 && /[」』][\s　]*$/.test(_pre.slice(0, p)))){ if (p > _bv218){ _bv218 = p; _swV218 = n; } } else if (_L217.subjAfter.test(_tl) && p > _bs218){ _bs218 = p; _swS218 = n; } p = _pre.indexOf(n, p + 1); } }); _sw = _swV218 || _swS218; } /* v292Dfix218: 文中型の前方解決=「Xの声」型(発声手がかり)優先、次に「が/は」主語(「カエデへ」等の目的語を話者にしない) */ if (_sw){ _conf218 = true; } else if (_utt217 && _lh217){ var _w218 = _pre.slice(-200), _list218 = [], _near218 = null, _ni218 = -1, _subj218 = null, _si218 = -1, _voi218 = null, _vi218 = -1; _cands218.forEach(function(n){ var p2 = _w218.lastIndexOf(n); if (p2 >= 0){ _list218.push(n); if (p2 > _ni218){ _ni218 = p2; _near218 = n; } } var q2 = _w218.indexOf(n); while (q2 >= 0){ var _t2 = _w218.slice(q2 + n.length, q2 + n.length + 8); if (_va217.test(_t2) && !(_spkw1 && /[」』][\s　]*$/.test(_w218.slice(0, q2))) && !(function(){ try { var F = window.__v292Dfix957; if (!F || !F.k1Intro) return false; var k = _w218.indexOf('。', q2), nl = _w218.indexOf('\n', q2); if (k < 0 || (nl >= 0 && nl < k)) k = nl; return k >= 0 && F.k1Intro(_w218.slice(k + 1), n); } catch(_x974c){ return false; } })()){ if (q2 > _vi218){ _vi218 = q2; _voi218 = n; } } /* ★fix974-C: 「Xの声が…」の文の直後が X の <say who> なら、それはその台詞の導入＝この台詞の声の手がかりにしない */ else if (_L217.subjAfter.test(_t2) && q2 > _si218){ _si218 = q2; _subj218 = n; } q2 = _w218.indexOf(n, q2 + 1); } }); if (_voi218){ _sw = _voi218; _conf218 = true; } else if (!_list218.length){ _sw = (_sp1bOn() && !/あなた/.test(_w218)) ? (_sp1Short(_w218, _names) || '???') : _heroNm; _conf218 = true; _win218 = true; } else if (_list218.length === 1){ var _ls1d = (function(){ try { return localStorage.getItem('v292DfixCL1dOff') === '1'; } catch(_x){ return false; } })() ? '' : (function(){ var p = _pre.replace(/[\s\u3000]+$/, ''); var k = Math.max(p.lastIndexOf('。', p.length - 2), p.lastIndexOf('\n')); return p.slice(k + 1); })(); if (_ls1d && /あなた(は|が)/.test(_ls1d)){ if (_ls1d.indexOf(_list218[0]) >= 0){ _sw = '???'; } else { _sw = _heroNm; } _conf218 = true; _win218 = true; try { console.log('[CL1-d]', '引用直前の文の主語が「あなた」', _sw || '(名前なし→???)'); } catch(_l1d){} } else { _sw = (_sp1bOn() && _sp1Addr(_list218[0], _ss2)) ? '???' : _list218[0]; _conf218 = true; _win218 = true; } } /* ★CL1-d: 引用の直前の 1 文の主語が「あなたは/が」の時だけ主人公（名前が空なら ???）。同じ文に候補 NPC も居れば曖昧＝???（abstain）。それ以外は従来の単独候補 */ else if (_subj218 && _subj218 === _near218){ _sw = _subj218; _conf218 = true; _win218 = true; } } /* v292Dfix218b: 独立セリフ行=窓内に「Xの声」型(アリアの声は空気を切り裂く等)があればその人が最優先。無ければ登場者0人→主人公/1人→その人/複数→主語と近接一致時のみ確信。不一致は保留→第2層が意味で判定 */ }
@@ -3236,13 +3513,20 @@ const G = {
           var _sk = (_sw || '?') + '' + _ss;
           var rsExtra=false;
           if (_seenSay[_sk]){
-            if (!_sm[1] || _sw!==_sm[1] || _names.indexOf(_sw)<0 || !rsEligible.has(_sm.index) || _seenSay[_sk]!==2) continue;
+            if (!_sm[1] || _sw!==_sm[1] || !rsEligible.has(_sm.index) || _seenSay[_sk]!==2) continue;
             rsExtra=true;
           }
           _seenSay[_sk] = _sm[1] && _sw===_sm[1] && rsEligible.has(_sm.index) ? 2 : 1;
           if (_sm[1] == null && _ss2.length <= 12 && _convSays.some(function(_c){ return _c && !_c._b && _c.say && String(_c.say).indexOf(_ss2) >= 0; })) continue; /* v292Dfix263b: 強調引用の断片dup(「普通」と言い切った型)を採らない */
           if (_conf218){ _convSays.push({ who: _sw || _heroNm || '???', say: _ss2, _b: (_sm[1] == null ? 1 : undefined), _bw: (_win218 ? 1 : undefined) }); } /* ★CL1-d: _bw = 200 字窓の推測で決めた（明示の証拠なし）。fix234 の振替はこれだけに限る */ else if (_ss2.replace(/[\s　。、！？!?…・ッぁぃぅぇぉ「」『』]/g,'')) { var _ph218 = { who: null, say: _ss2 }; _convSays.push(_ph218); _pend218.push(_ph218); } /* v292Dfix218: 不確信は保留(第2層で帰属照会)。文書順は維持。記号/息だけの引用は照会せず捨てる。_b=裸引用解決マーカー(fix234用・undefinedなら保存に乗らない) */
-          if (_conf218 && rsExtra) rsObjects.set(_convSays[_convSays.length-1],rsEligible.get(_sm.index));
+          if(_conf218&&rsEligible.has(_sm.index)){
+            const card=_convSays.at(-1)
+            if(own&&_norm215(card.say)===own&&result.fin==='stop'&&_sw===_sm[1]&&_names.filter(x=>x===_sw).length===1){
+              if(_sw===_heroNm)rsHero=true
+              else rsReply.add(card)
+            }
+            if(rsExtra||rsReply.has(card))rsObjects.set(card,rsEligible.get(_sm.index))
+          }
         }
         /* v292Dfix231: react属性「声」の実セリフ収穫。実測: ミリア「さっきからずっと…誰かに見られている気がしてた」が
            react声にだけ存在し、本文にもログにも出ず消失していた。whoが明示された一次情報=誤帰属リスクなし。
@@ -3302,6 +3586,7 @@ const G = {
             if (post) return true;   /* 引用の直後の「と、Xは/が」は文法上の主語: 物・場所の名詞（上の一覧）でなければ従来どおり採用 */
             return /^[ァ-ヺー・]{2,12}$/.test(nm) || /^[一-鿿々]{2,6}$/.test(nm); } catch(_e){ return true; } };
           while ((_m276 = _re276.exec(_body))) {
+          if(unspoken.has(_m276.index))continue;
             try { var _if623b = window.__v292DfixINNERFORM1; if (_if623b && _if623b.on() && _if623b.endsMark(_body.slice(Math.max(0, _m276.index - 40), _m276.index))) { _if623b.note('skipBare'); continue; } } catch(_e623b){} /* ★INNERFORM1: 独白の「」はカードにしない */
             var _q276 = String(_m276[1] || '').trim().slice(0, (function(){ try { return localStorage.getItem('v292DfixCARD80Off') === '1' ? 80 : 1000; } catch(_c80){ return 80; } })());   /* ★CARD80 */
             var _qn276 = _q276.replace(/[\s　。、！？!?…・ッぁぃぅぇぉ「」『』]/g, '');
@@ -3335,22 +3620,16 @@ const G = {
       // v292Dfix169(案B): <say>タグが1つも無いとき（沈黙・裸引用のみ等）だけ、従来の2段階
       //   生成（実際に口に出した発話だけを作る）にフォールバックする。
       var _eng217 = false; try { _eng217 = (S.cfg && S.cfg.engineMode != null) ? (+S.cfg.engineMode === 1) : (localStorage.getItem('v292EngineMode') === '1'); } catch(_e){} /* v292Dfix217: 新エンジンは全セリフ<say>必須の契約=タグ皆無は本当に無言。AI推測(genConvLog)が地の文の引用から発話を再発明する第2経路を遮断。従来エンジンのみフォールバック維持 */
-      if (!_convSays.length && !_eng217) {
+      if (!_convSays.length && !_eng217 && !unspoken.size) {
         try { _convSays = await this.genConvLog(narr); } catch(e){ _convSays = []; }
         try { var _if623c = window.__v292DfixINNERFORM1; if (_if623c && _if623c.on()) _convSays = _if623c.dropMono(_convSays, String(_body || '') + '\n' + narr); } catch(_e623c){} /* ★INNERFORM1: 推測の収穫でも、本文の独白（名前(心)「…」）と同じ台詞はカードにしない */
       }
       try { if (window.__v292AliasFix && localStorage.getItem('v292AliasOff') !== '1') _convSays.forEach(function(c){ if (c && c.who) c.who = window.__v292AliasFix(c.who); }); } catch(_e277b){} /* v292Dfix277b: 会話ログ話者の別名→正名 名寄せ(キャラ説明「別名: A, B」行) */
       // SAY入力は主人公の実発話なので会話ログ先頭に必ず入れる
-      if (S.mode === 'SAY' && text && S.cast && S.cast.hero && S.cast.hero.name){
+      if (submittedMode === 'SAY' && text && S.cast && S.cast.hero && S.cast.hero.name){
         var _sayClean = String(text).replace(/^[「『]|[」』]$/g,'').slice(0,(function(){ try { return localStorage.getItem('v292DfixCARD80Off') === '1' ? 80 : undefined; } catch(_c80){ return 80; } })());   /* ★CARD80: 主人公の SAY のカードは入力の全文（上限なし）。入力と 1 字でも違うと後段でカードが消える（rig: 85 字→土台で消失・1100 字→1000 字上限で消失） */
-        // v292Dfix193: genConvLog がプレイヤーの SAY 発話を別キャラに誤割り当てして
-        //   会話ログを二重化する件の根治。SAY入力と同一内容の抽出結果は who を問わず捨てる
-        //   （その台詞は主人公のものと確定しており、直後に先頭へ追加する）。
-        var _sayNorm = _sayClean.replace(/[\s　。、！？!?…・「」『』]/g,'');
-        _convSays = _convSays.filter(function(c){
-          var cn = String((c && c.say) || '').replace(/[\s　。、！？!?…・「」『』]/g,'');
-          return cn !== _sayNorm;
-        });
+        // Keep independent, located replies. The player's own line is recorded once at the front.
+        _convSays=_convSays.filter(c=>_norm215(c.say)!==own||rsReply?.has(c))
         _convSays.unshift({ who: S.cast.hero.name, say: _sayClean });
       }
       /* v292Dfix234: 再掲の話者裏返り矯正(初出が権威)。裸引用解決(_b)のセリフが直近4ターンに
@@ -3364,10 +3643,10 @@ const G = {
       /* v292Dfix215: ターン跨ぎのセリフ重複を遮断。モデルが直前ターンの締めセリフを次ターン冒頭で再掲する癖があり、再掲側は近接判定で話者が裏返って「同じセリフが別話者で2枚」になる(実測)。直近2ターンの_convSaysに同じ正規化テキストがあれば新ターン側を捨てる(初出が権威)。プレイヤーのSAY入力(意図的な繰り返し)は対象外。 */
       var _rel240 = [];   /* ★CL1-b: fix240 の前ターン変更の保留リスト（commit 内で適用） */
       try {
-        var _norm215 = function(s){ return String(s||'').replace(/[\s　。、！？!?…・「」『』]/g,''); };
+
         var _prev215 = {};
         S.turns.slice(-1).forEach(function(pt){ ((pt && pt._convSays) || []).forEach(function(pc){ var n = _norm215(pc.say); if (n) _prev215[String(pc.who||'') + '|' + n] = { pt: pt, pc: pc, rv: !!(pc && pc._rv), who: String(pc.who||'') }; }); }); /* v292Dfix232: 窓を直前1ターンに縮小(2ターン前の再演=意味のある反復として許可)。v292Dfix240: 値を参照オブジェクト化(react声予告の引っ越しに使う) */
-        var _heroSay215 = (S.mode === 'SAY' && text) ? _norm215(text) : null;
+        var _heroSay215 = (submittedMode === 'SAY' && text) ? _norm215(text) : null;
         _convSays = _convSays.filter(function(c, _i232){ var n = _norm215(c.say); if (!n) return false; if (_heroSay215 && n === _heroSay215 && S.cast && S.cast.hero && c.who === S.cast.hero.name) return true; var _h240 = _prev215[String(c.who||'') + '|' + n]; if (_h240 && _h240.rv){ try { var _arr240 = (_h240.pt && _h240.pt._convSays) || []; if (window.__v292DfixCL1bOff === true || (function(){ try { return localStorage.getItem('v292DfixCL1bOff') === '1'; } catch(_x){ return false; } })()) { var _ix240 = _arr240.indexOf(_h240.pc); if (_ix240 >= 0) _arr240.splice(_ix240, 1); } else { _rel240.push({ pt: _h240.pt, pc: _h240.pc }); } /* ★CL1-b（GPT #125-BF）: 前ターンのカードの引っ越しは commit 確定まで保留（下の TURN_COMMIT 内で実行。取消・保留・失敗では前ターンを壊さない） */ if (_h240.who) c.who = _h240.who; delete c._rv; console.log('[v292Dfix240]', 'react-voice precast relocated to prose turn:', c.who); } catch(_e240){} return true; } if (_i232 <= 1 && _h240) return false; return true; }); /* v292Dfix232(おしん要望): 遮断は「直前ターンの同文を新ターンの冒頭(先頭2件)で再掲」=モデルの再掲癖の署名だけに限定。ターン中盤以降の同文再演(念押し・連呼・意味のある繰り返し)は会話ログに残す */
       } catch(_e215){}
 
@@ -3381,7 +3660,7 @@ const G = {
             c = String(c || '').trim();
             if (!c) return '';
             var _pf623 = ''; try { var _if623d = window.__v292DfixINNERFORM1, _w623 = /\bwho\s*=\s*"([^"]*)"/.exec(_m); if (_if623d && _if623d.on() && _w623 && _if623d.whoMark(_w623[1])) { _pf623 = _w623[1].trim(); _if623d.note('narrWho'); } } catch(_e623d){} /* ★INNERFORM1: <say who="名前(心)"> は本文で 名前(心)「…」 の形に（主体と内容を残す） */
-            var _nrm213 = c.replace(/[\s　。、！？!?…・「」『』]/g,''); try { if (!aloudAllow.has(_m) && _nrm213 && (((function(){ try { return localStorage.getItem('v292DfixCL1cOff') === '1'; } catch(_x){ return false; } })() ? narr : narr.replace(/<say\b[^>]*>[\s\S]*?<\/say>/gi, '')).match(/「[^」]*」/g)||[]).some(function(q){ return q.replace(/[\s　。、！？!?…・「」『』]/g,'') === _nrm213; })) return ''; } catch(e){} /* v292Dfix213: 同文の裸「」が本文に既にあればタグ変換を捨てる(本文のセリフ二重化の根治) */ /* ★CL1-c: 照合相手から <say>…</say> 自身を除く（タグの中の「」と自己一致して台詞を消していた） */ return _pf623 + (((function(){ try { return localStorage.getItem('v292Dfix959Off') === '1'; } catch(_y){ return false; } })() ? /^[「『]/.test(c) : (/^「/.test(c) || /^『[^『』]*』$/.test(c))) ? c : ('「' + c + '」')); /* ★v292Dfix959: 『…』で始まり後ろに続きがある台詞（『禁足地』って書いてある 等）にも「」を付ける。「で始まる台詞と、全体が 1 つの『…』だけの台詞は従来どおり。戻し: v292Dfix959Off=1 */
+            var _nrm213 = c.replace(/[\s　。、！？!?…・「」『』]/g,''); try { if (!aloudKeep && _nrm213 && (((function(){ try { return localStorage.getItem('v292DfixCL1cOff') === '1'; } catch(_x){ return false; } })() ? narr : narr.replace(/<say\b[^>]*>[\s\S]*?<\/say>/gi, '')).match(/「[^」]*」/g)||[]).some(function(q){ return q.replace(/[\s　。、！？!?…・「」『』]/g,'') === _nrm213; })) return ''; } catch(e){} /* v292Dfix213: 同文の裸「」が本文に既にあればタグ変換を捨てる(本文のセリフ二重化の根治) */ /* ★CL1-c: 照合相手から <say>…</say> 自身を除く（タグの中の「」と自己一致して台詞を消していた） */ return _pf623 + (((function(){ try { return localStorage.getItem('v292Dfix959Off') === '1'; } catch(_y){ return false; } })() ? /^[「『]/.test(c) : (/^「/.test(c) || /^『[^『』]*』$/.test(c))) ? c : ('「' + c + '」')); /* ★v292Dfix959: 『…』で始まり後ろに続きがある台詞（『禁足地』って書いてある 等）にも「」を付ける。「で始まる台詞と、全体が 1 つの『…』だけの台詞は従来どおり。戻し: v292Dfix959Off=1 */
           })
           .replace(/<\/?say\b[^>]*>?/gi, '')   // 残り/不完全な say 断片を除去
           .replace(/「\s*」/g, '')              // 空の「」
@@ -3399,7 +3678,7 @@ const G = {
       try {
         if (localStorage.getItem('v292DfixCL1cOff') !== '1'){
           var _n1c = function(s){ return String(s || '').replace(/[\s\u3000。、．，,.・…‥—―–‐－\-〜～！？!?「」『』（）()【】“”"'’‘<>]/g, ''); };
-          var _body1c = _n1c(narr), _hero1c = (S.cast && S.cast.hero && S.cast.hero.name) || '', _say1c = (S.mode === 'SAY' && text) ? _n1c(text) : null;
+          var _body1c = _n1c(narr), _hero1c = (S.cast && S.cast.hero && S.cast.hero.name) || '', _say1c = (submittedMode === 'SAY' && text) ? _n1c(text) : null;
           var _drop1c = [];
           _convSays = _convSays.filter(function(c){
             var k = _n1c(c && c.say); if (!k) return false;
@@ -3415,26 +3694,24 @@ const G = {
          適用（v292DfixLEAK1Apply='1'）= その行だけを除く（plan.narrative も同じ行を除く）。kill: v292DfixLEAK1Off='1'。 */
       try { const _L1g = window.__v292DfixLEAK1; if (_L1g && typeof _L1g.gate === 'function') { const _n1g = _L1g.gate(narr, result, plan); if (typeof _n1g === 'string') narr = _n1g; } } catch(_eL1g){}
       if(rsObjects && rsObjects.size){
-        // 3240 R1/R2: verify every source position before accepting any extra card.
-        var rsFinal=narr.split('\n').map(function(row){return row.trim();}).filter(Boolean);
-        var rsAligned=rsLines.length===rsFinal.length && rsLines.every(function(row,i){
-          return row.replace(/^<say who="[^"]+">([^<]+)<\/say>$/,function(_,q){return '「'+q+'」';})===rsFinal[i];
-        });
-        _convSays=_convSays.filter(function(card){
-          if(!rsObjects.has(card))return true;
-          var at=rsObjects.get(card), exact='<say who="'+card.who+'">'+card.say+'</say>';
-          if(!rsAligned || rsLines[at]!==exact || rsFinal[at]!=='「'+card.say+'」')return false;
-          var prev=rsLines.lastIndexOf(exact,at-1);
-          if(prev<0 || prev>=at)return false;
-          return rsLines.slice(prev+1,at).some(function(row){
-            var m=/^<say who="([^"]+)">([^<]+)<\/say>$/.exec(row);
-            if(m)return _names.indexOf(m[1])>=0 && (m[1]!==card.who||m[2]!==card.say);
-            return !/[<>]/.test(row) && !/^(?:【|\[|#|>|[a-z_]+\s*=)/i.test(row) && /[\p{L}\p{N}]/u.test(row);
-          });
-        });
+        const rsFinal=narr.split('\n').map(row=>row.trim()).filter(Boolean)
+        const rsAligned=rsLines?.length===rsFinal.length&&rsLines.every((row,i)=>
+          row.replace(/<say who="[^"]+">([^<]+)<\/say>/g,'「$1」')===rsFinal[i])
+        _convSays=_convSays.filter(card=>{
+          if(!rsObjects.has(card))return true
+          const [i,k]=rsObjects.get(card), tag='<say who="'+card.who+'">'+card.say+'</say>'
+          if(!rsAligned||!rsLines[i].startsWith(tag,k))return false
+          if(rsReply.has(card)&&!originalTags&&!rsHero&&
+             window.__v292Dfix29?.buildCorrectionMap?.(rsFinal,_names,true)?.[card.say]!==card.who)return false
+          const before=rsLines.slice(0,i).concat(rsLines[i].slice(0,k)).join('\n'), pos=before.lastIndexOf(tag)
+          if(pos<0)return rsReply.has(card)
+          const between=before.slice(pos+tag.length)
+          return /<say who="[^"]+">[^<]+<\/say>/.test(between)||between.split('\n').some(row=>
+            !/[<>]/.test(row)&&!/^(?:【|\[|#|>|[a-z_]+\s*=)/i.test(row.trim())&&/[\p{L}\p{N}]/u.test(row))
+        })
       }
       const turn = {
-        inputType:       S.mode,
+        inputType:       submittedMode,
         playerText:      text,
         narrative:       narr,
         plan,
@@ -3445,27 +3722,40 @@ const G = {
       /* ★fix748 D4(C9): turn commit。S.turns.push + branches + S.save() が 1 つの logical transaction。
          S.save は fix30 wrapper 経由で chr6_slot_<id>（本体）を書く Class D writer。
          ★BUSY / isolation HOLD なら **push もしない**（turn を成立させない = silent success 禁止）。 */
+      const speaker=window.__v292DfixSPK2
+      let applied, changed
       const _c748 = await this._dadmKeep('TURN_COMMIT', _cp1Wrap(() => {
         const rwRows=S.turns, rwSize=rwRows.length, rwScene=S.scene, rwBranches=rwScene?.branches;
         let rwNewBranches;
         const rwUnsaved=()=>window.__v292Dfix543?.unsaved?.()?.active;
         if(_rwPair && rwUnsaved())throw new Error('先に未保存の変更を保存してください。');
+        const replaceKey=window.__v292Dfix302api?.drafting&&window.__chr6WriteKey()
+        const previous=replaceKey&&localStorage.getItem(replaceKey)
+        if(replaceKey&&!previous)throw new Error('元の本文の保存を確認できません。')
         const undoRW=_rwPair && _rwPair.commit(plan);
         let rwSaving=false;
         try {
         S.turns.push(turn);
         /* ★CL1-b: 保留していた fix240 の引っ越し（前ターンの _rv カードを外す）を、このターンの確定と同じ transaction で行う。
            _convSayMeta は _convSays と同じ添字の並行配列（fix616）なので、長さが揃っている時は同じ位置を外す。 */
-        var _undo240 = [];
+        var _undo240 = [], undoMark, undoImage;
         try { _rel240.forEach(function(r){ var a = (r.pt && r.pt._convSays) || []; var ix = a.indexOf(r.pc); if (ix < 0) return;
           var m = r.pt._convSayMeta, mv = null; if (Array.isArray(m) && m.length === a.length){ mv = m[ix]; m.splice(ix, 1); } a.splice(ix, 1); _undo240.push({ a: a, ix: ix, pc: r.pc, m: (mv !== null ? m : null), mv: mv }); }); } catch(_e240c){}
         /* ★CL1-b: 本文の保存が失敗（S.save の hold 返り値／fix543 の未保存検出／例外）したら、前ターンのカード変更だけを元に戻す（逆順）。 */
-        var _rb240 = function(){ try { for (var k = _undo240.length - 1; k >= 0; k--){ var u = _undo240[k]; u.a.splice(u.ix, 0, u.pc); if (u.m) u.m.splice(u.ix, 0, u.mv); } _undo240 = []; } catch(_e240r){} };
+        var _rb240 = function(){ try { undoImage?.(); undoMark?.(); undoImage=undoMark=null; for (var k = _undo240.length - 1; k >= 0; k--){ var u = _undo240[k]; u.a.splice(u.ix, 0, u.pc); if (u.m) u.m.splice(u.ix, 0, u.mv); } _undo240 = []; } catch(_e240r){} };
         /* ★★fix732(RULING85): 唯一の新ターン生成口。このターンが session 中に生成されたことを ephemeral に記録する。
            localStorage / story body / hash へは 1 バイトも書かない。 */
         try { if (window.__v292Dfix732Scope) window.__v292Dfix732Scope.markNew(turn); } catch(_e732){}
         /* ★★fix763(QG-7): S.save()より前に清書を確定（詳細=v292Dfix458-dash-post.js冒頭）。OFF=v292Dfix763Off */
         try { if (window.__v292Dfix458 && typeof window.__v292Dfix458.cleanTurn === 'function') window.__v292Dfix458.cleanTurn(turn); } catch(_e763){}
+        // 話者の照合と由来を、新しく生成した本文と同じ保存で確定する。
+        const hero=String(S.cast?.hero?.name || ''), ref=window.__v292Dfix303api
+        applied=speaker?.beforeSave?.(turn,S)
+        window.__v292Dfix616?.attach(turn,hero)
+        changed=window.__v292Dfix620?.reconcileNew?.(turn,S,hero)
+        if(ref?.isSessionNew(turn))ref.processTurn(turn)
+        undoMark=window.__v292Dfix636?.stage?.(S,turn,rwSize)
+        undoImage=window.__v292?.avatarAutofill?.stage?.()
         rwNewBranches=plan.branchCandidates || [];
         S.scene.branches=rwNewBranches;
         var _sv240;
@@ -3473,8 +3763,13 @@ const G = {
         try { _sv240 = S.save(); } catch(_es240){ _rb240(); throw _es240; }
         try { var _f543 = window.__v292Dfix543; if ((_sv240 && _sv240.hold) || (_f543 && typeof _f543.unsaved === 'function' && _f543.unsaved() && _f543.unsaved().active)) _rb240(); } catch(_ec240){}
         }else{
+          const goal=replaceKey&&[turn.inputType,turn.playerText,turn.narrative]
           rwSaving=true;
           _sv240=S.save();
+          if(replaceKey&&(replaceKey!==window.__chr6WriteKey()||S.turns!==rwRows||rwRows[rwSize]!==turn||
+            turn.inputType!==goal[0]||turn.playerText!==goal[1]||turn.narrative!==goal[2]||
+            !window.__chrUndoGuard.matches(localStorage.getItem(replaceKey),JSON.stringify(rwRows))))
+            throw new Error('本文の保存を確認できません。')
           if((_sv240 && _sv240.hold) || rwUnsaved())throw new Error('保存できなかったため、確定を止めました。');
         }
         } catch(errRW){
@@ -3482,8 +3777,12 @@ const G = {
           // If a save already persisted this turn, never roll back only its sidecars.
           if(rwSaving){
             let disk;
-            try {const key=window.__chronicleDocumentStoryKey; disk=key && SS.get(key);}catch(_rwRead){}
-            if(!disk || !Array.isArray(disk.turns) || disk.turns.length!==rwSize){
+            try {
+              const key=window.__chronicleDocumentStoryKey
+              disk=key&&SS.get(key)?.turns
+              disk=Array.isArray(disk)&&(replaceKey ? key===replaceKey&&localStorage.getItem(key)===previous : disk.length===rwSize)
+            } catch(_rwRead){}
+            if(!disk){
               _rwPair.uncertain(); throw errRW;
             }
           }
@@ -3495,12 +3794,19 @@ const G = {
           if(_rb240)_rb240();
           if(rwScene && rwScene.branches===rwNewBranches)rwScene.branches=rwBranches;
           undoRW();
+          rollbackCopy=rwSaving&&rwUnsaved()&&window.__v292Dfix543?.withdraw?.(turn,rwSize);
           throw errRW;
         }
         return true;
       }), _tkC);
-      if (!_c748.ran) { this._dadmHold(_c748, inputEl, text); return; }
-      UI.appendTurn(turn, S.turns.length - 1);
+      if (!_c748.ran) { this._dadmHold(_c748, inputEl, continuation?null:text); return; }
+      // 別名の登録と表示の更新は、保存に成功したときだけ行う。
+      const naming=window.__v292Dfix277Naming1
+      try { if(naming?.on()) naming.turn(turn,S.turns.length-1) } catch(_) {}
+      try { if(changed) window.__v292Dfix66?.repair?.() } catch(_) {}
+      if(retry&&window.__v292Dfix697?.checkChanges)UI.renderAll();else UI.appendTurn(turn, S.turns.length - 1);
+      speaker?.observe?.(turn,S,applied)
+      if(!await this.qaLink.select(result))throw Error('生成結果をまだ確認できません');
       UI.renderBranches(plan.branchCandidates);
       UI.setStatus('');
     } catch(e) {
@@ -3509,13 +3815,26 @@ const G = {
          「失敗した」ではなく「今日は終わった」である。赤トースト（再試行ボタン付き）・黒通知・
          status bar の三重表示をやめ、**案内 1 面**へ収束させる。errorCode は分岐にだけ使い、
          画面には 1 文字も出さない（fix886 の約束の外側に居た面を、こちら側で閉じる）。 */
+      if(rollbackCopy){
+        document.getElementById('v263toast')?.remove();
+        UI.setStatus('');
+        if(!continuation && text && !inputEl.value.trim())inputEl.value=text; this.qaLink?.recoverCopy(rollbackCopy);
+        return;
+      }
+      if(this.qaLink.preparing){
+        const wait=await this.qaLink.hold()
+        if(this.qaLink.preparing){
+          if(!continuation&&text&&!wait.keepNoInput&&!inputEl.value.trim())inputEl.value=text
+          return
+        }
+      }
       var _m888 = String((e && e.message) || e);
       var _p888j = null; try { var _i888 = _m888.indexOf('{'); if (_i888 >= 0) _p888j = JSON.parse(_m888.slice(_i888)); } catch(_e888a){ _p888j = null; }
       var _c888 = (_p888j && typeof _p888j.errorCode === 'string') ? _p888j.errorCode : '';
       if (_c888 === 'anon-daily' || _c888 === 'budget') {
         console.error(e);
         var _t888 = (_p888j && typeof _p888j.error === 'string' && _p888j.error.trim()) ? _p888j.error.trim() : '今日はここまでです。明日また遊べます。';
-        try { if (text && !inputEl.value.trim()) inputEl.value = text; } catch(_e888b){}
+        try { if (!continuation && text && !inputEl.value.trim()) inputEl.value = text; } catch(_e888b){}
         try { var _o888 = document.getElementById('v263toast'); if (_o888) _o888.remove(); } catch(_e888c){}
         var _n888 = false;
         try { var _R888 = window.__v292Dfix886; if (_R888 && _R888.api && typeof _R888.api.notice === 'function') _n888 = !!_R888.api.notice(_t888, true); } catch(_e888d){}
@@ -3525,13 +3844,13 @@ const G = {
       UI.setStatus('うまくいきませんでした。もう一度お試しください', true); console.error(e);
       /* v292Dfix263a: 失敗の可視化+入力復元+再試行(503等のサイレントターン消滅根治。#storyのerr-msgはレンダラに拭われるためbody直付けトースト) */
       try {
-        if (text && !inputEl.value.trim()) inputEl.value = text;
+        if (!continuation && text && !inputEl.value.trim()) inputEl.value = text;
         var _t263 = document.getElementById('v263toast'); if (_t263) _t263.remove();
         _t263 = document.createElement('div'); _t263.id = 'v263toast';
         _t263.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:99999;background:#3a1418;color:#ffd9d9;border:1px solid #a04040;border-radius:10px;padding:10px 14px;font-size:13px;max-width:86vw;box-shadow:0 4px 16px rgba(0,0,0,.5);display:flex;gap:10px;align-items:center';
         var _tm263 = document.createElement('span'); var _m268 = String((e && e.message) || e); try { console.warn('[gen] ', _m268); } catch(_w268){} /* ★sp14i-v2 B（Fable 裁定）: 公開文面は **allowlist**。server の error 文字列は画面に出さない（errorCode → 定文の写像だけ）。生 message / HTTP / status / JSON は console のみ。全利用者に適用。 */ var _st268 = '', _cd268 = ''; try { var _hm268 = _m268.match(/HTTP (\d+)/); if (_hm268) _st268 = _hm268[1]; } catch(_h268){} try { var _mm268 = _m268.match(/HTTP \d+: (\{[\s\S]*\})\s*$/); if (_mm268) { var _j268 = JSON.parse(_mm268[1]); if (_j268 && typeof _j268.errorCode === 'string') _cd268 = _j268.errorCode; } } catch(_p268){} if (!_cd268 && (_st268 === '401' || _st268 === '403')) _cd268 = 'auth'; /* ★sp22: 認証済み経路の予算超過 402（worker checkAuth は errorCode を付けない）を汎用失敗と区別する */ if (!_cd268 && _st268 === '402') _cd268 = 'limit'; if (!_cd268) { if (/abort/i.test(_m268)) _cd268 = 'timeout'; else if (/Failed to fetch|NetworkError|load failed/i.test(_m268)) _cd268 = 'network'; } var _map268 = { 'anon-daily': '今日はここまで。明日また遊べます。', 'ip-daily': '本日の利用上限に達しました。時間をおいてお試しください。', 'budget': '本日の利用上限に達しました。時間をおいてお試しください。', 'auth': 'ログインまたは招待の状態をご確認ください。', 'not-allowed': 'このアカウントはまだ招待されていません。招待をお待ちください。', 'timeout': '生成がタイムアウトしました。もう一度お試しください。', 'network': '通信に失敗しました。もう一度お試しください。', 'limit': '利用上限に達しました。管理者にお問い合わせください。', 'BUDGET': '今月の利用上限に達しました。管理者に連絡してください。' }; /* ★fix923: account 月上限（Worker errorCode BUDGET・402）専用文面。再試行は促さない。kill v292Dfix923Off */ try { if (_cd268 === 'BUDGET' && localStorage.getItem('v292Dfix923Off') === '1') _cd268 = ''; } catch(_k923){} _tm263.textContent = '⚠ ' + (_map268[_cd268] || '生成に失敗しました。もう一度お試しください。') + '入力は残してあります。'; _t263.appendChild(_tm263);
         var _tb263 = document.createElement('button'); _tb263.textContent = '再試行'; _tb263.style.cssText = 'background:#a04040;color:#fff;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;flex:none';
-        var _g263 = this; _tb263.onclick = function(){ try { _t263.remove(); } catch(_){} _g263.submit(); };
+        var _g263 = this; _tb263.onclick = function(){ if(!_t263.isConnected||window.__v292Dfix543?.unsaved?.()?.active)return; try { _t263.remove(); } catch(_){} _g263.submit(); };
         _t263.appendChild(_tb263);
         var _tx263 = document.createElement('button'); _tx263.textContent = '✕'; _tx263.style.cssText = 'background:none;color:#caa;border:0;cursor:pointer;flex:none;font-size:14px';
         _tx263.onclick = function(){ try { _t263.remove(); } catch(_){} };
@@ -3548,13 +3867,12 @@ const G = {
     if (S.inFlight || S.turns.length === 0 || this._tkWait()) return;   /* ★TURNKEEP1 */
     try { const _lw0 = window.__v292DfixLORE1; if (_lw0 && typeof _lw0.waiting === 'function' && _lw0.waiting() === true) return; } catch(_lw0e){}   /* ★LOREWAIT1: Vault の答えを待っている間（最長 1.5 秒）は送信中と同じに扱う（二重送信を作らない） */
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('cont'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
-    document.getElementById('inp').value = '続きを自然に進めてください。';
-    const prev = S.mode; this.setMode('STORY');
+
     const _z1n = S.turns.length; window.__v292DfixSCENE1Kind = 'cont';   /* ★SCENE1 c: 「続きを書く」の識別値（UI のボタンから） */
-    try { await this.submit(); } finally { window.__v292DfixSCENE1Kind = ''; }
+    try { await this.submit('cont'); } finally { window.__v292DfixSCENE1Kind = ''; }
     try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.markCont && S.turns.length > _z1n) _z1.markCont(S.turns[S.turns.length - 1]); } catch(_z1e){}
-    this.setMode(prev);
-    try { const _ic = document.getElementById('inp'); if (_ic){ _ic.value = ''; _ic.style.height = 'auto'; } } catch(e){}  /* v292Dfix321: 続きを書く後はsentinelを入力欄に残さない */
+
+
   },
 
   /* ★fix748 D3(C16): やり直しの「巻き戻し部分」だけを切り出す。
@@ -3580,27 +3898,31 @@ const G = {
       let _rkP = null; try { _rkP = _rk1.pending(); } catch(_rk1p){}
       if (_rkP) {
         if (_rkP.busy) return;
-        const _rkI = document.getElementById('inp'); if (!_rkI.value.trim()) _rkI.value = _rkP.playerText || '';
-        if (_rkP.inputType) this.setMode(_rkP.inputType);
-        await this.submit(); return;
+        if(!await this.qaLink.before('retry',S,_rkP))return;
+        try { await this.submit({retry:_rkP}); } finally { this.qaLink.abandon() }
+        return;
       }
     }
     if (S.turns.length === 0) return;
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('retry'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     /* ★fix748: 巻き戻し（fix302 の状態復元 + pop + S.save）を 1 つの Class D transaction にする。
        network（submit の Api.call）は **lock を離してから**。 */
-    const _r748 = await this._dadmRun('RETRY_ROLLBACK', () => this.retryRollback());
+    if(!await this.qaLink.before('retry',S))return;
+    let view
+    try {
+    const _r748 = await this._dadmRun('RETRY_ROLLBACK', () => window.__v292Dfix697?.checkChanges ?
+      (view=window.__v292Dfix302api?.previewRetry?.(S))?.last : this.retryRollback());
     if (!_r748.ran) { this._dadmHold(_r748, null, null); return; }
     if (window.__chrUndoGuard.blocked()) return;
     const last = _r748.result;
+    if(!last||last.hold){UI.setStatus('前の状態を確認できないため、元の本文を残しました。',true);return}
     /* ★RETRYKEEP1: 消したターンを、新しいターンが確定するまでメモリに預ける（保存しない）。生成が止まったままのときだけ「前の文章を戻す」の知らせが出る。 */
-    if (_rk1) { try { const _rkG = this, _rkLen = S.turns.length, _rkPrev = _rkLen ? S.turns[_rkLen - 1] : null; _rk1.arm({ len: _rkLen, prev: _rkPrev, playerText: last.playerText, inputType: last.inputType, getLen: () => S.turns.length, getPrev: () => (S.turns.length ? S.turns[S.turns.length - 1] : null), inFlight: () => !!S.inFlight, restore: () => _rkG.retryRestore(last, _rkLen, _rkPrev) }); } catch(_rk1a){} }
-    document.getElementById('inp').value = last.playerText;
+    if (_rk1 && !view) { try { const _rkG = this, _rkLen = S.turns.length, _rkPrev = _rkLen ? S.turns[_rkLen - 1] : null; _rk1.arm({ len: _rkLen, prev: _rkPrev, playerText: last.playerText, inputType: last.inputType, getLen: () => S.turns.length, getPrev: () => (S.turns.length ? S.turns[S.turns.length - 1] : null), inFlight: () => !!S.inFlight, restore: () => _rkG.retryRestore(last, _rkLen, _rkPrev) }); } catch(_rk1a){} }
     let _z1k = ''; try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.retryKind) _z1k = _z1.retryKind(last); } catch(_z1e){}   /* ★SCENE1 c: 生成し直すは元のターンの種類を引き継ぐ */
-    this.setMode(last.inputType);
     if (_rk1) { let _rkS = false; try { _rkS = localStorage.getItem('v292DfixRETRYKEEP1Stall') === '1'; } catch(_rkSe){} if (_rkS) return; }   /* ★RETRYKEEP1 試験専用（RETRYKEEP1On と併用のときだけ効く）: 巻き戻しの後、送信を始めない＝実機で「生成が止まった」状態を作る。2 回目の押下（上の pending の枝）は止めない */
-    if (_z1k) { const _z1n = S.turns.length; window.__v292DfixSCENE1Kind = _z1k; try { await this.submit(); } finally { window.__v292DfixSCENE1Kind = ''; } try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.markCont && S.turns.length > _z1n) _z1.markCont(S.turns[S.turns.length - 1]); } catch(_z1g){} }
-    else await this.submit();
+    if (_z1k) { const _z1n = S.turns.length; window.__v292DfixSCENE1Kind = _z1k; try { await this.submit({retry:last}); } finally { window.__v292DfixSCENE1Kind = ''; } try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.markCont && S.turns.length > _z1n) _z1.markCont(S.turns[S.turns.length - 1]); } catch(_z1g){} }
+    else await this.submit({retry:last});
+    } finally { view?.finish(); this.qaLink.abandon() }
   },
 
   /* ★RETRYKEEP1: 「生成し直す」で消したターンを戻す（利用者が知らせのボタンを押したときだけ呼ばれる）。
@@ -3629,16 +3951,36 @@ const G = {
      1 つの Class D transaction の内側で走らせる。
      ★fix33 は origUndo() を同期で呼び、直後に S.turns.length を見て redo スタックへ積む。
        ここを Promise 化すると redo が黙って壊れるため、undo() は同期のままにする。 */
+  async historyStep(label,fn) {
+    const cloud=window.__v292Dfix697, rows=S.turns, n=rows.length, tail=rows[n-1], seq=S.reqId
+    if(cloud?.checkChanges===false)return this._dadmRun(label,fn)
+    return this.qaLink.before('edit',S,null,()=>{
+      const base=JSON.stringify(cloud.turnBase())
+      return this._dadmRun(label,()=>{
+        if(!this.qaLink.canUpdate||base!==JSON.stringify(cloud.turnBase())||cloud.qaUnsettled('edit')||S.inFlight||S.editIdx>=0||
+           S.reqId!==seq||S.turns!==rows||rows.length!==n||rows[n-1]!==tail)return false
+        return fn()&&rows.length!==n
+      })
+    })
+  },
   async undoGws() {
     if (window.__chrUndoGuard.blocked()) return;
     if (S.turns.length === 0) return;
+    if (this.qaLink.checking || S.inFlight || S.editIdx>=0) return
+    if (S.turns.length===1 && window.__v292Dfix697?.checkChanges) {
+      UI.setStatus('物語が空になるため、最初のターンは取り消せません。内容は本文の「編集」で変更できます。',true)
+      return
+    }
     if (!confirm('直前のターンを取り消しますか？')) return;
-    const _u748 = await this._dadmRun('UNDO', () => {
+    const _u748 = await this.historyStep('UNDO', () => {
       const capture = window.__v292Dfix33?.capture;
       if (capture) capture(() => this.undo()); else this.undo();
       return true;
     });
-    if (!_u748.ran) { this._dadmHold(_u748, null, null); return; }
+    if (_u748&&!_u748.ran) { this._dadmHold(_u748, null, null); return; }
+    if (window.__chrUndoGuard.blocked())return
+    if (!_u748?.result) { UI.setStatus('保存先を確認できないため、取り消していません。',true); return }
+    UI.pendingEdit("取り消しました")
   },
   /* ★fix748: confirm は undoGws が済ませている（lock 保持中にユーザー待ちを作らない）。
      この関数は同期契約を維持する（fix33 / fix302 が wrap する対象）。 */
@@ -3648,50 +3990,41 @@ const G = {
     S.turns.pop();
     S.scene.branches = S.turns.length ? (S.turns[S.turns.length-1].plan?.branchCandidates || []) : [];
     if (!window.__chrUndoGuard.save()) return;
-    UI.renderAll(); UI.renderBranches(S.scene.branches); UI.setStatus('取り消しました');
+    UI.renderAll(); UI.renderBranches(S.scene.branches);
   },
 
-  resetStory() {
-    if (!confirm('物語をリセットしますか？\n世界観・キャラ・設定・ログインは保持されます。')) return;
-    /* ★fix748(C9 = Class D): 物語リセットはユーザーの確定操作かつ破壊的。
-       admission が取れなければ **1 バイトも変えず、派生ストアも消さず、reload もしない**。
-       ★S.turns を空にするのも admission の内側で行う（書けないのにメモリだけ空にしない）。 */
-    const _prevTurns748 = S.turns, _prevBranches748 = S.scene.branches;
-    const _r748 = this;
-    (typeof S.saveD === 'function'
-        ? (function(){
-            S.turns = []; S.scene.branches = [];
-            /* v292Dfix651(C): 物語リセットは「明示的な初期化」=正規経路。0ターン上書きの非常ブレーキを一回だけ通す。 */
-            try { if (window.__v292Dfix651 && window.__v292Dfix651.allowOnce) window.__v292Dfix651.allowOnce('resetStory'); } catch (e) {}
-            return S.saveD('UI.resetStory');
-          })()
-        : (function(){
-            S.turns = []; S.scene.branches = [];
-            try { if (window.__v292Dfix651 && window.__v292Dfix651.allowOnce) window.__v292Dfix651.allowOnce('resetStory'); } catch (e) {}
-            return Promise.resolve({ ran:true, result: S.save() });
-          })())
-      .then(function(x){
-        if (!x || x.ran !== true){
-          S.turns = _prevTurns748; S.scene.branches = _prevBranches748;   /* ★メモリも戻す */
-          try { UI.setStatus('リセットできませんでした。もう一度お試しください', true); } catch(e){}
-          return;
-        }
-        _r748._clearDerivedState();   // v292Dfix154: wipe character-state stores so the previous game doesn't bleed in
-        location.reload();            // rebuild every in-memory module state from a clean slate
-      });
+  resetScope(){
+    const g=window.__v292Dfix697,key=window.__chronicleDocumentStoryKey
+    if(g?.checkChanges!==false||g.holdForEdit()||S.inFlight||!key||key!==window.__chr6WriteKey?.())return
+    const id=/^chr6_slot_([a-zA-Z0-9_-]{1,80})$/.exec(key)?.[1]
+    const keys=id&&window.__v292DfixCC2?.keysFor?.(id)
+    if(keys?.body===key&&g.status().storyId===id)return {key,keys}
   },
-
-  resetAll() {
-    if (!confirm('すべてのデータ（世界観・キャラ・設定）を削除しますか？ログイン（アクセスコード／Google）はそのまま使えます。\nこの操作は取り消せません。')) return;
-    this._clearDerivedState();   // v292Dfix154: SS.del(KEY) only removed chr6; derived stores survived
-    SS.del(KEY); location.reload();
+  resetStory(){
+    const modal=window.__v292Dfix93
+    if(this.resetScope()&&modal?.confirm)modal.confirm('この物語をリセットしますか？\n設定・キャラ設定・他の物語は残ります。',async()=>{
+      const target=this.resetScope()
+      if(!target||!S.saveD)return
+      const turns=S.turns,branches=S.scene.branches,active=(S.cast.npcs||[]).filter(n=>n&&'appeared' in n).map(n=>[n,n.appeared])
+      S.turns=[];S.scene.branches=[]
+      for(const [n] of active)delete n.appeared
+      try{
+        window.__v292Dfix651?.allowOnce?.('resetStory')
+        const x=await S.saveD('UI.resetStory')
+        const saved=JSON.parse(localStorage.getItem(target.key))
+        if(!x?.ran||x.result?.hold||!Array.isArray(saved?.turns)||saved.turns.length||target.key!==this.resetScope()?.key)throw Error()
+      }catch{
+        S.turns=turns;S.scene.branches=branches
+        for(const [n,v] of active)n.appeared=v
+        document.getElementById('cfgFeedback').textContent='リセットできませんでした。再読み込みせずに、保存状態をご確認ください。'
+        return
+      }
+      this._clearDerivedState()
+      modal.clearScenarioStores()
+      location.reload()
+    })
   },
-
-  // v292Dfix154(2026-05-30): reset-hygiene. おしん「物語リセットしてもキャラ状態がリセットされない」。
-  //   原因: resetStory は S.turns を空にするだけで、派生キャラ状態ストアが残り次のゲームに漏れていた。
-  //   特に fix77(state-memory) の `v292Dfix77States`（各キャラの体/心/本能トラッカー）には reset hook が
-  //   一切無く、localStorage と in-memory `window.__v292Dfix77Store` の両方に前ゲームのキャラ状態が永続。
-  //   longmem(worldinfo/summary/events) も 4秒ポーラ頼みでレース条件があった。ここで全て同期的に消す。
+  resetAll(){UI.setStatus('ほかの物語を保護するため、ここでは完全リセットできません。',true)},
   _clearDerivedState() {
     // v292Dfix170D: epochを更新して他タブにresetを通知（他タブはstorageイベントでリロード／
     //   保存時にclobber阻止）。これで「古いタブがリセットを書き戻す」事故を防ぐ。
@@ -4592,7 +4925,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 </script>
 <!-- v292Dfix246: per-storyストア(fix77状態/longmem/会話キャッシュ)をスロット単位に分離。features.js等の前に設置。OFF=v292StoreSlotIsoOff -->
 <script src="v292Dfix246-store-slot-isolation.js?cb=20260901-fix783"></script>
-<script src="v292Dfix543-save-guard.js?cb=20261223-undoguard1"></script>
+<script src="v292Dfix543-save-guard.js?cb=20261231-sync1"></script>
 <!-- v292Dfix802: 3C-3B Refresh Orchestrator (telemetry / write-0). default OFF (opt-in=v292Dfix802On / kill=v292Dfix802Off / story=v292Dfix802Story).
      fix697 (LANDED) / fix670 (RAW_READY) の one-line notify 先なので両者より前に置く。timer 0 / retry 0 / materialize() 0 -->
 <script src="v292Dfix802-refresh-orchestrator.js?cb=20260930-ac24"></script>
@@ -4600,9 +4933,9 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      default OFF (opt-in=v292Dfix803On / kill=v292Dfix803Off / story=v292Dfix803Story)。fix802 の fire 末尾から onFire で呼ばれる。
      timer 0 / retry 0 / 新 write path 0 / localStorage 書込は fix793.materialize() 経由の v292Dmem1_slot_<sid> のみ -->
 <script src="v292Dfix803-auto-materialize.js?cb=20260930-ac25"></script>
-<script src="v292Dfix697-shadow-story-commit.js?cb=20261206-mxredo1"></script>
+<script src="v292Dfix697-shadow-story-commit.js?cb=20261231-sync1"></script>
 <!-- ★fix912 SA-3 S2 in-session reconcile（fix697 の後・kill v292Dfix912Off / v292Dfix911Off） -->
-<script src="v292Dfix912-s2-insession.js?cb=20261114-save1"></script>
+<script src="v292Dfix912-s2-insession.js?cb=20261231-sync1"></script>
 <!-- ★fix729(RULING56/58): rename event → title-only CAS。fix697 の後に置く（transport 依存）。
      OFF=v292Dfix729Off / 検証口=window.__v292Dfix729 -->
 <script src="v292Dfix729-title-sync.js?cb=20261010-rs1"></script>
@@ -4613,7 +4946,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix700-nonauthoritative-mirror.js?cb=20260916-sp2"></script>
 <script src="v292Dfix702-authority-cutover.js?cb=20261019-bundle31-a"></script>
 <!-- ★fix860 STORY_PASSCODE: unlock dialog / passcode 管理 UI（supplier と fix697 の狭い口に依存） -->
-<script src="v292Dfix860-story-unlock-ui.js?cb=20260916-sp2"></script>
+<script src="v292Dfix860-story-unlock-ui.js?cb=20261231-sync1"></script>
 <!-- v292Dfix573: 主人公が「無言で消える」のを見張る。
      名前が「あった→無くなった」書込を捉え、旧値の控えを取り、その場で知らせる。
      書込は止めない・自動復元もしない。OFF=v292Dfix573Off -->
@@ -4630,7 +4963,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      配置契約(RULING31/32): fix564直後・全writer(291/587/399/402)より前 = RECOVERY EARLY。
      観測=window.__v292Dfix721.status() / OFF=v292Dfix721Off -->
 <script src="v292Dfix726-export-secret-guard.js?cb=20261019-bundle31-a"></script>
-<script src="v292Dfix721-safe-restore.js?cb=20260829-fix748"></script>
+<script src="v292Dfix721-safe-restore.js?cb=20261231-sync1"></script>
 <!-- ★fix660(B): BackupGC。削除候補を「選ぶ」層（物理削除はしない）。
      分類・保護判定は fix562 を唯一の正として使うので、fix562 / fix564 の後ろに置く。
      読出=window.__v292Dfix660gc.status()/.reviewCandidates()/.selfTest() / OFF=v292Dfix660Off -->
@@ -4655,7 +4988,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
        fix659 は別 id + __f527 マーカーを立てるので干渉しない、という関係をこの並びで示す。
      読出=window.__v292Dfix659.status()/.selfTest() / OFF=v292Dfix659Off -->
 <script src="v292Dfix659-fork-choice.js?cb=v292Dfix680"></script>
-<script src="features.js?cb=20261227-trim3562"></script>
+<script src="features.js?cb=20261231-sync1"></script>
 <script>
 /* ============================================================================
  * v292DfixP0-inline : シナリオテンプレ適用の緊急封鎖（L2 + L2b）
@@ -4892,18 +5225,18 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 </script>
 <script src="v292DfixP0-scenario-blocker.js?cb=v292Dfix680"></script>
 <!-- ★MEM4R r2（既定 ON・kill v292DfixMEM4ROff）: 長期記憶を、その物語の本文から 0 ターン目より分けて作り直す（印の無い記憶・空の記憶・大きく遅れた記憶） -->
-<script src="v292DfixMEM4R-rebuild.js?cb=20261122-mem4r3"></script>
+<script src="v292DfixMEM4R-rebuild.js?cb=20261231-sync1"></script>
 <!-- ★EXP1（既定 OFF・鍵 v292DfixEXP1aOn・kill v292DfixEXP1Off）: 長期記憶の人物の欄に「経験と習得」の 1 項目（今の worldinfo の中だけ） -->
-<script src="v292DfixEXP1-experience.js?cb=20261227-exp3565"></script>
+<script src="v292DfixEXP1-experience.js?cb=20261231-sync1"></script>
 <!-- ★MEMSTATE1（既定 ON・kill v292DfixMEMSTATE1Off）: 長期記憶の人物の状態を、いまの状態に書き換える -->
-<script src="v292DfixMEMSTATE1-longmem-state.js?cb=20261122-memstate1"></script>
+<script src="v292DfixMEMSTATE1-longmem-state.js?cb=20261231-sync1"></script>
 <!-- ★MEMFIX1（既定 ON・kill v292DfixMEMFIX1Off）: 長期記憶の作り直しが止まり続ける穴（途中で切れた応答・やり直しの上限・summary の長さ） -->
-<script src="v292DfixMEMFIX1-longmem-robust.js?cb=20261122-memfix1r2"></script>
-<script src="v292DfixMEMSPK1-memory-speaker.js?cb=20261227-speaker3561"></script><!-- ★MEMSPK1（既定 OFF・鍵 v292DfixMEMSPK1On・kill v292DfixMEMSPK1Off）: 要約 AI へ渡す台詞に話し手の札 -->
-<script src="v292Dfix135-longmem.js?cb=20261123-memspk1"></script>
-<script src="v292DfixMEM2-longmem-wire.js?cb=20261128-quiet1"></script>
-<script src="v292Dfix138-continue.js?cb=20260929-ac18"></script>
-<script src="v292Dfix145-charlist.js?cb=20261226-notefields1"></script>
+<script src="v292DfixMEMFIX1-longmem-robust.js?cb=20261231-sync1"></script>
+<script src="v292DfixMEMSPK1-memory-speaker.js?cb=20261231-sync1"></script><!-- ★MEMSPK1（既定 OFF・鍵 v292DfixMEMSPK1On・kill v292DfixMEMSPK1Off）: 要約 AI へ渡す台詞に話し手の札 -->
+<script src="v292Dfix135-longmem.js?cb=20261231-sync1"></script>
+<script src="v292DfixMEM2-longmem-wire.js?cb=20261231-sync1"></script>
+<script src="v292Dfix138-continue.js?cb=20261231-sync1"></script>
+<script src="v292Dfix145-charlist.js?cb=20261231-sync1"></script>
 <script src="v292Dfix777-icon-lightbox.js?cb=20261021-laneE-a"></script>
 <script src="v292DfixLE3-iphone-nav.js?cb=20261224-pcmenu1"></script>
 <script src="v292DfixLE4-relock-follow.js?cb=20261022-bundle40-b"></script>
@@ -4911,8 +5244,8 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixUX72-adjust-icon.js?cb=20261031-bundle72-ux-a"></script><!-- v292DfixUX72(bundle72): アイコンの大きさ・顔の寄せを「🎛 調整」からも選べる（設定の中の本物の欄の写し・保存キーは IS1 / LE2 のまま）。停止 = localStorage v292DfixUX72Off=1 -->
 <!-- v292Dfix226(P1): fix52(可読性v1)はfix53(包括v2)に内包されるため退役。問題があれば下行のコメントを外す
 -->
-<script src="v292Dfix53-readability-v2.js?cb=v292Dfix53"></script>
-<script src="v292Dfix54-gender-pronoun.js?cb=20260901-fix783"></script>
+<script src="v292Dfix53-readability-v2.js?cb=20261231-sync1"></script>
+<script src="v292Dfix54-gender-pronoun.js?cb=20261231-sync1"></script>
 <script src="v292Dfix55-gm-mode.js?cb=v292Dfix55c"></script>
   <script src="v292Dfix56-conversation-log-fix.js?cb=v292Dfix200"></script>
   <script src="v292Dfix57-script-style-dialogue.js?cb=v292Dfix57"></script>
@@ -4929,12 +5262,12 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
   -->
   <script src="v292Dfix65-dialogue-rescue.js?cb=v292Dfix65b"></script>
   <script src="v292Dfix74-ext-dedup-and-say.js?cb=20260912-q119s4"></script>
-  <script src="v292DfixSFL1-speaker-correct.js?cb=20261223-undoguard1"></script><!-- v292DfixSFL1(SFL-01): ✎ 編集パネル内の話者 <select>＋訂正台帳(turn._sflCorrections)。既定OFF・opt-in v292DfixSFL1On=1 / kill v292DfixSFL1Off=1（OFF/kill は新しい訂正だけを止め、保存済みの訂正の保護は常に効く・r3）。fix66 より前に置く(起動時 migrate の保護判定が参照する) -->
-  <script src="v292Dfix66-renderhook-repair.js?cb=20261231-dialogue2"></script>
-  <script src="v292DfixEDIT01-edit-reconcile.js?cb=20261223-undoguard1"></script><!-- v292DfixEDIT01: 本文を編集したら会話ログを本文に合わせる(フェーズ1) + カード✕。OFF=localStorage v292DfixEdit01Off=1 -->
+  <script src="v292DfixSFL1-speaker-correct.js?cb=20261231-sync1"></script><!-- v292DfixSFL1(SFL-01): ✎ 編集パネル内の話者 <select>＋訂正台帳(turn._sflCorrections)。既定OFF・opt-in v292DfixSFL1On=1 / kill v292DfixSFL1Off=1（OFF/kill は新しい訂正だけを止め、保存済みの訂正の保護は常に効く・r3）。fix66 より前に置く(起動時 migrate の保護判定が参照する) -->
+  <script src="v292Dfix66-renderhook-repair.js?cb=20261231-sync1"></script>
+  <script src="v292DfixEDIT01-edit-reconcile.js?cb=20261231-sync1"></script><!-- v292DfixEDIT01: 本文を編集したら会話ログを本文に合わせる(フェーズ1) + カード✕。OFF=localStorage v292DfixEdit01Off=1 -->
 <script src="v292DfixPTAP1-para-tap.js?cb=20261215-editread1"></script><!-- ★PTAP1（2026-11-28）: 段落を押す →「✎ ここを直す」→ その段落の先頭から本文を編集する。kill v292DfixPTAP1Off -->
-<script src="v292DfixINPEDIT1-input-edit.js?cb=20261223-inpedit1"></script><!-- ★INPEDIT1（既定 ON・kill v292DfixINPEDIT1Off=1）: 自分の入力（DO／SAY／STORY）の行を押すと「✎ 入力を直す」が出て、その文だけ直せる -->
-  <script src="v292DfixSFLTap-card-correct.js?cb=20261216-sayfix1"></script><!-- v292DfixSFLTap(bundle65): 会話ログのカードをタップして、その場で話者を直す（SFL の ✎ と同じ保存経路・同じ守り・同じ記録）。SFL が使えるとき（uiEnabled）だけ。停止 = localStorage v292DfixSFLTapOff=1（常に勝つ）・SFL の kill v292DfixSFL1Off=1 でも止まる -->
+<script src="v292DfixINPEDIT1-input-edit.js?cb=20261231-sync1"></script><!-- ★INPEDIT1（既定 ON・kill v292DfixINPEDIT1Off=1）: 自分の入力（DO／SAY／STORY）の行を押すと「✎ 入力を直す」が出て、その文だけ直せる -->
+  <script src="v292DfixSFLTap-card-correct.js?cb=20261231-sync1"></script><!-- v292DfixSFLTap(bundle65): 会話ログのカードをタップして、その場で話者を直す（SFL の ✎ と同じ保存経路・同じ守り・同じ記録）。SFL が使えるとき（uiEnabled）だけ。停止 = localStorage v292DfixSFLTapOff=1（常に勝つ）・SFL の kill v292DfixSFL1Off=1 でも止まる -->
   <!-- ★EDLOG (laneEDICF): ✎ の本文編集を差分の記録 turn._narrEdits として同じ S.saveD に残す（本文の全文は持たない）。既定OFF・物語 smvhfq1rulp だけ・opt-in localStorage v292DfixEDLogOn=1 / kill v292DfixEDLogOff=1。SFL1/EDIT-01 の包みの外側を 1 回だけ包む -->
     <script src="v292Dfix68-cliche-sentence-aware.js?cb=20261111-flow3"></script>
     <!-- v292Dfix189c: fix70(dialogue-order, 本文ベースの並べ替え)を無効化。fix70bが
@@ -4979,7 +5312,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
   <!-- v292Dfix228: スロット自動世代バックアップ(直近3世代)。2026-06-06のクロバー消失事故の恒久保険。
        復元= console で window.__v292Restore() / 一覧= window.__v292Gens() -->
   <script src="v292DfixBKLESS1-release.js?cb=20261203-bk3"></script><!-- ★BKLESS1 (GPT #127-ZO・既定 OFF): fix228 の世代に h（サーバーと同じと確かめた hash）を添え、保存の答え histSaved と同じ h の世代だけ外す。鍵 v292DfixBKLESS1On・kill v292DfixBKLESS1Off・Owner だけ -->
-  <script src="v292Dfix228-slot-generations.js?cb=20261203-bk1"></script>
+  <script src="v292Dfix228-slot-generations.js?cb=20261231-sync1"></script>
   <script src="v292DfixGEN1-gen-budget.js?cb=20261123-vaultuni1off"></script><!-- ★GEN1 (GPT #127-UN・既定 OFF): __gen_ の合計が予算（40 万字）を超えたとき、開いていない・同期済み（CLEAN）・未送信／競合／復旧の印なし・Vault でない物語の __gen_ を 1 回 1 本だけ最新 1 世代に減らす（保護分だけで超えるなら 0 本）。On=v292DfixGEN1On='1'・kill=v292DfixGEN1Off='1'・dryRun=window.__v292DfixGEN1.dryRun() -->
   <!-- v292Dfix237: 別キャラ同一アイコンの根治(運搬URLのalt/seed整合ガード)。OFF=v292AvCarrierGuardOff -->
   <!-- v292Dfix239: 未登録キャラ(少女/店主等)のアイコン怪物化根治(genAsync判定待ちのレース封じ)。OFF=v292NcAvRaceOff -->
@@ -5003,9 +5336,9 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix297-ai-instructions.js?cb=20261222-a4instr1"></script>
 <script src="v292Dfix300-readability.js?cb=v292Dfix419c"></script>
 <script src="v292Dfix301-longmem-stale-guard.js?cb=v292Dfix301"></script>
-<script src="v292Dfix302-undo-state-rollback.js?cb=20261224-redostate1"></script>
+<script src="v292Dfix302-undo-state-rollback.js?cb=20261231-sync1"></script>
 <script src="v292Dfix732-session-turn-scope.js?cb=v292Dfix732"></script>
-<script src="v292Dfix303-speaker-backref.js?cb=20261115-owneron1"></script>
+<script src="v292Dfix303-speaker-backref.js?cb=20261231-sync1"></script>
 <script src="v292Dfix304-emotion.js?cb=v292Dfix419c"></script>
 <script src="v292Dfix306-npc-liveliness.js?cb=20261122-scene1"></script>
 <script src="v292Dfix764-name-variant-fold.js?cb=v292Dfix764"></script>
@@ -5017,7 +5350,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix767-icon-recipe-adapter.js?cb=20261019-bundle31-a"></script>
 <!-- v292DfixRC(GPT #127-BS/BT/BU): キャラ一覧の ↻ を「候補 → 明示採用」に。採用は物語・人物ごとのキーへ CAS。kill: localStorage v292DfixRCOff=1 -->
 <script src="v292DfixRC-regen-candidate.js?cb=20261019-bundle31-a"></script>
-<script src="v292Dfix307-npc-roster.js?cb=20261211-castshadow2"></script>
+<script src="v292Dfix307-npc-roster.js?cb=20261231-sync1"></script>
 <script src="v292DfixSC1-sidecar-eligibility.js?cb=20261223-undoguard1"></script>
 <!-- v292DfixRC1 r2 (QUOTE-01 / GPT #127-JS・#127-KA): 想起を求める入力のときだけ、この物語の実入力・話者の確かな台詞を user JSON の playerInputs（storySoFar の直後）に足す。既定 OFF・Owner だけの opt-in（localStorage v292DfixRC1On=1 かつ /auth/me で owner・active）/ kill v292DfixRC1Off=1 -->
 <script src="v292DfixRC1-recall-inputs.js?cb=20261107-ready1"></script>
@@ -5047,9 +5380,35 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- ★★DL2 (S-2 / GPT #127-FJ D8): ゲーム画面の「削除」とギャラリーの「セーブを削除」は「削除はホームから」の案内だけ（旧経路の送信を止める）。kill = v292DfixDL2Off=1 -->
 <script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="index"></script>
 <script src="v292Dfix313-story-cards.js?cb=20261222-cardmark1"></script>
-<script src="v292Dfix314-memory.js?cb=20261227-memhint1"></script>
-<script src="v292Dfix317-slot-leak.js?cb=20260901-fix783"></script>
-<script src="v292Dfix318-perslot-len-creepy.js?cb=20260901-fix783"></script>
+<script src="v292Dfix314-memory.js?cb=20261231-sync1"></script>
+<script>
+  // Slot selectors follow the document's story. Location, lore and tone can change without a slot switch.
+  window.__chrSlotView=(()=>{
+    function activeKey(){
+      try{
+        if(localStorage.getItem('v292Dfix783Off')==='1'){
+          try{return typeof window.__chr6Key==='function'?window.__chr6Key():'chr6'}catch{return 'chr6'}
+        }
+      }catch{}
+      try{const k=window.__chronicleDocumentStoryKey;return typeof k==='string'&&k?k:null}catch{return null}
+    }
+    function getS(){try{return window.S||(typeof S!=='undefined'?S:null)}catch{return null}}
+    function slotData(key=activeKey()){
+      try{return key?JSON.parse(localStorage.getItem(key)||'{}'):null}catch{return null}
+    }
+    function slotSig(sep){
+      const key=activeKey()
+      if(window.__v292Dfix697?.checkChanges===true)return key
+      const sc=getS()?.scene||{},txt=(sc.lore||'')+sep+(sc.tone||'')
+      let h=0
+      for(let i=0;i<txt.length;i++)h=(h*31+txt.charCodeAt(i))|0
+      return (key||'')+'|'+(sc.loc||'')+'|'+h
+    }
+    return {activeKey,getS,slotData,slotSig}
+  })()
+</script>
+<script src="v292Dfix317-slot-leak.js?cb=20261231-sync1"></script>
+<script src="v292Dfix318-perslot-len-creepy.js?cb=20261231-sync1"></script>
 <script src="v292Dfix322-state-line-strip.js?cb=20260829-fix748"></script>
 <script src="v292Dfix323-boundary-guards.js?cb=v292Dfix419c"></script>
 <script src="v292Dfix324-show-dont-tell.js?cb=v292Dfix419c"></script>
@@ -5074,7 +5433,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- ★GENDER1 (おしん 2026-11-07・bundle93-h): 自動で作ったキャラの性別を自動で決める（AI 埋め・おまかせ。利用者が選んだ性別は触らない）。kill: localStorage v292DfixGENDER1Off=1 -->
 <script src="v292DfixGENDER1-autogender.js?cb=20261108-bundle93-h"></script>
 <script src="v292Dfix335-omakase.js?cb=20261112-ui4"></script>
-<script src="v292Dfix351-settings-draft.js?cb=20261008-int1"></script>
+<script src="v292Dfix351-settings-draft.js?cb=20261231-sync1"></script>
 <script src="v292Dfix352-hero-placeholder.js?cb=v292Dfix352"></script>
 <script src="v292Dfix353-omakase-fill-rest.js?cb=v292Dfix353"></script>
 <script src="v292Dfix354-default-model.js?cb=20260913-dsmrc1"></script>
@@ -5088,7 +5447,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix372-gender-radio-guard.js?cb=v292Dfix372"></script>
 <script src="v292Dfix374-default-style-guard.js?cb=20260901-fix783"></script>
 <script src="v292Dfix376-speaker-guard.js?cb=20260902-fix800"></script>
-<script src="v292Dfix377-voice-anchor.js?cb=20261231-dialogue2"></script>
+<script src="v292Dfix377-voice-anchor.js?cb=20261231-sync1"></script>
 <script src="v292Dfix378-species-judge.js?cb=v292Dfix378"></script>
 <script src="v292Dfix379-wrap-keeper.js?cb=20261226-voiceready1"></script>
 <!-- v292Dfix822: START_RULES_V1（GPT 裁定 2026-09-06(20)(21)）。keeper prio1 で【開始ルール】(毎turn)・【開始時の状況】(T0のみ) を
@@ -5108,13 +5467,13 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix393-restyle-unify.js?cb=20261021-laneE-a"></script>
 <script src="v292Dfix395-default-darkanime.js?cb=20260901-fix783"></script>
 <script src="v292Dfix398-scream-attribution.js?cb=v292Dfix496"></script>
-<script src="v292Dfix399-cloudsync.js?cb=20261121-vicon1"></script>
-  <script src="v292Dfix400-img-url.js?cb=20261014-iso1c"></script>
+<script src="v292Dfix399-cloudsync.js?cb=20261231-sync1"></script>
+  <script src="v292Dfix400-img-url.js?cb=20261231-sync1"></script>
 <script src="v292Dfix336-proxy-sentinel-fix.js?cb=20261006-a0"></script>
 <script src="v292Dfix338-artstyle.js?cb=20260829-fix748"></script>
 <script src="v292Dfix346-idb-avatars.js?cb=20261014-iso1c"></script>
 <script src="v292Dfix356-avatar-eager.js?cb=20261019-bundle31-a"></script>
-<script src="v292Dfix402-invisible-sync.js?cb=20261121-vicon1"></script>
+<script src="v292Dfix402-invisible-sync.js?cb=20261231-sync1"></script>
 <script src="v292Dfix405-state-freshness.js?cb=20261226-notefields1"></script>
 <script src="v292Dfix406-automode.js?cb=v292Dfix417d"></script>
 <script src="v292Dfix407-load-noconfirm.js?cb=v292Dfix407"></script>
@@ -5122,13 +5481,13 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix414-constraint-engine.js?cb=20261214-f414fix1b"></script>
 <!-- v292Dfix77X(R118F/D1): 明示的な傷の解除 傷解消="部位"。既定OFF(v292Dfix77XClear='1'で有効)。OFF時は契約文言もparse分岐も出ない=byte-inert。書込みはfix77のguarded commitのみ。 -->
 <script src="v292Dfix77X-clear.js?cb=20261222-k1v3"></script>
-<script src="v292Dfix415-opening-mask.js?cb=20261206-opentag1"></script>
+<script src="v292Dfix415-opening-mask.js?cb=20261231-sync1"></script>
 <script src="v292Dfix416-pain-style.js?cb=v292Dfix428"></script>
 <script src="v292Dfix417-reaction-unified.js?cb=v292Dfix426"></script>
 <script src="v292Dfix418-genkeep.js?cb=20261112-ui4"></script>
 <script src="v292Dfix475-recipe-v3.js?cb=v292Dfix486"></script>
 <script src="v292Dfix477-autocomplete-off.js?cb=v292Dfix477"></script>
-<script src="v292Dfix483-genbudget-sync.js?cb=v292Dfix495"></script>
+<script src="v292Dfix483-genbudget-sync.js?cb=20261231-sync1"></script>
 <script src="v292Dfix427-output-sanitize.js?cb=20261019-bundle31-a"></script>
 <script src="v292Dfix430-carrier-block.js?cb=v292Dfix430"></script>
 <script src="v292Dfix436-seed-expand.js?cb=20261122-vaultsend1r2"></script>
@@ -5145,7 +5504,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix442-folklore.js?cb=v292Dfix442"></script>
 <script src="v292Dfix443-drama-rescue.js?cb=20261114-retry1"></script>
 <script src="v292Dfix444-world-law.js?cb=20261014-iso2b-c953r3"></script>
-<script src="v292Dfix445-handle-lock.js?cb=20261224-redostate1"></script>
+<script src="v292Dfix445-handle-lock.js?cb=20261231-sync1"></script>
 <script src="v292Dfix446-fill-robust.js?cb=v292Dfix446"></script>
 <script src="v292Dfix447-json-force.js?cb=v292Dfix447"></script>
 <script src="v292Dfix448-genloading.js?cb=v292Dfix448"></script>
@@ -5162,7 +5521,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix467-readability-rules.js?cb=v292Dfix468"></script>
 <script src="v292Dfix469-speaker-score.js?cb=20261214-tgalias1"></script>
   <script src="v292Dfix680-bare-speaker-provenance.js?cb=20260829-fix748"></script>
-  <script src="v292Dfix681-player-say-claim.js?cb=20260829-fix748"></script>
+  <script src="v292Dfix681-player-say-claim.js?cb=20261231-sync1"></script>
 <!-- fix606: 話者帰属の来歴アナライザ。**読み取り専用**（whoもDOMもlocalStorageも触らない）。
      「どのカードの話者が何を根拠に決まっているか」の分母を出すためだけの層。
      読出=window.__v292Dfix606.stats()/.review(n)/.selfTest() / OFF=v292Dfix606Off -->
@@ -5176,7 +5535,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      復元=__v292Dfix620.undoPast() / OFF=v292Dfix620ApplyOff（fix619側のOFFでも止まる）
      ★fix611 の後に置くこと -->
 <script src="v292Dfix957-speaker-cataphora.js?cb=20261022-bundle41-a"></script><!-- v292Dfix957: 独立行の裸「」の後方照応（既定OFF・ON: localStorage v292Dfix957On=1） -->
-<script src="v292Dfix620-speaker-apply.js?cb=20261124-spkq1"></script>
+<script src="v292Dfix620-speaker-apply.js?cb=20261231-sync1"></script>
 <!-- ★SPKCHK1（既定 OFF・鍵 v292DfixSPKCHK1On・kill v292DfixSPKCHK1Off）: 名札を本文と照らす（登録名の札に本文の強い反証があるときだけ who を本文の呼び名へ） -->
 <script src="v292DfixSPKCHK1-speaker-check.js?cb=20261214-crowd1"></script>
 <!-- ★SPKQ1（既定 OFF・鍵 v292DfixSPKQ1On・kill v292DfixSPKQ1Off）: AI の札が無いカードのうち、本文と矛盾する札だけを ??? に（効果音・口に出していない「」は外す）。SPKCHK1 の部品を読む -->
@@ -5186,7 +5545,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      _convSays / who / say / DOM は触らない。**新ターンだけ**・自分から保存しない。
      読出=window.__v292Dfix616.stats()/.coverage()/.purge() / OFF=v292Dfix616Off
      ★fix606・fix611 の後に置くこと -->
-<script src="v292Dfix616-say-provenance-persist.js?cb=20260829-fix748"></script>
+<script src="v292Dfix616-say-provenance-persist.js?cb=20261231-sync1"></script>
 <!-- fix805(4B-1): speaker abstention layer。新ターン確定時(UI.appendTurn・描画前)に bare-inferred/harvest かつ fix469 正証拠 0 の who だけを '???' へ倒す。既定 OFF(opt-in v292Dfix805On='1' / kill v292Dfix805Off='1')。
      say/枚数/順序/meta/過去ターン不触・逆方向なし。★fix616/620 より後ろに置く(外側 wrapper = fix616 の save に相乗り・自前 save 0)。GPT RULING 4B-1 deploy gate 2026-09-05 -->
 <!-- fix806(4B-2): NPC consistency observer（観測のみ・in-memory・write 0・既定 OFF opt-in v292Dfix806On='1' / kill v292Dfix806Off='1'）。GPT RULING 4A-2+4B-2 2026-09-05: fix805 と同 release・805 bytes 不変 -->
@@ -5211,18 +5570,18 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix523-icon-sync-versioned.js?cb=20261019-bundle31-a"></script>
 <script src="v292Dfix525-slot-ownership.js?cb=v292Dfix525"></script>
 <!-- RESCUE1（GPT #127-RY ④-2）: fix945 の「保存されなかったターンの控え」の掃除・確認・入力欄へ戻す。物語へは書き戻さない。kill v292DfixRESCUE1Off='1' -->
-<script src="v292DfixRESCUE1-rescue-view.js?cb=20261211-saveq1"></script>
+<script src="v292DfixRESCUE1-rescue-view.js?cb=20261231-sync1"></script>
 <!-- SAVEQ1（storestore 段 1a・GPT #FUN1-34）: 容量不足で保存できなかったターンを IndexedDB の控えへ。kill v292DfixSAVEQ1Off='1' -->
-<script src="v292DfixSAVEQ1-quota-recovery.js?cb=20261211-saveq1"></script>
+<script src="v292DfixSAVEQ1-quota-recovery.js?cb=20261231-sync1"></script>
 <script src="v292Dfix945-xtab-stale-guard.js?cb=20261111-rescueon"></script>
 <script src="v292Dfix526-story-naming.js?cb=20260829-fix748"></script>
 <script src="v292Dfix631-avatar-inventory.js?cb=fix631"></script>
 <script src="v292Dfix632-img-content-dirty.js?cb=fix638"></script>
 <script src="v292Dfix633-icon-sweep-full.js?cb=20260908-fix837"></script>
-<script src="v292Dfix634-aiappearance-sync.js?cb=20261005-c1"></script>
+<script src="v292Dfix634-aiappearance-sync.js?cb=20261231-sync1"></script>
 <script src="v292Dfix635-new-story-guard-rearm.js?cb=20261111-saveui"></script>
-<script src="v292DfixSAVEUI-save-truth.js?cb=20261111-saveui"></script><!-- ★SAVEUI (GPT #127-SC): 保存されていないのに「保存しました」と見せない／差分の帯が未選択の間と fix635 が止めている間は生成を始めない／「退避してクラウド版を開く」の前に控えと退避を作り直す。kill v292DfixSAVEUIOff=1（Gate/Adopt は v292DfixSAVEUIGateOff・v292DfixSAVEUIAdoptOff） -->
-<script src="v292Dfix636-npc-presence-evidence.js?cb=20260829-fix748"></script>
+<script src="v292DfixSAVEUI-save-truth.js?cb=20261231-sync1"></script><!-- ★SAVEUI (GPT #127-SC): 保存されていないのに「保存しました」と見せない／差分の帯が未選択の間と fix635 が止めている間は生成を始めない／「退避してクラウド版を開く」の前に控えと退避を作り直す。kill v292DfixSAVEUIOff=1（Gate/Adopt は v292DfixSAVEUIGateOff・v292DfixSAVEUIAdoptOff） -->
+<script src="v292Dfix636-npc-presence-evidence.js?cb=20261231-sync1"></script>
 <!-- fix638: pull側の画像ガード。クラウドの save blob(pkg.idb) で**既存のローカルアイコンを上書きしない**。
      画像の正本は per-key チャネル(D1 images + imageRev / fix523・fix633)。blob は「不在＋いま必要＋墓標なし」の
      ときだけ補充し、書いた分は per-key へ backfill する。fix523 の pullOne/pushOne と最小限だけ直列化する。
@@ -5265,7 +5624,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      OFF=v292Dfix651StreamGuardOff / v292Dfix651ZeroTurnGuardOff / v292Dfix651SlotBackupGuardOff(Bはfix228内) -->
 <script src="v292Dfix651-guards.js?cb=v292Dfix680"></script>
 <!-- v292Dfix670: Memory Engine v0.3 / Phase3A-1 Shadow. UI._renderHooks push only. opt-in=v292Dfix670On / OFF=v292Dfix670Off -->
-<script src="v292Dfix670-memory-engine.js?cb=20261001-ac34"></script>
+<script src="v292Dfix670-memory-engine.js?cb=20261231-sync1"></script>
 <!-- v292Dfix801: events story-scoped adapter (GPT Q4). fix670 の後・fix792/793 の前。__v292Dfix801.eventsForStory(sid) READ only -->
 <script src="v292Dfix801-events-story-adapter.js?cb=20260903-fix802"></script>
 <!-- v292Dfix789: Phase3A-2 Semantic Adjudication (shadow). chr6mem は読むだけ・verdict は別DB chr6adj。
@@ -5294,19 +5653,19 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix742-physical-bridge.js?cb=v292Dfix742"></script>
 <!-- v292Dfix797: 4A Layer2 v1 hard capability contradiction (N1P: persistent 3 属性 = 傷/関係/未解決 を parse 前に original 継承). 既定 OFF=v292Dfix797On / kill=v292Dfix797Off -->
 <script src="v292Dfix797-layer2-contradiction.js?cb=20261025-bundle50-e65d-d"></script>
-<script src="v292DfixE64-discard-guard.js?cb=20261223-rwpair1"></script>
+<script src="v292DfixE64-discard-guard.js?cb=20261231-sync1"></script>
 <!-- CLOUD_CANONICAL C1 client (C1-a builder + C1-b hydrator)。DEPLOY != ENABLE：呼び出し側0本・load時storage読取0。OFF=v292Dfix743Off / feature=v292DfixCC2On (default OFF) -->
-<script src="v292Dfix743-cc2-client.js?cb=20261019-bundle33-b"></script>
+<script src="v292Dfix743-cc2-client.js?cb=20261231-sync1"></script>
 <!-- CLOUD_CANONICAL C1 write path wiring（裁定30/31/32）。DEPLOY != ENABLE：caller 0本・自動実行0・load時storage読取0。prepare()/commitSchema2() は明示呼出のみ。ON=v292Dfix750On / KILL=v292Dfix750Off (default OFF) -->
-<script src="v292Dfix750-c1-materialize.js?cb=20261203-restore1"></script>
+<script src="v292Dfix750-c1-materialize.js?cb=20261231-sync1"></script>
 <!-- v292Dfix756(M1 NEW_STORY_SCHEMA2_DEFAULT): server row が無い story(fix705 verdict NOT_FOUND)だけを
      既存 fix750 の prepare→commitSchema2 で schema2 canonical にする。新batch機構/新op/新endpoint 0本。
      ★既定 ON。KILL=v292Dfix756Off=1。失敗時は自分が作った pre-irreversible journal を畳んで legacy 経路へ戻す。 -->
-<script src="v292Dfix756-new-story-schema2.js?cb=20261124-newgate2on"></script>
+<script src="v292Dfix756-new-story-schema2.js?cb=20261231-sync1"></script>
 <!-- ★JR1 (GPT #127-HC): サーバーで削除済み（墓標）と確かめた物語を指す fix750 journal だけを退避する（写して読み戻し一致 → 元キーを消す）。サーバー書込 0・UI 変更 0。OFF=localStorage v292DfixJR1Off=1 -->
 <script src="v292DfixJR1-journal-retire.js?cb=20261021-bundle36-a" data-jr1="index"></script>
-<script src="v292Dfix758-cloud-save-pending.js?cb=20261222-onenote1"></script>
-<script src="v292Dfix844-provisional-handle-prompt-semantics.js?cb=20260912-fix844v22"></script>
+<script src="v292Dfix758-cloud-save-pending.js?cb=20261231-sync1"></script>
+<script src="v292Dfix844-provisional-handle-prompt-semantics.js?cb=20261231-sync1"></script>
 <script src="v292Dfix850-turn-local-physical.js?cb=20261214-f414fix1"></script>
 <script src="v292Dfix851-posture-directive.js?cb=20261112-stateq1"></script>
 <script src="v292Dfix852-mental-capability.js?cb=20261001-ac33"></script>
@@ -5357,7 +5716,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- ★FLW2/FLW4/FLW5 (laneFLOWFIX2・GPT #127-PC FLOWFIX 2-A / 4 / 5-C・Local): 外見の確定の読み直しの表示と結果の持ち越し（表示だけ）／【キャラ属性】へはっきりした年齢だけ／🏠 の何も変えない保存で未保存の印を立てない。kill: v292DfixFLW2Off / v292DfixFLW4Off / v292DfixFLW5Off -->
 <script src="v292DfixFLW2-reload-notice.js?cb=20261102-bundle86-lc1ox-d"></script>
 <script src="v292DfixFLW4-cast-age.js?cb=20261128-q1"></script>
-<script src="v292DfixFLW5-home-noop-save.js?cb=20261101-bundle83-flow-c"></script>
+<script src="v292DfixFLW5-home-noop-save.js?cb=20261231-sync1"></script>
 <!-- ★SETUI1 (laneSETUI1・Owner 2026-11-07 iPhone 実機): 設定画面の下の固定フッターを「保存／閉じる」の 1 行だけにし、🎲 の塊は🌍世界タブの先頭へ、リセットと利用規約の行は⚙システムタブへ移す（要素の移動だけ・通信 0・保存 0・id/onclick/確認画面は不変）。電話幅は画面いっぱい（100dvh）。kill: localStorage v292DfixSETUI1Off=1 -->
 <script src="v292DfixSETUI1-settings-layout.js?cb=20261108-bundle93-g"></script>
 <script src="v292DfixKN1-knowledge-canary.js?cb=20261123-vaultuni1off"></script><!-- ★93-j KN1 (GPT #127-RO ②): Knowledge の Owner 限定 CANARY。管理者画面の鍵 kn1（Worker v46.39・CANARY）が ON のときだけ、入力文に当たった参考知識カード（最大 2 枚）を Planner.build の user 側の末尾へ（sys には足さない）。いちばん外側に包むため最後に読む。kill: localStorage v292DfixKN1Off=1 -->
@@ -5365,13 +5724,13 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixREAD1-scene-consistency.js?cb=20261110-read1a"></script><!-- ★READ1 (GPT #127-RY ①): keeper prio1 の【場面の一貫性】＋【話者】末尾の 1 文。既定は影。ON=端末 v292DfixREAD1On=1 / 管理者画面の鍵 read1。kill v292DfixREAD1Off=1 -->
 <script src="v292DfixUI2-readability.js?cb=20261111-ui2b"></script>
 <script src="v292DfixUI3-polish.js?cb=20261112-ui3a"></script>
-<script src="v292DfixSPK2-speaker-shadow.js?cb=20261112-spk2hb1"></script><!-- ★SPK2+HB1 (laneSCENE2 / laneP0C・GPT #127-SQ): 会話ログ話者の影（記録だけ）。HB1＝裸の「」が根拠なく主人公のカードになるとき ??? を提案。kill v292DfixSPK2Off / 適用 v292DfixSPK2Apply=1（既定 OFF） -->
+<script src="v292DfixSPK2-speaker-shadow.js?cb=20261231-sync1"></script><!-- ★SPK2+HB1 (laneSCENE2 / laneP0C・GPT #127-SQ): 会話ログ話者の影（記録だけ）。HB1＝裸の「」が根拠なく主人公のカードになるとき ??? を提案。kill v292DfixSPK2Off / 適用 v292DfixSPK2Apply=1（既定 OFF） -->
 <script src="v292DfixSEVDRV-state-judge.js?cb=20261113-sev3"></script><!-- ★SEVERE1 r2 / DRIVE1 r2 / EX192 (GPT #127-SQ・#127-SU ⑤): 判定の純関数だけ（fix192 が呼ぶたびに探す）。すべて既定 OFF。同じファイルにあった天候・時刻の控えは撤去（laneCAST1）。最後に置く＝ほかの部品の読み込みの順番を動かさない -->
 <script src="v292DfixCAST1-opening-cast.js?cb=20261113-cast1"></script><!-- ★CAST1 (laneCAST1・GPT #127-SU ①): 開始場面にいると確定している NPC の説明を最初の回だけ user の cast.npcs に補う。判定の純関数だけ（fix58 が呼ぶたびに探す）。既定 OFF。ON v292DfixCAST1On=1（比較腕 2）/ kill v292DfixCAST1Off=1 -->
 <script src="v292DfixCALL1-confirmed-speech.js?cb=20261113-cast1"></script><!-- ★CALL1 / SPK3 (laneCAST1・GPT #127-SU ②③): 話者が確定した発話だけから「呼称の先例」1 行（earlierFacts）と recentSpeakers（直近 2 ターンの話者の参照）を作る純関数（fix58 が呼ぶたびに探す）。どちらも既定 OFF・鍵は別々。ON v292DfixCALL1On=1 / v292DfixSPK3On=1・kill v292DfixCALL1Off=1 / v292DfixSPK3Off=1 -->
 <script src="v292DfixLEAK1-nonstory-lines.js?cb=20261205-nh2"></script><script src="v292DfixLEAK3-internal-lines.js?cb=20261117-leak3r3"></script><!-- ★LEAK3 (GPT #127-VV ■4・既定 OFF): sys 見出しの復唱・内部 JSON の断片の行だけを取り除く（On=v292DfixLEAK3On='1'・kill=v292DfixLEAK3Off='1'）。既定は数えるだけ。--><script src="v292DfixHEROACT1-hero-act-shadow.js?cb=20261122-acct1r3-allona"></script><!-- ★HEROACT1（GPT #127-VB 2(1)・shadow・既定 OFF・On v292DfixHEROACT1On=1・kill v292DfixHEROACT1Off=1）: 入力に無い主人公の発話・行動を数えるだけ（書き換えない・sys 0 字・件数だけ記録） --><!-- ★LEAK1 (laneLEAK1・GPT #127-SW 2): 本文に混ざる物語でない行の検査。影は常時（件数だけ・本文は記録しない）。適用 v292DfixLEAK1Apply='1'（既定 OFF）／kill v292DfixLEAK1Off='1'。保存・sys・送信は変えない。 -->
-<script src="v292DfixOWNERON1-owner-defaults.js?cb=20261122-allonb-mem"></script><!-- ★OWNERON1 (laneOWNERON1): Owner（/auth/me の entitlement owner かつ active）でログイン中の端末だけ、PLACE1・SPKW1 を既定 ON。各機能の on() が呼ぶたびに聞く（読むだけ・書き込み 0）。各機能の Off 鍵が常に優先・全体 kill v292DfixOWNERON1Off=1。Owner 以外・未ログイン・不明 = 従来と同じ -->
-<script src="v292DfixACCT1-owner-account-trial.js?cb=20261122-allonb-mem"></script><!-- ★ACCT1（GPT #127-WN 優先3・#127-WP）: Owner のアカウントでログイン中なら、長期記憶の試し 4 つ（mem）と SCENE1 の b（scene1b・r3 から鍵なし）を端末の鍵なしで ON。kill v292DfixACCT1Off・v292DfixACCT1MemOff・v292DfixACCT1Scene1bOff。Owner の判定は OWNERON1 -->
+<script src="v292DfixOWNERON1-owner-defaults.js?cb=20261231-sync1"></script><!-- ★OWNERON1 (laneOWNERON1): Owner（/auth/me の entitlement owner かつ active）でログイン中の端末だけ、PLACE1・SPKW1 を既定 ON。各機能の on() が呼ぶたびに聞く（読むだけ・書き込み 0）。各機能の Off 鍵が常に優先・全体 kill v292DfixOWNERON1Off=1。Owner 以外・未ログイン・不明 = 従来と同じ -->
+<script src="v292DfixACCT1-owner-account-trial.js?cb=20261231-sync1"></script><!-- ★ACCT1（GPT #127-WN 優先3・#127-WP）: Owner のアカウントでログイン中なら、長期記憶の試し 4 つ（mem）と SCENE1 の b（scene1b・r3 から鍵なし）を端末の鍵なしで ON。kill v292DfixACCT1Off・v292DfixACCT1MemOff・v292DfixACCT1Scene1bOff。Owner の判定は OWNERON1 -->
 <script src="v292DfixPLACE2-hero-move.js?cb=20261123-unseen1"></script><!-- ★PLACE2（既定 OFF・鍵 v292DfixPLACE2On・kill v292DfixPLACE2Off）: 主人公の現在地（STORY の入力・本文）と同行 -->
 <script src="v292DfixPLACE1-where-now.js?cb=20261126-place1mv2on"></script><!-- ★PLACE1 (lanePLACE1): 物のいまの持ち主・置き場所と、その場にいない人の控えを user の whereNow に渡す。純関数だけ（fix58 が呼ぶたびに探す）。鍵 v292DfixPLACE1On=1（既定 OFF＝送信バイト同一）・kill v292DfixPLACE1Off=1 -->
 <script src="v292DfixNUM1-input-ledger.js?cb=20261113-num2"></script><!-- ★NUM1 (laneLEAK1・GPT #127-SW 3): 序盤のプレイヤー入力の数・約束を earlierFacts の先頭に最大 5 行・200 字で残す純関数（fix58 が呼ぶ）。鍵 v292DfixNUM1On='1'（既定 OFF）／kill v292DfixNUM1Off='1'。保存なし・sys 0 字。 -->

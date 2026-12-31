@@ -74,7 +74,7 @@
   //   (d) react の声: 札に react の印（_rv）が残っている。
   // 由来の記録が無い・枚数が合わないターンの台詞は使わない。保存済みの voice には触らない（消さない・書き換えない）。
   function srcOn(){ try { return localStorage.getItem('v292DfixVOICESRC1Off') !== '1'; } catch(e){ return true; } }
-  function nmKey(x){ return String(x == null ? '' : x).replace(/[\s　・=＝]/g, ''); }
+  function nmKey(x){ return String(x ?? '').replace(/[\s　・=＝]/g, '').replace(/^[?？]+$/, ''); }
   function txKey(x){ return String(x == null ? '' : x).replace(/[\s　。、，．！？!?…‥・「」『』]/g, ''); }
   function srcCtx(fixA){ var names = castNames(), tk = []; try { var X = window.__v292Dfix462x; if (X && typeof X.tokensOf === 'function') tk = X.tokensOf(names) || []; } catch(e){ tk = []; }
     var hero = ''; try { var S = getS(); hero = String((S.cast.hero && S.cast.hero.name) || ''); } catch(e2){}
@@ -158,7 +158,7 @@
           FP_RE.lastIndex=0
           if(!(fp && tx.includes(fp)) && !FP_RE.test(tx))continue
           if(!confirmedSay(t,j,ctx,ti))continue
-        } else who = String(fixA(String(w)));
+        } else { if(!nmKey(w))continue; who = String(fixA(String(w))); }
         try { if (cb(who, String(tx), ti, j) === false) return; } catch(e2){}
       }
     }
@@ -198,6 +198,7 @@
     var vx = true; try { vx = localStorage.getItem('v292DfixVOICEEX1Off') !== '1'; } catch(eVx){}
     var guard=quoteGuard();
     var out = '', cand = [], S0 = getS(), nT = (S0 && Array.isArray(S0.turns)) ? S0.turns.length : 0;
+    // Only suppress a contradicted auto example. Use the confirmed cards already being visited.
     var check=actor&&vx&&guard&&srcOn(), backed=false, newer='', first=-1, twice=false;
     eachSay(function(w, tx, ti, ci){
       if(check&&!backed){
@@ -307,16 +308,6 @@
     } catch(e){}
     return out;
   }
-  function wiDesc(name){
-    try {
-      var lm = window.__longmem;
-      var wi = (lm && lm.raw && lm.raw.loadWorldInfo && lm.raw.loadWorldInfo()) || [];
-      for (var i = 0; i < wi.length; i++){
-        if (wi[i] && wi[i].name === name) return String(wi[i].desc || '');
-      }
-    } catch(e){}
-    return '';
-  }
   function absorbAliases(){
     if (!on()) return;
     var QP = window.__v292QuasiPack;
@@ -364,10 +355,10 @@
   }
 
   // ---------- C: 属性自動推定（未登録キャラ・確信度閾値・保存はfix277ストアへ追記） ----------
-  function estimateGender(name){
+  function estimateGender(name,read){
     if (/少女|娘|姫|婆|母|姉|妹|嬢|女/.test(name)) return { g: '女性', src: 'name' };
     if (/少年|青年|爺|翁|父|兄|弟|男/.test(name)) return { g: '男性', src: 'name' };
-    var d = wiDesc(name);
+    var d = read().find(w=>w?.name===name)?.desc;
     if (d){
       if (/彼女|女性|少女|女の/.test(d)) return { g: '女性', src: 'desc' };
       if (/彼(?!女)|男性|少年|青年|男の/.test(d)) return { g: '男性', src: 'desc' };
@@ -398,11 +389,13 @@
       var QP = window.__v292QuasiPack; if (!QP || !QP.key) return;
       var qs = QP.store() || {};
       var dirty = false;
+      let world
+      const read=()=>world??=window.__longmem?.raw?.loadWorldInfo?.()||[]
       recentQuasi().forEach(function(n){
         var e = qs[n]; if (!e) return;
         if (!e.est) e.est = {};
         if (!e.est.g){
-          var g = estimateGender(n);
+          var g = estimateGender(n,read);
           if (g){ e.est.g = g.g; e.est.gsrc = g.src; dirty = true; }
         }
         var got = learnFp(n, e.est.g || '');
@@ -505,7 +498,7 @@
           var cs2 = (ts2[ti2] && ts2[ti2]._convSays) || [], mt2 = (ts2[ti2] && ts2[ti2]._convSayMeta) || null;
           cs2.forEach(function(c2, j2){
             /* GPT #125-BI 条件: 確定済みの話者だけ（??? と _rv は除外。fix616 の来歴があれば say-tag 由来のみ。推測帰属は証拠にしない） */
-            if (!c2 || !c2.who || c2.who === '???' || c2._rv) return;
+            if (!c2 || !nmKey(c2.who) || c2._rv) return;
             var m2 = (Array.isArray(mt2) && mt2.length === cs2.length) ? mt2[j2] : null;
             if (m2 && m2.sourceKind && !/say-tag|saytag|react/.test(String(m2.sourceKind))) return;
             scn += '\u0001' + String(c2.who) + '\u0001';
@@ -559,7 +552,7 @@
   }
 
   // ---------- A: 設定フォームの任意入力欄（上級者の逃げ道・1行・自動が既定） ----------
-  function makeRow(getVal, setVal){
+  function makeRow(page, actor){
     var row = document.createElement('div');
     row.className = 'v292f377-voice-row';
     row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:4px 0;';
@@ -571,14 +564,12 @@
     inp.className = 'v292f377-voice';
     inp.placeholder = '例: あたし・姉御肌（空欄=自動）';
     inp.style.cssText = 'flex:1;min-width:0;font-size:12px;padding:2px 6px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:4px;color:inherit;';
-    try { inp.value = getVal() || ''; } catch(e){}
-    var tm = null;
-    inp.addEventListener('input', function(){
-      if (tm) clearTimeout(tm);
-      tm = setTimeout(function(){
-        try { setVal(String(inp.value || '').trim()); } catch(e){}
-      }, 600);
-    });
+    inp.value=page.voices?.get(actor)??voiceDisplay(actor)
+    inp.addEventListener('input',()=>{
+      page.dirty=true
+      page.voices??=new Map()
+      page.voices.set(actor,inp.value)
+    })
     row.appendChild(lab); row.appendChild(inp);
     return row;
   }
@@ -589,40 +580,19 @@
     if (v.auto) return ''; // 自動学習分は欄に出さない（空欄=自動、の分かりやすさ優先）
     return (v.fp || '') + (v.style ? ('・' + v.style) : '');
   }
-  function setCastVoice(p, val){
-    var S = getS(); if (!S || !p) return;
-    if (val){ p.voice = { raw: val, manual: 1 }; }
-    else if (p.voice && p.voice.manual){ delete p.voice; lastLearnTurns = -1; } // 空に戻したら自動へ
-    try { if (!document.hidden && S.save) (typeof S.saveC==='function'?S.saveC('fix377.setCastVoice'):S.save()); } catch(e){}
-  }
-  function injectInputs(){
-    if (!on()) return;
-    try {
-      var ov = document.getElementById('settingsOv');
-      if (!ov || getComputedStyle(ov).display === 'none') return;
-      var S = getS(); if (!S || !S.cast) return;
-      // 主人公: cfgHDesc の直後
-      var hd = document.getElementById('cfgHDesc');
-      if (hd && hd.parentNode && !hd.parentNode.querySelector('.v292f377-voice-row')){
-        var hrow = makeRow(
-          function(){ return voiceDisplay(S.cast.hero); },
-          function(val){ if (S.cast.hero) setCastVoice(S.cast.hero, val); }
-        );
-        hd.parentNode.insertBefore(hrow, hd.nextSibling);
-      }
-      // NPCカード: [data-f="desc"] の直後
-      var cards = document.querySelectorAll('#npcList .npc-card');
-      Array.prototype.forEach.call(cards, function(card, i){
-        if (card.querySelector('.v292f377-voice-row')) return;
-        var d = card.querySelector('[data-f="desc"]');
-        if (!d || !d.parentNode) return;
-        var row = makeRow(
-          function(){ var n = (S.cast.npcs || [])[i]; return n ? voiceDisplay(n) : ''; },
-          function(val){ var n = (S.cast.npcs || [])[i]; if (n) setCastVoice(n, val); }
-        );
-        d.parentNode.insertBefore(row, d.nextSibling);
-      });
-    } catch(e){}
+  if(typeof UI!=='undefined'){
+    UI.mountVoice=function(anchor,actor){
+      const page=this.settingsPage
+      if(!anchor||!page||!actor)return
+      anchor.parentNode.querySelector('.v292f377-voice-row')?.remove()
+      if(on())anchor.after(makeRow(page,actor))
+    }
+    UI.applyVoice=function(row,actor){
+      const raw=this.settingsPage?.voices?.get(row)?.trim()
+      if(raw===undefined||!on())return
+      if(raw)actor.voice={raw,manual:1}
+      else if(actor.voice?.manual){delete actor.voice;lastLearnTurns=-1}
+    }
   }
 
   // ---------- 起動（boot 6秒後開始=fix375流のレース回避・以後8秒ポーリング） ----------
@@ -634,7 +604,6 @@
   setTimeout(function(){
     tick();
     setInterval(tick, 8000);
-    setInterval(injectInputs, 1500);
   }, 6000);
   if (!hook()){
     var iv = setInterval(function(){ if (hook()) clearInterval(iv); }, 1000);

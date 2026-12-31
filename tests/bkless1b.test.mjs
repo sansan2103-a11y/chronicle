@@ -1,3 +1,4 @@
+import { part, historyContract } from './helpers/story-reopen.mjs';
 // BKLESS1B (BKLESS1 stage B, GPT #127-ZQ: synthetic tests GO, real deletion HOLD): old device backups (fix228 generations without h,
 // fix490 guard / saveto backups) are counted as "covered" only when the V2 hash the device computes for that backup equals a cloud hash
 // (listhistory serverHash / the CLEAN marker fingerprint) and nothing outside the schema2 record would be lost. In node, synthetic data only.
@@ -41,7 +42,7 @@ const WFILE = process.env.BKB_WORKER_FILE || '';
 let workerStr = null;
 if (WFILE && fs.existsSync(WFILE)) {
   const ws = fs.readFileSync(WFILE, 'utf8');
-  const code = WNAMES.map(nm => extract(ws, nm)).join('\n') + '\n;({ str: chrCanonicalStoryStringV2 });';
+  const code = part(ws,'const CHR_ORIGIN_ID_RE =','function chrCanonicalStoryOrigin(')+extract(ws,'chrCanonicalStoryOrigin')+'\n'+WNAMES.map(nm => extract(ws, nm)).join('\n') + '\n;({ str: chrCanonicalStoryStringV2 });';
   workerStr = vm.runInNewContext(code, { Object, Array, JSON, String, Set }).str;
 }
 // independent re-implementation (the documented contract: stable stringify of { schema 2, id, title, deleted, body{cfg allowlist, cast, scene, turns, mode}, sidecar, turnCount, snippet })
@@ -51,7 +52,7 @@ const stable = v => { if (v === undefined) return 'null'; if (v === null || type
 const indepStr = (id, r) => { const b0 = r.body || {}, turns = Array.isArray(b0.turns) ? b0.turns : [];
   const cfg = (b0.cfg && typeof b0.cfg === 'object' && !Array.isArray(b0.cfg)) ? Object.fromEntries(ALLOW.filter(k => b0.cfg[k] !== undefined).map(k => [k, b0.cfg[k]])) : null;
   const b = { cfg, cast: b0.cast === undefined ? null : b0.cast, scene: b0.scene === undefined ? null : b0.scene, turns, mode: b0.mode === undefined ? null : b0.mode };
-  const last = turns.length ? (turns[turns.length - 1] || {}) : null, snippet = last ? String(last.narrative || last.text || last.n || '').slice(0, 200) : '';
+  if (b0.origin) b.origin=b0.origin; const last = turns.length ? (turns[turns.length - 1] || {}) : null, snippet = last ? String(last.narrative || last.text || last.n || '').slice(0, 200) : '';
   return stable({ schema: 2, id: String(id), title: r.title == null ? '' : String(r.title), deleted: r.deleted === true, body: b, sidecar: r.sidecar, turnCount: turns.length, snippet }); };
 const serverHash = (id, rec) => { const s1 = indepStr(id, rec); if (workerStr) { const s2 = workerStr(id, rec); if (s2 !== s1) throw new Error('independent serializer != Worker serializer'); } return sha(s1); };
 
@@ -136,6 +137,10 @@ const noSecrets = (s, label) => { const t = JSON.stringify(s); A(!t.includes(SID
   const ch = await new Promise(res => X.W.contentHashV2(SID, h => res(h)));
   const bh = await X.B._t.backupHashes(SID, CUR);
   const srv = serverHash(SID, recordFor(CUR));
+  const rawScenario=JSON.stringify({...JSON.parse(CUR),origin:{scenarioId:'sc-lighthouse',scenarioRev:7,synced:1}})
+  const rec=recordFor(rawScenario),origin=rec.body.origin,hs=await X.B._t.backupHashes(SID,rawScenario)
+  A(origin?.scenarioId==='sc-lighthouse'&&origin.scenarioRev===7&&!('synced' in origin)&&
+    hs.hs?.[0]===serverHash(SID,rec)&&hs.hs[0]!==srv,'Scenario origin affects the backup hash without exposing the local synced marker');
   A(typeof ch === 'string' && ch === srv && bh.hs && bh.hs[0] === srv, 'device V2 hash of the current body (fix697 contentHashV2 and BKLESS1B backupHashes via projectionV2From) == Worker-domain hash' + (workerStr ? ' (Worker serializer extracted)' : ' (independent serializer; no Worker copy)'), { ch, bh, srv });
   const pv = X.W.projectionV2(SID), pf = X.W.projectionV2From(SID, k => X.data.has(k) ? X.data.get(k) : null);
   A(JSON.stringify(pv) === JSON.stringify(pf) && X.W.projectionV2From(SID) === null, 'fix697: projectionV2(id) == projectionV2From(id, live getter); no getter -> null');
@@ -428,7 +433,7 @@ await keep('quota: the __gen_ rewrite fails', { failSet: GEN }, 'write-failed');
   if (m2) { const sent = []; const f = vm.runInNewContext('(' + m2[1] + ')', { postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
     f('gethistory', SID, { kind: 'devold', rev: 2 }, () => {}); f('putdevold', SID, {}, () => {}); A(sent.length === 1 && sent[0].kind === 'devold', 'fix697: gethistory accepts kind devold; historyReadOnce does not pass putdevold', sent); }
   const m3 = /\n  (function putCanonicalOnceImpl\(payload, cb\)\{[\s\S]*?\n  \})\n/.exec(t);
-  if (m3) { const sent = []; const f = vm.runInNewContext('(' + m3[1] + ')', { postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
+  if (m3) { const sent = []; const f = vm.runInNewContext(part(t,'function homeDocument(){','async function restoreHistory(')+'(' + m3[1] + ')', { editMode:null,location:{pathname:'/index.html'},window:{}, postSaveOnce: (b, cb) => { sent.push(b); cb({ status: 200, j: {} }, null); }, isFinite, Math });
     f({ id: SID, expectedRev: 5, expectedHash: 'a'.repeat(64), record: { schema: 2 }, mid: 'm', restoreFrom: { rev: 3, kind: 'devold', hash: 'c'.repeat(64) } }, () => {});
     A(sent.length === 1 && sent[0].restoreFrom.kind === 'devold', 'fix697: restoreFrom accepts kind devold', sent); }
   A(!/F733_SIDEPORT_TYPE_[AR] = \{[^}]*putdevold/.test(t), 'fix697: putdevold is not a side-port that invalidates the document rev authority'); }
@@ -684,4 +689,5 @@ for (const [label, mut, why] of [['marker moved', d => d.set(MK, clean(HS.gA)), 
   A(!idx.includes('v292DfixBKLESS1B'), 'index.html does not load BKLESS1B');
   A(/__v292DfixBKLESS1B[\s\S]{0,400}onSummary[\s\S]{0,300}'bkless1b'/.test(home) && /census=1/.test(home), 'home.html: ?census=1 line with mark bkless1b'); }
 
+await historyContract(root,SID,A,fs.readFileSync(path.join(root,'v292Dfix697-shadow-story-commit.js'),'utf8'),'devold');
 console.log(fail ? fail + ' FAIL / ' + n : 'OK bkless1b ' + n + ' checks'); process.exit(fail ? 1 : 0);

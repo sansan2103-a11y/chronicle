@@ -20,25 +20,8 @@
   if(window.__v292Dfix317) return; window.__v292Dfix317=true;
 
   function off(){ try{ return localStorage.getItem('v292Dfix317Off')==='1'; }catch(e){ return false; } }
-  function getS(){ try{ return window.S||(typeof S!=='undefined'?S:null); }catch(e){ return null; } }
-  /* ■fix783(2026-09-01) MULTI_TAB_CROSS_STORY_CFG_CONTAMINATION
-     真因: 共有ポインタ chr6_active_slot(= __chr6Key()) は**全タブで1個**。別タブが物語を
-       開いた瞬間このタブの key 解決が相手の story を指し、S.cfg の8セレクタ / S.scene の自story固有キー削除 が
-       別 story へ着弾/汚染された(実測: ct_fix783_multitab.mjs R群)。
-     対処: key 解決を fix694 document authority(__chronicleDocumentStoryKey)へ固定する
-       (fix307f と同じ作法)。authority 無し document(home 等)では null=**読まない/書かない**。
-     kill: localStorage v292Dfix783Off='1' → 全ファイル同時に旧 __chr6Key() 挙動へ戻る。 */
-  function f783Off(){ try{ return localStorage.getItem('v292Dfix783Off')==='1'; }catch(e){ return false; } }
-  function activeKey(){
-    if(!f783Off()){
-      try{ var dk=window.__chronicleDocumentStoryKey; if(typeof dk==='string'&&dk) return dk; }catch(e){}
-      return null;                                   /* authority 無し = 触らない */
-    }
-    try{ return (typeof window.__chr6Key==='function')?window.__chr6Key():'chr6'; }catch(e){ return 'chr6'; }
-  }
-  function blobScene(){ try{ var _k=activeKey(); if(!_k) return null; var d=JSON.parse(localStorage.getItem(_k)||'{}'); return (d&&d.scene)||null; }catch(e){ return null; } }
-  function blobCfg(){ try{ var _k=activeKey(); if(!_k) return null; var d=JSON.parse(localStorage.getItem(_k)||'{}'); return (d&&d.cfg)||null; }catch(e){ return null; } }
-
+  const {activeKey,getS,slotData,slotSig}=window.__chrSlotView
+  const sig=()=>slotSig('\x01')
   // スロット毎セレクタ(S.cfgに保存)。切替時にDOM値が前スロットのまま残る＋blobにキーが無いと
   // 前スロット値が漏れる(Object.assign統合)ので、読み込んだスロットのcfgに合わせて両方直す。
   // 注: 📏長さ(v100_outputLen)・👻怪異(v292Dfix308Mode)はlocalStorageのグローバル設計→対象外。
@@ -54,7 +37,7 @@
   ];
   function syncSelectors(){
     if(activeKey()===null) return;                  /* ■fix783: authority 無し document は no-op */
-    var s=getS(); var bc=blobCfg(); if(!s||!s.cfg) return;
+    var s=getS(); var bc=slotData()?.cfg; if(!s||!s.cfg) return;
     SELS.forEach(function(m){
       try{
         var el=document.getElementById(m.dom);
@@ -71,15 +54,6 @@
         }
       }catch(e){}
     });
-  }
-
-  function hashN(s){ var h=0,i; s=String(s||''); for(i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return h; }
-
-  // 物語シグネチャ: スロットキー＋場所＋世界観メモ。プレイ中(ターン追加)では変わらず、
-  // スロット切替/新規開始でだけ変わる。
-  function sig(){
-    var s=getS(); var sc=(s&&s.scene)||{};
-    return (activeKey()||'')+'|'+(sc.loc||'')+'|'+hashN((sc.lore||'')+''+(sc.tone||''));
   }
 
   var _lastSwitchT=0;
@@ -99,7 +73,7 @@
     // (A) 会話ログをwipe → fix66(追加専用)が新物語で全カードを作り直せるようにする
     try{ var st=document.getElementById('dialogue-stream'); if(st) st.innerHTML=''; }catch(e){}
     // (B) S.sceneの迷子キーを掃除(前スロットのcards/memoryNote等の漏れ防止)
-    try{ var s=getS(), bs=blobScene();
+    try{ var s=getS(), bs=slotData()?.scene;
       if(s&&s.scene&&bs){ Object.keys(s.scene).forEach(function(k){ if(!(k in bs)) { try{ delete s.scene[k]; }catch(_){} } }); }
     }catch(e){}
     // (B2) スロット毎セレクタ(進行/反応/セリフ/アイコン/画風/エンジン/トーン/モデル)を

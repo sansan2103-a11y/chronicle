@@ -445,21 +445,20 @@
     /* fix705（play 側の read gate）が居ないページ = HOME。?story= も持たない。 */
     return !window.__v292Dfix705 && !!document.querySelector('[data-id],[data-story-id]');
   }
-  function paint() {
+  function paint(rows) {
+    if (rows) homeRows = rows;
     if (!homeRows || !homeRows.length) return 0;
     homeRuns++;
     return decorate(homeRoot(), homeRows);
   }
   function autoDecorateHome() {
-    if (off() || homeObs) return false;
-    if (!isHomePage()) return false;
+    if (off() || homeRows || !isHomePage()) return false;
     var W = port();
     if (!W || typeof W.storyLockList !== 'function') return false;
     W.storyLockList(function (rows) {
-      if (!rows) return;
-      homeRows = rows.filter(function (r) { return r.locked; });
+      if (!rows || homeRows) return;
+      paint(rows.filter(function (r) { return r.locked; }));
       if (!homeRows.length) return;
-      paint();
       /* grid は再描画されうるので、再描画のたびに塗り直す（idempotent） */
       try {
         homeObs = new MutationObserver(function () { paint(); });
@@ -488,6 +487,7 @@
     off: off,
     openUnlock: openUnlock, openSet: openSet, openChange: openChange,
     clearPass: clearPass, decorate: decorate, close: closeDialog, openStuck: openStuck,
+    renderMarks: paint,
     autoDecorateHome: autoDecorateHome, findCard: findCard,
     clearMarkIfResolved: clearMarkIfResolved,
     reloadMark: function (sid) { return reloadedAlready(sid); },

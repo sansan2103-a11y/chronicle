@@ -70,8 +70,7 @@
     } catch(e){}
     return null;   /* authority 無し = この document は fix307 のストアに触らない */
   }
-  function STORE(){ var s=slotSfx(); return (s===null)?null:('v292Dfix307Roster'+s); }
-  function LASTK(){ var s=slotSfx(); return (s===null)?null:('v292Dfix307Last'+s); }
+  function STORE(){ var s=slotSfx(); return s===null?null:rosterKey(s); }
 
   /* ★★fix748(Phase C / C5 = Class C): fix307 は 2 つのキーを書く。
        v292Dfix307Roster<sfx> … 直近12ターン窓から LLM が抽出した登場人物ロスター
@@ -116,23 +115,27 @@
 
   // single-writer(epoch)ゲート: 古い世代タブは書かない(longmem fix299と同方針)
   function canSave(){ try{ var ep=+(localStorage.getItem('chr6_epoch')||0); if(window.__chrEpoch&&ep>window.__chrEpoch) return false; }catch(e){} return true; }
-  function getKey(){ try{ var c=JSON.parse(localStorage.getItem((typeof window.__chr6Key==='function'?window.__chr6Key():'chr6'))||'{}').cfg||{}; return c.orKey||''; }catch(e){ return ''; } }
-
-  function loadRosterRaw(){ var k=STORE(); if(k===null) return []; try{ return JSON.parse(localStorage.getItem(k)||'[]')||[]; }catch(e){ return []; } }
+  function slotDoc(sfx,loc){
+    try{
+      const key=window.__chr6Key?window.__chr6Key():'chr6'
+      if(key!=='chr6'+sfx||('__chronicleDocumentStoryKey' in window&&window.__chronicleDocumentStoryKey!==key))return
+      const doc=JSON.parse(localStorage.getItem(key))
+      if(!loc||!doc?.scene?.loc||doc.scene.loc===loc)return doc
+    }catch{}
+  }
+  function getKey(sfx=slotSfx(),loc){return slotDoc(sfx,loc)?.cfg?.orKey||''}
+  function loadRosterRaw(){ var k=STORE(); return k===null?[]:loadRosterK(k); }
   /* ★v292DfixSC1: 読み手（注入・表示・抽出の既存行）へは「今の履歴に実在する」項目だけを見せる。書き戻しは loadRosterK / loadRosterRaw（原本）。 */
   function loadRoster(){ var a=loadRosterRaw(); try{ var X=window.__v292DfixSC1; if(X && typeof X.viewRoster==='function') return X.viewRoster(a); }catch(e){} return a; }
-  function saveRoster(a){ var k=STORE(); if(k===null) return; if(!canSave())return; var g748=f748Skip('fix307.saveRoster'); if(g748&&(g748.skip||g748.hold)) return g748; try{ localStorage.setItem(k, JSON.stringify((a||[]).slice(0,CAP))); }catch(e){} }
-  function loadLast(){ var k=LASTK(); if(k===null) return -1; try{ return parseInt(localStorage.getItem(k)||'-1',10); }catch(e){ return -1; } }
-  function saveLast(i){ var k=LASTK(); if(k===null) return; if(!canSave())return; var g748=f748Skip('fix307.saveLast'); if(g748&&(g748.skip||g748.hold)) return g748; try{ localStorage.setItem(k, String(i)); }catch(e){} }
+  function saveRoster(a){ var k=STORE(); if(k!==null){const r=saveRosterK(k,a);if(r!==true)return r;} }
   // ★fix307e: スロット厳密化用のキー固定版。run()開始時に決めたキーへ書く(切替で揺れない)。
   function rosterKey(sfx){ return 'v292Dfix307Roster'+sfx; }
   function lastKey(sfx){ return 'v292Dfix307Last'+sfx; }
   function loadRosterK(k){ try{ return JSON.parse(localStorage.getItem(k)||'[]')||[]; }catch(e){ return []; } }
-  function saveRosterK(k,a){ if(!canSave())return; var g748=f748Skip('fix307.saveRoster'); if(g748&&(g748.skip||g748.hold)) return g748; try{ localStorage.setItem(k, JSON.stringify((a||[]).slice(0,CAP))); }catch(e){} }
+  function saveRosterK(k,a){ if(!canSave())return; var g748=f748Skip('fix307.saveRoster'); if(g748&&(g748.skip||g748.hold)) return g748; try{ const v=JSON.stringify((a||[]).slice(0,CAP));try{if((localStorage.getItem(k)??'[]')===v)return;}catch(_){} localStorage.setItem(k,v);return true; }catch(e){} }
   function loadLastK(k){ try{ return parseInt(localStorage.getItem(k)||'-1',10); }catch(e){ return -1; } }
   function saveLastK(k,i){ if(!canSave())return; var g748=f748Skip('fix307.saveLast'); if(g748&&(g748.skip||g748.hold)) return g748; try{ localStorage.setItem(k, String(i)); }catch(e){} }
   // そのスロットのセーブ本体(blob)が保持する物語のloc。Sが指す物語と一致確認に使う。
-  function slotBlobLoc(sfx){ try{ var b=JSON.parse(localStorage.getItem('chr6'+sfx)||'null'); return (b&&b.scene)?(b.scene.loc||null):null; }catch(e){ return null; } }
 
   function curTurn(){ var s=getS(); return (s&&Array.isArray(s.turns))?s.turns.length-1:-1; }
   function castNames(){
@@ -233,27 +236,13 @@
   }
 
   function callLLM(transcript, cb){
-    var key=getKey(); if(!key){ cb(null); return; }
+    var key=getKey(); if(!key){ cb(null,true); return; }
     var user=buildUserPrompt(transcript);   // ★fix408強化: 総文字数上限+改行1行化(buildExistingLines)
-    var _m=MODEL(); if(!_m){ cb(null); return; }   /* v292Dsmrc1: fail-closed */
+    var _m=MODEL(); if(!_m){ cb(null,true); return; }   /* v292Dsmrc1: fail-closed */
     var _a307=a307On();   /* ★ALIAS307S: 鍵のあるときだけ 指示 1 段落・話者名 1 行・max_tokens を足す（無いときはバイト同一） */
     if(_a307){ var _ql=quasiLabels(); if(_ql.length) user+='\n\n会話ログの話者名(名前の表に無い人): '+_ql.join('、'); }
     var _b={ model:_m, temperature:0.2, max_tokens:(_a307?1600:1200), messages:[{role:'system',content:(_a307?SYS+ALIAS_SYS:SYS)},{role:'user',content:user}] };
-    /* ★v292Dsmrc2b: MODEL-SPECIFIC REQUEST POLICY（effective model = _m = registry.primary()）。
-       registry の applyRequestPolicy() を 1 回呼ぶだけ。registry 不在なら従来 body（fail-open）。 */
-    try { var _R=window.__CHR_MODEL_REGISTRY; if(_R&&_R.applyRequestPolicy) _R.applyRequestPolicy(_b,_m); }catch(e){}
-    var body=JSON.stringify(_b);
-    try{
-      var xhr=new XMLHttpRequest();
-      xhr.open('POST', ENDPOINT, true);
-      xhr.setRequestHeader('Content-Type','application/json');
-      xhr.setRequestHeader('Authorization','Bearer '+key);
-      xhr.timeout=90000;
-      xhr.onload=function(){ if(xhr.status>=200&&xhr.status<300){ try{ var j=JSON.parse(xhr.responseText); cb((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||null); }catch(e){ cb(null); } } else cb(null); };
-      xhr.onerror=function(){ cb(null); };
-      xhr.ontimeout=function(){ cb(null); };
-      xhr.send(body);
-    }catch(e){ cb(null); }
+    Api.background(ENDPOINT,key,_b,'cast',cb)
   }
 
   function parseArr(txt){
@@ -329,11 +318,11 @@
   }
 
   // 追記マージ: 既存呼称は維持(固定)・新規は追加・重要度/外見は更新・削除しない
-  function mergeRoster(existing, incoming){
+  function mergeRoster(existing, incoming, ct=curTurn()){
     existing=existing||[];
     existing=dedupe764(existing);                                                   // ★fix764
     var byKey={}; existing.forEach(function(e){ if(e&&e.handle) byKey[fkey764(e.handle)]=e; });  // ★fix764: 引きは fold ・格納は表示形
-    var ct=curTurn(); var cast=castNames();
+    var cast=castNames();
     (incoming||[]).forEach(function(it){
       if(!it) return;
       var h=String((it['呼称']!=null?it['呼称']:it.handle)||'').trim();
@@ -357,9 +346,11 @@
   }
 
   var _inflight=false, _failAt=0;   /* ★mx3-g: 失敗したら cursor を戻し 60 秒後に再試行／同時実行は 1 本 */
+  function available(){
+    return !(window.__v292Dfix697?.holdForEdit?.()||(typeof G!=='undefined'&&G.qaLink?.canUpdate===false))
+  }
   function run(){
-    if(off()) return;
-    if(_inflight) return;
+    if(off()||_inflight||!available()||window.__v292Dfix697?.qaUnsettled?.('cast')) return;
     if(_failAt && Date.now()-_failAt<60000) return;
     var s=getS(); if(!s||!Array.isArray(s.turns)||s.turns.length<2) return;
     if(!canSave()) return;                  // 単一writerだけがLLMを叩く
@@ -369,56 +360,73 @@
     var sfx=slotSfx(); if(sfx===null) return;
     var storeK=rosterKey(sfx), lastK=lastKey(sfx);
     var curLoc=(s.scene&&s.scene.loc)||null;
-    var blobLoc=slotBlobLoc(sfx);
-    if(blobLoc && curLoc && blobLoc!==curLoc) return; // Sがこのスロットの物語と不一致=中間状態→書かない
-    var ct=s.turns.length-1;
-    var last=loadLastK(lastK);
-    if(last>ct){ saveLastK(lastK,-1); last=-1; }   // 別ゲーム/リセット由来のstale lastを自己修復
-    if(ct<=last) return;                     // 新ターン無し
-    if(last>=0 && (ct-last)<INTERVAL) return; // INTERVALターン待つ
+    const ct=s.turns.length-1
+    let last=loadLastK(lastK)
+    if((last>=0&&ct>=last&&ct-last<INTERVAL)||!getKey(sfx,curLoc)||!MODEL())return
+    if(last>ct){saveLastK(lastK,-1);last=-1}
     var tr=recentTranscript(); if(!tr) return;
     /* ★v292DfixSC1: 抽出を始めた時点の本文の先頭（長さ+最終ターンの目印）。適用時に違えば書かない（abort には頼らない）。 */
+    const from=Math.max(0,ct+1-WINDOW), input=s.turns.slice(from).map(t=>[t?.playerText,t?.narrative])
+    let prior
+    try{prior=localStorage.getItem(storeK)}catch{return}
+    function current(cursor=ct){
+      const now=getS()
+      if(!available()||off()||!canSave()||slotSfx()!==sfx||loadLastK(lastK)!==cursor||!now?.scene||(now.scene.loc||null)!==curLoc||now.turns?.length<=ct)return false
+      try{return prior===localStorage.getItem(storeK)&&input.every(([x,y],i)=>{
+        const t=now.turns[from+i];return x===t?.playerText&&y===t?.narrative
+      })}catch{return false}
+    }
     var h0sc1=null; try{ var X0=window.__v292DfixSC1; if(X0 && typeof X0.mark==='function') h0sc1=X0.mark(); }catch(e){}
     function staleSc1(){ try{ var X1=window.__v292DfixSC1; var st=!!(h0sc1 && X1 && X1.staleSince(h0sc1)); if(st && X1.noteStaleRoster) X1.noteStaleRoster(); return st; }catch(e){ return false; } }
     /* ★fix748(C5): カーソル前進は「この run が ct を予約した」という mutation。
        書けなかった場合は **LLM を撃たない**（二重発火防止が効かなくなるため）。
        次の run が同じ ct で再試行する = SKIP_THIS_PERSIST の TRIGGER。 */
-    f748RunC('FIX307_CURSOR', function(){ return saveLastK(lastK, ct); }).then(function(x){
-      var w = x && x.result;
-      if (!(x && x.ran) || (w && (w.skip || w.hold))){
-        try{ console.log(TAG,'fix748: カーソルを書けなかったので今回は抽出しない（次の run で再試行）'); }catch(e){}
-        return;
-      }
-      _inflight=true; runLLM();
-    });
+    _inflight=true
+    function release(){_inflight=false}
+    f748RunC('FIX307_CURSOR', function(){
+      if(!current(last))return false
+      const w=saveLastK(lastK,ct)
+      try{return !w?.skip&&!w?.hold&&localStorage.getItem(lastK)===String(ct)}catch{return false}
+    }).then(x=>x?.ran&&x.result===true&&current()?runLLM():release(),release)
     function runLLM(){
-    var prevLast=last;
-    function giveUp(){ _inflight=false; _failAt=Date.now(); try{ saveLastK(lastK, prevLast); }catch(e){} }   /* 失敗: cursor を予約前へ戻す(同じ saveLastK) */
-    callLLM(tr, function(out){
-      // ★再確認: LLM(最大90s)中にスロット切替/物語差替が起きていたら、このスロットには書かない。
-      var s2=getS();
-      if(!s2 || !s2.scene || (s2.scene.loc||null)!==curLoc){ _inflight=false; return; } // 物語が差し替わった（何も書かない・cursor も触らない）
-      if(slotSfx()!==sfx){ _inflight=false; return; }                  // アクティブスロットが変わった（何も書かない）
+    function giveUp(unsent){
+      release()
+      if(!unsent)_failAt=Date.now()
+      if(current())saveLastK(lastK,last)
+    }
+    callLLM(tr, function deliver(out,unsent){
+      function defer(){
+        const pending=typeof G!=='undefined'&&G.qaLink?.pending
+        if(!pending)return false
+        pending.then(ok=>{if(ok)deliver(out,unsent);else release()})
+        return true
+      }
+      if(defer())return
+      if(!current())return release()
       var arr=parseArr(out);
-      if(!arr){ giveUp(); return; }          // 失敗: cursor を戻して 60 秒後に再試行
+      if(!arr)return giveUp(unsent);          // 失敗: cursor を戻して 60 秒後に再試行
       if(staleSc1()){ try{ aliasShadowRecord(arr, tr, ct, true); }catch(eA){} try{ console.log(TAG,'SC1: 抽出中に本文の履歴が変わったので、この結果は書かない'); }catch(e){} giveUp(); return; }   /* ★ALIAS307S: stale は提案に数えない */
       /* ★fix748(C5): roster 書込は Class C transaction。network(callLLM) は **この外**で終わっている。 */
       f748RunC('FIX307_ROSTER', function(){
+        if(defer())return {deferred:true}
+        if(!current())return {w:{skip:true}}
         if(staleSc1()){ try{ aliasShadowRecord(arr, tr, ct, true); }catch(eA){} return { merged: [], w: { skip:true, sc1:'STALE_ASYNC' } }; }   /* ★v292DfixSC1: lock 待ちの間の取消も見る（★ALIAS307S: stale は提案に数えない） */
         try{ aliasShadowRecord(arr, tr, ct, false); }catch(eA){}   /* ★ALIAS307S: 記録だけ（arr は変えない）。SC1 の stale 判定を通った答えだけ */
         var ex0=loadRosterK(storeK); try{ var X3=window.__v292DfixSC1; if(X3 && typeof X3.preMerge==='function') X3.preMerge(ex0, ct); }catch(e){}   /* ★v292DfixSC1: 隠れている外見を退避してから merge（再抽出で古い外見を復活させない） */
-        var merged=mergeRoster(ex0, arr);
+        var merged=mergeRoster(ex0, arr, ct);
         try{ var X2=window.__v292DfixSC1; if(X2 && typeof X2.stampRoster==='function') X2.stampRoster(merged, ct); }catch(e){}
         var w = saveRosterK(storeK, merged);
         return { merged: merged, w: w };
       }).then(function(x){
-        _inflight=false;
         var r = x && x.result;
+        if(r?.deferred)return;
+        _inflight=false;
         if (!(x && x.ran) || (r && r.w && (r.w.skip || r.w.hold))){
           try{ console.log(TAG,'fix748: roster 保存を飛ばした（次の INTERVAL で同じ窓から再抽出）'); }catch(e){}
           return;
         }
         _failAt=0;
+        if(r?.w===true)window.__v292Dfix697?.qaCommit?.('roster');
         try{ console.log(TAG,'roster updated, count=', r.merged.length, 'slot=', sfx||'(default)'); }catch(e){}
       });
     });
@@ -427,13 +435,13 @@
 
   // リセット安全: turns=0なのにロスターが残ってたらクリア
   function resetCheck(){
-    var s=getS(); if(!s||!Array.isArray(s.turns)) return;
+    var s=getS(); if(!s||!Array.isArray(s.turns)||s.turns.length) return;
     // ★fix307e: 中間状態での誤クリア防止。Sが空(新規)でも、保存先スロットのblobが別物語を
     //   持っているなら切替中なので触らない。blobも空/一致の時だけクリアする。
     var sfx=slotSfx(); if(sfx===null) return; var storeK=rosterKey(sfx), lastK=lastKey(sfx);
-    var blobLoc=slotBlobLoc(sfx); var curLoc=(s.scene&&s.scene.loc)||null;
-    if(blobLoc && curLoc && blobLoc!==curLoc) return;
-    if(s.turns.length===0 && (loadRosterK(storeK).length || loadLastK(lastK)>=0)){
+    const doc=slotDoc(sfx,s.scene?.loc)
+    if(doc===undefined||doc?.turns?.length||!canSave()||!available()||window.__v292Dfix697?.qaUnsettled?.())return
+    if(loadRosterK(storeK).length || loadLastK(lastK)>=0){
       /* ★fix748(C5): roster と cursor の削除は **同じ logical transaction**。
          片方だけ消すと「カーソルは進んだままロスターが空」という desync を作る。 */
       f748RunC('FIX307_RESET', function(){
@@ -484,6 +492,6 @@
   installWiShim();
   try{ window.addEventListener('focus', function(){ try{ run(); }catch(e){} }); }catch(e){}
 
-  window.__v292Dfix307api={ aliasShadow:{ on:a307On, eval:aliasShadowEval, stats:function(){ return JSON.parse(JSON.stringify(a307St)); }, recent:function(){ return a307Ring.slice(); }, SYS:ALIAS_SYS }, loadRoster:loadRoster, loadRosterRaw:loadRosterRaw, saveRoster:saveRoster, run:run, mergeRoster:mergeRoster, dedupe764:dedupe764, fkey764:fkey764, parseArr:parseArr, recentTranscript:recentTranscript, installWiShim:installWiShim, SYS:SYS, buildExistingLines:buildExistingLines, buildUserPrompt:buildUserPrompt };
+  window.__v292Dfix307api={ get running(){return _inflight}, aliasShadow:{ on:a307On, eval:aliasShadowEval, stats:function(){ return JSON.parse(JSON.stringify(a307St)); }, recent:function(){ return a307Ring.slice(); }, SYS:ALIAS_SYS }, loadRoster:loadRoster, loadRosterRaw:loadRosterRaw, saveRoster:saveRoster, run:run, mergeRoster:mergeRoster, dedupe764:dedupe764, fkey764:fkey764, parseArr:parseArr, recentTranscript:recentTranscript, installWiShim:installWiShim, SYS:SYS, buildExistingLines:buildExistingLines, buildUserPrompt:buildUserPrompt };
   try{ console.log(TAG,'loaded (fix307e slot-strict)'); }catch(e){}
 })();

@@ -141,6 +141,14 @@ try {
   check('MEM2: fixtures run in node', false, String(e && e.stack || e).slice(0, 200));
 }
 
+const __mtIndex = read('index.html');
+const __mtApi = (vm, sb) => {
+  sb.TextEncoder = TextEncoder;
+  const begin = __mtIndex.indexOf('background(url,key,payload,kind,cb){');
+  const stop = __mtIndex.indexOf('normalize(raw)', begin);
+  if (begin < 0 || stop <= begin) throw Error('Api.background missing');
+  vm.runInContext('const Api = {' + __mtIndex.slice(begin, stop) + '};', sb);
+};
 // ---------- 6. unit: MEM3 (long-term memory rebuild prompt; MEM3b notes order), default OFF ----------
 try {
   const vm = (await import('node:vm')).default;
@@ -151,7 +159,7 @@ try {
       localStorage: { getItem: k => L.has(k) ? L.get(k) : null, setItem: (k, v) => L.set(k, String(v)), removeItem: k => L.delete(k) } };
     sb.window = sb; vm.createContext(sb); __mtOwner(sb); sb.__CHR_MODEL_REGISTRY = { primary: () => 'm/x' };
     sb.S = { turns: [0, 1, 2, 3].map(i => ({ playerText: '入力' + i, narrative: '本文' + i + '。高瀬和也は市役所の福祉課のケアマネだと名乗った。' })), scene: { loc: '店' } };
-    vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); return { sb, sent };
+    __mtApi(vm, sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); return { sb, sent };
   };
   const off = lm({}), on = lm({ v292DfixMEM3On: '1' }), kill = lm({ v292DfixMEM3On: '1', v292DfixMEM3Off: '1' });
   const pOff = JSON.parse(off.sent[0]).messages[0].content, pOn = JSON.parse(on.sent[0]).messages[0].content, pKill = JSON.parse(kill.sent[0]).messages[0].content;
@@ -183,8 +191,8 @@ try {
     const sb = { console: { log() {}, warn() {} }, setTimeout: () => 0, setInterval: () => 0, JSON, Math, Date, XMLHttpRequest: class { open() {} setRequestHeader() {} send(b) { sent.push(b); } }, addEventListener() {}, document: { hidden: false, addEventListener() {} },
       localStorage: { getItem: k => L.has(k) ? L.get(k) : null, setItem: (k, v) => L.set(k, String(v)), removeItem: k => L.delete(k) } };
     sb.window = sb; vm.createContext(sb); __mtOwner(sb); sb.__CHR_MODEL_REGISTRY = { primary: () => 'm/x' }; sb.S = { turns: [0, 1, 2].map(i => ({ playerText: 'p', narrative: 'n' + i })), scene: { loc: 'x' } };
-    vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); const pr = JSON.parse(sent[0]).messages[0].content;
-    check('MEM3 r5 (wording r7): the rebuild prompt keeps the protagonist-feelings criterion (not 確定 unless established; a guess goes in 未定) and one part per matter (if unsure, 未定)', /the protagonist\'s feelings the text has not established \(a guess goes in 未定\)/.test(pr) && /Each matter goes in one part only; if unsure, 未定/.test(pr) && !/Do not decide the protagonist/.test(pr), ''); }
+    __mtApi(vm, sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); const pr = JSON.parse(sent[0]).messages[0].content;
+  check('MEM3 r5: the summary forbids assumed feelings, separates facts from plot, and assigns uncertain facts to 未定 only', /確定：lasting facts/.test(pr) && /経過：brief completed plot/.test(pr) && /未定：open questions/.test(pr) && /One part per fact; when unsure use 未定\./.test(pr) && /No assumed feelings, momentary positions or partial actions\./.test(pr) && !/Do not decide the protagonist/.test(pr), ''); }
 } catch (e) {
   check('MEM3 r4: fixtures run in node', false, String(e && e.stack || e).slice(0, 200));
 }
@@ -197,7 +205,7 @@ try {
       localStorage: { getItem: k => L.has(k) ? L.get(k) : null, setItem: (k, v) => L.set(k, String(v)), removeItem: k => L.delete(k) } };
     sb.window = sb; vm.createContext(sb); __mtOwner(sb); sb.__CHR_MODEL_REGISTRY = { primary: () => 'm/x' }; sb.__v292Dfix697 = { status: () => ({ storyId: 'r7s' }) }; sb.__v292Dfix889 = { isHidden: () => !!hidden }; sb.__v292DfixVAULTGATE2 = { hidden: (id) => !!sb.__v292Dfix889.isHidden(id) };   /* ★ACCT1 r2: MEM3 の Vault 判定は VAULTGATE2 の hidden() を読む */ sb.__f379reg = [];
     sb.S = { turns: [0, 1, 2].map(i => ({ playerText: 'p', narrative: 'n' + i })), scene: { loc: 'x', lore: '離島の診療所。鍵はよろず屋の千代が預かる。\n【GM専用】千代は昔の院長の娘で、地下室の鍵も持っている。\nただしこの世界の底には、死者は潮とともに戻る——という隠された理がある。' }, cast: { hero: { name: '朔也', desc: '新任の医師' }, npcs: [{ name: '千代', desc: 'よろず屋の店主。\nGM: 実は院長殺しの犯人。' }, { name: '茂', desc: '漁師。実は千代の兄。無口' }] } };
-    vm.runInContext(read('v292DfixLORE1-world-lore.js'), sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); return { p: JSON.parse(sent[0]).messages[0].content, sb }; };
+    vm.runInContext(read('v292DfixLORE1-world-lore.js'), sb); __mtApi(vm, sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); return { p: JSON.parse(sent[0]).messages[0].content, sb }; };
   const on = lm7({ v292DfixMEM3On: '1' }), hid = lm7({ v292DfixMEM3On: '1' }, true), off = lm7({});
   check('MEM3 r7 (r9: no cast lines at all): settings excerpt drops GM sections, cast descriptions, 実は… sentences and the omakase hidden-law sentence; nothing for a Vault-hidden story; off has no block', /- 世界: 離島の診療所。鍵はよろず屋の千代が預かる。/.test(on.p) && !/院長の娘|地下室|犯人|潮とともに|隠された理|千代の兄/.test(on.p) && !/- 千代:|- 茂:|よろず屋の店主|漁師。無口/.test(on.p) && !/ESTABLISHED SETTINGS \(the story setup/.test(hid.p) && hid.sb.__v292DfixMEM3.stats().lastSettings === 0 && !/ESTABLISHED SETTINGS/.test(off.p), on.p.slice(on.p.indexOf('ESTABLISHED SETTINGS ('), on.p.indexOf('ESTABLISHED SETTINGS (') + 160));
 } catch (e) {
@@ -212,12 +220,12 @@ try {
   const run9 = async () => { const L = new Map(Object.entries({ chr6: JSON.stringify({ cfg: { orKey: 'k' } }), v292DfixMEM3On: '1', v292DfixLORE1On: '1' })); let prompt = '';
     class XHR { open() {} setRequestHeader() {} send(b) { prompt = JSON.parse(b).messages[0].content; const set = (prompt.match(/ESTABLISHED SETTINGS \(the story setup[^\n]*\n((?:- [^\n]*\n)+)/) || [, ''])[1].split('\n').filter(Boolean).map(l => l.slice(l.indexOf(': ') + 2));
       const echo = set;   /* 抽出 AI が、見えた設定の要点をそのまま書き写した場合（最悪の形）を真似る */ const out = { summary: '確定：' + echo.join('') + '朔也は診療所に着いた。', worldinfo: [{ name: '千代', type: 'character', desc: 'よろず屋の店主。' + echo.join('') }], events: echo.map((e, i) => ({ turnIdx: 1, event: e, importance: 2 })).concat([{ turnIdx: 2, event: '朔也が診療所の鍵を受け取った', importance: 2 }]) };
-      const self = this; Promise.resolve().then(() => { self.status = 200; self.responseText = JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }] }); self.onload(); }); } }
+      const self = this; Promise.resolve().then(() => { self.status = 200; self.responseText = JSON.stringify({ choices: [{ finish_reason:'stop', message: { content: JSON.stringify(out) } }] }); self.onload(); }); } }
     const sb = { console: { log() {}, warn() {} }, setTimeout: () => 0, setInterval: () => 0, JSON, Math, Date, Promise, XMLHttpRequest: XHR, addEventListener() {}, document: { hidden: false, addEventListener() {}, readyState: 'complete' },
       localStorage: { getItem: k => L.has(k) ? L.get(k) : null, setItem: (k, v) => L.set(k, String(v)), removeItem: k => L.delete(k) } };
     sb.window = sb; vm.createContext(sb); __mtOwner(sb); sb.__CHR_MODEL_REGISTRY = { primary: () => 'm/x' }; sb.__v292Dfix697 = { status: () => ({ storyId: 'r8s' }) }; sb.__v292Dfix889 = { isHidden: () => false }; sb.__v292DfixVAULTGATE2 = { hidden: () => false };   /* ★ACCT1 r2 */ sb.__f379reg = [];
     sb.S = { turns: [0, 1, 2].map(i => ({ playerText: 'p', narrative: '朔也は診療所に着いた。千代が診療所の鍵を渡した。' })), scene: { loc: 'x', lore: '離島の診療所。地下室の鍵は井戸の底に沈んでいる。' + SECRETS.join('\n') }, cast: { hero: { name: '朔也', desc: '新任の医師' }, npcs: [{ name: '千代', desc: 'よろず屋の店主。' + NSEC.join('') }] } };
-    vm.runInContext(read('v292DfixLORE1-world-lore.js'), sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 2));
+    vm.runInContext(read('v292DfixLORE1-world-lore.js'), sb); __mtApi(vm, sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 2));
     return { prompt, L, saved: [L.get('chr6_v292Dfix135_sum'), L.get('chr6_v292Dfix136_wi'), L.get('chr6_v292Dfix137_ev')].join('\n'), st: sb.__v292DfixMEM3.stats() }; };
   const r = await run9();
   const leak9 = /真犯人|既に死んで|亡霊|実母|十年前に死んだ|隠している/, leak = /真犯人|既に死んで|亡霊|実母|十年前に死んだ|隠している|井戸の底/;
@@ -231,12 +239,12 @@ try {
 try {
   const vm = (await import('node:vm')).default;
   const run10 = async (ls, lore, narr, out) => { const L = new Map(Object.entries(Object.assign({ chr6: JSON.stringify({ cfg: { orKey: 'k' } }), v292DfixMEM3On: '1' }, ls))); let prompt = '';
-    class XHR { open() {} setRequestHeader() {} send(b) { prompt = JSON.parse(b).messages[0].content; const self = this; Promise.resolve().then(() => { self.status = 200; self.responseText = JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }] }); self.onload(); }); } }
+    class XHR { open() {} setRequestHeader() {} send(b) { prompt = JSON.parse(b).messages[0].content; const self = this; Promise.resolve().then(() => { self.status = 200; self.responseText = JSON.stringify({ choices: [{ finish_reason:'stop', message: { content: JSON.stringify(out) } }] }); self.onload(); }); } }
     const sb = { console: { log() {}, warn() {} }, setTimeout: () => 0, setInterval: () => 0, JSON, Math, Date, Promise, XMLHttpRequest: XHR, addEventListener() {}, document: { hidden: false, addEventListener() {}, readyState: 'complete' },
       localStorage: { getItem: k => L.has(k) ? L.get(k) : null, setItem: (k, v) => L.set(k, String(v)), removeItem: k => L.delete(k) } };
     sb.window = sb; vm.createContext(sb); __mtOwner(sb); sb.__CHR_MODEL_REGISTRY = { primary: () => 'm/x' }; sb.__v292Dfix697 = { status: () => ({ storyId: 'r10s' }) }; sb.__v292Dfix889 = { isHidden: () => false }; sb.__v292DfixVAULTGATE2 = { hidden: () => false };   /* ★ACCT1 r2 */ sb.__f379reg = [];
     sb.S = { turns: [0, 1, 2].map(i => ({ playerText: 'p', narrative: narr })), scene: { loc: 'x', lore }, cast: { hero: { name: '朔也' }, npcs: [] } };
-    vm.runInContext(read('v292DfixLORE1-world-lore.js'), sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 2));
+    vm.runInContext(read('v292DfixLORE1-world-lore.js'), sb); __mtApi(vm, sb); vm.runInContext(read('v292Dfix135-longmem.js'), sb); sb.__longmem.rebuild(); for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 2));
     return { prompt, L, st: sb.__v292DfixMEM3.stats() }; };
   const out = { summary: '確定：図書館は夜九時に閉まる。', worldinfo: [{ name: '図書館', type: 'place', desc: '夜九時に閉まる。' }], events: [] };
   const sh = await run10({}, '図書館は夜九時に閉まる。', '司書が「図書館は夜九時に閉まるよ」と言った。', out);
@@ -252,15 +260,18 @@ try {
   const boot = (L, acct) => { const Pl = { _extensions: [], _userExtensions: [], _parseExtensions: [] };
     const sb = { console: { log() {}, warn() {} }, setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, JSON, Math, Date, Uint8Array, crypto: { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + 11) & 255; return a; } },
       localStorage: { getItem: k => L.has(k) ? L.get(k) : null, setItem: (k, v) => L.set(k, String(v)), removeItem: k => L.delete(k) } };
-    const TT = Array.from({ length: 6 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: 'n' + i }));
+    const TT = Array.from({ length: 9 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: 'n' + i }));
     sb.window = sb; sb.Planner = Pl; vm.createContext(sb); __mtOwner(sb); sb.S = { turns: TT, scene: { loc: '店' }, cast: { hero: { name: 'h' }, npcs: [] } }; sb.__chronicleDocumentStoryKey = 'chr6_slot_m4s'; sb.__v292Dfix246 = 1; sb.__v292Dfix697 = { status: () => ({ storyId: 'm4s' }) }; sb.__v292Dfix893 = { me: () => (acct ? { accountId: acct, entitlement: 'owner', status: 'active' } : null), serverMe: () => (acct ? { accountId: acct, entitlement: 'owner', status: 'active' } : null) };   /* ★MEMTRIAL: Owner の答え */
-    vm.runInContext(read('v292DfixMEM2-longmem-wire.js'), sb); vm.runInContext(read('v292Dfix58-prompt-rebuild.js'), sb);
+    vm.runInContext(read('v292DfixSPKCHK1-speaker-check.js'), sb);
+  vm.runInContext(read('v292DfixMEMSPK1-memory-speaker.js'), sb);
+  vm.runInContext(read('v292DfixMEM2-longmem-wire.js'), sb); vm.runInContext(read('v292Dfix58-prompt-rebuild.js'), sb);
     const st = sb.S;
     return { sb, send: () => JSON.parse(Pl._userExtensions[Pl._userExtensions.length - 1]({ user: JSON.stringify({ currentInput: { type: 'DO', text: 'x' }, storySoFar: 'y' }), state: st })) }; };
   const MEM = (sum, lb) => ({ 'chr6_v292Dfix135_sum_slot_m4s': sum || '凪は港に着いた。', 'chr6_v292Dfix137_ev_slot_m4s': JSON.stringify([{ turnIdx: 2, importance: 3, event: '鍵を受け取った' }]), 'chr6_v292Dfix135_last_slot_m4s': String(lb || 2) });
   const put = (L, m) => { for (const k of Object.keys(m)) L.set(k, m[k]); };
-  const fin = (s, L, m) => { put(L, m); s.sb.__v292DfixMEM4Done({ sfx: '_slot_m4s', loc: '店', lb: +m['chr6_v292Dfix135_last_slot_m4s'], ok: true, r: { summary: m['chr6_v292Dfix135_sum_slot_m4s'], worldinfo: [], events: JSON.parse(m['chr6_v292Dfix137_ev_slot_m4s']) } }); };   /* fix135 が保存の直後に知らせるのと同じ順 */
-  const ON = { chr6_slot_m4s: JSON.stringify({ scene: { loc: '店' }, turns: Array.from({ length: 6 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: 'n' + i })) }), v292DfixMEM2aOn: '1', v292DfixMEM4On: '1' };
+  const basis = (s, lb) => s.sb.__v292DfixMEM2.readBasis(s.sb.S, lb, '_slot_m4s').b;
+  const fin = (s, L, m) => { const b=basis(s,+m['chr6_v292Dfix135_last_slot_m4s']); put(L, m); s.sb.__v292DfixMEM4Done({ sfx: '_slot_m4s', loc: '店', lb: +m['chr6_v292Dfix135_last_slot_m4s'], basis:b, ok: true, r: { summary: m['chr6_v292Dfix135_sum_slot_m4s'], worldinfo: [], events: JSON.parse(m['chr6_v292Dfix137_ev_slot_m4s']) } }); };   /* fix135 が保存の直後に知らせるのと同じ順 */
+  const ON = { chr6_slot_m4s: JSON.stringify({ scene: { loc: '店' }, turns: Array.from({ length: 9 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: 'n' + i })) }), v292DfixMEM2aOn: '1', v292DfixMEM4On: '1' };
   const L = new Map(Object.entries(ON)); const s1 = boot(L, 'acc1'); fin(s1, L, MEM()); const o1 = s1.send();
   const s2 = boot(L, 'acc1'); const o2 = s2.send();
   check('MEM4: an observed fix135 rebuild from empty is stamped; after a reload the stamp verifies and the notes are sent', !!o1.memoryNotes && L.has('v292DfixMEM4_slot_m4s') && L.has('v292DfixMEM4Seq') && !!o2.memoryNotes && s2.sb.__v292DfixMEM2.stats().m4.counts.verified === 1, JSON.stringify(s2.sb.__v292DfixMEM2.stats().m4));
@@ -277,12 +288,51 @@ try {
   check('MEM4: hash mismatch / another account / another device id are not sent', !o4.memoryNotes && !o5.memoryNotes && !o6.memoryNotes, '');
   const L0 = new Map(Object.entries(Object.assign({}, ON, { v292DfixMEM4On: '0' }))); const s0 = boot(L0, 'acc1'); fin(s0, L0, MEM()); const o0 = s0.send();
   check('MEM4: off — no stamp, device id or sequence key is written even with a completion signal; the notes follow MEM2 r3 (memory built during this page is sent)', !L0.has('v292DfixMEM4_slot_m4s') && !L0.has('v292DfixMEM4Dev') && !L0.has('v292DfixMEM4Seq') && !!o0.memoryNotes && !s0.sb.__v292DfixMEM2.stats().m4, '');
-  check('MEM4 r2/r3: fix135 signals completion only after its saves (one line after saveLastBuild, passing the result it tried to save)', /saveLastBuild\(curTurn\);\n      try \{ var m4h = window\.__v292DfixMEM4Done; if \(typeof m4h === 'function'\) m4h\(\{ sfx: startSfx, loc: startLoc, lb: curTurn, ok: _lmCanSave\(\), r: result \}\); \} catch\(_\)\{\}/.test(read('v292Dfix135-longmem.js')), '');
+  // Exercise fix135 and the real Api.background with only the local storage and XHR transports replaced.
+  const observedSave = async (failKey, finish='stop') => {
+    const L = new Map(Object.entries(ON)), { sb } = boot(L, 'acc1'), sfx = '_slot_m4s';
+    const keys = ['chr6_v292Dfix135_sum', 'chr6_v292Dfix136_wi', 'chr6_v292Dfix137_ev', 'chr6_v292Dfix135_last'];
+    const resolve = k => keys.includes(k) ? k+sfx : k;
+    const values = () => keys.map(k => L.get(resolve(k)));
+    const saved = [], notes = [];
+    const lb = sb.S.turns.length - 1;
+    const result = { summary:'確定：店に鍵がある。', worldinfo:[{name:'店',type:'place',desc:'鍵を預かっている。'}], events:[{turnIdx:2, importance:3, event:'鍵を受け取った'}] };
+    const expect = [result.summary,JSON.stringify(result.worldinfo),JSON.stringify(result.events),String(lb)];
+    sb.localStorage = {
+      getItem(k) { return L.get(resolve(k)) ?? null; },
+      setItem(k,v) { if(keys.includes(k)){saved.push(k); if(k===keys[failKey])throw Error('quota');} L.set(resolve(k),String(v)); },
+      removeItem(k) { L.delete(resolve(k)); }
+    };
+    L.set('chr6'+sfx,JSON.stringify({...sb.S,cfg:{orKey:'fixture'}}));
+    sb.__chr6Key = () => 'chr6'+sfx;
+    sb.__CHR_MODEL_REGISTRY = { primary: () => 'm/x' };
+    sb.document = { hidden:false, addEventListener() {} };
+    sb.addEventListener = () => {};
+    let calls=0;
+    sb.XMLHttpRequest = class {
+      open() {} setRequestHeader() {}
+      send() { calls++; this.status=200; this.responseText=JSON.stringify({choices:[{finish_reason:finish,message:{content:JSON.stringify(result)}}]}); this.onload(); }
+    };
+    const done=sb.__v292DfixMEM4Done, source=basis({sb},lb);
+    sb.__v292DfixMEM4Done = o => { notes.push({o, state:values()}); done(o); };
+    __mtApi(vm,sb);
+    vm.runInContext(read('v292Dfix135-longmem.js'),sb);
+    sb.__longmem.rebuild();
+    await Promise.resolve();
+    if (calls!==1) return false;
+    if (failKey>=0 || finish!=='stop') return !notes.length && values().every(v=>v===undefined) &&
+      (failKey>=0 ? saved.includes(keys[failKey]) : saved.length===0) && !L.has('v292DfixMEM4_slot_m4s');
+    const {o,state}=notes[0]||{};
+    return notes.length===1 && o.ok && o.sfx===sfx && o.lb===lb && o.loc==='店' && o.basis===source &&
+      JSON.stringify(o.r)===JSON.stringify(result) && JSON.stringify(state)===JSON.stringify(expect) && JSON.stringify(values())===JSON.stringify(expect);
+  };
+  const phases=await Promise.all([observedSave(-1),...[0,1,2,3].map(k=>observedSave(k)),observedSave(-1,'length')]);
+  check('MEM4 r2/r3: completion follows all four saved fields and the matching source. Failed writes roll back and incomplete answers never signal completion', phases.every(Boolean), JSON.stringify(phases));
   { const LO = new Map(Object.entries(Object.assign({}, ON, { chr6_slot_m4s: JSON.stringify({ scene: {}, turns: [{ narrative: '別の物語' }] }) }))); const so = boot(LO, 'acc1'); so.send(); fin(so, LO, MEM()); const oo = so.send();
-    const LP = new Map(Object.entries(ON)); const sp = boot(LP, 'acc1'); sp.send(); put(LP, MEM()); sp.sb.__v292DfixMEM4Done({ sfx: '_slot_m4s', loc: '店', lb: 2, ok: true, r: { summary: '保存しようとした別の版', worldinfo: [], events: [] } }); const op = sp.send();
+    const LP = new Map(Object.entries(ON)); const sp = boot(LP, 'acc1'); sp.send(); put(LP, MEM()); sp.sb.__v292DfixMEM4Done({ sfx: '_slot_m4s', loc: '店', lb: 2, basis:basis(sp,2), ok: true, r: { summary: '保存しようとした別の版', worldinfo: [], events: [] } }); const op = sp.send();
     check('MEM4 r3 (#127-VX 2/3): a signal whose story does not match the slot body (first turn differs) or whose result was not saved as intended is not used (M4_NOTIFY_OTHER_STORY / M4_NOTIFY_PARTIAL_SAVE), no stamp', !oo.memoryNotes && so.sb.__v292DfixMEM2.stats().a.skip.M4_NOTIFY_OTHER_STORY === 1 && !LO.has('v292DfixMEM4_slot_m4s') && !op.memoryNotes && sp.sb.__v292DfixMEM2.stats().a.skip.M4_NOTIFY_PARTIAL_SAVE === 1 && !LP.has('v292DfixMEM4_slot_m4s'), ''); }
   { const t7 = Array.from({ length: 5 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: 'n' + i })); const LR = new Map(Object.entries(Object.assign({}, ON, { chr6_slot_m4s: JSON.stringify({ scene: {}, turns: t7 }) }))); const sr = boot(LR, 'acc1'); sr.send(); fin(sr, LR, MEM()); const or = sr.send();
-    const t8 = Array.from({ length: 6 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: i === 5 ? '別の最後' : 'n' + i })); const LS = new Map(Object.entries(Object.assign({}, ON, { chr6_slot_m4s: JSON.stringify({ scene: {}, turns: t8 }) }))); const ss = boot(LS, 'acc1'); ss.send(); fin(ss, LS, MEM()); const os = ss.send();
+    const t8 = Array.from({ length: 9 }, (_, i) => ({ inputType: 'DO', playerText: 'p', narrative: i === 8 ? '別の最後' : 'n' + i })); const LS = new Map(Object.entries(Object.assign({}, ON, { chr6_slot_m4s: JSON.stringify({ scene: {}, turns: t8 }) }))); const ss = boot(LS, 'acc1'); ss.send(); fin(ss, LS, MEM()); const os = ss.send();
     check('MEM4 r4: same first turn but a different turn count or a different last turn (two stories from the same start) is not used (M4_NOTIFY_OTHER_STORY), no stamp', !or.memoryNotes && sr.sb.__v292DfixMEM2.stats().a.skip.M4_NOTIFY_OTHER_STORY === 1 && !LR.has('v292DfixMEM4_slot_m4s') && !os.memoryNotes && ss.sb.__v292DfixMEM2.stats().a.skip.M4_NOTIFY_OTHER_STORY === 1 && !LS.has('v292DfixMEM4_slot_m4s'), ''); }
   { const LW = new Map(Object.entries(ON)); const sw = boot(LW, 'acc1'); fin(sw, LW, MEM()); sw.send(); const snap = new Map([...LW].filter(([k]) => /_slot_m4s$/.test(k) && k !== 'chr6_slot_m4s'));
     put(LW, MEM('認証されない版', 5)); sw.send(); put(LW, MEM('認証されない次の版', 8)); sw.send(); const gone = !LW.has('v292DfixMEM4_slot_m4s');

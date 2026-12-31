@@ -264,7 +264,7 @@
        fallback を残すと「schema2 へ到達した後だけ突然旧 read へ落ちて 409」という
        同じ構造を再び作ることになる。ROW_ABSENT / schema1 / schema2 は
        すべてこの dedicated read で分類する。 */
-  function freshGetStory(storyId){
+  function freshGetStory(storyId,reply){
     return new Promise(function(resolve){
       var F = f697();
       if (!F || typeof F.getStoryV2Once !== 'function')
@@ -292,7 +292,7 @@
                   /* ★裁定39: release validation で server record 本体を照合するため保持する。
                      ★分類（classify）には使わない。従来の metadata 判定は 1 ビットも変えない。 */
                   record: rec });
-      });
+      },reply);
     });
   }
 
@@ -873,12 +873,22 @@
           if (w && w.ok === false) return holdWith(j, 'CANONICAL_WRITE_REFUSED', w, steps, ctx);
           /* ★★裁定36 BLOCKER #7: ここから先は putcanonical を **送信済み**。
              以降の HOLD はすべて holdAfterWrite を通し、wrote:0 / mutated:false と断定しない。 */
-          return freshGetStory(storyId).then(function(g3){
+          return freshGetStory(storyId,w.j).then(function(g3){
             if (g3.error)
               /* readback 不能 ＝ server mutation の有無を client からは証明できない。
                  ★「client が HOLD ＝ schema2 未作成」と解釈してはならない。
                  ★blind retry 禁止。caller は authoritative read（D1 等）で確定させること。 */
-              return holdAfterWrite(j, 'READ_FAILED_AFTER_CANONICAL_WRITE', g3, steps, ctx, 'UNKNOWN');
+              return holdAfterWrite(j, 'READ_FAILED_AFTER_CANONICAL_WRITE', g3, steps, ctx, 'UNKNOWN').then(h=>{
+                if(g3.detail==='DEVICE_READ_INTERRUPTED'){
+                  let available=true
+                  Object.defineProperty(h,'checkApplied',{value:()=>{
+                    if(!available||!f697()?.sameLocalReader?.(storyId))return null
+                    available=false
+                    return completeAppliedRecovery(w.j)
+                  }})
+                }
+                return h
+              });
             var s3 = classify(g3);
             steps.push({ step: 'CANONICAL_WRITE', status: w.status || null, observedAfter: s3 });
             if (s3 !== STATE.CANONICAL_S2)
@@ -1155,7 +1165,7 @@
     }
     return a === b;
   }
-  function completeAppliedRecovery(){
+  function completeAppliedRecovery(reply){
     var j0 = journal();
     if (!j0) return Promise.resolve(relResult(RELEASE.REFUSED_NO_JOURNAL));
     if (j0.__corrupt) return Promise.resolve(relResult(RELEASE.REFUSED_JOURNAL_CORRUPT));
@@ -1175,7 +1185,7 @@
     if (!(snap.present && snap.verifyOk && snap.liveMatches))
       return Promise.resolve(relResult(RELEASE.REFUSED_SNAPSHOT_UNVERIFIED, { storyId: sid, snapshot: snap }));
 
-    return freshGetStory(sid).then(function(g){
+    return freshGetStory(sid,reply).then(function(g){
       var base = { storyId: sid, phase: j0.phase || null, snapshot: snap };
       if (g.error){
         base.server = { error: g.error, status: g.status || null, errorCode: g.errorCode || null };
@@ -1237,6 +1247,12 @@
         if (!G || typeof G.runMaterializationRecoveryCompletion !== 'function')
           return relResult(RELEASE.REFUSED_NO_COMPLETION_PATH, base);
         return G.runMaterializationRecoveryCompletion(function(){
+          if(reply){
+            const again=snapshotState(j0.snapshotId||null),F=f697()
+            if(!F?.sameLocalReader?.(sid)||!again.present||!again.verifyOk||!again.liveMatches||
+              F.canonicalString(F.projectionV2(sid))!==F.canonicalString(g.record))
+              return relResult(RELEASE.REFUSED_SNAPSHOT_UNVERIFIED,base)
+          }
           /* (a) */
           var j1 = journal();
           if (!j1 || j1.__corrupt || journalIdentity(j1) !== id0)

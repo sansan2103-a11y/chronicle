@@ -189,6 +189,10 @@ for (const [ls, name] of [[{}, 'SPEC'], [KILL, 'KEEP: kill']]) { const x = f464(
   A(fresh.v('拓真') === null && fresh.n('拓真', '俺') === 0, 'SPEC: turns without a provenance record are not learned (the usual path after a reload)');
   vm.runInContext(F616, fresh.w); fresh.S.turns.forEach(x => fresh.w.__v292Dfix616.attach(x, '蓮'));
   A(fresh.S.turns[0]._convSayMeta && fresh.S.turns[0]._convSayMeta[0].sourceKind === 'say-tag' && fresh.S.turns[0]._convSayMeta[0].promotedBy === null, 'KEEP: SPECIMEN: attach() on an old turn in a fresh page records a fix464 label as a plain tag (it cannot know better) - never rebuild the record of an old turn this way', fresh.S.turns[0]._convSayMeta);
-  const files = fs.readdirSync(site).filter(f => /\.(js|html)$/.test(f)), callers = files.filter(f => f !== 'v292Dfix616-say-provenance-persist.js' && /__v292Dfix616\b[^;\n]{0,80}\.\s*attach\s*\(/.test(src(f))), adds = files.flatMap(f => (src(f).match(/^[ \t]*UI\.appendTurn\(/gm) || []).map(() => f));
-  A(callers.length === 0, 'KEEP: no other file calls fix616 attach() (if you add one: see 657 in docs/FIX_INDEX.md)', callers); A(adds.length === 1 && adds[0] === 'index.html', 'KEEP: a turn is added to the page (where attach runs) from one place only', adds); }
+  const files = fs.readdirSync(site).filter(f => /\.(js|html)$/.test(f)), callers = files.filter(f => f !== 'v292Dfix616-say-provenance-persist.js' && /__v292Dfix616\b[^;\n]{0,80}\.\s*attach\s*\(/.test(src(f))), adds = files.flatMap(f => (src(f).match(/^[ \t]*(?:if\(retry[^;]*;else )?UI\.appendTurn\(/gm) || []).map(() => f));
+  const page=src('index.html'), a=page.indexOf('__v292Dfix616?.attach(turn,hero)'),
+      b=page.indexOf('speaker?.beforeSave?.(turn,S)'), c=page.indexOf('S.save(',a);
+  A(callers.length===1 && callers[0]==='index.html' && b>0 && b<a && a<c && c<page.indexOf('UI.appendTurn(',a) &&
+    (page.match(/__v292Dfix616\b[^;\n]{0,80}\.\s*attach\s*\(/g)||[]).length===1,
+    'KEEP: only the new turn after speaker verification gets metadata before initial save', callers); A(adds.length === 1 && adds[0] === 'index.html', 'KEEP: a turn is added to the page (where attach runs) from one place only', adds); }
 console.log(bad ? `NG voicesrc1 ${bad}/${n}` : `OK voicesrc1 ${n} checks`); process.exit(bad ? 1 : 0);

@@ -22,7 +22,7 @@
   'use strict';
   if (!root || root.__v292DfixMEM4R) return;
   var VER = 'mem4r-20261122-r3', CH = 12, CHARS = 12000, MAX_TRY = 4, INTERVAL = 3;   /* ★r3: MAX_TRY＝印の無い記憶の置き換えの試み（1 物語・1 ページ） */
-  var RESET_WHY = { NO_STAMP: 1, BAD_STAMP: 1, ACCT_MISMATCH: 1, SID_MISMATCH: 1, DEV_MISMATCH: 1, LB_MISMATCH: 1, HASH_MISMATCH: 1, M4_SEQ_MISMATCH: 1, M4_SEQ_UNKNOWN: 1, SEQ_MISMATCH: 1, SEQ_UNKNOWN: 1, UNSEEN_WRITER: 1, CHANGED_NO_REBUILD: 1 };
+  var RESET_WHY = { NO_BASIS:1, SOURCE_CHANGED:1, NO_STAMP: 1, BAD_STAMP: 1, ACCT_MISMATCH: 1, SID_MISMATCH: 1, DEV_MISMATCH: 1, LB_MISMATCH: 1, HASH_MISMATCH: 1, M4_SEQ_MISMATCH: 1, M4_SEQ_UNKNOWN: 1, SEQ_MISMATCH: 1, SEQ_UNKNOWN: 1, UNSEEN_WRITER: 1, CHANGED_NO_REBUILD: 1 };
   var ST = { plans: 0, offWhy: {}, resets: 0, replaced: 0, keptOld: 0, resetWhy: {}, calls: 0, mode: {}, sentTurns: 0, sentChars: 0, retries: 0, done: 0, skipTurn: 0 };
   var bySfx = {};   /* このページの間だけ: { resets, lastCallTurn, lastFrom } */
   function cnt(o, k) { k = String(k || 'X').slice(0, 32); o[k] = (o[k] || 0) + 1; }
@@ -33,7 +33,7 @@
   function why() { var k = lsg('v292DfixMEM4ROff'); if (k === undefined) return 'STORAGE'; if (k === '1') return 'KILLED';
     try { var M = root.__v292DfixMEM2; if (!M || typeof M.aOn !== 'function' || M.aOn() !== true) return 'MEM2A_OFF'; } catch (e) { return 'MEM2A_OFF'; } return vault(); }
   function m4on() { try { var M = root.__v292DfixMEM2; return !!(M && typeof M.m4On === 'function' && M.m4On() === true); } catch (e) { return false; } }
-  function m4() { try { var M = root.__v292DfixMEM2; if (M && typeof M.trust === 'function') M.trust(); var s = M.stats(); return s && s.m4 ? { state: s.m4.state, why: s.m4.why } : null; } catch (e) { return null; } }
+  function m4() { try { var M = root.__v292DfixMEM2; if (M && typeof M.trust === 'function') M.trust(); var s = M.stats(); return s && s.m4 ? { state:s.m4.state, why:s.m4.why, through:s.m4.through } : null; } catch (e) { return null; } }
   function sizeOf(t) { return String((t && t.playerText) || '').slice(0, 80).length + String((t && t.narrative) || '').slice(0, 1500).length; }
   /* fix135 maybeRebuild から呼ぶ。o = { curTurn, lastBuild, turns, sfx }。戻り: null（土台どおり）／{ reset[, wait] }／{ catchup, from, to }／{ catchup, wait } */
   function plan(o) {
@@ -42,8 +42,12 @@
     var key = String(o.sfx || ''), b = bySfx[key] || (bySfx[key] = { resets: 0, lastCallTurn: -2, lastFrom: -2 });
     var out = {}, lb = +o.lastBuild, cur = +o.curTurn, mode;
     if (!(lb >= -1)) lb = -1;
+    if (b.lastCallTurn === cur) { ST.skipTurn++; return {wait:true}; } // 分割の最後も同一ターンでは待つ
     if (m4on()) {
       var s = m4(); if (!s) { cnt(ST.offWhy, 'M4_NONE'); return null; }
+      if(['ACCT_MISMATCH','SID_MISMATCH','DEV_MISMATCH'].includes(s.why))return {wait:true};
+      out.bounded=s.why==="SOURCE_CHANGED"||s.why==="NO_BASIS"||Number.isSafeInteger(s.through);
+      if(out.bounded && cur>=lb && cur-Math.max(lb,s.through<=cur?s.through:lb)<INTERVAL)return {wait:true};
       if (s.state === 'untrusted') {
         if (!RESET_WHY[String(s.why || '').replace(/^M4_/, '')]) { cnt(ST.offWhy, 'WHY_' + s.why); return null; }
         /* ★r3（GPT #127-WV ③）: reset は「消せ」ではなく「前の記憶を材料にせず 0 から作れ（保存できたら置き換える）」。古い記憶は、新しい記憶の保存の直前まで残る（渡さない原則は MEM4 のまま）。
@@ -61,7 +65,6 @@
     while (to + 1 <= cur && to + 1 - from < CH && chars + sizeOf(o.turns[to + 1]) <= CHARS) { to++; chars += sizeOf(o.turns[to]); }
     if (to >= cur) { if (b.lastFrom >= 0 || out.reset) ST.done++; b.lastFrom = -2; return keep(); }   /* 1 回で今まで届く＝土台と同じ送信 */
     mode = out.reset ? 'reset' : (lb < 0 ? 'empty' : 'gap');
-    if (b.lastCallTurn === cur) { ST.skipTurn++; return out.reset ? { reset: true, wait: true } : { catchup: true, wait: true }; }   /* 1 ターンに 1 回まで */
     if (b.lastFrom === from) ST.retries++;
     b.lastCallTurn = cur; b.lastFrom = from; ST.calls++; cnt(ST.mode, mode); ST.sentTurns += to - from + 1; ST.sentChars += chars;
     out.catchup = true; out.from = from; out.to = to; return out;

@@ -32,6 +32,20 @@
   body{background:var(--bg);color:var(--tx);font:14px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;
        display:flex;flex-direction:column;overflow:hidden}
   button{font-family:inherit}
+  #last-read{color:var(--tx);background:var(--panel);width:min(92vw,39rem);border:1px solid #464160;border-radius:18px;padding:clamp(16px,4vw,26px);overflow-wrap:anywhere}
+  #last-read::backdrop{background:#040510cf}
+  #last-read h2{margin:0;font-size:18px}#last-read p{line-height:1.7;color:#cac7e1;margin:10px 0 16px}
+  #last-read article{max-height:min(53dvh,32rem);overflow:auto;overscroll-behavior:contain;padding:12px 16px;margin:0 0 14px;border-left:3px solid var(--acc);background:var(--bg2);white-space:pre-wrap;font:1rem/1.95 serif}
+  #last-read footer{display:flex;gap:8px;flex-wrap:wrap}
+  #last-read button{min-height:44px;flex:1 0 auto;font-size:14px;padding:6px 12px;border:1px solid #4f4b71;color:inherit;background:#1d1b31;border-radius:10px;cursor:pointer}
+  #last-read button:first-child{background:#6653c7;border-color:#8674ee;color:white}
+  #last-read button:disabled{opacity:.55}#last-read :focus-visible{outline:2px solid #c5b8ff;outline-offset:2px}
+  #review-pending{width:min(420px,94vw)!important;overflow-wrap:anywhere}
+  #review-pending::backdrop{background:#040510c9}
+  #review-pending strong{font-size:18px}
+  #review-pending button{padding:8px 12px;border:1px solid #7565aa;border-radius:10px;font-size:14px;color:inherit;background:var(--bg2);cursor:pointer}
+  #review-pending button:last-child{border-color:#946937;color:#ffdc99;background:#392814}
+  #review-pending button:focus-visible{outline:2px solid #b6a8fb;outline-offset:2px}
   a{color:inherit}
 
   header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);
@@ -169,6 +183,7 @@
   #note{ margin:0 }
   #note .note{ margin:0; padding:10px 16px; border-bottom:1px solid rgba(255,255,255,.12);
                background:rgba(74,122,208,.10); font-size:13px; line-height:1.7 }
+  #note [data-ext="story-open"] button{display:block;min-height:44px;margin-top:6px;padding:0 14px;border:1px solid currentColor;border-radius:8px;color:var(--tx);background:var(--bg2);cursor:pointer}
   #note .note b{ color:#ffd9a0 }
   #note .more{ cursor:pointer; text-decoration:underline; opacity:.8 }
 </style>
@@ -202,8 +217,6 @@
     <div class="recent" id="recent"></div>
     <div class="navttl" id="ttlData">データ</div>
     <div class="data">
-      <button id="upBtn" title="この端末の内容をクラウドの正にします">☁ いま上げる</button>
-      <button id="downBtn" title="クラウドの内容をこの端末へ取り込みます（この端末の方が進んでいる物語は守られます）">☁ いま取り込む</button>
       <button id="expBtn" title="この端末の全データをJSONファイルに書き出します">⬇ 書き出す</button>
       <button id="impBtn" title="書き出したJSONファイルから復元します">⬆ 取り込む</button>
       <input type="file" id="impFile" accept="application/json,.json" style="display:none">
@@ -275,7 +288,7 @@
    → version.txt を no-store で見て、このHTMLの BUILT と違えば一度だけ ?vr=1&v=最新 で置換リロードする。
    ?vr=1 でループ防止。fetch 失敗時は現状維持（安全側）。 */
 (function(){
-  var HOME_BUILT = '20261231-dialogue2';   /* ★ux3(2026-09-16): このHTMLのHOME_BUILTとversion.txtが食い違うと
+  var HOME_BUILT = '20261231-sync1';   /* ★ux3(2026-09-16): このHTMLのHOME_BUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -318,9 +331,9 @@
 <script src="v292Dfix893-account-cookie-shim.js?cb=20261214-a2all2"></script>
 <script>try { if (localStorage.getItem('v292DfixVAULTUNI1Off') !== '1') document.write('<script src="v292DfixVAULTGATE2-vault-open.js?cb=20261126-perf1on"><\/script>'); } catch (e) {}</script><!-- ★VAULTUNI1: HOME の VAULTGATE2 は kill の端末では読まない（kill = 土台と同じ HOME） --><script src="v292DfixVAULTUNI1-vault-unify.js?cb=20261123-vaultuni1on"></script><!-- ★VAULTUNI1: HOME の削除・片づけ（DL2・GHOST1・HOLD2・STORE1b）も VAULTGATE2 の共通判定で決める -->
 <!-- ★BAV2 (GPT #127-DV/#127-EE): beta を最初から Asset v2 で始める（client 側は使い勝手だけ。安全は Worker。Worker が features.assetV2Beta を返さない間は何もしない） -->
-<script src="v292Dbav2-beta.js?cb=20261125-draft1on"></script>
+<script src="v292Dbav2-beta.js?cb=20261231-sync1"></script>
 <script src="v292DfixS1-entry-notice.js?cb=20261019-bundle31-a"></script><!-- v292DfixS1: github.io でだけ正式な入口の案内（自動転送なし）。OFF=localStorage v292DfixS1Off=1 -->
-<script src="v292Diso2-owner-send-guard.js?cb=20261203-restore1"></script>
+<script src="v292Diso2-owner-send-guard.js?cb=20261231-sync1"></script>
 <script src="v292DfixISO1-local-only-foreign-hide.js?cb=20261107-iso1e"></script><!-- v292DfixISO1: 別アカウントのlocal-only物語を隠す・開かせない。OFF=localStorage v292DfixISO1Off=1 -->
 <!-- ★v292Dsmrc1 model registry（X-6 MODEL_REGISTRY_CONVERGENCE / client 20260926-sp20m / RULING_ID PKT-20260926-RR-01）:
      index.html と home.html が **同じ 1 file** を読む。model の正本（primary / fallback / request policy）はこの file だけ。
@@ -345,7 +358,7 @@
      配置契約(RULING31/32): fix564直後・全writer(291/587/399/402)より前 = RECOVERY EARLY。
      観測=window.__v292Dfix721.status() / OFF=v292Dfix721Off -->
 <script src="v292Dfix726-export-secret-guard.js?cb=20261019-bundle31-a"></script>
-<script src="v292Dfix721-safe-restore.js?cb=v292Dfix726"></script>
+<script src="v292Dfix721-safe-restore.js?cb=20261231-sync1"></script>
 <!-- ★fix660(B): BackupGC。削除候補を選ぶ層。分類は fix562 が唯一の正なのでその後ろ -->
 <script src="v292Dfix660-backup-gc.js?cb=20261126-perf1c"></script>
 <script src="v292Dfix579-tombstone-schema.js?cb=20261112-key1"></script>
@@ -360,12 +373,12 @@
      ・home.html には S / __chronicleGetState が無いので S.save wrap も成立しない（wrapSave は空振りして諦める）。
      ・fix587 より前に置く（fix587 は呼び出し時に参照するので順序依存は無いが、owner を先に載せる）。 -->
 <!-- ★av2 (GPT 904 C1): Asset v2 client data plane. save core (fix697/fix705/fix743) が呼ぶ純関数 + registrar。kill = localStorage v292Dav2Off=1 -->
-<script src="v292Dav2-data.js?cb=20261203-fk2"></script>
+<script src="v292Dav2-data.js?cb=20261231-sync1"></script>
 <!-- ★fix859 STORY_PASSCODE: story 単位の unlock token supplier。★fix705 より前に読む -->
 <script src="v292Dfix859-story-session.js?cb=20260916-sp2"></script>
-<script src="v292Dfix697-shadow-story-commit.js?cb=20261203-fk2"></script>
+<script src="v292Dfix697-shadow-story-commit.js?cb=20261231-sync1"></script>
 <!-- ★fix860 STORY_PASSCODE: unlock dialog / passcode 管理 UI（supplier と fix697 の狭い口に依存） -->
-<script src="v292Dfix860-story-unlock-ui.js?cb=20260916-sp2"></script>
+<script src="v292Dfix860-story-unlock-ui.js?cb=20261231-sync1"></script>
 <script src="v292Dfix729-title-sync.js?cb=20260909-fix842"></script>
 <script src="v292Dfix843-capability-notice.js?cb=20260909-fix843"></script>
 <script src="v292Dfix587-story-lifecycle.js?cb=20261112-key1"></script>
@@ -392,7 +405,7 @@
 <script src="v292Dfix710-home-delete-autoresume.js?cb=20261020-bundle34-a"></script>
 <!-- ★★DL2 (S-2 / GPT #127-FJ): 物語を一覧から削除する（サーバの版を基準にした削除・確認は画面内のシート・受け取り側の片づけ・止まっている削除の一覧）。
      fix587 / fix697 / fix933 / fix710 より後。下の inline script が window.__v292DhomeDL2（render / all）を出す。kill = localStorage v292DfixDL2Off=1 -->
-<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261220-evcool1"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261203-restore1"></script><script src="v292DfixRESTORE1-restore.js?cb=20261203-fk1"></script><script src="v292DfixFORK1-copy.js?cb=20261203-fk2"></script><!-- ★FORK1（GPT #127-ZS 案 B・#127-ZT）: 「この版を新しい物語として開く」＝クラウドの過去の版を新しい物語として複製して開く（元の物語は変えない）。入口は RESTORE1 の版の確認画面と断った画面（cast-changed・title-differs）だけ。Owner のアカウント＋試験の鍵 v292DfixFORK1On（出荷の定数 FK_OWNER_GO=false）＋Worker のルートに copyHistory・Vault で隠した物語には出さない。kill v292DfixFORK1Off --><script src="v292DfixBKLESS1B-old.js?cb=20261203-pr2"></script><!-- ★BKLESS1B（GPT #127-ZQ・段階 B は dry-run だけ）: h の無い古い世代と fix490 の上書き前の控えを、端末の中で計算した V2 hash がクラウドの版（listhistory／CLEAN の印）と同じか数える。HOME を開いて約 60 秒後に 1 回・数だけをメモリに・?census=1 に 1 行。BKLESS1 と同じ人だけ（Owner のアカウント）。消す道は BKB_DELETE_GO=false（HOLD）。Vault の道は出荷の定数 BKB_VAULT_GO（false・GPT の再裁定まで）＋解錠中のときだけ。kill v292DfixBKLESS1BOff。r2（段階 B2・GPT #127-ZR）: クラウドに同じ版が無い古い控えを kind devold として預けられる数を数える（dry-run）。預けて外すのは出荷の定数 BKB2_GO（false）＋試験の鍵 v292DfixBKLESS1B2Only＝物語 id のときだけ・1 回の HOME で最大 3 件。B2 だけの kill v292DfixBKLESS1B2Off --><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
+<script src="v292DfixDL2-server-delete.js?cb=20261123-vaultuni1r2" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script src="v292DfixSTORE1b-device-free.js?cb=20261231-sync1"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261203-restore1"></script><script src="v292DfixRESTORE1-restore.js?cb=20261231-sync1"></script><script src="v292DfixFORK1-copy.js?cb=20261231-sync1"></script><!-- ★FORK1（GPT #127-ZS 案 B・#127-ZT）: 「この版を新しい物語として開く」＝クラウドの過去の版を新しい物語として複製して開く（元の物語は変えない）。入口は RESTORE1 の版の確認画面と断った画面（cast-changed・title-differs）だけ。Owner のアカウント＋試験の鍵 v292DfixFORK1On（出荷の定数 FK_OWNER_GO=false）＋Worker のルートに copyHistory・Vault で隠した物語には出さない。kill v292DfixFORK1Off --><script src="v292DfixBKLESS1B-old.js?cb=20261203-pr2"></script><!-- ★BKLESS1B（GPT #127-ZQ・段階 B は dry-run だけ）: h の無い古い世代と fix490 の上書き前の控えを、端末の中で計算した V2 hash がクラウドの版（listhistory／CLEAN の印）と同じか数える。HOME を開いて約 60 秒後に 1 回・数だけをメモリに・?census=1 に 1 行。BKLESS1 と同じ人だけ（Owner のアカウント）。消す道は BKB_DELETE_GO=false（HOLD）。Vault の道は出荷の定数 BKB_VAULT_GO（false・GPT の再裁定まで）＋解錠中のときだけ。kill v292DfixBKLESS1BOff。r2（段階 B2・GPT #127-ZR）: クラウドに同じ版が無い古い控えを kind devold として預けられる数を数える（dry-run）。預けて外すのは出荷の定数 BKB2_GO（false）＋試験の鍵 v292DfixBKLESS1B2Only＝物語 id のときだけ・1 回の HOME で最大 3 件。B2 だけの kill v292DfixBKLESS1B2Off --><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
 <script src="v292DfixDELCLEAN1-deleted-body-clean.js?cb=20261211-delclean3"></script><!-- ★DELCLEAN1 (GPT #FUN1-32 GO_WITH_FIXES): 削除済みの物語が端末に残した本文 chr6_slot_<id> の片づけ。読み込みでは何もしない。dryRun() は数えるだけ・runOne() は v292DfixDELCLEAN1RunOn=1 のときだけ。kill v292DfixDELCLEAN1Off=1 -->
 <!-- ★B37-D (GPT #127-HF D): 物語カードの「…」→「この物語を削除」= DL2 の確認シート（openDelete）をそのまま開くだけ。OFF=localStorage v292DfixB37dOff=1 -->
 <script src="v292DfixB37-home-menu.js?cb=20261021-bundle37-a"></script>
@@ -420,7 +433,7 @@
      配置 = home の既存 story lifecycle / protection 群（fix654/fix697/fix587/fix710 …）の**後**、
             将来の Scenario caller（下のインライン home ロジック）の**前**。既存 script の並び替えは 0。
      index.html には載せない（Story 生成境界の owner は home 側）。kill = v292Dfix819Off='1'。 -->
-<script src="v292Dfix819-story-instantiator.js?cb=20261210-a2send1"></script>
+<script src="v292Dfix819-story-instantiator.js?cb=20261231-sync1"></script>
 <!-- ★★fix820 SCENARIO_ORIGINAL_STORE_V1（GPT 裁定 2026-09-06 `FIX820_DEPLOY_DORMANT = GO`）
      「遊んでも絶対に原本が変わらない箱」。Story とは別 entity の local store。
      **載せるだけ。UI caller 0・Owner 操作から到達不能。**
@@ -440,7 +453,7 @@
 <script src="v292Dfix823-scenario-seed-adapter.js?cb=20261111-seedhero1"></script>
 <!-- ★★sp18 v292Dfix889 SECRET_STORY_VAULT（v7.2）: HOME の可視性 authority。
      ★下の inline script より **前**（あちらは parse 時に render() を呼ぶ）。 -->
-<script src="v292Dfix889-secret-vault.js?cb=20261211-saveq1"></script>
+<script src="v292Dfix889-secret-vault.js?cb=20261231-sync1"></script>
 <script src="v292DfixGHOST1-legacy-slot-ghost.js?cb=20261123-vaultuni1off"></script><!-- GHOST1: 旧固定スロット(スロット A/B/C)の本文なし・クラウドなしの空行だけを一覧から外す。kill v292DfixGHOST1Off=1 -->
 <script>
 (function(){
@@ -488,8 +501,8 @@
   }
   function gradient(t){ var h=hashN(t)%360; return 'linear-gradient(160deg,hsl('+h+',40%,22%),hsl('+((h+30)%360)+',44%,8%))'; }
 
-  function story(m){
-    var d = slotData(m.id) || {};
+  function story(m,c){
+    var data = slotData(m.id), d = data || {};
     var turns = (d.turns && d.turns.length) || 0;
     var hero = (d.cast && d.cast.hero) || null;
     var npcs = (d.cast && Array.isArray(d.cast.npcs)) ? d.cast.npcs : [];
@@ -506,14 +519,20 @@
        （端末の写しを外す途中で止まった・取り直しが途中で止まった）は、本体から数えると「0 ターン・未開始」に見えていた。
        クラウドの一覧（fix757 の listshadow）に同じ物語があるときだけ、ターン数はクラウドの値を出し、説明を「クラウドに保存済み」にする。
        開くと fix705（fix755d）が取り直す。クラウドの一覧がまだ無い・その物語が載っていない → 今までどおり。kill: v292DfixEVICT1Off='1'。 */
-    try { var c3 = ev3CloudRow(x.id); if (c3){ x.refetch = true; x.turns = c3.turnCount; if (!m.summary) x.summary = 'クラウドに保存済み（開くと自動で取り込みます）'; } } catch(e3){}
+    if(c && x.id!=='default' && g('v292DfixEVICT1Off')!=='1'){
+      if(!data && g(slotKey(x.id))==null){
+        x.refetch=true; x.turns=c.turnCount;
+        if(!m.summary)x.summary='クラウドに保存済み（開くと自動で取り込みます）';
+      }else if(data && c.editScope && heads?.stampOK(c) && !F757.marks.some(r=>r.id===x.id)){
+        const mark=J(g('v292Dfix402_f781g_'+x.id),null), rev=mark?.lastConfirmed?.serverRev;
+        if(mark?.state==='CLEAN' && mark.storyId===x.id && !mark.inFlightSave &&
+           Number.isSafeInteger(rev) && rev>0 && rev<c.rev && previous(x.id)===false &&
+           !g('v292Dfix402_f697p_'+x.id) && !g('v292Dfix945_rescue_'+x.id)){
+          x.turns=c.turnCount; x.updated=c.updatedAt; x.name=c.title||x.name;
+        }
+      }
+    }
     return x;
-  }
-  function ev3CloudRow(id){
-    if (id === 'default' || g('v292DfixEVICT1Off') === '1' || !F757 || !F757.ok || f757off()) return null;
-    if (g(slotKey(id)) != null) return null;                 /* 本体がある */
-    for (var i = 0; i < F757.stories.length; i++){ var c = F757.stories[i]; if (c && c.id === id) return c; }
-    return null;
   }
   /* ★fix588: 墓標(tombstone)が立った物語は一覧に出さない。
      ここが抜けていた（fix587で墓標を立て始めたのに、表示側が墓標を知らなかった）:
@@ -563,9 +582,9 @@
   function f757off(){ return g('v292Dfix757Off') === '1'; }
   var F757 = { tried:false, ok:false, code:null, stories:[], hidden:0, fetchedAt:0 };
   /* local に無いクラウド story を「一覧行」の形にして返す（読むだけ・毎回作り直す） */
-  function f757CloudOnly(){
+  function f757CloudOnly(m=readMeta()){
     if (f757off() || !F757.ok) return [];
-    var have = {}, m = readMeta(), i;
+    var have = Object.create(null), i;
     /* ★墓標(deleted)も have に入れる。削除済みの物語がクラウド経由で復活しては困る。 */
     for (i = 0; i < m.length; i++) if (m[i] && m[i].id != null) have[String(m[i].id)] = true;
     var out = [], hidden = 0;
@@ -589,8 +608,8 @@
       .then(function(r){ return r.ok ? r.json() : null; }, function(){ return null; })
       .then(function(j){ return (j && j.ok === true && j.accountId) ? String(j.accountId) : null; }, function(){ return null; });
   }
-  function f757Fetch(verify){
-    if (f757off() || F757.tried) return;
+  function f757Fetch(verify,returning){
+    if (f757off() || (F757.tried && !returning)) return;
     F757.tried = true;
     if (!loggedIn()){ F757.code = 'NOT_LOGGED_IN'; return; }
     /* ★UI1 (GPT #125-DQ / #125-DR): the first load is guarded the same way on the Pages origin, where fix893 makes the
@@ -603,32 +622,41 @@
     }
     F757.who0p = (typeof who0 !== 'undefined' && who0) ? who0 : null;   /* ★DL2: 受け取り側の照合に使う（読む前の accountId） */
     var p = null, gen757 = (F757.gen = (F757.gen || 0) + 1);
-    try { p = call({ op: 'listshadow' }, 20000); } catch(e){ F757.code = 'CALL_THREW'; return; }
+    try { p = call({ op: 'listshadow' }, returning ? 8000 : 20000); } catch(e){ F757.code = 'CALL_THREW'; return; }
     /* ★UI1 (GPT #125-DP): a refresh started by the Vault UI passes verify(); its answer is applied only if no newer
        fetch started meanwhile AND the page's principal is still the expected account at apply time (an answer that
        arrives after an account switch is dropped; rows stay absent = unconfirmed). The first load passes nothing. */
-    Promise.resolve(p).then(function(j){
+    return Promise.resolve(p).then(function(j){
       if (gen757 !== F757.gen) return null;
       if (typeof verify !== 'function') return j;
       return Promise.resolve(verify()).then(function(ok){ if (ok === true && gen757 === F757.gen) return j; F757.code = 'STALE_PRINCIPAL'; return null; }, function(){ F757.code = 'STALE_PRINCIPAL'; return null; });
     }).then(function(j){
-      if (j === null) return;
+      if (j === null || gen757 !== F757.gen) return;
+      if (returning && (!returning() || j?.__status!==200 || j.editScope!==F757.editScope)) return;
       if (!j || j.ok !== true || Object.prototype.toString.call(j.stories) !== '[object Array]'){
         F757.code = (j && j.errorCode) || 'BAD_RESPONSE';
         try { if (j && hr1Retryable(j.__status, j.errorCode, j.retryable === true, false)) hr1Schedule757(); } catch(e2){}   /* ★HOMERETRY1 */
         return;
       }
-      var rows = [];
+      if(returning){
+        const before=new Map(F757.stories.map(r=>[r.id,r])), match=openIndex(j);
+        for(const r of j.stories){
+          const old=before.get(r?.id);
+          if(old && !r.deleted && !r.locked && r.authority==='canonical' && heads.stampOK(old) && !match(old))return;
+        }
+      }
+      var rows = [], marks = [];
       for (var i = 0; i < j.stories.length; i++){
         var r = j.stories[i];
         if (!r || r.id == null || String(r.id) === '') continue;
         if (r.deleted === true) continue;                       /* 墓標は出さない */
+        if (r.locked === true) marks.push({id:String(r.id),locked:true});
         if (String(r.authority || '') !== 'canonical') continue; /* shadow は正本ではない */
-        rows.push({ id: String(r.id), title: String(r.title == null ? '' : r.title),
+        rows.push({ editEpoch:r.editEpoch, editScope:j.editScope, rev:r.rev, serverHash:r.serverHash, id: String(r.id), title: String(r.title == null ? '' : r.title),
                     turnCount: Math.max(0, +r.turnCount || 0),
                     updatedAt: Math.max(0, +r.updatedAt || 0) });
       }
-      F757.stories = rows; F757.ok = true; F757.code = 'OK'; F757.fetchedAt = Date.now();
+      F757.editScope=j.editScope; F757.marks = marks; F757.stories = rows; F757.ok = true; F757.code = 'OK'; F757.fetchedAt = Date.now();
       /* ★DL2 (D3): サーバで削除が確定した物語を、この端末の写しから一覧に出さない（受け取り側）。判定と書込は DL2 → fix587。 */
       try { var D2 = window.__v292DfixDL2; if (D2 && typeof D2.onListshadow === 'function') D2.onListshadow(j.stories, F757.who0p || null); } catch(eD2){}
       try { console.log('[home][v292Dfix757] クラウドの物語 ' + rows.length + ' 件を一覧へ反映します'); } catch(e){}
@@ -653,11 +681,6 @@
         var F9n = f889(), s9n = (F9n && typeof F9n.status === 'function') ? F9n.status() : null;
         if (s9n && (s9n.state === 'cache' || s9n.state === 'blind') && typeof F9n.refresh === 'function') F9n.refresh();
       }
-      var st = NEWACCT1.stale; if (!st) return;
-      if (g('v292DfixNEWACCT1Off') === '1'){ NEWACCT1.stale = null; return; }
-      if (!loggedIn()) return;
-      NEWACCT1.stale = null;
-      if (el('sync') && el('sync').textContent === st.text){ pull(st.args[0], st.args[1]); }
     } catch(e){}
   }); } catch(e){}
   try { window.__v292Dfix757 = { status: function(){
@@ -667,7 +690,7 @@
     /* ★UI1 (2026-10-11, GPT #125-DN HOME_LIST_REFRESH_BEFORE_QA): Vault v2 UI が unlock / hide / unhide / relock の後に呼ぶ。
        クラウドの行だけを捨てて描き直し（古い hidden の行を残さない）、listshadow をもう 1 回だけ取る。
        失敗したら行は空のまま（未確認として扱う）。local slot・本文・同期・CopyGate には触れない。reload しない。 */
-    refresh: function(verify){ if (f757off()) return false; F757.ok = false; F757.stories = []; F757.tried = false; F757.code = 'REFRESH';
+    refresh: function(verify){ if (f757off()) return false; F757.ok = false; F757.marks = F757.stories = []; F757.tried = false; F757.code = 'REFRESH';
       try { render(); } catch(e){} f757Fetch(verify); return true; } }; } catch(e){}
 
   /* ============================================================
@@ -800,9 +823,11 @@
 
   // 互換用の内部スロット 'default'(chr6) は、中身が無い限り一覧に出さない
   function all(){
-    return readMeta().filter(function(m){ return m && m.id && !isTombstoneEntry(m); }).map(story)
+    const meta=readMeta(), byId=new Map();
+    if(F757.ok && !f757off())for(const r of F757.stories)byId.set(r.id,byId.has(r.id)?null:r);
+    return meta.filter(m=>m && m.id && !isTombstoneEntry(m)).map(m=>story(m,byId.get(String(m.id))))
       .filter(function(x){ return x.id !== 'default' || x.turns > 0; })
-      .concat(f757CloudOnly())           /* ★fix757: local に無いクラウド story だけ足す */
+      .concat(f757CloudOnly(meta))           /* ★fix757: local に無いクラウド story だけ足す */
       .filter(f889ShowRow);              /* ★★sp18 D-C1/D-C2/D-C8: 分類ごとの可視判定 */
   }
 
@@ -854,7 +879,7 @@
     return '<div class="av" style="background:hsl('+h+',52%,62%)" title="'+esc(name)+'">'+esc(String(name||'?').slice(0,1))+'</div>';
   }
   function render(){
-    var list = all();
+    var full = all(), list = full;
     var v = views[VIEW];
     list = list.filter(v.f);
     var q = (el('q').value||'').trim().toLowerCase();
@@ -873,7 +898,7 @@
     el('listTitle').textContent = v.label;
 
     // サイドバー
-    var full = all();
+
     var navs = Object.keys(views).map(function(k){
       var n = full.filter(views[k].f).length;
       return '<div class="nav'+(k===VIEW?' on':'')+'" data-v="'+k+'"><span>'+esc(views[k].label)+'</span><b>'+n+'</b></div>';
@@ -910,6 +935,7 @@
           '<div class="cfoot"><span>更新：'+ago(x.updated)+'</span><span>ターン '+esc(String(x.turns))+'</span></div></div></div>';
       }).join('') + '<div class="newcard" id="newCard"><div class="plus">＋</div>新しい物語を始める<div style="font-size:11px;margin-top:4px;opacity:.7">空の世界から始める</div></div>';
     }
+    if (!f757off()) window.__v292Dfix860?.renderMarks?.(F757.ok ? F757.marks : []);
     renderDetail(full);
     f889RenderCanon();                 /* ★★sp18 D-C2: クラウド側の状態を 1 行で述べる */
     f889RenderVault();                 /* ★★sp18: 解錠しているあいだだけの別面 */
@@ -1029,22 +1055,466 @@
      Promise のとき → 答えを待ち、go:false なら開かない（知らせは STORE1b が出す）。待っている間の二度押しは受け付けない。 */
   var ev3Opening = false;
   /* ★RESTORE1: 前の版に戻した後に、いつもの開き方（openStory・空きの確認つき）で物語を開く口と、Vault の答えが届いた後の描き直しの口 */
-  try { window.__v292DhomeRS1 = { open: function(id){ openStory(String(id)); }, render: function(){ try { render(); } catch(eR){} } }; } catch(eRS){}
-  function openStory(id){
-    if (ev3Opening) return;   /* ★EVICT1 r6b: 空きを作っている間の二度押しは、確認そのものを始めない */
-    var u = 'index.html' + (BUILD ? ('?v='+encodeURIComponent(BUILD)+'&story=') : '?story=') + encodeURIComponent(id);
-    try {
-      var S1 = window.__v292DfixSTORE1b, pc = (S1 && typeof S1.evictOpenCheck === 'function') ? S1.evictOpenCheck(String(id)) : null;
-      if (pc && typeof pc.then === 'function'){
-        if (ev3Opening) return;
-        ev3Opening = true;
-        pc.then(function(r){ ev3Opening = false; if (r && r.go === false) return; location.href = u; },
-                function(){ ev3Opening = false; location.href = u; });
-        return;
-      }
-    } catch(eO){}
-    location.href = u;
+  try { window.__v292DhomeRS1 = { open: openFromPanel, prepare: preparePanel, beginRestore, takeRestore, render: function(){ try { render(); } catch(eR){} } }; } catch(eRS){}
+
+const openOwner=()=>{const o=window.__v292Diso2?.owner?.();return o&&!o.bad&&o.doc===o.now&&o.doc}
+const openUser=()=>window.__v292Dfix893?.serverMe?.()?.accountId
+function openGuard(cloud=true){
+ const account=openOwner(),me=openUser(),rows=F757.stories
+ return ()=>account&&account===openOwner()&&me===openUser()&&(!cloud||me&&F757.ok&&F757.stories===rows&&!f757off())
+}
+const heads=window.__v292Dfix697?.qaHeads,openIndex=j=>heads.openIndex(j,j?.__status)
+function advance(old,{editEpoch,rev,serverHash}){Object.assign(old,{editEpoch,rev,serverHash})}
+const returned=heads?.foreground()
+let returnId=0
+async function onReturn(){
+ const fresh=returned?.(),id=returnId
+ if(!fresh||ev3Opening)return
+ const current=openGuard()
+ if(!current()||!F757.editScope)return
+ f757Fetch(undefined,()=>id===returnId&&!ev3Opening&&fresh()&&current())
+}
+    const tickets=new WeakMap()
+  function beginRestore(id,e){
+    const row=panelRow(id),current=openGuard(),at=Date.now()
+    if(!row||!current()||!(e instanceof Event)||!e.isTrusted||e.type!=='click'||
+       !e.target?.closest?.('[data-rs1="go"]')||document.hidden||!document.hasFocus())return
+    const ticket={}
+    const {editEpoch:epoch,editScope:scope,rev,serverHash:hash}=row
+    tickets.set(ticket,{id,rev,hash,epoch,scope,current:()=>current()&&panelRow(id)===row&&
+      row.rev===rev&&row.serverHash===hash&&row.editEpoch===epoch&&row.editScope===scope&&
+      !document.hidden&&document.hasFocus()&&Date.now()>=at&&Date.now()-at<15000&&
+      !ev3Opening&&previous(id)===false&&!pending(id)&&window.__v292DfixRESTORE1?.who()?.on===true&&
+      window.__v292DfixVAULTGATE2?.state(id)==='visible'})
+    return ticket
   }
+  function takeRestore(ticket,id,rev,hash){
+    const t=tickets.get(ticket)
+    tickets.delete(ticket)
+    return t&&t.id===id&&t.rev===rev&&t.hash===hash?t:null
+  }
+  function panelRow(id){
+    if(!F757.ok||!F757.editScope||F757.marks.some(t=>t.id===id))return
+    const rows=F757.stories.filter(t=>t.id===id)
+    if(rows.length===1&&rows[0].editScope===F757.editScope&&heads?.stampOK(rows[0]))return rows[0]
+  }
+  function openFromPanel(id,e){
+    if(!(e instanceof Event)||e.type!=='click'||!e.isTrusted||document.hidden||!document.hasFocus()||
+        ev3Opening||!openGuard()()||!panelRow(id))return false
+    openStory(id,e.isTrusted)
+    return true
+  }
+  function preparePanel(){
+    const principal=openGuard(false),scope=F757.editScope
+    const valid=()=>!!(principal()&&scope&&scope===F757.editScope&&!document.hidden)
+    return async(id,rev)=>{
+      if(!valid())return
+      const prior=F757.stories
+      await f757Fetch(valid,valid)
+      if(!valid()||prior===F757.stories)return
+      const row=panelRow(id)
+      if(!row||(rev!=null&&row.rev!==rev))return
+      const current=openGuard()
+      return e=>valid()&&current()&&panelRow(id)===row&&openFromPanel(id,e)
+    }
+  }
+  async function intent(id,old){
+ const abort=new AbortController(),signal=abort.signal,at=Date.now(),deadline=performance.now()+15000
+ const tell=text=>guide(text,true)
+ function stop(){abort.abort()}
+ for(const ev of ['blur','pagehide'])window.addEventListener(ev,stop,{signal})
+ document.addEventListener('visibilitychange',stop,{signal})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')stop()},{signal})
+ document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('[data-id]')?.dataset.id!==id)stop()},{capture:true,signal})
+ const row=old&&{...old},current=openGuard(!!old)
+ try{
+  const clear=()=>{if(previous(id)!==false)throw Error('prior')}
+
+  clear()
+  if(row)await stage(id,row,{tell,signal,deadline,current})
+  clear()
+  const pc=window.__v292DfixSTORE1b?.evictOpenCheck?.(String(id))
+  if(pc){
+   const answer=await pc
+   if(answer?.go===false)return null
+   clear()
+  }
+  if((pc||row)&&!current())throw Error('changed')
+  if(signal.aborted||performance.now()>=deadline||document.hidden||!document.hasFocus())throw Error('cancel')
+  return row?{...row,at}:true
+ }catch(e){
+   if(e.message==='waiting'&&!signal.aborted){
+      stop()
+      document.querySelector('#note [data-ext="story-open"]')?.remove()
+      const valid=()=>current()&&e.ready()&&!document.hidden&&document.hasFocus()&&previous(id)===false&&
+        old.editEpoch===row.editEpoch&&old.rev===row.rev&&old.serverHash===row.serverHash&&old.editScope===row.editScope
+      try{
+        const status=!e.held&&await heads.review(id,row,valid)
+     if(!status&&valid()){lastRead(row,valid,e.saved,e.archive===true);return null}
+        if(status==='declined'){guide('生成を終了せずに戻りました。元の画面の保存状況を確認してください。');return null}
+        if(status&&valid()){
+          const latest=openIndex(await call({op:'listshadow'},8000))(row)
+          if(latest&&valid()){
+            advance(old,latest)
+            if(status==='ended'&&!latest.editPending&&latest.editEpoch===row.editEpoch+1&&latest.rev===row.rev&&latest.serverHash===row.serverHash)
+               return intent(id,old)
+          }
+          guide('保存状況を確認し直すため、物語をもう一度開いてください。')
+        }else guide('生成の終了は確認できません。元の画面や通信の状態を確認してください。')
+      }catch{guide()}
+    }
+   else if(e.message==='prior')explain(id)
+   else if(e.message==='moved')guide('別の端末でこの物語が更新されました。もう一度選ぶと、最新の保存内容を確認して開きます。')
+   else if(e.name==='QuotaExceededError')guide('保存領域が足りません。サイトのデータは消さずに、「この端末の空き容量を増やす」があれば整理できる項目を確認し、空きができたら開き直してください。')
+   else if(e.message==='active')guide('このブラウザの別の画面で同じ物語を開いています。そちらで保存を確認し、その画面を閉じてから開き直してください。')
+   else if(!signal.aborted)guide()
+   else document.querySelector('#note [data-ext="story-open"]')?.remove()
+   throw e
+ }
+ finally{stop()}
+}
+function install(id,row,r,visible,check){
+ const C=window.__v292DfixCC2
+ const stop=why=>{throw Error(why)},get=k=>localStorage.getItem(k),J=JSON.stringify
+ const marker='v292Dfix402_f781g_'+id,meta='chr6_slots_meta',draft='v292Dfix945_rescue_'+id
+ if(!id||!row.editScope||!heads?.stampOK(row))stop('source')
+ const held=get(draft),record=r.record
+ let raw=get(marker)
+ if(!navigator.locks?.request||!visible())stop('not-ready')
+ if(C.S2_OPTIONAL_NAMES.some(k=>record.sidecar[k]===null))stop('unresolved')
+ return navigator.locks.request('chronicle:story-open:'+id,{mode:'exclusive',ifAvailable:true},async lock=>{
+  if(!lock)stop('active')
+  await check()
+  function guard(){
+   if(!visible()||get(marker)!==raw||
+      window.__v292Dfix697.legacyHold(id)||get('v292Dfix402_f697p_'+id)!==null||get(draft)!==held)stop('changed')
+  }
+  guard()
+  if(held!==null&&!window.__v292DfixRESCUE1?.canAttach?.(id))stop('draft')
+  const list=()=>{
+   const value=get(meta),all=value===null?[]:JSON.parse(value)
+   if(!Array.isArray(all)||all.some(t=>!t||typeof t.id!=='string')||new Set(all.map(t=>t.id)).size!==all.length)stop('list')
+   return {all,value,entry:all.find(t=>t.id===id)}
+  }
+  const prior=raw===null?null:JSON.parse(raw).intake,index=list(),initial=index.entry
+  const resident=prior?prior.empty===false:!!initial
+  if(resident&&(!initial||initial.name!==record.title||![undefined,false].includes(initial.deleted)||![undefined,true].includes(initial.cloud)))stop('listing')
+  const ticket=prior?prior.ticket:crypto.randomUUID(),keys=Object.values(C.keysFor(id))
+  const plan=C.buildWritePlan(id,record,{nativeGet:()=>null})
+  if(record.body.cfg===null){
+   const body=plan.find(x=>x.field==='body'),v=JSON.parse(body.newValue)
+   if(Object.keys(v.cfg).length)stop('settings')
+   v.cfg=null;body.newValue=J(v)
+  }
+  const rows=plan.reverse().filter(t=>t.newValue!==null)
+  const entry={id,name:record.title,cloud:true},append=l=>J(l.all.concat(entry))
+  if(!resident)rows.push({key:meta,newValue:J(entry)})
+  const order=rows.map(t=>t.field).join('/'),head={v:2,rev:row.rev,epoch:row.editEpoch,hash:row.serverHash}
+  const stamp=(i,{v,rev,epoch,hash}=head)=>J({v:1,storyId:id,state:'BOOTSTRAP_HOLD',localGeneration:0,intake:{v,ticket,scope:row.editScope,rev,epoch,hash,empty:!resident,i,order:v===2?order:undefined}})
+  let i=prior?prior.i:0
+  if(!ticket||typeof ticket!=='string'||!Number.isSafeInteger(i)||Math.abs(i)>rows.length)stop('marker')
+  if(raw!==null){
+   if(!prior||![1,2].includes(prior.v)||!Number.isSafeInteger(prior.epoch)||prior.epoch<0||prior.epoch>head.epoch||raw!==stamp(i,prior))stop('marker')
+   const same=prior.rev===head.rev&&prior.hash===head.hash
+   if(!same&&!(prior.v===2&&prior.epoch<head.epoch&&Number.isSafeInteger(prior.rev)&&prior.rev>0&&prior.rev<head.rev&&typeof prior.hash==='string'&&/^[a-f0-9]{64}$/.test(prior.hash)&&prior.hash!==head.hash))stop('marker')
+  }
+  const read=t=>t.key===meta?(J(list().entry)??null):get(t.key)
+  function verify(n){
+   guard()
+   if(resident&&J(list().entry)!==J(initial))stop('listing')
+   if(Object.keys(localStorage).some(k=>k.endsWith('_'+id)&&k!==marker&&k!==draft&&!keys.includes(k)))stop('foreign')
+   if(keys.some(k=>!rows.some(t=>t.key===k)&&get(k)!==null))stop('unexpected')
+   for(const [j,t] of rows.entries()){
+    const before=read(t),expected=j<n?t.newValue:null
+    if(before===expected)continue
+    if(expected===null||before===null||t.key===meta)stop('mismatch')
+    const v=JSON.parse(before),key=window.__v292Dfix697.canonicalString
+    if(J(v)!==before||key(v)!==key(JSON.parse(expected)))stop('mismatch')
+   }
+  }
+  function mark(n){
+   const next=stamp(n)
+   localStorage.setItem(marker,next)
+   raw=next;guard()
+  }
+  i=Math.abs(i)
+  verify(i);guard()
+  if(i<rows.length){
+   const size=(k,v,old=null)=>v.length+(old===null?k.length:-old.length)
+   const need=rows.slice(i).reduce((n,t)=>n+(t.key===meta?Math.max(0,size(meta,append(index),index.value)):size(t.key,t.newValue)),size(marker,stamp(-rows.length),raw))
+   if(window.__v292DfixSTORE1b?.qaFits?.(need)===false)throw new DOMException('space','QuotaExceededError')
+   guard()
+  }
+  if(!prior)mark(0)
+  for(;i<rows.length;i++){
+   const item=rows[i]
+   mark(-i-1)
+   if(read(item)!==null)stop('collision')
+   let value=item.newValue
+   if(item.key===meta){
+    const l=list()
+    if(l.entry||get(meta)!==l.value)stop('list-race')
+    value=append(l)
+   }
+   try{localStorage.setItem(item.key,value)}catch(e){
+    if(e.name==='QuotaExceededError'&&read(item)===null){guard();mark(i)}
+    throw e
+   }
+   if(read(item)!==item.newValue)stop('readback')
+   guard()
+  }
+  verify(rows.length);guard()
+  localStorage.removeItem(marker)
+  if(get(marker)!==null)stop('clear')
+ })
+}
+async function stage(id,row,ticket){
+ const read=k=>localStorage.getItem(k)
+ const rows=F757.stories.filter(t=>t.id===id),listed=rows[0]
+ const visible=()=>ticket.current()&&!ticket.signal.aborted&&!document.hidden&&document.hasFocus()&&performance.now()<ticket.deadline&&
+   rows.length===1&&listed.editScope===row.editScope&&listed.editEpoch===row.editEpoch
+ if(!visible())throw Error('visibility')
+ const latest=async()=>{
+  const r=openIndex(await call({op:'listshadow'},8000))(row)
+  if(!r||!visible())throw Error('visibility')
+  if(r.editEpoch!==row.editEpoch||r.rev>row.rev+1){
+   advance(listed,r)
+   throw Error('moved')
+  }
+  return r
+ }
+ const same=r=>r.rev===row.rev&&r.serverHash===row.serverHash
+ const check=async()=>{const r=await latest();if(r.editPending||!same(r))throw Error('recheck')}
+ const get=()=>call({op:'getstory',id,clientCanonicalSchemaMax:2},8000)
+ const verify=async(r,x)=>r?.ok&&r.id===id&&r.migration==='owned'&&r.authority==='canonical'&&!r.deleted&&
+    r.editEpoch===row.editEpoch&&r.serverHash===x.serverHash&&r.rev===x.rev&&!window.__v292DfixCC2.validateServerRecord(r.record)&&await window.__v292Dfix697.validSnapshot(id,r)
+ const hold=(ready,held=false)=>{throw Object.assign(Error('waiting'),{ready,held,saved:async()=>{
+   const r=await get()
+   if(r?.__status!==200||r.locked||r.deleted!==false||r.originSupported!==true||r.recordSchema!==2||!await verify(r,row))throw Error()
+   return r.record.body.turns
+ }})}
+ async function local(kind){
+   if(await heads.review(id,row,visible,true)&&visible()){row.pendingTurn=kind;return null}
+   if(!visible())throw Error('cancel')
+   hold(()=>true,true)
+ }
+ const delay=m=>new Promise(r=>setTimeout(r,m))
+async function wait(){
+ if(!await g2LoadCC2())throw Error('load')
+ let info=await latest()
+ if(same(info)&&info.editPending){
+   if(heads.match(id,info))return local(true)
+   ticket.tell('別の端末で続きを作成中です。保存が終わるまでお待ちください。')
+   for(const gap of [900,2900,6200]){
+     await delay(gap)
+     if(!visible())throw Error('cancel')
+     info=await latest()
+     if(!same(info)||!info.editPending)break
+   }
+   if(same(info)&&info.editPending){
+        if(!visible())throw Error('cancel')
+        const stored=read(body),raw=read(marker),state=JSON.parse(raw||'null')?.state
+        if(state==='DIRTY_LOCAL'&&stored!==null)return local('review')
+        const doc=openOwner(),stamp=()=>window.__v292Diso2?.stampOf(id)
+        const ready=()=>read(body)===stored&&read(marker)===raw&&
+           (stored===null?raw===null:state==='CLEAN'&&!!doc&&stamp()?.c===doc&&stamp()?.w===doc)&&
+           read('v292Dfix402_f697p_'+id)===null&&read('v292Dfix945_rescue_'+id)===null
+        if(!ready())throw Error('hold')
+        hold(ready)
+     }
+ }
+ if(info.editPending)throw Error('hold')
+ if(same(info))return null
+ if(info.rev!==row.rev+1)throw Error('changed')
+ const r=await get()
+ if(!await verify(r,info)||!visible())throw Error('snapshot')
+ row.rev=info.rev;row.serverHash=info.serverHash
+ return r
+}
+ const body='chr6_slot_'+id,marker='v292Dfix402_f781g_'+id
+ const fresh=await wait(),partial=pending(id);if(fresh&&partial)throw Error('changed')
+ if(read(body)!==null&&!partial){
+  const doc=openOwner(),stamp=window.__v292Diso2?.stampOf(id)
+  if(!doc||stamp?.c!==doc||stamp.w!==doc)throw Error('uncertain')
+  if(fresh)await check()
+  return
+ }
+ if(read(marker)!==null&&!partial)throw Error('marker')
+ const r=fresh||await get()
+ if(!fresh&&!partial&&row.editEpoch===0&&r?.migration==='legacy'&&r.recordSchema===1){
+   const ready=()=>{
+     const c=window.__v292Dvault2CopyGate?.status()
+     return c?.scope==='IN_SCOPE'&&['vault','novault'].includes(c.effective)&&!c.hidden.includes(id)&&
+       f889()?.mayShowRow?.({id,cloud:true})===true&&read(body)===null&&read(marker)===null&&
+       read('v292Dfix402_f697p_'+id)===null&&read('v292Dfix945_rescue_'+id)===null
+   }
+   if(!ready()||!visible())throw Error('hold')
+   throw Object.assign(Error('waiting'),{held:true,archive:true,ready,saved:async()=>{
+     const a=await get(),x=a?.record
+     if(a?.__status!==200||!a.ok||a.id!==id||a.authority!=='canonical'||a.deleted!==false||a.locked||
+        a.migration!=='legacy'||a.editEpoch!==0||a.originSupported!==true||a.recordSchema!==1||!same(a)||
+        x?.id!==id||x.schema!==1||x.deleted!==false||!Array.isArray(x.body?.turns)||x.turnCount!==x.body.turns.length)throw Error()
+     const raw=window.__v292Dfix697.canonicalString(x)
+     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))
+     if(Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')!==row.serverHash)throw Error()
+     return x
+   }})
+ }
+ if(!fresh&&!await verify(r,row))throw Error('snapshot')
+ await install(id,row,r,visible,check)
+}
+function pending(id){
+ try{const v=JSON.parse(localStorage.getItem('v292Dfix402_f781g_'+id)||'null');return v?.state==='BOOTSTRAP_HOLD'&&!!v.intake}
+ catch{return true}
+}
+function lastRead(row,valid,saved,archive=false){
+ const who=openUser(),id=row.id,ctrl=new AbortController(),{signal}=ctrl
+ const box=document.createElement('dialog')
+ box.id='last-read';box.setAttribute('aria-labelledby','last-heading')
+ box.innerHTML='<h2 id="last-heading">前回の生成結果が未確認です</h2><p role="status"></p><article hidden tabindex="0" aria-label="保存済みの本文"></article><footer><button type="button">保存済みの本文を読む</button><button type="button">状態を再確認</button><button type="button">閉じる</button></footer>'
+ const [title,note,story,actions]=box.children,[read,recheck,close]=actions.children
+ const clear=()=>{story.replaceChildren();story.hidden=true}
+ const hide=()=>{ctrl.abort();clear();if(box.open)box.close();box.remove()}
+ const ok=()=>box.open&&!signal.aborted&&valid()&&window.__v292Dfix893?.active&&loggedIn()
+ const auth=async()=>ok()&&await f757Who()===who&&ok()
+ const current=async()=>openIndex(await call({op:'listshadow'},8000))(row)
+ const same=x=>x&&x.rev===row.rev&&x.editEpoch===row.editEpoch&&x.serverHash===row.serverHash&&(archive?!x.editPending:x.editPending)
+ const changed=()=>{title.textContent='保存状態が変わりました';read.hidden=recheck.hidden=true;note.textContent='閉じて物語をもう一度選ぶと、続きから開けるか確認できます。';close.focus()}
+ async function view(e){
+   if(!e.isTrusted||read.disabled)return
+   const checking=e.currentTarget===recheck
+   clear();read.disabled=recheck.disabled=true
+   note.textContent='クラウドの保存状態を確認しています。'
+   try{
+     if(!await auth())throw Error()
+     const before=await current()
+     if(!before||!ok())throw Error()
+     if(!same(before))return changed()
+     if(checking&&!archive){
+       const ready=await heads.review(id,row,ok,true)
+       if(!await auth())throw Error()
+       const last=await current()
+       if(!last||!ok())throw Error()
+       if(ready||!same(last))return changed()
+       note.textContent='まだ結果を確認できません。二重生成を防ぐため、続きの入力は保留中です。'
+       return
+     }
+     const result=await saved(),turns=archive?result.body.turns:result
+     if(!ok())throw Error()
+     const after=await current()
+     if(!after||!await auth())throw Error()
+     if(!same(after))return changed()
+     if(!archive&&!turns.length||turns.length!==after.turnCount||turns.some(t=>typeof t?.narrative!=='string'))throw Error()
+     if(archive&&checking){
+       const gate=window.__v292Dfix726,{cfg,cast,scene,mode}=result.body
+       if(!gate?.on())throw Error()
+       const clean=gate.sanitizeStoryExport({_meta:{version:'v292Dfix30',exportedAt:new Date().toISOString(),
+         slotId:id,slotName:result.title,scenarioHint:scene?.loc||scene?.lore||''},cfg,cast,scene,turns,mode})
+       if(!clean.ok)throw Error()
+       const text=JSON.stringify(clean.payload,null,2)
+       if(!gate.verifyExportText(text).ok||!ok())throw Error()
+       const url=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+       const link=document.createElement('a')
+       link.download='chronicle-story-'+Date.now()+'.json'
+       link.href=url;box.append(link)
+       try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+       note.textContent='この物語の本文・入力・人物・設定をJSONで書き出します。元の物語は変更しません。'
+       return
+     }
+     title.textContent='最後に保存された本文'
+     note.textContent='第'+turns.length+'回まで・閲覧のみ。未保存の内容は含みません。'
+     story.textContent=turns.map(t=>t.narrative).join('\n\n')
+     story.hidden=false;read.hidden=true;story.scrollTop=story.scrollHeight;story.focus()
+   }catch{note.textContent='保存状態を確認できませんでした。端末のデータは消さずに、通信を確認して開き直してください。'}
+   finally{if(!ok())hide();else{read.disabled=recheck.disabled=false;if(story.hidden&&!recheck.hidden){title.textContent=archive?'旧形式の物語':'保存状態の確認';read.hidden=false}}}
+ }
+ note.textContent='二重生成を防ぐため、続きの入力を保留しています。最後に保存された本文を確認できます。'
+ if(archive){
+   title.textContent='旧形式の物語'
+   note.textContent='保存済みの本文を読んだり、この物語だけをJSONで書き出したりできます。ここでは続きの作成や編集はできません。'
+   recheck.textContent='この物語を書き出す'
+ }
+ for(const event of ['pagehide','blur','chr:account-me'])window.addEventListener(event,hide,{signal})
+ document.addEventListener('visibilitychange',hide,{signal})
+ close.onclick=hide;box.oncancel=box.onclose=hide;read.onclick=recheck.onclick=view
+ document.body.append(box);box.showModal()
+}
+function guide(text,wait){
+ const msg=text||'この端末の記録と保存済みの内容を確認できません。端末のデータは消さずに、通信を確認してから開き直してください。'
+ if(!window.__v292DhomeNoteAdd?.(msg,'story-open'))return window.alert(msg)
+ const node=document.querySelector('#note [data-ext="story-open"]')
+ node.setAttribute('role',wait?'status':'alert')
+ return node
+}
+function previous(id){return window.__v292Dfix697?.legacyHold?.(id,true)}
+function explain(id){
+ const node=guide('端末のデータを消さずに、未完了の処理をご確認ください。')
+ if(!node)return
+ const account=openOwner(),me=openUser()
+ if(!account||!me)return
+ const button=document.createElement('button'),status=document.createElement('span')
+ button.type='button';button.textContent='端末の保留を再確認'
+ node.replaceChildren(status,button)
+ function check(e){
+  if(e&&(!e.isTrusted||!node.isConnected))return
+  if(account!==openOwner()||me!==openUser()||document.hidden||!document.hasFocus()){
+   node.textContent='ログイン状態を確認し、ホームを開き直してください。';return
+  }
+  const reason=previous(id)
+  if(reason===false){
+   if(e&&!ev3Opening&&SEL===id)UI4D.at=0
+   node.textContent='前の処理の保留は見つかりません。物語をもう一度選んでください。';return
+  }
+  const text={'721_txn':'この端末で復元が途中です。','705_hydrateTxn':'この端末で取り込みが途中です。',
+   '750_matTxn':'この端末に保存確認待ちの記録があります。',conflict:'同期の競合が記録されています。',
+   pending:'送信結果を確認できない記録があります。',blocked:'送信の保留が記録されています。'}[reason]
+  status.textContent=(e?'再確認しました。':'')+(text||'端末の状態を判定できません。')+'クラウドへの反映は未確認です。端末のデータは消さずに残してください。'
+ }
+ button.onclick=check;check()
+}
+function startStamp(id,row,creating=false){
+ const nonce=crypto.randomUUID()
+ sessionStorage.setItem('chr_c1_open',JSON.stringify({from:location.href.split('#')[0],id:String(id),nonce,at:row.at,epoch:row.editEpoch,scope:row.editScope,target:row.serverHash,revision:row.rev,pendingTurn:row.pendingTurn,localOwner:row.localOwner,creating}))
+ return '#c1='+nonce
+}
+let nextStory
+function stageNew(id){
+ nextStory=null
+ if(!openGuard()()||!F757.editScope||document.hidden||!navigator.userActivation?.isActive)return false
+ const url='/'+(BUILD?'?v='+encodeURIComponent(BUILD)+'&story=':'?story=')+encodeURIComponent(id)+'&new=1'
+ nextStory={id,url:url+startStamp(id,{at:Date.now(),editEpoch:0,editScope:F757.editScope},true)}
+ return true
+}
+function openNew(id){
+ if(nextStory?.id===id){location.href=nextStory.url;nextStory=null}
+ else guide()
+}
+async function openStory(id,clicked){
+ if(ev3Opening)return
+ ev3Opening=true;returnId++
+ try{
+  let row=clicked===true&&F757.ok&&F757.stories.find(t=>t.id===String(id))
+
+  const localScope=!row&&clicked===true&&openGuard()()&&f889()?.localOnly?.(id)&&F757.editScope
+  if(!row||!Number.isSafeInteger(row.editEpoch)||!row.editScope){
+   if(previous(id)!==false){explain(id);return}
+   if(pending(id)){guide();return}
+   if(clicked===true)window.__v292Dfix757?.refresh()
+   row=null
+  }
+  let result
+  try{result=await intent(id,row)}catch(e){return}
+  if(!result)return
+  let url=(row?'/':'index.html')+(BUILD?'?v='+encodeURIComponent(BUILD)+'&story=':'?story=')+encodeURIComponent(id)
+  if(row){
+   url+=startStamp(id,result)
+   }else if(localScope&&f889()?.localOnly?.(id)&&!F757.stories.some(r=>r.id===id)){
+    const stamp=window.__v292Diso2?.stampOf(id),doc=openOwner()
+    if(doc&&stamp?.c===doc&&stamp.w===doc&&openUser())url+=startStamp(id,{at:Date.now(),editEpoch:0,editScope:localScope,localOwner:openUser()})
+  }
+  location.href=url
+ }catch(_){guide()}finally{ev3Opening=false}
+}
   /* ★fix667(M1): 連打で slot が二重にできないようにする。作成が始まったら
      ページ遷移まで二度目を受け付けない（失敗して戻るときだけ解除する）。 */
   var f667Creating = false;
@@ -1089,28 +1559,10 @@
         }
       }
     } catch(eNg){}
-    var meta = readMeta();
-    var id = 's'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36);
-    meta.push({ id:id, name:'新しい物語', key:'chr6_slot_'+id, updatedAt:null,
-                createdAt:new Date().toISOString(), lastOpenedAt:new Date().toISOString() });
-    if(!writeMeta(meta)){ f667Creating = false; alert('保存容量が不足しています。設定から不要なデータを整理してください。'); return; }
-    /* ★★fix600: 新しい物語の**中身を空で先に作る**。
-       これまでは一覧に登録するだけで中身を作っていなかったため、
-       「中身が無い物語」を開くことになり、別タブが開いている物語の状態を
-       そのまま抱えてしまう余地があった（2026-07-27 に実際に起きた）。
-       ★上書きしない。既にあるなら触らない（万一の同一id衝突でデータを消さないため）。
-       ★fix666: 中身は f666InitialSlotData() が決める（プロキシONのときだけ
-         provider/orKey の2項目を足す。継承は一切しない）。 */
-    try {
-      if (localStorage.getItem('chr6_slot_'+id) == null){
-        var __d666 = f666InitialSlotData(); try { if (window.__v292Dbav2 && window.__v292Dbav2.stampNew) __d666 = window.__v292Dbav2.stampNew(__d666, id); } catch(eB){}   /* ★BAV2: beta starts on Asset v2 (schema 2) */
-        localStorage.setItem('chr6_slot_'+id, JSON.stringify(__d666));
-      }
-    } catch(e){}
-    /* ★共有ポインタを先にこの物語へ向けておく（index.html の起動が読むのはこれ）。 */
-    try { localStorage.setItem('chr6_active_slot', JSON.stringify(id)); } catch(e){}
-    var u = 'index.html' + (BUILD ? ('?v='+encodeURIComponent(BUILD)+'&story=') : '?story=') + encodeURIComponent(id) + '&new=1';
-    location.href = u;
+    const r=window.__v292Dfix819?.instantiate({initialTitle:'新しい物語',blank:true,stage:stageNew})
+    if(r?.ok)return openNew(r.id)
+    f667Creating=!!r?.hard
+    guide(r?.hard?'作成を中断しました。元の一覧を確認してから開き直してください。':r?.code==='OPEN_NOT_READY'?'通信と保存先を確認して、もう一度押してください。':'新しい物語を作成できませんでした。保存容量と一覧を確認してください。')
   }
   /* ★DL2 (S-2 / GPT #127-FJ D8): DL2 が有効な画面では、削除は DL2 の確認シートだけで行う（window.confirm は使わない）。
      クラウド行（この端末に写しが無い物語）も同じ入口。DL2 が無効（kill / 依存不足 / アカウント方式でない画面）なら従来どおり。 */
@@ -1204,9 +1656,9 @@
     var t = e.target;
     if(t.closest && t.closest('a[data-p3]')) return;     /* ★P3: plain link, let the browser navigate (no openStory / no save) */
     var nav = t.closest && t.closest('[data-v]');       if(nav){ VIEW = nav.getAttribute('data-v'); render(); return; }
-    var rec = t.closest && t.closest('[data-open]');    if(rec){ openStory(rec.getAttribute('data-open')); return; }
+    var rec = t.closest && t.closest('[data-open]');    if(rec){ openStory(rec.getAttribute('data-open'),e.isTrusted); return; }
     if(t.id==='newBtn' || (t.closest && t.closest('#newCard'))){ newStory(); return; }
-    if(t.id==='playBtn'){ if(SEL) openStory(SEL); return; }
+    if(t.id==='playBtn'){ if(SEL) openStory(SEL,e.isTrusted); return; }
     if(t.id==='delBtn'){ if(SEL) delStory(SEL); return; }
     if(t.id==='renBtn'){ if(SEL) renameStory(SEL); return; }
     if(t.id==='favBtn'){ if(SEL) favStory(SEL); return; }
@@ -1221,22 +1673,22 @@
         if(t.closest('[data-ui4-det]')){ SEL = id; render(); return; }
         var ic = t.closest('button,a,input,select,textarea,label,summary,[role=button],[contenteditable]');
         if(ic && ic !== card && card.contains(ic)) return;
-        ui4Open(id, card); return;
+        ui4Open(id, card,e.isTrusted); return;
       }
-      if(SEL===id){ openStory(id); return; }             // 2回目のクリックで開く
+      if(SEL===id){ openStory(id,e.isTrusted); return; }             // 2回目のクリックで開く
       SEL = id; render(); return;
     }
   });
   /* ★UI4d: helpers（kill を毎回読む） */
   function ui4dOn(){ try { return localStorage.getItem('v292DfixUI4dOff') !== '1'; } catch(e){ return false; } }
   var UI4D = { at: 0, opens: 0, blocked: 0 };
-  function ui4Open(id, card){
+  function ui4Open(id, card,clicked){
     var now = Date.now();
     if (UI4D.at && now - UI4D.at < 3000){ UI4D.blocked++; return; }   /* 二度押し・ダブルクリックで 2 回開かない */
     UI4D.at = now; UI4D.opens++;
     SEL = id;
     try { var cs = document.querySelectorAll('#grid .card.sel'); for (var i = 0; i < cs.length; i++) cs[i].classList.remove('sel'); if (card) card.classList.add('sel'); } catch(e){}
-    openStory(id);
+    openStory(id,clicked);
   }
   window.addEventListener('pageshow', function(){ UI4D.at = 0; });   /* 戻る(bfcache)で戻ったら、また開ける */
   document.addEventListener('keydown', function(e){
@@ -1244,7 +1696,7 @@
     if (document.body && document.body.classList.contains('v2uiMsMode')) return;   /* Vault の複数選択中は従来どおり（開かない） */
     var c = e.target; if (!c || !c.classList || !c.classList.contains('card') || !c.closest || !c.closest('#grid')) return;
     var id = c.getAttribute('data-id'); if (!id) return;
-    e.preventDefault(); ui4Open(id, c);
+    e.preventDefault(); ui4Open(id, c,e.isTrusted);
   });
   window.__v292DfixUI4d = { on: ui4dOn, status: function(){ return { on: ui4dOn(), at: UI4D.at, opens: UI4D.opens, blocked: UI4D.blocked, sel: SEL }; } };
   el('q').addEventListener('input', render);
@@ -1292,7 +1744,6 @@
     if(!p && t && t.token) return 'Googleログインの有効期限が切れています。ホームのGoogle公式ログインボタンからログインし直してください。';
     return 'ログイン情報が読めないため同期できません。';
   }
-  var NEWACCT1 = { stale: null };   /* ★NEWACCT1: 「ログイン不可」を出した pull の引数。/auth/me が返って loggedIn() になったら 1 回だけやり直す */
   /* ★HOMERETRY1（2026-11-08 本番 93-g: Worker の冷えた起動で /api/save が 8 s 後に 503 D1_INIT_TIMEOUT を 7 回返し、約 16 s 後から 200。
      fix889 は BOOTOFF1 の聞き直しで戻ったが、HOME の pull() は「☁ 同期できませんでした」のまま二度と聞き直さなかった）
      ・聞き直すのは「一時的」と分かる失敗だけ: HTTP 503 で body.retryable===true、または errorCode が D1_INIT_TIMEOUT / ACCOUNT_STORE_TIMEOUT。
@@ -1304,7 +1755,7 @@
        聞き直す直前に、表示がまだ自分の書いた文のままかを確かめる。別の処理が書き換えていたら（手動の取り込み・NEWACCT1 など）何もしない。
      ・f757（クラウドの物語の行）も同じ規則で最大 3 回。別の取り直し（Vault の refresh など）が始まっていたら何もしない。
      kill: localStorage v292DfixHOMERETRY1Off='1' → 93-g と同じ（聞き直さない・文も従来どおり）。 */
-  var HR1 = { pull: { n: 0, timer: null, args: null, text: null }, f757: { n: 0, timer: null, code: null, gen: null }, wired: false };
+  var HR1 = { f757: { n: 0, timer: null, code: null, gen: null }, wired: false };
   var HR1_MAX = 3, HR1_DELAYS = [2000, 6000, 15000];
   var HR1_CODES = { D1_INIT_TIMEOUT: 1, ACCOUNT_STORE_TIMEOUT: 1 };
   var HR1_WAIT_TEXT = '☁ 同期できませんでした（少し待って自動でもう一度試します）';
@@ -1316,25 +1767,7 @@
   }
   function hr1Wire(){
     if (HR1.wired) return; HR1.wired = true;
-    try { window.addEventListener('online', function(){ hr1FirePull('online'); hr1Fire757('online'); }, false); } catch(e){}
-  }
-  function hr1SchedulePull(args){
-    if (hr1Off()) return false;
-    var S = HR1.pull; if (S.n >= HR1_MAX) return false;
-    if (S.timer){ try { clearTimeout(S.timer); } catch(e){} S.timer = null; }
-    S.args = args || []; S.text = HR1_WAIT_TEXT;
-    S.timer = setTimeout(function(){ S.timer = null; hr1FirePull('timer'); }, HR1_DELAYS[Math.min(S.n, HR1_DELAYS.length - 1)]);
-    hr1Wire(); return true;
-  }
-  function hr1FirePull(why){
-    var S = HR1.pull; if (!S.args) return;
-    if (S.timer){ try { clearTimeout(S.timer); } catch(e){} S.timer = null; }
-    var args = S.args, text = S.text; S.args = null; S.text = null;
-    if (hr1Off() || S.n >= HR1_MAX) return;
-    try { if (!el('sync') || el('sync').textContent !== text) return; } catch(e){ return; }   /* 表示が他の処理のものになっていたら触らない */
-    S.n++;
-    try { console.log('[home][HOMERETRY1] 同期をもう一度試します', JSON.stringify({ n: S.n, why: why })); } catch(e){}
-    pull(args[0], args[1]);
+    try { window.addEventListener('online', function(){ hr1Fire757('online'); }, false); } catch(e){}
   }
   function hr1Schedule757(){
     if (hr1Off()) return;
@@ -1354,18 +1787,6 @@
     F757.tried = false; f757Fetch();
   }
   function hr1MarkNet(err){ try { if (err && typeof err === 'object' && !hr1Off()) err.__hr1net = true; } catch(e){} return err; }
-  function hr1Info(r){ return { status: r && r.__status, code: (r && r.errorCode) || null, retryable: !!(r && r.retryable === true) }; }
-  function noteNotLoggedIn(pullArgs){
-    var n1 = newacct1Why();
-    if (n1){
-      try { el('sync').className = 'sync'; el('sync').textContent = '☁ ' + n1.text; } catch(e){}
-      try { NEWACCT1.stale = { args: pullArgs || [], text: el('sync').textContent }; } catch(e){}
-      try { console.warn('[home][NEWACCT1] 同期待ち:', n1.kind); } catch(e){}
-      return;
-    }
-    try { el('sync').className='sync err'; el('sync').textContent='⚠ '+whyNotLoggedIn(); } catch(e){}
-    try { console.warn('[home] 同期不可:', whyNotLoggedIn()); } catch(e){}
-  }
   /* ★★fix702(STEP3D P0-3): home も legacy pkg writer（L~1019 op:'put' / L~1461 body596 op:'forceput'）。
      新 build の全 legacy writer が protocol=1 を送る。★body 直下に置く（pkg / packageHash には入れない）。 */
   var CHR_CLIENT_PROTOCOL = 1;
@@ -1472,7 +1893,6 @@
       });
     }, function(err){ throw hr1MarkNet(err); });   /* ★HOMERETRY1: fetch 自体が失敗した（通信断・時間切れ）印だけを付けて、同じ例外を投げ直す */
   }
-  function turnsOf(raw){ var d=J(raw,null); return (d && Array.isArray(d.turns)) ? d.turns.length : -1; }
 
   /* ================= ★★fix602: ホームにも墓標(tombstone)バリアを配線する =================
    * ■なぜ必要か（2026-07-27 の実測で確定した真因）
@@ -1624,63 +2044,6 @@
     return !!(sid && dead[sid]);
   }
 
-  /* ★★fix659: 「クラウド側を取り込む」を押したのに何も起きない、の実因は下の2つの門だった。
-       (G1) 起動時の pull() は force 無しなので `serverRev <= baseRev` で「☁ 最新です」と言って終わる。
-            baseRev は**スキップした回でも** serverRev まで進むので、一度スキップすると
-            その物語は二度と取り込まれない。→ autopull は pull(true, …) を呼ぶ。
-       (G2) スロット毎の「ローカルの方がターン数が多ければ上書きしない」保護は force でも効いたままで、
-            真の分岐(双方が進んだ)では必ずここで止まる。→ **バナーを出した物語1つだけ**、
-            検証済みの控えを取ってから上書きする。控えが取れなければ従来どおり守る(fail-closed)。
-     ★★保護を外すのは adoptSlotId で名指しされた1スロットだけ。バナーは「**この物語**のつづきが
-       2つに分かれています」と物語単位で語るのだから、他の物語まで巻き戻すのは利用者の意図を超える。
-       この端末で進んでいる別の物語は、autopull の回でも従来どおり skip して守る。
-     ★「☁ いま取り込む」(downBtn)は adoptSlotId 無し。ボタンの説明
-       「この端末の方が進んでいる物語は守られます」の約束は変わらない。
-     OFF = localStorage['v292Dfix659AdoptOff']='1' … (G2)の上書きだけを止めて現行動作へ戻す。 */
-  function f659adoptOn(){ return g('v292Dfix659AdoptOff') !== '1'; }
-  /* 名指しされた slotId → 上書きを許す**唯一のキー**。決められなければ null(=誰も外さない)。 */
-  function f659adoptKey(slotId){
-    if(slotId == null || slotId === '') return null;
-    var id = normSlotId(String(slotId));
-    if(!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
-    return (id === 'chr6') ? 'chr6' : ('chr6_slot_' + id);
-  }
-  function pruneAheadBackups(){
-    try {
-      var bks = [];
-      for(var i=0;i<LS.length;i++){ var k=LS.key(i); if(/^chr6_bk_home_pull_ahead_/.test(k||'')) bks.push(k); }
-      bks.sort();
-      while(bks.length > 5){ var oldk = bks.shift(); try { LS.removeItem(oldk); } catch(e){} }
-    } catch(e){}
-  }
-  /* 上書きする前に、この端末の本体を控える。read-back で読み戻せたときだけ true。
-     控えキーは chr6_bk_ 接頭＝同期の収集対象外(クラウドへは上がらない)。 */
-  function backupAheadSlot(k){
-    try {
-      var cur = g(k);
-      if(cur == null) return true;                      /* 失うものが無い */
-      var bk = 'chr6_bk_home_pull_ahead_' + Date.now() + '_' + k;
-      var snap = {}; snap[k] = cur;
-      if(!s(bk, JSON.stringify({ at: Date.now(), reason: 'fix659-adopt-cloud', ls: snap }))) return false;
-      var rb = J(g(bk), null);
-      if(!(rb && rb.ls && rb.ls[k] === cur)) return false;   /* 読み戻せない＝控えられていない→上書きしない */
-      pruneAheadBackups();
-      return true;
-    } catch(e){ return false; }
-  }
-
-  /* ================= ★★fix661: 容量の自動管理と、pullの診断表示 =====================
-   * ■なぜ要るか(2026-08-02 iPhone実測)
-   *   home が「☁ 取り込みました(0件)」と出したのに、クラウド正本は rev492・白鷺荘96T だった。
-   *   0件が「本当に差分が無い」のか「別人格(ns)を見ている/中身が空」なのかが**画面から判らない**。
-   *   → pull のたびに、サーバのrev・端末名・白鷺荘のターン数・この端末のターン数・ns を必ず1行出す。
-   *     0件のときほど出す。これで次の1回で原因が確定できる。
-   * ■容量はライトユーザーに管理させない
-   *   平時に静かに整理し(C3)、取り込みの前に足りなければ先に空ける(C1)、
-   *   収束したら古い丸ごと控えを世代交代させる(C2)。手動UI(fix660)は非常口として残す。
-   * OFF = localStorage['v292Dfix661Off']='1' … 自動系だけ全部止める(手動UIは残る)
-   * 目標 = localStorage['v292Dfix661TargetKB'](既定2000KB)
-   * ================================================================================= */
   /* ★fix662(A): 通知は最上部に出し、3行以上は「詳しく」で折りたたむ。
      先頭2行は必ず見せる（⚠と診断行が先頭に来るように呼び出し側が並べる）。 */
   /* ★★v292Dfix866: 第2引数 f866mark（任意）は .note へ data-f866 属性を付けるだけ。
@@ -1710,79 +2073,9 @@
       });
     } catch(e){}
   }
-  /* ==================================================================================
-     ★★v292Dfix866 TRANSIENT_LOGIN_NOTE_V1
-     f663OnCredential() が出す「🔑 Googleでログインしました（…）。クラウドの内容を
-     取り込みます…」は **これから起きること**の予告であって、結果ではない。
-     pull() には #note を 1 バイトも書き換えずに終わる終端がある（最新です / fix826 の
-     stale 見送り / .catch）。そこへ到達すると予告だけが画面に残り、
-     「取り込みます…」と「見送りました」が同時に見えてしまう。
-     → 予告にだけ印（data-f866="login"）を付け、終端でその **1 ノードだけ** を外す。
-       他の通知（fix662 の警告・診断行）には触れない。
-     kill = localStorage['v292Dfix866Off']='1' … 何もしない＝従来どおり残る。
-     ================================================================================== */
-  function f866ClearTransientNote(){
-    if (g('v292Dfix866Off') === '1') return;
-    try {
-      var box = el('note'); if(!box) return;
-      var n = box.querySelector('[data-f866="login"]');
-      if (n && n.parentNode) n.parentNode.removeChild(n);
-    } catch(e){}
-  }
   function f661on(){ return g('v292Dfix661Off') !== '1'; }
   function f661TargetKB(){ var v = +(g('v292Dfix661TargetKB') || 0); return (v > 0) ? v : 2000; }
   function f661gc(){ try { return window.__v292Dfix660gc; } catch(e){ return null; } }
-  /* 実際に quota を踏んだ時点の使用量を覚えておく＝この端末の実効容量の下限 */
-  function f661NoteQuotaAt(){
-    try { var gc = f661gc(); if(!gc) return; var u = gc.usage();
-          var cur = +(g('v292Dfix661_capBytes') || 0);
-          if(!cur || u.bytes < cur) s('v292Dfix661_capBytes', String(u.bytes)); } catch(e){}
-  }
-  /* ★★fix664（仮想iPhone検証で発見）: 「片付けの目標」と「この端末の実効容量」は別物。
-     ここが f661TargetKB()（既定2000KB）を実効容量として使っていたため、
-     **使用量が目標を超えているだけで「容量不足」と誤判定**し、本当は普通に書ける場面でも
-     自動put＋丸ごと控えの降格まで走ってしまう恐れがあった（逆に、利用者が目標KBを
-     大きくすると pre-flight が永久に発火しなくなる）。
-     実効容量は iOS の 5MiB(UTF-16=文字数×2バイト)＝2,621,440文字から安全余裕を引いた値を既定とし、
-     実際に quota を踏んだらその実測値で**より小さい方へ**更新する。
-     ★f661TargetKB() は「平時の片付けの目標」専用に戻す（容量判定には使わない）。 */
-  var F664_IOS_CAP_CHARS = 2621440;      /* 5MiB(UTF-16) の文字数上限 */
-  var F664_SAFETY_CHARS  = 65536;        /* 端末差・オーバーヘッドの安全余裕 */
-  function f661CapBytes(){
-    var def = F664_IOS_CAP_CHARS - F664_SAFETY_CHARS;
-    var known = +(g('v292Dfix661_capBytes') || 0);
-    return (known > 0) ? Math.min(known, def) : def;
-  }
-  /* 取り込みで新たに要るバイト数(差分のあるキーだけ) */
-  function f661NeedBytes(ls, blocked){
-    var need = 0;
-    try {
-      for (var k in ls){
-        if (!Object.prototype.hasOwnProperty.call(ls, k)) continue;
-        if (k === 'chr6_active_slot') continue;
-        if (blocked && blocked[k]) continue;
-        var cur = g(k);
-        if (cur === ls[k]) continue;
-        need += (String(ls[k]).length - (cur == null ? 0 : cur.length));
-      }
-    } catch(e){}
-    return need > 0 ? need : 0;
-  }
-  /* pull の書込**前**に、足りない分だけ平時経路で空けておく(複数単位可・GREENのみ) */
-  function f661Preflight(ls, blocked){
-    if(!f661on()) return null;
-    var gc = f661gc(); if(!gc || typeof gc.reclaimPlanned !== 'function') return null;
-    try {
-      var need = f661NeedBytes(ls, blocked);
-      if(!need) return null;
-      var u = gc.usage();
-      var headroom = f661CapBytes() - u.bytes;
-      if (need <= headroom) return null;              /* 足りているので何もしない */
-      gc.plan();
-      var r = gc.reclaimPlanned({ needBytes: (need - headroom), reason: 'home-pull-preflight', maxUnits: 10 });
-      return r;
-    } catch(e){ return null; }
-  }
   /* 起動時の静かな整理(目標KBを超えているときだけ・1起動あたり最大10単位) */
   function f661AutoGC(){
     if(!f661on()) return null;
@@ -1793,229 +2086,13 @@
       if (u.bytes <= target) return null;
       gc.plan();
       var r = gc.reclaimPlanned({ needBytes: (u.bytes - target), reason: 'home-boot-autogc', maxUnits: 10 });
+      if (r && r.code === 'last-import') window.__v292DhomeNoteAdd?.('物語の最後の控えを残すため、古いデータの自動整理を見送りました。','backup-held');
       if (r && r.ok){
         try { showNotes(['自動で '+Math.round(r.freedBytes/1024)+'KB 整理しました（古い控え '+r.units.length+' 件）。']); } catch(e){}
         try { console.log('[home][v292Dfix661] autoGC:', JSON.stringify(r)); } catch(e){}
       }
       return r;
     } catch(e){ return null; }
-  }
-  /* 収束した pull のあとで、古い丸ごと控えを世代交代させる(最新1件は常に残す) */
-  function f661RetireDumps(proofOk){
-    if(!f661on() || !proofOk) return null;
-    var gc = f661gc(); if(!gc || typeof gc.retireOldFullDumps !== 'function') return null;
-    try {
-      var r = gc.retireOldFullDumps({ maxUnits: 10 });
-      if (r && r.ok){ try { console.log('[home][v292Dfix661] 丸ごと控えの世代交代:', JSON.stringify(r)); } catch(e){} }
-      return r;
-    } catch(e){ return null; }
-  }
-  /* ================= ★★fix662(B): 全自動チェーン「上げて→降格→取り込む」 ==========
-   * iPhone の確定事実: 同一ns・16物語中15一致・白鷺荘(~250KB)だけ quota で書けない。
-   * GREEN候補は枯渇し、大物は「唯一の fullDump(597KB・protected)」と unknown だけ。
-   * つまり**自動で消せるものが無い**。ここで詰むと利用者は永久に取り込めない。
-   *
-   * 裁定 I11(新旧保護の引継ぎ)と fix658裁定(真分岐はサーバーに fork として保存される)を合成する:
-   *   ①いまのローカルの状態を**サーバーへ保存**する(put)。200 ok なら正本か fork として保存済み
-   *     (Worker v18契約: fork保存に失敗したら503。200 ok は保存の証明)。
-   *   ②新しい保護が確立したので、旧ローカルの丸ごと控えを**唯一の1件も含めて**降格(retention)。
-   *     DeleteGateway は intent:'retention-after-server-backup' + 5分以内の証明のときだけ
-   *     「唯一の復元点」を通す。hard は例外の対象外。
-   *   ③空いた容量で取り込みを続行する。
-   * ★順序が命: **put の確認が取れない限り1バイトも消さない**。どの段で止まったかを必ず表示する。
-   * OFF は v292Dfix661Off 配下(自動系一括)。put はログイン時のみ。自動putはこのページで最大1回。
-   * ============================================================================== */
-  var f662ChainDone = false, f662ChainNotes = [];
-  function f662CanChain(){
-    if (!f661on() || f662ChainDone) return false;
-    if (!loggedIn()) return false;
-    var gc = f661gc();
-    if (!(gc && typeof gc.retireOldFullDumps === 'function')) return false;
-    /* ★fix602: 墓標の判定ができないなら送らない(削除済みの物語をサーバー正本に復活させない) */
-    if (!f602off() && hasTombstone() && !classifierReady()) return false;
-    return true;
-  }
-  /* 不足していて、かつ GREEN 候補では埋められない量か */
-  function f662Shortfall(ls, blocked){
-    try {
-      var gc = f661gc(); if(!gc) return 0;
-      var need = f661NeedBytes(ls, blocked);
-      if(!need) return 0;
-      var headroom = f661CapBytes() - gc.usage().bytes;
-      var lack = need - headroom;
-      if (lack <= 0) return 0;
-      gc.plan();
-      var green = 0;
-      (gc.candidates() || []).forEach(function(c){ green += (c.bytes || 0); });
-      return (green >= lack) ? 0 : lack;      /* GREEN で足りるなら通常の pre-flight に任せる */
-    } catch(e){ return 0; }
-  }
-  /* ★★iso2（GPT #125-GY、2026-10-14）: home の送信入口（f662 の自動 put・「☁ いま上げる」の forceput）でも、送る中身の持ち主と送信先の
-     アカウントを確かめる（共通ガード __v292Diso2.check()。home は fix946 を読まないので、端末の画像の持ち主は印 v292iso946_owner を読むだけ）。
-     一致しない／確かめられないなら**送らずに中止**（データは 1 byte も変えない）。commit 台帳の予約より前で呼ぶ。
-     共通ガードが無い（古い HTML）時は従来どおり（home には fix946 が無い）。kill = v292Diso2Off='1'。 */
-  var iso2HomeStats = { holds: 0, last: null };
-  function iso2Hold(where, body){
-    try { if (g('v292Diso2Off') === '1') return null; } catch(e){}
-    var why = null;
-    try { var G = window.__v292Diso2; if (G && G.__armed && typeof G.check === 'function') why = G.check(body || null, 'home:' + (where || '')); }
-    catch(e){ why = 'ISO2_UNKNOWN'; }
-    if (!why) return null;
-    iso2HomeStats.holds++; iso2HomeStats.last = { at: Date.now(), why: String(why).slice(0, 160), where: where || '' };
-    try { console.log('[home][iso2]', '送信を中止（' + why + '・' + (where || '') + '）'); } catch(e){}
-    return why;
-  }
-  var ISO2_HOME_MSG = 'この端末のデータの中に、いまログインしているアカウントのものと確かめられないもの（別のアカウントで作った物語・アイコンなど）があるため、クラウドへ送りませんでした。データは何も変えていません。別のタブでアカウントを切り替えた場合は、このページを読み込み直してください。';
-  /* ★iso2b（GPT #125-GZ）: 理由に合った文（アカウントの切替／持ち主を確かめられない古いデータ＝まとめての同期だけ止める）を共通ガードから受け取る */
-  function iso2Msg(why){ try { var G = window.__v292Diso2; if (G && typeof G.messageFor === 'function') return G.messageFor(why); } catch(e){} return ISO2_HOME_MSG; }
-  function iso2Label(why){ return /^(ACCOUNT_CHANGED|ACCOUNT_CONFLICT|BOOT_CONFLICT|SERVER_ACCOUNT_MISMATCH)/.test(String(why || '')) ? '⚠ 上げませんでした（アカウントを確かめられません）' : '⚠ まとめての同期を止めています（持ち主を確かめられないデータ）'; }
-  /* ①サーバーへ現状を保存する。成功したら証明トークンを返す(失敗は null) */
-  function f662ServerBackup(){
-    try {
-      var pkg = { schema:1, updatedAt:Date.now(), device:(navigator.userAgent||'').slice(0,60),
-                  activeSlot:(J(g('chr6_active_slot'),'chr6')||'chr6'), ls:collectLS(), full:true };
-      /* ★★fix713: 容量超過なら「サーバへ控えを取れた」証明にはならないので null を返す。
-         ここで null を返すと、呼び出し側は**1バイトも消さない**（既存の契約どおり）。 */
-      var over662 = f713Over(pkg);
-      if (over662){
-        f713Note('home:f662-server-backup', over662, 'put', null);
-        return Promise.resolve(null);
-      }
-      /* ★iso2: 送る中身（この pkg）の持ち主と送信先のアカウントが一致しない／確かめられないなら送らない。null＝「控えを取れた証明なし」＝呼び出し側は 1 バイトも消さない（既存の契約） */
-      if (iso2Hold('f662-server-backup', { op: 'put', pkg: pkg })) return Promise.resolve(null);
-      /* ★★fix828 R3(GPT 裁定 61 `R3_F662_TRUSTED_REV_AND_GATE`):
-         ① baseRev は fix826 の trustedRev()（= max(580, 402)）を優先する。
-            402 だけを直読みしていると、index 側で 580 だけが進んだ状態のとき
-            1 つ古い baseRev を送って fork を作る（F662_SINGLE_REV_AUTHORITY_HOLE）。
-            fix826 が居ない / OFF / 値を出せないときは従来どおり 402 へ落ちる。
-         ② **gate が開いている間はこの自動 put を出さない**。
-            trustedRev を直しても、trusted 自体が古いままの局面では結局 stale を送るため、
-            R1 の hold を f662 も必ず尊重する（trustedRev だけ直す実装は不可）。 */
-      var hold662 = null;
-      try {
-        var L662 = window.__v292Dfix590;
-        if (L662 && typeof L662.autoPutAllowed === 'function'){
-          var a662 = L662.autoPutAllowed();
-          if (a662 && a662.ok === false) hold662 = a662.why || 'hold';
-        }
-      } catch(e){}
-      if (hold662){
-        try { console.log('[home:f662]', '自動バックアップ put を保留（' + hold662 + '）'); } catch(e){}
-        return Promise.resolve(null);                          /* 1 バイトも消さない既存契約のまま */
-      }
-      var base = +(g('v292Dfix402_baseRev')||0)||0;
-      try {
-        var C662 = window.__v292Dfix826;
-        if (C662 && typeof C662.off === 'function' && !C662.off() && typeof C662.trustedRev === 'function'){
-          var t662 = C662.trustedRev();
-          if (t662 != null && +t662 >= 0) base = +t662;
-        }
-      } catch(e){}
-      return call({ op:'put', baseRev: base, pkg: pkg, mid: 'f662:' + base + ':' + Date.now() }, 60000)
-        .then(function(j){
-          if (!j || j.ok !== true) return null;                 /* 503/エラーは証明にしない */
-          return { serverConfirmedAt: Date.now(), rev: (j.rev == null ? null : j.rev),
-                   fork: j.fork === true, requestId: j.requestId || null };
-        }, function(){ return null; });                          /* ネットワーク失敗も null */
-    } catch(e){ return Promise.resolve(null); }
-  }
-  /* チェーン本体。戻り値は {ok, notes:[...]} 。ok=true なら呼び出し側が pull を1回やり直す。 */
-  function f662Chain(lack, force, adoptSlotId){
-    f662ChainDone = true;
-    var notes = [];
-    try { el('sync').className='sync'; el('sync').textContent='☁ 容量を確保しています…'; } catch(e){}
-    return f662ServerBackup().then(function(proof){
-      if (!proof){
-        notes.push('⚠ 容量が足りませんが、いまの内容をサーバーへ保存できなかったので**何も消さずに中止**しました。通信を確認してもう一度お試しください。');
-        return { ok:false, notes: notes };
-      }
-      notes.push('☁ いまの内容をクラウドへ保存しました'+(proof.fork?'（別の版として保管）':'')+'。');
-      /* ★★v292Dfix826 F2（GPT裁定52）: fork は「main へ控えを取れた」証明にならない。
-         fork のまま古いローカル控えを解放すると、main と整合しない状態でローカルだけ痩せる。
-         destructive cleanup はここで中止し、データは 1 バイトも消さない。
-         OFF（v292Dfix826Off='1'）なら従来どおり。 */
-      var mayGc826 = null;
-      try { mayGc826 = (window.__v292Dfix826) ? window.__v292Dfix826.mayDestructiveCleanup({ ok:true, fork: !!proof.fork, rev: proof.rev }) : null; } catch(e){ mayGc826 = null; }
-      if (mayGc826 === false){
-        notes.push('⚠ 別分岐として保管されたため、古い控えは**何も消していません**（本体側に取り込まれた確証が無いため）。');
-        try { console.warn('[home][v292Dfix826] fork proof: 控えの解放を中止'); } catch(e){}
-        return { ok:false, notes: notes };
-      }
-      var gc = f661gc();
-      var r = null;
-      try { r = gc.retireOldFullDumps({ serverProof: proof, maxUnits: 10 }); } catch(e){ r = null; }
-      if (!(r && r.ok)){
-        notes.push('⚠ サーバーへの保存は済みましたが、古い控えを解放できませんでした（'+esc((r&&r.code)||'不明')+'）。何も消していません。');
-        return { ok:false, notes: notes };
-      }
-      notes.push('古い控えを '+Math.round(r.freedBytes/1024)+'KB 解放しました（'+r.retired.length+' 件・サーバーに保存済みの分）。');
-      try { console.log('[home][v292Dfix662] チェーン成功:', JSON.stringify({ proof: proof, retired: r.retired, freed: r.freedBytes, lack: lack })); } catch(e){}
-      return { ok:true, notes: notes };
-    }, function(){
-      notes.push('⚠ 容量の確保に失敗しました。何も消していません。');
-      return { ok:false, notes: notes };
-    });
-  }
-
-  /* 診断1行(0件のときほど出す) */
-  function f661Diag(m, r, ls, serverRev){
-    var out = { rev: serverRev, device: '', ns: '不明', srvTurns: null, localTurns: null, keys: 0, bytes: 0 };
-    try {
-      out.device = String(((m && m.meta && m.meta.device) || (r && r.data && r.data.device) || '')).slice(0, 12);
-      out.ns = String((m && m.ns) || (r && r.ns) || (r && r.data && r.data.ns) || '不明').slice(0, 6);
-      var act = J(g('chr6_active_slot'), 'chr6') || 'chr6';
-      var key = (act === 'chr6' || act === 'default') ? 'chr6' : ('chr6_slot_' + act);
-      out.slotKey = key;
-      out.srvTurns = (ls && ls[key] != null) ? turnsOf(ls[key]) : null;
-      out.localTurns = turnsOf(g(key));
-      var list = [];
-      for (var k in ls){
-        if (!Object.prototype.hasOwnProperty.call(ls, k)) continue;
-        out.keys++; out.bytes += String(ls[k] == null ? '' : ls[k]).length;
-        if (k === 'chr6' || k.indexOf('chr6_slot_') === 0) list.push(k + ':' + turnsOf(ls[k]) + 'T');
-      }
-      out.slots = list;
-    } catch(e){}
-    try { console.log('[home][v292Dfix661] pull診断:', JSON.stringify(out)); } catch(e){}
-    return out;
-  }
-
-  /* ★★2026-10-06 G2_CANONICAL_BACKED_LOCAL_DELTA + LPS-POSTPULL（GPT #77）
-     目的: 関門（fix590 gate）が開いている端末で「いま取り込む」をしたとき、
-       remote package に無い local 物語を **一律に local 差分** と数えると、canonical に存在する物語を
-       抱えた端末（Owner PC：38 中 35）は永久に関門を閉じられず、出口が forceput しか無くなる。
-     ここでは **厳しい条件をすべて満たした物語だけ** を「PC だけの未知の物語ではない」と分類し、
-       local 差分に数えない（neutral）。canonical を正本として採用するのではない（分類の証拠に使うだけ）。
-       条件: 同じ account の server session（fix893 serverMe）/ story_shadow に存在 / deleted=0 /
-             local chr6_slot_<sid> が存在 / local の projection hash（fix697 contentHashOf か contentHashV2）が serverHash と一致。
-     追加の関門条件（apply 後に判定）: remote package の全 key が local に残り、重なる key は remote の値と一致 /
-       remote に無い local の package 対象 key は、neutral 物語の既知 family か既知の global key だけ。1 つでも外れたら閉じない。
-     関門が閉じた場合だけ（LPS-POSTPULL）、fix402 の持ち越し dirty を消化する（pushedTs=now / lastHash=取り込んだ package の hash）。
-       merge / forceput / local 削除はしない。real save の dirty はその後ふつうに立つ。
-     kill: v292DlpsG2Off='1'（G2 判定をしない＝従来どおり全部 local 差分）/ v292DlpsPostpull1Off='1'（dirty 消化をしない）。 */
-  var G2 = null;
-  function g2Off(){ return g('v292DlpsG2Off') === '1'; }
-  function g2Prepare(r){
-    /* ★LPS-GATE: 旧来の生 ns 関門なら、照合用の指紋を先に計算しておく（closeGate は同期のため） */
-    var L0 = null; try { L0 = window.__v292Dfix590; } catch(e){}
-    var p0 = (L0 && typeof L0.prepareLegacyGateIdentity === 'function') ? Promise.resolve().then(function(){ return L0.prepareLegacyGateIdentity(); }).then(null, function(){ return false; }) : Promise.resolve(false);
-    return p0.then(function(){ return g2PrepareInner(r); });
-  }
-  function g2PrepareInner(r){
-    G2 = null;
-    try {
-      if (g2Off()) return Promise.resolve();
-      var L = window.__v292Dfix590;
-      if (!L || typeof L.gateState !== 'function' || !L.gateState()) return Promise.resolve();   /* 関門が無いなら何もしない */
-      var me = null; try { me = window.__v292Dfix893 && window.__v292Dfix893.serverMe && window.__v292Dfix893.serverMe(); } catch(e){ me = null; }
-      if (!me || !me.accountId){ G2 = { off:false, why:'no-server-session', backed:{}, failed:{} }; return Promise.resolve(); }
-      var F = window.__v292Dfix697;
-      if (!F || typeof F.contentHashOf !== 'function'){ G2 = { off:false, why:'no-fix697', backed:{}, failed:{} }; return Promise.resolve(); }
-      /* ★N2: schema 2 の canonical（production の 36 件すべて）は fix697.contentHashV2 で照合するが、これは fix743（CC2）を要する。
-         home は fix743 を読み込んでいないため、N1 では schema 2 が常に hash-mismatch になっていた（2026-10-06 実測）。
-         gate が開いていて候補があるときだけ、副作用の無い純関数モジュール fix743 をこのページに読み込む。読めなければ照合しない（fail-closed）。 */
-      return g2LoadCC2().then(function(cc2ok){ return g2Check(r, F, cc2ok); });
-    } catch(e){ G2 = { off:false, why:'threw', backed:{}, failed:{} }; return Promise.resolve(); }
   }
   function g2LoadCC2(){
     try {
@@ -2030,586 +2107,6 @@
       });
     } catch(e){ return Promise.resolve(false); }
   }
-  function g2Check(r, F, cc2ok){
-    try {
-      var ls = (r && r.data && r.data.ls) || {};
-      var rm = J(ls['chr6_slots_meta'], null), lm = J(g('chr6_slots_meta'), null);
-      if (!Array.isArray(lm)){ G2 = { off:false, why:'no-local-meta', backed:{}, failed:{} }; return Promise.resolve(); }
-      var rIds = {}; if (Array.isArray(rm)) rm.forEach(function(e){ if (e && e.id != null) rIds[String(e.id)] = 1; });
-      var cands = []; lm.forEach(function(e){ if (e && e.id != null && !rIds[String(e.id)] && !e.deleted) cands.push(String(e.id)); });
-      var st = { off:false, why:null, backed:{}, failed:{}, acct: true, remoteIds: rIds, cands: cands.length, cc2: !!cc2ok };
-      if (!cands.length){ G2 = st; return Promise.resolve(); }
-      return call({ op:'listshadow' }, 20000).then(function(x){
-        if (!x || !x.ok || !Array.isArray(x.stories)){ st.why = 'listshadow-failed'; G2 = st; return; }
-        var rows = {}; x.stories.forEach(function(row){ if (row && row.id != null) rows[String(row.id)] = row; });
-        var hashOf = function(fn, sid){ return new Promise(function(res){ try { F[fn](sid, function(h){ res(h || null); }); } catch(e){ res(null); } }); };
-        return Promise.all(cands.map(function(sid){
-          var row = rows[sid];
-          if (!row){ st.failed[sid] = 'canonical-missing'; return null; }
-          if (row.deleted){ st.failed[sid] = 'server-deleted'; return null; }
-          if (!row.serverHash){ st.failed[sid] = 'no-server-hash'; return null; }
-          if (g('chr6_slot_' + sid) == null){ st.failed[sid] = 'no-local-slot'; return null; }
-          return Promise.all([hashOf('contentHashOf', sid), (typeof F.contentHashV2 === 'function') ? hashOf('contentHashV2', sid) : Promise.resolve(null)]).then(function(hs){
-            if ((hs[0] && hs[0] === row.serverHash) || (hs[1] && hs[1] === row.serverHash)) st.backed[sid] = 1;
-            else st.failed[sid] = 'hash-mismatch';
-          });
-        })).then(function(){ G2 = st; });
-      }).catch(function(){ st.why = 'listshadow-threw'; G2 = st; });
-    } catch(e){ G2 = { off:false, why:'threw', backed:{}, failed:{} }; return Promise.resolve(); }
-  }
-  /* apply 後の関門条件（remote keys ⊆ local・重なりは remote 値・余分は既知 family だけ）。違反の件数を返す。 */
-  var G2_GLOBAL_RE = /^(v292avrec_|v292appr_)/;
-  /* ★N3（GPT #84）: 物語に属する key の形を**明示の一覧**にする（汎用の regex は使わない）。
-     出典 = 現行 source で実在する key（fix743 keysFor / fix246 の 6 key / fix562 の家族 / fix564 snapshot / 各 fix の _slot_ key）。
-     一覧に無い形（未知の fix 番号・未知の接頭辞・形の崩れた snapshot）は違反のまま＝関門を閉じない。 */
-  var G2_FAMILY_PREFIX = [
-    'chr6_slot_', 'chr6_relations_', 'chr6_char_states_', 'chr6_char_flags_', 'chr6_pending_dice_',
-    'chr6_turn_summaries_', 'chr6_chapter_titles_', 'chr6_scene_breaks_', 'chr6_scene_summaries_',
-    'chr6_v292Dfix54_genderMap_',
-    'v292Dfix77States_slot_', 'chr6_v292Dfix104_dlg_slot_', 'chr6_v292Dfix135_sum_slot_', 'chr6_v292Dfix135_last_slot_',
-    'chr6_v292Dfix136_wi_slot_', 'chr6_v292Dfix137_ev_slot_',
-    'v292Dfix277Quasi_slot_', 'v292Dfix298_slot_', 'v292Dfix307Last_slot_', 'v292Dfix307Roster_slot_',
-    'v292Dfix640Evid_slot_', 'v292Dfix640PgOn_slot_', 'v292Dfix924LinRev_slot_',
-    'v292Dfix844On_slot_', 'v292Dfix845On_slot_', 'v292DfixCmfOn_slot_', 'v292Dfix374Chosen_chr6_slot_',
-    'v292Dmem1_slot_', 'v292capp_slot_', 'v292aiInstr_slot_', 'v292cover_seed_', 'v292Dav2_mig_'
-  ];
-  var G2_FAMILY = function(k, sid){
-    if (!sid || !/^[A-Za-z0-9]+$/.test(sid)) return false;
-    if (k === 'chr6_v292Dfix54_genderMap_"' + sid + '"') return true;
-    for (var i = 0; i < G2_FAMILY_PREFIX.length; i++){ if (k === G2_FAMILY_PREFIX[i] + sid) return true; }
-    if (k.indexOf('chr6_snap_' + sid + '_') === 0) return /^\d+$/.test(k.slice(('chr6_snap_' + sid + '_').length));
-    if (k.indexOf('chr6_snapd_' + sid + '_') === 0) return /^\d+_\d+$/.test(k.slice(('chr6_snapd_' + sid + '_').length));
-    return false;
-  };
-  function g2Belongs(k, id){
-    var at = 0;
-    for (;;){ var p = k.indexOf(id, at); if (p < 0) return false;
-      var a = (p === 0) ? '' : k.charAt(p - 1), b = k.charAt(p + id.length);
-      if (!/[A-Za-z0-9]/.test(a) && !/[A-Za-z0-9]/.test(b)) return true; at = p + 1; }
-  }
-  function g2KeyCheck(ls){
-    var bad = [], rIds = (G2 && G2.remoteIds) || {}, backed = (G2 && G2.backed) || {};
-    try {
-      for (var k in ls){ if (!Object.prototype.hasOwnProperty.call(ls, k)) continue;
-        if (k === 'chr6_slots_meta') continue;                                  /* meta は fix599 の規則で数える */
-        if (g(k) !== ls[k]) bad.push('remote-key-not-kept:' + k.slice(0, 40)); }
-      var lm = J(g('chr6_slots_meta'), []) || [], ids = {};
-      lm.forEach(function(e){ if (e && e.id != null) ids[String(e.id)] = 1; });
-      for (var id in rIds) ids[id] = 1;
-      for (var i = 0; i < LS.length; i++){
-        var kk = LS.key(i); if (!kk || Object.prototype.hasOwnProperty.call(ls, kk)) continue;
-        if (/^(__gen_|chr6_bk_|v292Dfix399_|v292Dfix402_|v292Dfix945_rescue_)/.test(kk)) continue;   /* ★RESCUE1: 控えは package 対象外 */
-        if (pafOn() && F_PAF_DENY.test(kk)) continue;                           /* ★PAF: 運ばない family は local residue ＝ 関門の対象外（collector と同じ policy） */
-        var owner = null; for (var sid in ids){ if (g2Belongs(kk, sid)){ owner = sid; break; } }
-        if (owner == null){
-          if (kk === 'chr6_active_slot' || kk === 'chr6_epoch' || /genderMap_"?default"?$/.test(kk)) continue;   /* 端末側の既知 global */
-          if (G2_GLOBAL_RE.test(kk)) continue;
-          continue;                                                             /* package 対象外のキー */
-        }
-        /* ★N4'（GPT #92）: remote meta にある story の「package に無い local の key」は、Canonical Appearance
-           （v292capp_slot_<その story>、exact）だけを許可する（cross-device で既に運ばれている family・profile.appearance /
-           asset pointer / binding を書かない）。それ以外の余分な key（snapshot / longmem cache / Quasi / av2 mig / 未知）は従来どおり違反。 */
-        if (!backed[owner] && rIds[owner] && kk === 'v292capp_slot_' + owner && /^[A-Za-z0-9]+$/.test(owner)) continue;
-        if (!backed[owner]){ bad.push((rIds[owner] ? 'extra-key-of-remote-story:' : 'unknown-story-key:') + kk.slice(0, 40)); continue; }
-        if (!G2_FAMILY(kk, owner)) bad.push('unknown-family:' + kk.slice(0, 40));
-      }
-    } catch(e){ bad.push('keycheck-threw'); }
-    return bad;
-  }
-  function lpsPostpullOff(){ return g('v292DlpsPostpull1Off') === '1'; }
-  function h402(str){ var h = 0; str = String(str || ''); for (var i = 0; i < str.length; i++){ h = ((h << 5) - h + str.charCodeAt(i)) | 0; } return String(str.length) + ':' + String(h >>> 0); }
-  /* ■fix926（GPT #127-CR・BUNDLE24b）: 旧パッケージの取り込みで、端末内の canonical の物語を古い内容へ戻さない。
-     実測（hs5 sidecar・SC_INJECT／SC_BODY）: home の取り込みは canonical の物語を除外しておらず（本文は「ターン数が多い側を守る」だけ）、
-       古い端末の旧パッケージで relations などの sidecar と、同じターン数の本文が古い値に書き換わった（server は fix705 が守った）。
-     規則（物語ごと。listshadow 1 回＋fix702 の canonical cache で判定）:
-       canonical と確認済み（listshadow の行が canonical、または cache が canonical） → 物語単位の key（fix743 keysFor の 14 本＋genderMap）を取り込まない
-       shadow と確認済み（listshadow の行が shadow）／server に行が無い（listshadow 成功・該当なし＝旧パッケージだけの物語） → 従来どおり
-       判定できない（listshadow 失敗） → canonical と分かっていなくても取り込まない（保留・端末の値を保持・「未反映」として数える）
-     kill: localStorage v292Dfix926Off='1'。 */
-  var F926 = null;
-  try { window.__v292Dfix926 = { status: function(){ try { return F926 ? JSON.parse(JSON.stringify({ canon: Object.keys(F926.canon), hold: Object.keys(F926.hold), gone: Object.keys(F926.gone || {}), why: F926.why, ids: F926.ids, skips: F926.skips, holds: F926.holds, goneSkips: F926.goneSkips, metaDropped: F926.metaDropped, keysFrom: F926.keysFrom })) : null; } catch(e){ return null; } }, keys: function(id){ return f926Keys(id); }, fallback: function(){ return F926_FALLBACK.slice(); } }; } catch(e){}
-  var F926_FALLBACK = ['chr6_slot_', 'chr6_relations_', 'chr6_char_states_', 'chr6_char_flags_', 'chr6_pending_dice_',
-    'v292Dfix77States_slot_', 'v292Dfix307Roster_slot_', 'chr6_turn_summaries_', 'chr6_chapter_titles_', 'chr6_scene_breaks_',
-    'chr6_scene_summaries_', 'v292aiInstr_slot_', 'v292cover_seed_', 'v292Dmem1_slot_'];
-  function f926Off(){ return g('v292Dfix926Off') === '1'; }
-  function f926Keys(id){
-    var out = [];
-    try { var C = window.__v292DfixCC2; if (C && typeof C.keysFor === 'function'){ var K = C.keysFor(String(id)); for (var f in K){ if (Object.prototype.hasOwnProperty.call(K, f)) out.push(String(K[f])); } } } catch(e){ out = []; }
-    if (!out.length) for (var i = 0; i < F926_FALLBACK.length; i++) out.push(F926_FALLBACK[i] + id);
-    out.push('chr6_v292Dfix54_genderMap_"' + id + '"'); out.push('chr6_v292Dfix54_genderMap_' + id);
-    return out;
-  }
-  function f926Classify(r){
-    F926 = null;
-    try {
-      if (f926Off()) return Promise.resolve();
-      var ls = (r && r.data && r.data.ls) || {};
-      var ids = {};
-      for (var k in ls){ var m = /^chr6_slot_(.+)$/.exec(k); if (m) ids[m[1]] = 1; }
-      var idList = Object.keys(ids);
-      var st = { canon: {}, hold: {}, gone: {}, owner: {}, why: null, ids: idList.length, skips: 0, holds: 0, goneSkips: 0, metaDropped: 0, keysFrom: null };
-      if (!idList.length){ F926 = st; return Promise.resolve(); }
-      var cache = {}; try { cache = JSON.parse(g('v292Dfix702_storyAuth') || '{}') || {}; } catch(e){ cache = {}; }
-      var cc2 = (typeof g2LoadCC2 === 'function') ? g2LoadCC2() : Promise.resolve(false);
-      return cc2.then(function(){
-        return call({ op: 'listshadow' }, 20000).then(function(x){ return x; }, function(){ return null; });
-      }).then(function(x){
-        var rows = null;
-        if (x && x.ok && Array.isArray(x.stories)){ rows = {}; x.stories.forEach(function(row){ if (row && row.id != null) rows[String(row.id)] = row; }); }
-        else st.why = 'listshadow-failed';
-        idList.forEach(function(id){
-          var c = cache[id]; var cachedCanon = !!(c && c.authority === 'canonical');
-          var row = rows ? rows[id] : null;
-          var serverCanon = !!(row && String(row.authority || '') === 'canonical');
-          if (row && row.deleted) st.gone[id] = 1;                 /* server で削除済み → 再出現させない */
-          else if (cachedCanon || serverCanon) st.canon[id] = 1;
-          else if (!rows) st.hold[id] = 1;
-        });
-        try { var C = window.__v292DfixCC2; st.keysFrom = (C && typeof C.keysFor === 'function') ? 'keysFor' : 'fallback'; } catch(e){ st.keysFrom = 'fallback'; }
-        Object.keys(st.canon).concat(Object.keys(st.hold), Object.keys(st.gone)).forEach(function(id){ f926Keys(id).forEach(function(kk){ st.owner[kk] = id; }); });
-        F926 = st;
-        try { console.log('[home][fix926] 判定:', JSON.stringify({ ids: st.ids, canon: Object.keys(st.canon).length, hold: Object.keys(st.hold).length, gone: Object.keys(st.gone).length, why: st.why, keys: st.keysFrom })); } catch(e){}
-      });
-    } catch(e){ F926 = { canon: {}, hold: {}, owner: {}, why: 'threw', ids: 0, skips: 0, holds: 0 }; return Promise.resolve(); }
-  }
-  /* ★HL409: op:'get' の応答が「金庫口座なので旧経路は使えない」(409 + LEGACY_PATH_UNAVAILABLE + legacyBlocked) か。kill = v292DfixHL409Off='1' */
-  function hl409Legacy(r){
-    try {
-      if (g('v292DfixHL409Off') === '1') return false;
-      return !!(r && typeof r === 'object' && r.ok !== true && r.__status === 409 && r.errorCode === 'LEGACY_PATH_UNAVAILABLE' && r.legacyBlocked === true);
-    } catch(e){ return false; }
-  }
-  function pull(force, adoptSlotId){
-    if(!loggedIn()){ noteNotLoggedIn([force, adoptSlotId]); return; }
-    var f659adoptKeyOnly = f659adoptKey(adoptSlotId);   /* ★fix659: 保護を外してよい唯一のキー(無ければ null) */
-    el('sync').className='sync';
-    el('sync').textContent = '☁ 確認中…';
-    call({op:'meta'}, 15000).then(function(m){
-      if(!m || !m.ok){ var em = new Error('meta'); try { em.status = m && m.__status; em.serverError = String((m && m.error) || ''); em.errorCode = (m && m.errorCode) || null; em.hr1 = hr1Info(m); } catch(e){} throw em; }
-      var serverRev = +m.rev||0, base = +(g('v292Dfix402_baseRev')||0)||0;
-      /* ★fix866 終端①: #note を書き換えずに終わるので、予告だけを外す */
-      if(!force && serverRev <= base){ el('sync').textContent='☁ 最新です'; f866ClearTransientNote(); return; }
-      el('sync').textContent = '☁ 取り込み中…';
-      return call({op:'get'}, 40000).then(function(r){ return g2Prepare(r).then(function(){ return r; }, function(){ return r; }); }).then(function(r){ return f926Classify(r).then(function(){ return r; }, function(){ return r; }); }).then(function(r){
-        /* ★HL409（GPT #127-KA・HOME-LEGACY-409 最小修正）: 金庫を使っている口座では、Worker が旧経路の一括取得(op:'get')を
-           HTTP 409 / errorCode 'LEGACY_PATH_UNAVAILABLE' / legacyBlocked:true で断る（物語ごとの同期は物語画面が行う）。
-           これは失敗ではないので「☁ 同期できませんでした」ではなく中立の表示にして終わる。再試行しない・v292Dfix402_baseRev は触らない・
-           1 バイトも書かない。それ以外の失敗（500 / 通信断 / 時間切れ / 他の 409 コード）は従来どおり下の throw → 「同期できませんでした」。
-           kill: localStorage v292DfixHL409Off='1' → 従来どおり（この場合も throw）。 */
-        if (hl409Legacy(r)){
-          el('sync').className='sync';
-          el('sync').textContent='☁ 物語別の同期を利用中';
-          try { console.log('[home][HL409] legacy get は使えない口座（物語別の同期）。取り込みは行わず終了', JSON.stringify({ status: r.__status, errorCode: r.errorCode, force: !!force })); } catch(e){}
-          f866ClearTransientNote();   /* ★fix866 終端: 予告を残さない */
-          return;
-        }
-        /* ★NEWACCT1(2): クラウドに保存が 1 件も無い新規アカウントは、Worker が op:'get' に 200 {ok:true, data:null, rev:0} を返す
-           （w_v4634b.js「op:get(main) のKVフォールバック」）。これは失敗ではなく「空」なので、☁ 最新です で終える。
-           条件は厳密: HTTP 200 ∧ ok:true ∧ data が**明示の null** ∧ rev が 0 ∧ meta の rev も 0。
-           5xx / 通信断 / 時間切れ / ok:false / data が object で ls 無し は従来どおり下の throw → 「同期できませんでした」。
-           1 バイトも書かない・baseRev は触らない。kill: v292DfixNEWACCT1Off='1'。 */
-        if (g('v292DfixNEWACCT1Off') !== '1' && r && r.ok === true && r.__status === 200 && r.data === null && (+r.rev || 0) === 0 && serverRev === 0){
-          el('sync').className='sync';
-          el('sync').textContent='☁ 最新です';
-          try { console.log('[home][NEWACCT1] クラウドは空（新規アカウント）。取り込みなし', JSON.stringify({ force: !!force })); } catch(e){}
-          f866ClearTransientNote();
-          return;
-        }
-        if(!r || !r.ok || !r.data || !r.data.ls){ var eg = new Error('get'); try { eg.hr1 = hr1Info(r); } catch(e){} throw eg; }   /* ★HOMERETRY1: 失敗の中身を別の印で持つ（status 等は付けない＝下の未招待判定は従来どおり） */
-        /* ★★v292Dfix826 F3（GPT裁定52）: 応答が届くまでの間に、この端末の別経路が
-           より新しい版を確定させていることがある（実観測: rev69 の pull 応答が
-           rev70 の push 後に適用され、古い状態が local へ戻った）。
-           適用の**直前**に、応答が表す版と現在の trusted 版を比べ、古ければ 1 バイトも書かない。
-           OFF（v292Dfix826Off='1'）なら従来どおり。 */
-        try {
-          if (window.__v292Dfix826 && !window.__v292Dfix826.off()){
-            var respRev826 = (r.rev != null) ? r.rev
-                             : ((r.data && r.data.rev != null) ? r.data.rev : serverRev);
-            var v826 = window.__v292Dfix826.shouldApplyPull(respRev826);
-            if (v826 && v826.apply === false){
-              el('sync').className = 'sync';
-              el('sync').textContent = '☁ 取り込みを見送りました（手元の方が新しい版です）';
-              try { console.warn('[home][v292Dfix826] stale pull 応答を適用せず', JSON.stringify(v826)); } catch(e){}
-              f866ClearTransientNote();   /* ★fix866 終端②: 見送りは終端。予告を残さない */
-              return;
-            }
-          }
-        } catch(e){}
-        var ls = r.data.ls, wrote=0, skipped=[], adopted=[];
-        /* ★★fix602(1): 墓標バリア。削除済みスロットのキーを書き戻さない。
-           ここが無かったせいで、実機では墓標が立った物語の本体が home の取り込みで復活し、
-           さらに2ターン書き足されていた。 */
-        var B602 = incomingBarrier(ls);
-        var tombBlocked = 0, haltBlocked = 0;
-        // 控え(軽量): 登録簿だけ。物語本体は local-ahead 保護で守る。
-        try { s('chr6_bk_home_meta_'+Date.now(), g('chr6_slots_meta')||'[]'); } catch(e){}
-        /* ★★fix591: `chr6_slots_meta` を丸ごと上書きしない。
-           2026-07-27 の実機で実際に起きた事故: 墓標を立てた直後に push が fork で失敗し、
-           その後この取り込みで**クラウド側の（墓標が無い）meta が書き戻され、
-           削除した物語が live として一覧に戻った**。
-           物語本体には local-ahead 保護があるのに、meta には何の保護も無かった。
-           → fix579 の mergeMeta（対称・墓標優先）を通す。使えないときは**上書きしない**（安全側）。 */
-        var mergedMeta = null, metaGuarded = false, metaMerged = false, metaAbsent = false;
-        var applyErrors = 0, unknownSkips = 0, wroteVals = {};
-        /* ★fix660: 失敗したキーと理由をためて、必ず画面へ出す(applyErrors の数だけで終わらせない) */
-        var writeFailures = [], reclaimNotes = [];
-        var diffCount = 0;                       /* ★fix661(B): 「差分そのものが0」かを正直に数える */
-        var f661pre = null;                      /* ★fix661(C1): 書込前の計画reclaim結果 */
-        /* ★fix660: quota で書けなかったときだけ、BackupGC に1論理単位の解放を頼み、
-           **そのキーだけを1回だけ**再試行する(裁定 I12/I14)。走査もLS書込もしない緊急経路。
-           解放できなければ(=保護対象しか残っていなければ)fail-closed でそのまま失敗として残す。 */
-        function writeOrReclaim(key, val){
-          if (s(key, val)) return true;
-          var err = lastWriteError;
-          if (!err || !isQuotaError(err)) { writeFailures.push(err || { key:key, name:'UnknownError' }); return false; }
-          f661NoteQuotaAt();   /* ★fix661: この端末の実効容量の下限を覚える(次回の pre-flight に効く) */
-          var gc = null; try { gc = window.__v292Dfix660gc; } catch(e){ gc = null; }
-          if (!(gc && typeof gc.reclaimUrgent === 'function')){
-            writeFailures.push(err); return false;
-          }
-          var r = null;
-          try {
-            r = gc.reclaimUrgent({ needBytes: (val==null?0:String(val).length), reason: 'home-pull',
-                                   retry: function(){ return s(key, val); } });
-          } catch(e){ r = null; }
-          if (r && r.ok){
-            reclaimNotes.push({ key: key, unitId: r.unitId, freedKB: Math.round((r.freedBytes||0)/1024) });
-            return true;
-          }
-          writeFailures.push({ key: key, name: err.name, message: err.message, bytes: err.bytes,
-                               reclaim: (r && r.code) || 'unavailable' });
-          return false;
-        }
-        /* ★fix599: 保持したローカル差分の件数（0 のときだけ remote の完全採用と言える） */
-        var retainedLocalDelta = 0, g2Neutral = 0, g2Bad = [];
-        try {
-          if (!Object.prototype.hasOwnProperty.call(ls, 'chr6_slots_meta')) metaAbsent = true;
-          if (Object.prototype.hasOwnProperty.call(ls, 'chr6_slots_meta')){
-            var T = window.__v292Dfix579;
-            var lm = J(g('chr6_slots_meta'), null), rm = J(ls['chr6_slots_meta'], null);
-            /* ■fix926: server で削除済みの物語は、旧パッケージの登録簿から再出現させない（端末側の登録はそのまま） */
-            if (F926 && F926.gone && Array.isArray(rm)){ var rm0 = rm.length; rm = rm.filter(function(e){ return !(e && e.id != null && F926.gone[String(e.id)]); }); F926.metaDropped += (rm0 - rm.length); }
-            if (rm == null) metaAbsent = true;
-            if (T && typeof T.mergeMeta === 'function' && Array.isArray(lm) && Array.isArray(rm)){
-              var mg = T.mergeMeta(lm, rm);
-              if (Array.isArray(mg)) mergedMeta = JSON.stringify(mg);
-              /* ★★fix599(GPT裁定): 「remote を完全採用したか」は**呼出側が申告してはいけない**。
-                 収束証明が判断できるように、**保持したローカル差分の件数**を数えて渡す。
-                 マージ後の meta が remote と1件でも違えば、ローカル差分を載せた状態＝
-                 未同期の変更が残っている＝dirty を落としてはいけない。 */
-              try {
-                if (Array.isArray(mg) && Array.isArray(rm)){
-                  var rIdx = {};
-                  for (var ri = 0; ri < rm.length; ri++){
-                    var re = rm[ri]; if (re && re.id != null) rIdx[String(re.id)] = re;
-                  }
-                  for (var mi = 0; mi < mg.length; mi++){
-                    var me = mg[mi]; if (!me || me.id == null) continue;
-                    var rr = rIdx[String(me.id)];
-                    if (!rr){ if (G2 && G2.backed && G2.backed[String(me.id)] && !me.deleted){ g2Neutral++; continue; } retainedLocalDelta++; continue; }   /* remote に無い（★G2: canonical-backed は neutral） */
-                    if (!!me.deleted !== !!rr.deleted){ retainedLocalDelta++; continue; } /* 墓標の有無が違う */
-                    if ((+me.updatedAt || 0) > (+rr.updatedAt || 0)) retainedLocalDelta++; /* ローカルが新しい */
-                  }
-                }
-              } catch(e){ retainedLocalDelta++; }   /* 数えられないときは安全側（差分ありとみなす） */
-            }
-            if (mergedMeta == null) metaGuarded = true;   /* マージできない → 触らない */
-            else metaMerged = true;
-          }
-        } catch(e){ metaGuarded = true; }
-        /* ★★fix661(C1) pre-flight: 書く前に、足りない分だけ平時経路で空けておく。
-           緊急経路(reclaimUrgent=1単位)は最後の砦として残す。GREEN候補だけを見るので
-           review/protected/unknown/hard には絶対に触らない。 */
-        /* ★★fix662(B): GREENでは埋まらない不足なら、**書く前に**チェーンへ回す。
-           この回は1バイトも書かずに抜ける(書き掛けを作らない)。チェーンが成功したら pull をやり直す。 */
-        var f662lack = f662Shortfall(ls, B602.blocked);
-        if (f662lack > 0 && f662CanChain()){
-          f662Chain(f662lack, force, adoptSlotId).then(function(cr){
-            f662ChainNotes = cr.notes || [];
-            if (cr.ok){ pull(force, adoptSlotId); }
-            else {
-              try { el('sync').className='sync err'; el('sync').textContent='☁ 容量が足りず取り込めませんでした'; } catch(e){}
-              showNotes(f662ChainNotes.concat(['この端末の物語は1件も消していません。「🧹 容量を空ける」で不要な控えを解放できます。']));
-              f662ChainNotes = [];
-            }
-          });
-          return;
-        }
-        f661pre = f661Preflight(ls, B602.blocked);
-        for(var k in ls){
-          if(!Object.prototype.hasOwnProperty.call(ls,k)) continue;
-          if(k==='chr6_active_slot') continue;                       // ★端末の"開いている物語"は持ち込まない
-          /* ★★fix602(1): 墓標スロットのキーは書き戻さない。
-             'halt'（バリアの正本が使えない＋墓標あり）のときは、slotに属するキーを
-             まとめて止める＝曖昧な自前判定で削除済みデータを復活させない。 */
-          if(B602.blocked[k]){
-            if(B602.mode==='halt') haltBlocked++; else tombBlocked++;
-            continue;
-          }
-          /* ■fix926: canonical の物語単位の key は取り込まない（端末の値を保持）。判定できない物語は保留（未反映として数える） */
-          if(F926 && F926.owner && Object.prototype.hasOwnProperty.call(F926.owner, k)){
-            var o926 = F926.owner[k];
-            if(F926.canon[o926]){ F926.skips++; continue; }
-            if(F926.hold[o926]){ F926.holds++; retainedLocalDelta++; continue; }
-            if(F926.gone && F926.gone[o926]){ F926.goneSkips++; continue; }
-          }
-          if(k==='chr6_slots_meta'){
-            if(metaGuarded) continue;                                // ★墓標を消さない側へ倒す
-            if(g(k) !== mergedMeta){ diffCount++; if(writeOrReclaim(k, mergedMeta)){ wrote++; wroteVals[k] = mergedMeta; } else applyErrors++; }
-            continue;
-          }
-          if(k==='chr6' || k.indexOf('chr6_slot_')===0){
-            var lt = turnsOf(g(k)), rt = turnsOf(ls[k]);
-            if(lt > rt){
-              /* ★fix659(G2): 分岐バナーで「クラウド側を取り込む」を選んだ**その物語1つだけ**、
-                 検証済みの控えを取ってから上書きする。名指しされていない物語（この端末で進んでいる
-                 別の物語）は従来どおり守る。控えが取れなければ、名指しでも上書きしない(fail-closed)。 */
-              if(!(f659adoptKeyOnly && k === f659adoptKeyOnly && f659adoptOn() && backupAheadSlot(k))){ skipped.push(k); continue; }   // ★この端末の方が進んでいる→上書きしない
-              adopted.push(k);
-            }
-          }
-          if(g(k) !== ls[k]){ diffCount++; if(writeOrReclaim(k, ls[k])){ wrote++; wroteVals[k] = ls[k]; } else applyErrors++; }
-        }
-        /* ★★fix593(GPT裁定a′): 「pull が remoteRev を基点にローカルを安全に再構成できた」と
-           **証明できたときだけ** 共有rev を remoteRev へ更新する。
-           これが無いと、送信は成功したのに応答を取り逃した端末が
-           **以後ずっと fork し続け、二度とクラウドへ保存できない**（2026-07-27 に実際に起きた）。
-           ★「差分0件」や「skipped 0件」だけでは証明にならない（mergeMeta / barrier /
-             ローカル専用キーの除外 / local-aheadスキップ が絡むため）。 */
-        try {
-          var L590 = window.__v292Dfix590;
-          if (L590 && typeof L590.provePullConvergence === 'function'){
-            /* 12) 書いたキーを読み戻して一致を確認する */
-            var readBackOk = true;
-            for (var rk in wroteVals){
-              if (!Object.prototype.hasOwnProperty.call(wroteVals, rk)) continue;
-              if (g(rk) !== wroteVals[rk]){ readBackOk = false; break; }
-            }
-            /* ★G2: neutral を使った回だけ、apply 後の key 条件を確かめる（違反は local 差分として数える＝閉じない） */
-            if (g2Neutral > 0){ g2Bad = g2KeyCheck(ls); if (g2Bad.length) retainedLocalDelta += g2Bad.length; }
-            try { if (G2) console.log('[home][G2] 判定:', JSON.stringify({ neutral: g2Neutral, backed: Object.keys(G2.backed || {}).length, failed: G2.failed, why: G2.why, keyViolations: g2Bad.slice(0, 8) })); } catch(e){}
-            var proof = L590.provePullConvergence({
-              remoteRev: +serverRev || 0,
-              currentSharedRev: L590.sharedRev(),
-              pullCompleted: true,
-              parsedOk: true,
-              applyErrors: applyErrors,
-              conflictSkips: skipped.length,
-              metaMerged: metaMerged,
-              metaAbsent: metaAbsent,
-              metaMergeFailed: metaGuarded,
-              blockedWithoutTombstone: 0,
-              /* ★★fix602: バリアの正本が使えず止めた分は「判断できずに飛ばした」＝unknownSkips。
-                 これを混ぜないと、**削除済みデータを適用しなかった pull を「収束した」と誤認**して
-                 共有revを進めてしまう。進めた結果、以後の送信が fork し続ける（fix593 の事故と同型）。 */
-              unknownSkips: unknownSkips + haltBlocked,
-              readBackOk: readBackOk,
-              /* ★fix599(GPT指定): fullyAdoptedRemote は証明の側で導出させる
-                 ★fix602: 墓標で止めた分は「ローカルの状態を意図して残した」＝ローカル差分。
-                   remote の完全採用ではないので dirty を落とさせない。 */
-              retainedLocalDeltaCount: retainedLocalDelta + skipped.length + tombBlocked,
-              metaMergedWithLocalDelta: (metaMerged === true && retainedLocalDelta > 0)
-            });
-            if (proof.ok){
-              var pr = L590.promoteSharedRev(+serverRev || 0, 'fix593: pull収束（ローカルを安全に再構成できた）');
-              try { console.log('[home] 共有revを更新:', JSON.stringify(pr)); } catch(e){}
-              /* ★★fix596: 収束した pull は、古い pending の結末をもう問題にしない。
-                 ここで用済みにしておかないと、**決着できない pending が残り続けて
-                 以後の送信が永久に止まる**（fix596 は未解決の pending がある間 put を送らないため）。 */
-              /* ★★fix597(GPT裁定D3): 解放の意味は「pendingのcommitが成功した」ではなく
-                 **「現在のcanonicalを新しい同期基点として正式に採用した」**。
-                 なので収束証明そのものを渡す（証明が無い呼び出しは台帳側が拒否する）。
-                 ★★fix599: 「remote を完全採用したか」は**呼出側が申告してはいけない**。
-                   収束証明が retainedLocalDeltaCount から導出する。
-                   このpullはローカル墓標などをmerge保持しているので完全採用にはならず、
-                   同期は未反映(dirty)のまま残る。 */
-              try {
-                if (typeof L590.hasAwaiting === 'function' && L590.hasAwaiting() &&
-                    typeof L590.supersedeByPull === 'function'){
-                  /* identity: pull応答に ns があればそれを使う。無ければ台帳が持っている
-                     ns指紋へフォールバックする（identityOf が storedNsFp を見る）。
-                     ★どちらも無ければ identity-unverified となり、pending は**消さない**（GPT指定）。 */
-                  var nsNow597 = null;
-                  try { nsNow597 = (r && r.data && r.data.ns) ? String(r.data.ns) : null; } catch(e){}
-                  /* ★fix597: ns指紋の計算を待ってから解放判定する（同期版だと identity 未確定になる） */
-                  /* ★★fix599: fullyAdoptedRemote は**渡さない**。
-                     呼出側が自由に true を渡せる形だと、将来の別経路が誤って true を渡し、
-                     ローカル差分（墓標など）を抱えたまま dirty を落として未同期の変更を失う。
-                     台帳が proof から導出する。 */
-                  var spFn = (typeof L590.supersedeByPullAsync === 'function')
-                             ? L590.supersedeByPullAsync : function(a){ return Promise.resolve(L590.supersedeByPull(a)); };
-                  spFn({ remoteRev: +serverRev || 0, proof: proof, ns: nsNow597 }).then(function(sp){
-                    try { console.log('[home] 保留中の送信記録をpullで解消:', JSON.stringify(sp)); } catch(e){}
-                  });
-                }
-                /* ★★fix828 R1b（GPT 裁定 62）: pending が無くても「関門だけが開いている」ことがある
-                   （local-diverged 分類は pending を消してから gate を開くため）。
-                   そのとき adopt-remote（= この pull）が収束したなら、**証明できた場合だけ**関門を開ける。
-                   ★proof.ok だけでは閉じない。台帳側が
-                     gate OPEN / post-apply / fullyAdoptedRemote / readBackOk / TOCTOU 再確認 /
-                     identity / remoteRev の非 stale / newer pending 0
-                   を全部見る。1 つでも欠けたら関門は維持される。
-                   ★pending には触らない。 */
-                else if (typeof L590.closeGateByPullConvergence === 'function' &&
-                         typeof L590.gateState === 'function' && L590.gateState()){
-                  var recheck828 = function(){
-                    try {
-                      for (var ck in wroteVals){
-                        if (!Object.prototype.hasOwnProperty.call(wroteVals, ck)) continue;
-                        if (g(ck) !== wroteVals[ck]) return false;
-                      }
-                      return true;
-                    } catch(e){ return false; }
-                  };
-                  var ns828 = null;
-                  try { ns828 = (r && r.data && r.data.ns) ? String(r.data.ns) : null; } catch(e){}
-                  var gc828 = L590.closeGateByPullConvergence({
-                    remoteRev: +serverRev || 0, proof: proof, ns: ns828,
-                    postApply: true, readBackOk: readBackOk, recheckReadBack: recheck828 });
-                  try { console.log('[home] 関門(pull収束):', JSON.stringify(gc828)); } catch(e){}
-                  /* ★★LPS-POSTPULL: 関門が pull 収束で閉じた（= local が取り込んだ remote を完全に含むと証明済み）ときだけ、
-                     fix402 の持ち越し dirty を消化する。これをしないと、次の物語画面の起動で古い dirty が flush され、
-                     pull 直後に local package 全体が自動 put される（実験 E2）。real save の dirty はその後ふつうに立つ。 */
-                  if (gc828 && gc828.ok === true && !lpsPostpullOff()){
-                    try { s('v292Dfix402_lastHash', h402(JSON.stringify(ls))); s('v292Dfix402_pushedTs', String(Date.now()));
-                          console.log('[home][LPS-POSTPULL] 持ち越しの未送信印を消化しました（自動送信はしません）'); } catch(e){}
-                  }
-                }
-              } catch(e){}
-            } else {
-              try { console.warn('[home] 共有revは更新しません:', proof.why); } catch(e){}
-            }
-          }
-        } catch(e){}
-        /* ★★fix661(B) baseRev の正直化。
-           これまでは**何を取り込めなくても**無条件で serverRev まで進めていた。
-           その結果「一度スキップ/書込失敗すると baseRev だけ進み、以後この端末は
-           永久に取り込まなくなる」(fix659 の実因G1)。
-           採用するのは「この rev を基点だと名乗ってよい」と言い切れる回だけにする:
-             ・書けなかったキーが1つも無い
-             ・墓標バリアで判断保留になった分が無い
-             ・ローカル優先でスキップした物語が無い
-             ・実際に書いた or そもそも差分が無かった
-           満たさない回は**据え置く**(古いまま=以後の送信は fork に倒れる=安全方向)。
-           ★fix593/fix599 の共有rev収束証明は上のブロックのまま。ここは自前キーだけの話。 */
-        var f661AdoptRev = (writeFailures.length === 0 && haltBlocked === 0 && skipped.length === 0
-                            && (wrote > 0 || diffCount === 0));
-        if(f661AdoptRev){ s('v292Dfix402_baseRev', String(serverRev)); }
-        else { try { console.warn('[home][v292Dfix661] baseRev据え置き:', JSON.stringify({
-                 serverRev: serverRev, wrote: wrote, diff: diffCount, skipped: skipped.length,
-                 writeFailures: writeFailures.length, haltBlocked: haltBlocked })); } catch(e){} }
-        /* ★fix661(C2/I11): 完全に収束した回だけ、古い丸ごと控えを世代交代させる(最新1件は残す) */
-        var f661retired = f661RetireDumps(f661AdoptRev && tombBlocked === 0 && retainedLocalDelta === 0);
-        /* ★fix658 Phase1（観測のみ・挙動は1つも変えない）
-           (e) 取り込み後の基点を anchor台帳へ。ローカル差分を1件も残さなかったときだけ
-               「取り込んだ内容＝この端末の内容」と言えるので lsHash を渡す。
-               1件でも残していれば嘘になるので null（判断しない側へ倒す）。 */
-        try {
-          if (window.__v292Dfix658){
-            var f658clean = (skipped.length===0 && tombBlocked===0 && haltBlocked===0 && retainedLocalDelta===0);
-            window.__v292Dfix658.notePull({ rev: serverRev,
-              lsHash: f658clean ? window.__v292Dfix658.lsHash(JSON.stringify(ls)) : null,
-              via: 'pull-home' });
-          }
-        } catch(e){}
-        /* (f) per-slot の local-ahead スキップは「この端末が旧分岐に取り残される」入口。競合として数える。 */
-        try {
-          if (window.__v292Dfix658 && skipped.length){
-            var f658d = 0;
-            for (var f658i=0; f658i<skipped.length; f658i++){
-              var f658k = skipped[f658i];
-              f658d += (turnsOf(g(f658k)) - turnsOf(ls[f658k]));
-            }
-            window.__v292Dfix658.noteConflict({ where:'home-pull-skip', serverRev: serverRev, localLsHash: null, turnDelta: f658d });
-          }
-        } catch(e){}
-        if(r.data.updatedAt){ s('v292Dfix399_baseTs', String(+r.data.updatedAt||0)); s('v292Dfix399_localTs', String(+r.data.updatedAt||0)); }
-        el('sync').textContent = '☁ 取り込みました（'+wrote+'件）';
-        /* ★★fix602(4): 墓標により除外した件数を**画面とconsoleの両方**に出す。
-           黙って除外すると「取り込んだのに増えない」が原因不明の不具合に見える。 */
-        var notes602 = [];
-        /* ★fix662: 直前のチェーン(上げて→降格)の結果を、この回の掲示の先頭に引き継ぐ */
-        if (f662ChainNotes.length){ notes602 = notes602.concat(f662ChainNotes); f662ChainNotes = []; }
-        /* ★★fix661(A): 0件のときほど出す。「0件=差分なし」が本当かを画面で確かめられるようにする。 */
-        var f661d = f661Diag(m, r, ls, serverRev);
-        notes602.push('☁ クラウド側: '+(f661d.device||'端末不明')+' '
-          +(f661d.srvTurns==null?'—':f661d.srvTurns)+'T / この端末: '+(f661d.localTurns==null?'—':f661d.localTurns)+'T'
-          +' ・ 受信 '+f661d.keys+'件/'+Math.round(f661d.bytes/1024)+'KB'
-          +(f661AdoptRev?'':' ・ 基点は据え置き'));
-        /* ★fix659: 分岐の解決でこの端末の分を控えて上書きした件数は、必ず画面に出す。
-           黙ってやると「進んでいたはずの物語が短くなった」が原因不明の事故に見える。 */
-        if(adopted.length){
-          notes602.push('クラウド側のつづきを取り込みました。この端末にあった分は自動で控えに残しています。');
-        }
-        if(skipped.length){
-          notes602.push('この端末の方が進んでいる物語が '+skipped.length+' 件あったので、上書きしませんでした。次にその物語を遊ぶと自動でクラウドへ反映されます。');
-        }
-        if(tombBlocked){
-          notes602.push('削除した物語のデータ '+tombBlocked+' 件は、取り込みから除きました（消した物語は戻しません）。');
-        }
-        if(haltBlocked){
-          notes602.push('削除の記録を確認できないため、物語のデータ '+haltBlocked+' 件の取り込みを見送りました。ページを再読み込みしてからもう一度お試しください。');
-        }
-        /* ★★fix660: 書けなかったものを**必ず**出す。「取り込みました(N件)」だけで終わらせない。
-           iPhone で実際に起きたのは「静かに書けていない取り込み」で、画面には成功としか出ていなかった。 */
-        if(f661pre && f661pre.ok){
-          notes602.push('自動で '+Math.round(f661pre.freedBytes/1024)+'KB 空けました（古い控え '+f661pre.units.length+' 件）。');
-        }
-        if(f661retired && f661retired.ok){
-          notes602.push('古い丸ごと控え '+f661retired.retired.length+' 件を整理しました（最新の1件は残しています）。');
-        }
-        if(reclaimNotes.length){
-          notes602.push('容量が足りなかったので、不要な控えを '+reclaimNotes.length+' 件整理して取り込みました（'+
-            reclaimNotes.reduce(function(a,b){ return a+(b.freedKB||0); },0)+'KB 解放）。');
-        }
-        if(writeFailures.length){
-          var quotaN = writeFailures.filter(function(f){ return /Quota/i.test(String(f.name||'')); }).length;
-          notes602.push('⚠ '+writeFailures.length+' 件のデータを保存できませんでした（'+
-            writeFailures.map(function(f){ return esc(f.key)+': '+esc(f.name)+(f.bytes?('/'+Math.round(f.bytes/1024)+'KB'):''); }).slice(0,5).join(' / ')+
-            (writeFailures.length>5?' ほか':'')+'）。この分は取り込めていません。'+
-            (quotaN? '左の「🧹 容量を空ける」で不要な控えを解放してから、もう一度お試しください。' : ''));
-          try { console.warn('[home][v292Dfix660] 取り込みで書けなかったキー:', JSON.stringify(writeFailures)); } catch(e){}
-        }
-        /* ★fix661/662: 診断行は常にあるので、ここは必ず何かを出す(黙る経路を残さない)。
-           ★★並び順が重要: ⚠(失敗) → 診断行 → その他。先頭2行は折りたたまれない。 */
-        notes602.sort(function(a, b){ return (b.indexOf('⚠') === 0 ? 1 : 0) - (a.indexOf('⚠') === 0 ? 1 : 0); });
-        showNotes(notes602);
-        renderCapacity();
-        try {
-          if(tombBlocked || haltBlocked || B602.mode==='halt'){
-            console.warn('[home][v292Dfix602] 取り込みの墓標バリア:',
-              JSON.stringify({ mode:B602.mode, why:B602.why||null, tombBlocked:tombBlocked, haltBlocked:haltBlocked }));
-          }
-        } catch(e){}
-        render();
-        pendingDeleteNotice();
-      });
-    }).catch(function(e){
-      /* ★sp24/H-4（GPT裁定 RRDY-01 §5）: Worker が「まだ許可されていません」(403) を返した未招待アカウントは
-         エラーではなく招待待ちとして案内する。403 すべてを未招待に変換しない（停止中の合言葉等は従来の失敗表示）。
-         「後で自動再試行」は対応する timer が無いので削除。 */
-      var uninvited = false;
-      try { uninvited = !!(e && e.status === 403 && /まだ許可されていません|not[ -]?invited/i.test(String(e.serverError || ''))); } catch(e2){ uninvited = false; }
-      if (uninvited){
-        el('sync').className='sync';
-        el('sync').textContent = '☁ このアカウントはまだ招待されていません。招待をお待ちください。';
-        f866ClearTransientNote();
-        return;
-      }
-      el('sync').className='sync err';
-      el('sync').textContent = '☁ 同期できませんでした';
-      /* ★HOMERETRY1: 一時的な失敗なら、有限回だけ聞き直す（表示は聞き直す予定がある間だけ補足付き）。 */
-      try {
-        var h1 = (e && e.hr1) || {};
-        if (!hr1Off() && hr1Retryable(h1.status, h1.code, h1.retryable, !!(e && e.__hr1net)) && hr1SchedulePull([force, adoptSlotId])){
-          el('sync').textContent = HR1_WAIT_TEXT;
-          try { console.warn('[home][HOMERETRY1] 一時的な失敗。少し待って聞き直します', JSON.stringify({ status: h1.status || null, code: h1.code || null, net: !!(e && e.__hr1net), n: HR1.pull.n })); } catch(e3){}
-        }
-      } catch(e2){}
-      f866ClearTransientNote();   /* ★fix866 終端③: meta/get の throw もここへ来る */
-    });
-  }
-
   // ---------- データ操作（旧セーブ管理の機能をここへ集約） ----------
   function isGlobalKey(k){
     return /^v292avrec_/.test(k) || /^v292appr_/.test(k) ||
@@ -2656,91 +2153,9 @@
   var F_PAF_DENY = /^(chr6_v292Dfix13[567]_|v292Dfix277Quasi_slot_|chr6_snapd?_|v292Dfix924LinRev_slot_|v292Dfix307Last_slot_|v292Dfix640Evid_slot_|chr6_v292Dfix54_genderMap_|chr6_v292Dfix104_dlg_slot_|v292DfixMEM4|v292DfixMEMTally)/;   /* ★MEM4 */
   function pafOn(){ try { return localStorage.getItem('v292DpafOff') !== '1'; } catch(e){ return true; } }
 
-  /* ★★PCP V2（PACKAGE_PRECANONICAL_PUBLISH、GPT #108/#111/#112、T1）: UNCOMMITTED_CANONICAL_BODY MUST NOT ENTER PACKAGE。
-     package を公開できる全入口（fix402 auto put / fix399 手動 put / home forceput）で同じ predicate を使う（局所実装 ×3）。
-       predicate = (1) 現在の document で fix697 の commit が pending / inFlight
-                   (2) body-backed story の fix781 marker が DIRTY_INTENT / DIRTY_LOCAL / DIVERGED / BOOTSTRAP_HOLD または inFlightSave あり、かつ
-                       現在の local canonical（fix697.contentHashV2 = projectionV2 の sha256）≠ marker.lastConfirmed.fingerprint
-                   （local = lastConfirmed の stale dirty は通す。meta だけの dirty は通す）
-       auto = HOLD して 3 秒後に再評価 / 手動 = reject / forceput = reject。canonical 着地後は従来どおり。
-     読むだけ（書込 0・通信 0）。fix697 / fix781 / Worker / CAS には触らない。既定 ON。kill = v292DpcpOff='1'。 */
-  function pcpOn(){ try { return localStorage.getItem('v292DpcpOff') !== '1'; } catch(e){ return true; } }
-  function pcpMarker(id){ try { var m = JSON.parse(localStorage.getItem('v292Dfix402_f781g_' + id) || 'null'); return (m && typeof m === 'object') ? m : null; } catch(e){ return null; } }
-  /* ★★PCP1（GPT #125-F G2 / SCHEMA1_CONFIRMED_FALLBACK、2026-10-08）: PCP V2 は local を contentHashV2（schema2 projection）で
-     marker.lastConfirmed.fingerprint と比べるが、shadow lane（Worker: schema1 凍結、SHADOW_SCHEMA2_UNSUPPORTED）で確定した物語の
-     fingerprint は fix697 shadow commit の schema1 hash なので、確定済みでも必ず不一致 = 偽 UNCOMMITTED_BODY になる。
-     V2 不一致のときに限り、次を **全部** 満たす物語だけ schema1 hash（fix697.contentHashOf）でも比べ、一致なら確定済みとして通す:
-       ・fix781 marker の storyId 一致、state DIRTY_LOCAL / DIRTY_INTENT（DIVERGED / BOOTSTRAP_HOLD は従来どおり拒否）、inFlightSave なし
-       ・lastConfirmed.serverRev が数値、fingerprint が sha256 hex、fix697 の rev 台帳 v292Dfix402_storyRevs[id] = lastConfirmed.serverRev
-       ・server authority cache（fix702 v292Dfix702_storyAuth[id]）が shadow（= server record は schema1）で、その rev が lastConfirmed より先へ進んでいない
-       ・local slot に schema2 の痕跡なし（cast.av2 / assetSchema / assetIdPrep / bindings なし）かつ av2 契約 isIdentityLocal = false（av2 module 不在は拒否）
-       ・この document の fix945 が当該 story を STALE にしていない
-       ・contentHashOf(id) = lastConfirmed.fingerprint
-     schema2 / 移行途中 / 不明は従来どおり V2 判定だけ（= 拒否）。読むだけ（書込 0・通信 0）。kill = v292Dpcp1Off='1'（この追加判定だけ OFF、PCP 本体は不変）。 */
+  // 自動一括送信を停止した経路。診断表示は維持。手動側の確認は fix402 が担当。
   var PCP1_STATS = { checks: 0, pass: 0, last: null };
   try { (window.__v292Dpcp1 = window.__v292Dpcp1 || {})['home'] = PCP1_STATS; } catch(e){}
-  function pcp1Schema1Confirmed(F, id){
-    PCP1_STATS.checks++;
-    function no(why){ PCP1_STATS.last = { id: id, r: why, t: Date.now() }; return Promise.resolve(why); }
-    var m = null;
-    try {
-      if (localStorage.getItem('v292Dpcp1Off') === '1') return no('PCP1_OFF');
-      if (!F || typeof F.contentHashOf !== 'function') return no('NO_V1_API');
-      m = pcpMarker(id);
-      if (!m || String(m.storyId) !== String(id)) return no('MARKER_ID');
-      var st = String(m.state || '');
-      if (!(st === 'DIRTY_LOCAL' || st === 'DIRTY_INTENT')) return no('STATE_' + st);
-      if (m.inFlightSave) return no('IN_FLIGHT');
-      var lc = m.lastConfirmed;
-      if (!lc || typeof lc.serverRev !== 'number' || !/^[0-9a-f]{64}$/.test(String(lc.fingerprint || ''))) return no('NO_LC');
-      var revs = JSON.parse(localStorage.getItem('v292Dfix402_storyRevs') || 'null');
-      if (!revs || typeof revs !== 'object' || revs[id] !== lc.serverRev) return no('REV_MISMATCH');
-      var am = JSON.parse(localStorage.getItem('v292Dfix702_storyAuth') || 'null');
-      var a = (am && typeof am === 'object') ? am[id] : null;
-      if (!a || a.authority !== 'shadow') return no('NOT_SHADOW');
-      if (typeof a.rev === 'number' && a.rev > lc.serverRev) return no('AUTH_AHEAD');
-      var sl = JSON.parse(localStorage.getItem('chr6_slot_' + id) || 'null');
-      if (!sl || typeof sl !== 'object' || !sl.cast || typeof sl.cast !== 'object') return no('NO_SLOT');
-      if (sl.cast.av2 !== undefined || sl.assetSchema !== undefined || sl.assetIdPrep !== undefined || sl.bindings !== undefined) return no('SCHEMA2_TRACE');
-      var M = window.__v292Dav2Map;
-      if (!M || typeof M.isIdentityLocal !== 'function' || M.isIdentityLocal(sl.cast, id)) return no('AV2_UNKNOWN');
-      var X = window.__v292Dfix945;
-      if (X && typeof X.state === 'function'){ var xs = X.state(); if (!xs || (xs.stale && xs.stale[id])) return no('XTAB_STALE'); }
-    } catch(e){ return no('ERR'); }
-    return new Promise(function(res){ try { F.contentHashOf(id, function(h){ res(h || null); }); } catch(e){ res(null); } }).then(function(h1){
-      if (!h1){ PCP1_STATS.last = { id: id, r: 'NO_V1_HASH', t: Date.now() }; return 'NO_V1_HASH'; }
-      if (h1 !== String(m.lastConfirmed.fingerprint)){ PCP1_STATS.last = { id: id, r: 'V1_MISMATCH', t: Date.now() }; return 'V1_MISMATCH'; }
-      PCP1_STATS.pass++; PCP1_STATS.last = { id: id, r: 'PASS', t: Date.now() }; return true;
-    });
-  }
-  function pcpPredicate(ids){
-    var F = null; try { F = window.__v292Dfix697 || null; } catch(e){ F = null; }
-    if (!F || typeof F.contentHashV2 !== 'function') return Promise.resolve({ id: '-', reason: 'NO_API' });
-    try { var f9 = (typeof F.f909 === 'function') ? F.f909() : null;
-          if (f9 && (f9.pushTimer || f9.inFlight)) return Promise.resolve({ id: 'current', reason: f9.inFlight ? 'COMMIT_IN_FLIGHT' : 'COMMIT_PENDING' }); } catch(e){}
-    var cand = [];
-    for (var i = 0; i < (ids || []).length; i++){
-      var id = String(ids[i] == null ? '' : ids[i]); if (!id || id === 'chr6') continue;
-      var m = pcpMarker(id); if (!m) continue;
-      var st = String(m.state || '');
-      if (!(st === 'DIRTY_INTENT' || st === 'DIRTY_LOCAL' || st === 'DIVERGED' || st === 'BOOTSTRAP_HOLD' || !!m.inFlightSave)) continue;
-      try { if (localStorage.getItem('chr6_slot_' + id) == null) continue; } catch(e){ continue; }
-      cand.push({ id: id, state: st, lc: (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, infl: !!m.inFlightSave });
-    }
-    var k = 0;
-    function step(){
-      if (k >= cand.length) return Promise.resolve(null);
-      var c = cand[k++];
-      if (c.infl) return Promise.resolve({ id: c.id, reason: 'IN_FLIGHT_SAVE', state: c.state });
-      return new Promise(function(res){ try { F.contentHashV2(c.id, function(h, err){ res(h || null); }); } catch(e){ res(null); } }).then(function(h){
-        if (!h) return { id: c.id, reason: 'NO_HASH', state: c.state };
-        if (c.lc && h === c.lc) return step();
-        return pcp1Schema1Confirmed(F, c.id).then(function(ok1){ if (ok1 === true) return step();
-          return { id: c.id, reason: 'UNCOMMITTED_BODY', state: c.state, local: h.slice(0, 16), lc: c.lc ? c.lc.slice(0, 16) : null, s1: ok1 }; });
-      });
-    }
-    return step();
-  }
 
   var F821_DEFAULT_ON = true;
   function f821On(){
@@ -2760,7 +2175,6 @@
     } catch(e){}
     return out;
   }
-  function f821HasBody(id){ try { return g('chr6_slot_' + id) != null; } catch(e){ return false; } }
   /* 「全 Story」を要求されたときの membership source */
   function f821PackageSlotIds(dead, norm){
     var all = f821BodyBackedIds(), out = [];
@@ -2773,16 +2187,6 @@
     return out;
   }
   /* caller が特定 Story を要求したときは scope を広げない。body が無ければ対象 0 */
-  function f821Eligible(requested){
-    var out = [];
-    for (var i = 0; i < requested.length; i++){
-      var id = String(requested[i] == null ? '' : requested[i]);
-      if (!id) continue;
-      if (id === 'chr6'){ if (out.indexOf('chr6') < 0) out.push('chr6'); continue; }
-      if (f821HasBody(id) && out.indexOf(id) < 0) out.push(id);
-    }
-    return out;
-  }
   /* 境界一致: id の直前・直後が英数字なら別 id の一部とみなす（文字列端は境界） */
   function f821KeyBelongs(k, id){
     var at = 0;
@@ -2792,10 +2196,6 @@
       if (!/[A-Za-z0-9]/.test(a) && !/[A-Za-z0-9]/.test(b)) return true;
       at = p + 1;
     }
-  }
-  function f821SlotKeyMatch(k, id){
-    if (id === 'chr6') return (k === 'chr6' || /_slot_chr6$|genderMap_"?chr6"?$/.test(k));
-    return !!(id && f821KeyBelongs(k, id));
   }
   /* 直近の送信で墓標により除いた件数（画面とconsoleへ出すため・fix602(4)） */
   var lastPayloadDropped = 0;
@@ -2823,191 +2223,6 @@
     }
     lastPayloadDropped = dropped;
     return out;
-  }
-  function push(){
-    if(!loggedIn()){ noteNotLoggedIn(); alert(whyNotLoggedIn()); return; }
-    /* ★iso2 (1) 入口: アカウントが別のタブで切り替わった画面からは送らない（理由を画面に出す） */
-    var iso2p = iso2Hold('push:pre', { op: 'forceput' });
-    if (iso2p){
-      try { el('sync').className='sync err'; el('sync').textContent=iso2Label(iso2p); } catch(e){}
-      try { el('note').innerHTML = '<div class="note">'+esc(iso2Msg(iso2p))+'</div>'; } catch(e){}
-      alert(iso2Msg(iso2p));
-      return;
-    }
-    /* ★★fix602(2): 「☁ いま上げる」は forceput ＝**明示的な正本上書き**。
-       背景同期の fail-open（分類器が居なければ従来どおり送る）をここへ持ち込むと、
-       削除済みの物語の本体がクラウドの正本として復活し、全端末へ配られる。
-       → 墓標フィルタが使えず、かつローカルに墓標があるなら**送信そのものを中止**する。
-       ★無言で return しない。理由を必ず画面に出す（黙る方が原因を追えない）。 */
-    if(!f602off() && hasTombstone() && !classifierReady()){
-      var why602 = '削除の記録を確認できないため、クラウドへの上書きを中止しました。'
-                 + '削除した物語がほかの端末へ戻ってしまうのを防ぐためです。'
-                 + 'ページを再読み込みしてからもう一度お試しください。';
-      try { el('sync').className='sync err'; el('sync').textContent='⚠ 上げませんでした（削除の記録を確認できません）'; } catch(e){}
-      try { el('note').innerHTML = '<div class="note">'+esc(why602)+'</div>'; } catch(e){}
-      try { console.warn('[home][v292Dfix602] forceput中止:', 'forceput-blocked-tombstone-barrier-unavailable'); } catch(e){}
-      alert(why602);
-      return;
-    }
-    if(!confirm('この端末の内容をクラウドの「正」にします。\n他の端末の古い版は控えとして残ります。よろしいですか？')) return;
-    el('sync').className='sync'; el('sync').textContent='☁ 確認しています…';
-    /* ★PCP V2: forceput も precanonical predicate を通す。未 commit の body / conflict があれば **送らずに中止**（理由を画面に出す）。
-       projectionV2 は fix743（CC2）を要するので、G2 と同じ g2LoadCC2 で読み込む。読めなければ照合できない＝中止（fail-closed）。 */
-    var pcpIds = []; try { pcpIds = f821On() ? f821PackageSlotIds(tombstonedIds(), normSlotId) : allSlotIds(); } catch(e){ pcpIds = []; }
-    (pcpOn() ? g2LoadCC2().then(function(ok){ return ok ? pcpPredicate(pcpIds) : { id: '-', reason: 'NO_CC2' }; }) : Promise.resolve(null)).then(function(blk){
-      if (blk){
-        pcpRejects++; pcpLast = blk;
-        var whyPcp = (blk.reason === 'NO_API' || blk.reason === 'NO_CC2')
-          ? '物語の保存状態を確認できないため、クラウドへの上書きを中止しました。ページを再読み込みしてからもう一度お試しください。'
-          : '物語「' + String(blk.id).slice(0, 12) + '」の保存がまだクラウドに確定していないため、クラウドへの上書きを中止しました。その物語を開いて保存が終わるのを待つか、同期の状態を確認してからもう一度お試しください。';
-        try { el('sync').className='sync err'; el('sync').textContent='⚠ 上げませんでした（物語の保存が未確定）'; } catch(e){}
-        try { el('note').innerHTML = '<div class="note">'+esc(whyPcp)+'</div>'; } catch(e){}
-        try { console.warn('[home][PCP] forceput中止:', blk); } catch(e){}
-        return;
-      }
-      pushAfterPcp();
-    });
-  }
-  /* ★PCP V2.3（GPT #118 A-2）: snapshot 時点の marker（state / gen / lastConfirmed rev+fp / inFlight）を控え、
-     送る直前に同期で比べる。別 document の save / CAS が snapshot 後に入っていれば SNAPSHOT_STALE。読むだけ。 */
-  function pcpSnapOf(ids){ var o = {}; for (var i = 0; i < (ids || []).length; i++){ var id = String(ids[i] == null ? '' : ids[i]); if (!id || id === 'chr6') continue; var m = pcpMarker(id); o[id] = m ? [String(m.state || ''), +m.localGeneration || 0, (m.lastConfirmed && m.lastConfirmed.serverRev != null) ? +m.lastConfirmed.serverRev : null, (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, !!m.inFlightSave] : null; } return o; }
-  function pcpSnapDrift(snap){ try { for (var id in snap){ if (!Object.prototype.hasOwnProperty.call(snap, id)) continue; var m = pcpMarker(id); var now = m ? [String(m.state || ''), +m.localGeneration || 0, (m.lastConfirmed && m.lastConfirmed.serverRev != null) ? +m.lastConfirmed.serverRev : null, (m.lastConfirmed && m.lastConfirmed.fingerprint) ? String(m.lastConfirmed.fingerprint) : null, !!m.inFlightSave] : null; if (JSON.stringify(now) !== JSON.stringify(snap[id])) return { id: id, reason: 'SNAPSHOT_STALE', was: snap[id], now: now }; } } catch(e){} return null; }
-  var pcpSnapHome = null;
-  var pcpRejects = 0, pcpLast = null;
-  function pushAfterPcp(pkgPre){
-    el('sync').className='sync'; el('sync').textContent='☁ 上げています…';
-    var pkg = pkgPre || { schema:1, updatedAt:Date.now(), device:(navigator.userAgent||'').slice(0,60),
-                activeSlot:(J(g('chr6_active_slot'),'chr6')||'chr6'), ls:collectLS(), full:true };
-    if (!pkgPre){ pcpSnapHome = null; try { if (pcpOn()){ var idsH = f821On() ? f821PackageSlotIds(tombstonedIds(), normSlotId) : allSlotIds(); pcpSnapHome = pcpSnapOf(idsH); } } catch(e){ pcpSnapHome = null; } }   /* ★PCP V2.3: snapshot 時点の marker */
-    /* ★PCP V2.1（GPT #113）: snapshot（pkg）を先に作り、その**後**に predicate を通し、pass したら**その snapshot をそのまま送る**
-       （predicate の非同期区間に save が入っても、snapshot は確定済みの body のまま。snapshot 後の save は pending commit として block される）。 */
-    if (pcpOn() && !pkgPre){
-      var pcpIds2 = []; try { pcpIds2 = f821On() ? f821PackageSlotIds(tombstonedIds(), normSlotId) : allSlotIds(); } catch(e){ pcpIds2 = []; }
-      pcpPredicate(pcpIds2).then(function(blk2){
-        if (blk2){
-          pcpRejects++; pcpLast = blk2;
-          try { el('sync').className='sync err'; el('sync').textContent='⚠ 上げませんでした（物語の保存が未確定）'; } catch(e){}
-          try { el('note').innerHTML = '<div class="note">'+esc('物語「' + String(blk2.id).slice(0, 12) + '」の保存が、送る直前にまだクラウドへ確定していなかったため、クラウドへの上書きを中止しました。少し待ってからもう一度お試しください。')+'</div>'; } catch(e){}
-          try { console.warn('[home][PCP] forceput中止（snapshot 後の再判定）:', blk2); } catch(e){}
-          return;
-        }
-        pushAfterPcp(pkg);
-      });
-      return;
-    }
-    /* ★★fix713: ここで止める。op:'meta' も commit台帳の予約も**作らせない**。
-       予約だけ残って結果が来ない状態（awaiting-result）を新たに増やさないため。 */
-    var overPush713 = f713Over(pkg);
-    if (overPush713){
-      f713Note('home:forceput', overPush713, 'forceput', null);
-      var unmeas713 = (overPush713.code === 'LEGACY_PACKAGE_SIZE_UNMEASURABLE');
-      el('sync').className='sync err';
-      /* ★sp24/H-3（copy only・GPT裁定 RRDY-01 §4）: 「いま上げる」は物語の通常同期に不要であることを明示。
-         guard / button / package 形式は不変。数値は従来どおり動的。 */
-      el('sync').textContent = unmeas713
-        ? '☁ 上げられませんでした（大きさを確認できません）'
-        : '☁ 上げられませんでした（この端末のまとめ送信は ' + Math.round(overPush713.limit/1048576) + 'MB までです）';
-      try {
-        el('note').innerHTML = '<div class="note">'+esc(unmeas713
-          ? '物語はすでに 1 本ずつ自動で同期されています。この操作は不要です。この端末のデータの大きさを確認できなかったため、安全のため送信していません。データは何も変わっていません。'
-          : ('物語はすでに 1 本ずつ自動で同期されています。この操作は不要です。端末のデータが ' + Math.round(overPush713.bytes/1048576*100)/100
-             + 'MB あり、まとめ送信の上限（' + Math.round(overPush713.limit/1048576) + 'MB）を超えているため送信していません。'
-             + 'データは何も変わっていません。'))+'</div>';
-      } catch(e){}
-      return;
-    }
-    call({op:'meta'},15000).then(function(m){
-      /* ★PCP V2.3（GPT #118 A-2）: 送る直前に snapshot 時点の marker と同期比較。別 document の save / CAS が入っていれば送らない。 */
-      if (pcpSnapHome){ var driftH = pcpSnapDrift(pcpSnapHome); if (driftH){ pcpRejects++; pcpLast = driftH;
-          try { console.warn('[home][PCP] forceput中止（送信直前の再判定 SNAPSHOT_STALE）:', driftH); } catch(e){}
-          return { ok:false, error:'物語「' + String(driftH.id).slice(0, 12) + '」が送る直前に別の画面で更新されたため、クラウドへの上書きを中止しました。少し待ってからもう一度お試しください。', errorCode:'PRECANONICAL_HOLD', pcp: driftH }; } }
-      /* ★★fix596(GPT指定1): 「いま上げる」は forceput なので、**曖昧コミットはここでも起きる**。
-         put と同じ commit ledger を通し、commitOpId を付けて送る。
-         未解決の pending が残っているなら、上書きせずに中止する（前回の証拠を消さない）。 */
-      /* ★iso2 (2) 送る直前（commit 台帳の予約より前）: 送る中身（この pkg）の持ち主と送信先のアカウント */
-      var iso2s = iso2Hold('push:send', { op: 'forceput', pkg: pkg });
-      if (iso2s) return { ok:false, error: iso2Msg(iso2s), errorCode:'OWNER_GUARD_HOLD', why: iso2s };
-      var body596 = { op:'forceput', baseRev:(m&&m.rev)||0, pkg:pkg };
-      var L596 = null; try { L596 = window.__v292Dfix590; } catch(e){}
-      if (!(L596 && typeof L596.notePut === 'function')) return call(body596, 60000);
-      var h596 = authHeaders();
-      /* ★fix596c: identity は ns（アカウントの名前空間）を基準にする。
-         Google トークンは期限切れで消えるので、ヘッダから作ると同じ人でも値が変わり、
-         **自分の保留を自分で解決できなくなる**（実機で踏んだ）。 */
-      /* ★★fix597(GPT指定): ns の**生値を localStorage へ保存しない**。
-         保存するのは台帳が作る SHA-256 指紋だけ（v292Dfix597_nsfp）。生の ns はメモリのみ。
-         この forceput は直前に op:'meta' を叩いているので、m.ns が最も新しい安定 identity。 */
-      var ns596 = (m && m.ns) ? String(m.ns) : null;
-      try { if (ns596 && L596 && typeof L596.learnNs === 'function') L596.learnNs(ns596); } catch(e){}
-      try { localStorage.removeItem('v292Dfix596_ns'); } catch(e){}
-      return L596.notePut({ pkg: pkg, baseRev: body596.baseRev, op: 'forceput',
-                            pkgTs: (pkg && pkg.updatedAt) || null,
-                            ns: ns596,
-                            identity: (h596['x-google-id'] || h596['x-chronicle-pass'] || null),
-                            identityKind: (h596['x-google-id'] ? 'google' : 'pass'),
-                            source: 'home:forceput' })
-        .then(function(pr596){
-          if (pr596 && pr596.blocked){
-            return { ok:false, error:'前回の送信の結果がまだ確認できていません。一度「いま取り込む」を実行してから、もう一度お試しください。',
-                     errorCode:'pending-commit-unresolved' };
-          }
-          if (pr596 && pr596.ok && pr596.commitOpId) body596.commitOpId = pr596.commitOpId;
-          return call(body596, 60000).then(function(res596){
-            /* ★成功応答を ok:true だけで信用しない。台帳に判定させる。 */
-            try {
-              if (res596 && res596.ok && typeof L596.noteResult === 'function'){
-                var v596 = L596.noteResult({ rev: res596.rev, source:'home:forceput', response: res596 });
-                if (v596 && (v596.status === 'ambiguous-response' || v596.status === 'response-integrity-mismatch')){
-                  return { ok:false, error:'サーバの応答の整合が取れませんでした（' + v596.status + '）。データは変更していません。一度「いま取り込む」を実行してください。',
-                           errorCode: v596.status };
-                }
-              }
-            } catch(e){}
-            return res596;
-          });
-        });
-    }).then(function(r){
-      if (r && r.ok !== true && r.errorCode === 'OWNER_GUARD_HOLD'){   /* ★iso2: 送信直前の中止を画面に出す（黙らせない） */
-        el('sync').className='sync err'; el('sync').textContent=iso2Label(r.why);
-        try { el('note').innerHTML = '<div class="note">'+esc(String(r.error || ''))+'</div>'; } catch(e){}
-        return;
-      }
-      if (r && r.ok !== true && r.errorCode === 'PRECANONICAL_HOLD'){   /* ★PCP V2.3: 送信直前の中止を画面に出す（黙らせない） */
-        el('sync').className='sync err'; el('sync').textContent='⚠ 上げませんでした（物語の保存が未確定）';
-        try { el('note').innerHTML = '<div class="note">'+esc(String(r.error || ''))+'</div>'; } catch(e){}
-        return;
-      }
-      if(!r || !r.ok) throw new Error(r&&r.errorCode||'push');
-      /* ★★v292Dfix826 F2（GPT裁定52）: fork 応答を「main へ保存できた」ことにしない。
-         fork の rev は **サーバの現在値**であって、自分の package が main になった証明ではない。
-         ここで baseRev を進めると、次の通常 put が「自分が main を書いた」前提の baseRev を
-         送ることになり、サーバ側 fail-closed の fork 隔離をクライアントがすり抜ける。
-         OFF（v292Dfix826Off='1'）なら従来どおり。 */
-      var c826 = null;
-      try { c826 = (window.__v292Dfix826 && !window.__v292Dfix826.off())
-                     ? window.__v292Dfix826.classifyPut(r) : null; } catch(e){ c826 = null; }
-      if (c826 && c826.kind === 'FORK'){
-        /* baseRev は進めない / baseTs・localTs も「同期済み」にしない（未同期のまま残す） */
-        el('sync').className = 'sync';
-        el('sync').textContent = '☁ 別の版として保管しました';
-        try { el('note').innerHTML = '<div class="note">'
-              + esc('サーバ側にすでに新しい版があったため、いまの内容は「別分岐」として保管されました。'
-                  + 'ローカルのデータはそのまま残しています。取り込み（☁ いま取り込む）で最新を確認してください。')
-              + '</div>'; } catch(e){}
-        try { console.warn('[home][v292Dfix826] fork 応答: baseRev を進めない', { serverRev: c826.serverRev }); } catch(e){}
-        return;
-      }
-      s('v292Dfix402_baseRev', String(r.rev));
-      s('v292Dfix399_baseTs', String(pkg.updatedAt)); s('v292Dfix399_localTs', String(pkg.updatedAt));
-      el('sync').textContent = '☁ 保存しました';
-      /* ★★fix602(4): 送信で墓標により除いた件数を画面とconsoleへ出す（黙って減らさない） */
-      try {
-        if(lastPayloadDropped){
-          el('note').innerHTML = '<div class="note">'+esc('削除した物語のデータ '+lastPayloadDropped+' 件は、クラウドへ送っていません（削除の記録だけを送りました）。')+'</div>';
-          console.log('[home][v292Dfix602] 送信から除外:', lastPayloadDropped, '件');
-        }
-      } catch(e){}
-    }).catch(function(){ el('sync').className='sync err'; el('sync').textContent='☁ 上げられませんでした'; });
   }
   function exportAll(){
     var o={}; for(var i=0;i<LS.length;i++){ var k=LS.key(i); o[k]=g(k); }
@@ -3145,10 +2360,9 @@
       var rec = { token: jwt, exp: p.exp || 0, email: String(p.email||'').toLowerCase(), name: p.name || '', pic: p.picture || '' };
       if (!s('v292GoogleToken', JSON.stringify(rec))){ f663Fail('store'); return; }
       f663RenderLogin();
-      showNotes(['🔑 Googleでログインしました（' + esc(rec.email || 'アカウント') + '）。クラウドの内容を取り込みます…'], 'login');
+      showNotes(['🔑 Googleでログインしました（' + esc(rec.email || 'アカウント') + '）。一覧から物語を選んでください。'], 'login');
       try { console.log('[home][v292Dfix663] logged in as', rec.email); } catch(e){}
-      /* ★せっかくログインしたのに、もう1タップさせない */
-      try { pull(true); } catch(e){}
+      try { f757Fetch(); } catch(e){}
     } catch(e){ f663Fail('exception'); }
   }
   function f663Fail(why){
@@ -3263,6 +2477,7 @@
     window.addEventListener('focus', f667Refresh, false);
     document.addEventListener('visibilitychange', function(){
       if (!document.hidden) f667Refresh();
+      onReturn().catch(()=>{})
     }, false);
   } catch(e){}
 
@@ -3356,10 +2571,7 @@
       var d = f666InitialSlotData();
       return (d && d.cfg) ? { provider: d.cfg.provider, orKey: d.cfg.orKey } : null;
     },
-    openInstantiatedStory: function(id){
-      var u = 'index.html' + (BUILD ? ('?v='+encodeURIComponent(BUILD)+'&story=') : '?story=') + encodeURIComponent(id) + '&new=1';
-      location.href = u;
-    }
+    stageNew, openInstantiatedStory: openNew
   };
 
   /* ================= ★★fix660: 容量の恒久対処UI ==============================
@@ -3438,8 +2650,6 @@
   }
   if(el('gcBtn')) el('gcBtn').addEventListener('click', openGcPanel);
 
-  el('upBtn').addEventListener('click', push);
-  el('downBtn').addEventListener('click', function(){ pull(true); });
   el('expBtn').addEventListener('click', exportAll);
   el('impBtn').addEventListener('click', function(){ el('impFile').click(); });
   el('impFile').addEventListener('change', function(e){ var f=e.target.files&&e.target.files[0]; if(f) importFile(f); e.target.value=''; });
@@ -3551,33 +2761,7 @@
     PULL_HALT_CODE: PULL_HALT_CODE
   };
 
-  /* ★★fix659: 物語画面の分岐バナー「☁ クラウド側を取り込む」から来たときは、
-     ここで**一度だけ**強制取り込み(force=true, adoptCloud=true)を走らせる。
-     ・クエリは pull を始める前に history.replaceState で落とす（リロード・戻るで再発火させない）。
-     ・未ログインなら既存の noteNotLoggedIn() を出して終わる（黙って何もしないのが一番たちが悪い）。
-     ・戻り値 true = この起動では通常の pull() を走らせない（二重 pull を作らない）。 */
-  function autoPullOnce(){
-    try {
-      var m = String(location.search||'').match(/[?&]autopull=([^&#]*)/);
-      if(!m) return false;
-      /* ★autopull の**値**が「どの物語で分岐を解決するか」。旧形式の '1' や不正値のときは
-         名指し無し＝強制取り込み(G1の解除)だけ行い、local-ahead保護は一切外さない(安全側・後方互換)。 */
-      var want = '';
-      try { want = decodeURIComponent(m[1]||''); } catch(e){ want = ''; }
-      var adoptId = (want && want !== '1') ? want : null;
-      try {
-        if(window.history && history.replaceState){
-          var q = String(location.search||'').replace(/([?&])autopull=[^&#]*&?/, '$1').replace(/[?&]$/, '');
-          history.replaceState(null, '', location.pathname + q + (location.hash||''));
-        }
-      } catch(e){}
-      if(!loggedIn()){ noteNotLoggedIn(); return true; }
-      try { el('sync').className='sync'; el('sync').textContent='☁ 確認中…'; } catch(e){}
-      try { console.log('[home][v292Dfix659] autopull: 分岐バナーからの取り込みを実行します', JSON.stringify({ adoptSlotId: adoptId })); } catch(e){}
-      pull(true, adoptId);
-      return true;
-    } catch(e){ return false; }
-  }
+  if(new URLSearchParams(location.search).has("autopull"))showNotes(["旧一括取込は保留しました。端末の未送信分を残し、物語を選んで開いてください。"]);
 
   /* ★DL2: 削除モジュールが使う読み口（描き直しと一覧の行）。書込の口は出さない。 */
   try { window.__v292DhomeDL2 = { render: function(){ try { render(); pendingDeleteNotice(); } catch(e){} }, all: function(){ return all(); } }; } catch(e){}
@@ -3598,7 +2782,7 @@
     .then(function(r){ return r.text(); })
     .then(function(t){ BUILD = (t||'').trim(); })
     .catch(function(){})
-    .then(function(){ render(); f663RenderLogin(); f661AutoGC(); renderCapacity(); if(!autoPullOnce()) pull(); f757Fetch(); f889Boot(); });
+    .then(function(){ render(); f663RenderLogin(); f661AutoGC(); renderCapacity(); f757Fetch(); f889Boot(); });
   render();
   deletedNotice();
   pendingDeleteNotice();
@@ -3651,7 +2835,7 @@
      appended continuation line. engine only; DOM 0; store/cloud/LS write 0; reuses fix436 request/parseFillJson/normVal only.
      caller = fix825 (button per character card + post-expand offer). kill: localStorage v292Dfix829Off=1. -->
 <script src="v292Dfix829-seed-text-enrichment.js?cb=20260907-fix829r"></script>
-<script src="v292Dfix825-scenario-ui.js?cb=20261217-scview1"></script>
+<script src="v292Dfix825-scenario-ui.js?cb=20261231-sync1"></script>
 <!-- v292Dfix870(HOME_THREE_CTA_V1・GPT 裁定 #L12entry): HOME の入口を 3 本立てにする。
      DOM は 1 つも消さない（#newBtn / #newCard / #scBtn は node ごと生き残り、id・class・delegation も不変）。
      新 URL 式 0（[3] は data-open を既存 openStory delegation に拾わせる）・localStorage 書込 0。
@@ -3680,12 +2864,12 @@
   <div>本文と画像は AI が生成しています。内容は架空のものです。</div>
   <div>AI: OpenRouter / DeepSeek ・ 画像: Together AI / Pollinations</div>
 </footer>
-<script src="v292Dvault2-ui.js?cb=20261203-restore1"></script>
+<script src="v292Dvault2-ui.js?cb=20261231-sync1"></script>
 <script src="v292DfixLE4-relock-follow.js?cb=20261022-bundle40-b"></script>
 <!-- RESCUE1: 控え（v292Dfix945_rescue_）の掃除だけ（Vault 非表示・削除・別アカウント・ログアウト）。画面は出さない。kill v292DfixRESCUE1Off='1' -->
-<script src="v292DfixRESCUE1-rescue-view.js?cb=20261211-saveq1"></script>
+<script src="v292DfixRESCUE1-rescue-view.js?cb=20261231-sync1"></script>
 <!-- SAVEQ1（storestore 段 1a・GPT #FUN1-34）: 容量不足で保存できなかったターンを IndexedDB の控えへ。kill v292DfixSAVEQ1Off='1' -->
-<script src="v292DfixSAVEQ1-quota-recovery.js?cb=20261211-saveq1"></script>
+<script src="v292DfixSAVEQ1-quota-recovery.js?cb=20261231-sync1"></script>
 <script src="v292DfixUI2-readability.js?cb=20261111-ui2b"></script>
 <script src="v292DfixUI3-polish.js?cb=20261112-ui3a"></script>
 </body>

@@ -99,7 +99,7 @@
   function ok(o) { if (!o) return; var key = String(o.sfx || ''), b = bySfx[key]; if (b && b.fails) ST.okAfterFail++; if (b) { b.fails = 0; b.paused = false; } if (on()) ST.ok++; }
   /* ---- (c) summary の長さ ---- */
   var SUM_MEM3 = 'Japanese, 500 chars max, in three labelled parts.';
-  var SUM_MEM3_NEW = 'Japanese, in three labelled parts, 500 characters in total at most (about 10 short sentences): when the story grows, merge older 経過 items into one sentence each so the whole stays within 500 characters.';
+  var SUM_MEM3_NEW = "Japanese. Aim for 180-240 characters TOTAL (max 500), three labelled parts. Compress old plot; omit scene detail.";
   var SUM_BASE = '"summary": "Japanese, 300 chars max.';
   var SUM_BASE_NEW = '"summary": "Japanese, 300 characters at most (about 6 short sentences; when the story grows, merge older happenings into one sentence each so the whole stays within 300 characters).';
   function prompt(p) {

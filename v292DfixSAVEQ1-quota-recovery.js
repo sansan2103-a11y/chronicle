@@ -58,8 +58,16 @@
 
   function fnv(s){ var h = 0x811c9dc5; s = String(s == null ? '' : s); for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return s.length + ':' + h.toString(16); }
   function narr(t){ var n = (t && t.narrative != null) ? t.narrative : ''; if (Array.isArray(n)) n = n.join('\n'); return String(n); }
-  function tfp(t){ return fnv(String((t && t.inputType) || '') + '\u0001' + String((t && t.playerText) == null ? '' : t.playerText) + '\u0001' + narr(t)); }   /* fix945 と同じ */
-  function ifp(t){ return fnv(String((t && t.inputType) || '') + '\u0001' + String((t && t.playerText) == null ? '' : t.playerText)); }
+  function sameInput(t,u){
+    return !!t && !!u && (t.inputType||'')===(u.inputType||'') && (t.playerText??'')===(u.playerText??'');
+  }
+  function sameTurn(t,u){ return sameInput(t,u) && narr(t)===narr(u); }
+  function rescueFp(o){return fnv(JSON.stringify([o.storyId,o.acct,o.fromTurn,o.turns]));}
+  function intact(r){
+    const a=r.rescue, raw=r.snapshot?.['chr6_slot_'+r.storyId]
+    return a?.storyId===r.storyId && a.acct===r.acct && Array.isArray(a.turns) &&
+      rescueFp(a)===r.recFp && (r.snapshotOmitted || typeof raw==='string' && fnv(raw)===r.bodyFnv)
+  }
   function turnsOf(raw){ try { var o = (typeof raw === 'string') ? JSON.parse(raw) : raw; return (o && Array.isArray(o.turns)) ? o.turns : null; } catch(e){ return null; } }
   function docStoryId(){ try { var k = window.__chronicleDocumentStoryKey; if (typeof k === 'string' && k.indexOf('chr6_slot_') === 0) return k.slice(10); } catch(e){} return null; }
   function R1(){ try { var R = window.__v292DfixRESCUE1; return (R && R.armed === true) ? R : null; } catch(e){ return null; } }
@@ -111,32 +119,45 @@
       if (!timer) timer = setTimeout(function(){ timer = null; run(); }, 60);
     } catch(e){}
   }
-  function bannerNote(kind, code){
+  var currentCopy, target;
+  function bannerNote(kind, code, verified){
+    const w = target?.w;
+    if (w ? !w.valid() : window.__v292Dfix543?.unsaved?.()?.withdrawn) return;
+    if (w) { w.pending=false; w.saved=verified?.id; }
+    if (verified && w) {
+      currentCopy = verified.id;
+      render('withdrawn');
+    }
     try {
       var b = document.getElementById('v292-fix545-unsaved'); if (!b) return;
       var n = b.querySelector('[data-saveq1]');
       if (!n){ n = document.createElement('div'); n.setAttribute('data-saveq1', '1'); n.style.cssText = 'flex:1 1 100%;font-size:12px;opacity:.92;text-align:center'; b.appendChild(n); }
       n.setAttribute('data-saveq1-state', kind); n.setAttribute('data-saveq1-code', code || '');
-      n.textContent = (kind === 'ok') ? MSG_OK : MSG_NG;
+      n.textContent = kind !== 'ok' ? w ? '生成結果の控えを確認できません。入力だけが残ります。' : MSG_NG : (!currentCopy || currentCopy !== verified?.id) ? MSG_OK :
+        'この端末に生成結果の控えを保存しました。';
     } catch(e){}
   }
-  function refuse(code){ bump(st.refused, code); last(code); try { console.warn(TAG, 'not stored: ' + code); } catch(e){} }
+  function refuse(code){ if(target)bannerNote('fail', code); bump(st.refused, code); last(code); try { console.warn(TAG, 'not stored: ' + code); } catch(e){} }
   function fail(code){ bump(st.idbFail, code); last(code); bannerNote('fail', code); try { console.warn(TAG, 'IndexedDB backup failed: ' + code + ' (turn stays in memory, unsaved)'); } catch(e){} }
   function run(){
     if (running){ again = true; return; }
     var p = pend; pend = null; if (!p) return;
-    st.runs++;
+    target=p.target; st.runs++;
     if (off()) return refuse('OFF');
     var id = docStoryId();
     if (!id || p.key !== 'chr6_slot_' + id) return refuse('NOT_DOCUMENT_STORY');
     var mem = turnsOf(p.value); if (!mem) return refuse('VALUE_UNPARSABLE');
     var dt = turnsOf(ng(p.key)) || [];
-    var base = 0; while (base < mem.length && base < dt.length && tfp(mem[base]) === tfp(dt[base])) base++;
+    var base = 0; while (base < mem.length && base < dt.length && sameTurn(mem[base],dt[base])) base++;
     var extra = mem.slice(base);
     if (!extra.length) return refuse('NOTHING_UNSAVED');
     /* TURN_COMMIT の本文書込みの失敗だけ: 失敗した本文がディスクよりターンを多く持つ（= 新しいターンを足した保存）。
        admission の label は外から読めない（fix748 は公開しない）ので、中身で判定する。設定だけの保存の失敗などはここで落ちる。 */
-    if (mem.length <= dt.length) return refuse('NOT_A_NEW_TURN');
+    if (target) {
+      const {turn,index,w}=target, t=mem[index]; target={w}
+      if (!w.valid()||!t||index!==mem.length-1||dt.length<index||dt.length>mem.length||base!==index||
+        !sameTurn(turn,t)) return refuse('CHANGED')
+    } else if (mem.length <= dt.length) return refuse('NOT_A_NEW_TURN');
     var R = R1(); if (!R || typeof R.prepare !== 'function') return refuse('NO_RESCUE1');
     /* 入力欄の文は控えに入れない（中身＝未保存のターンだけ。入力欄の文で同じ状態が別の控えに分かれないように） */
     var pr = R.prepare(id, { storyId: id, why: WHY, fromTurn: base, memTurns: mem.length, diskTurns: dt.length, turns: extra, pendingInput: null, build: BUILD });
@@ -147,7 +168,7 @@
     var snap = {}, snapLen = 0, snapOmit = null;
     if (p.value.length <= MAX_SNAP){ snap[p.key] = p.value; snapLen = JSON.stringify(snap).length; } else snapOmit = 'TOO_BIG';
     var attemptId = DOC + '#' + (++seq);
-    var recFp = fnv(JSON.stringify([pr.rec.storyId, pr.rec.acct, pr.rec.fromTurn, pr.rec.turns]));   /* 時刻を含めない＝同じ未保存状態なら同じ指紋 */
+    var recFp = rescueFp(pr.rec);   /* 時刻を含めない＝同じ未保存状態なら同じ指紋 */
     var now = Date.now();
     var rec = {
       /* fix781 Recovery Draft と同じ欄 */
@@ -166,6 +187,9 @@
          snapshot = 失敗した保存が書こうとした本文そのもの（会話カード・分岐候補・状態を含む。自動では戻さない。書き出し／手動の手がかり用） */
       contentKind: 'TURN_TEXT+FAILED_BODY', inTxn: (function(){ try { var A = window.__v292DfixDAdm; return !!(A && A.inTransaction && A.inTransaction()); } catch(e){ return null; } })(), acct: pr.rec.acct, bodyFnv: fnv(p.value), recFp: recFp, rescue: pr.rec
     };
+    const sameText=b=>b?.kind===KIND && intact(b) && b.recFp===recFp && b.id===rec.id && b.storyId===id &&
+      b.rescue?.acct===pr.rec.acct && b.rescue?.fromTurn===base &&
+      JSON.stringify(b.rescue?.turns)===JSON.stringify(pr.rec.turns)
     running = true;
     /* 完了を待つあいだ「控えに残した」とは言わない。WATCHDOG_MS で終わらなければ「作れませんでした」を出す（後で完了したら ok に替わる） */
     if (watch) clearTimeout(watch);
@@ -176,7 +200,7 @@
     idbTx('readonly', function(s){ return s.get(rec.id); }, function(okG, errG, prev){
       if (!okG){ fail(errG || 'IDB_GET_FAILED'); return done(); }
       if (prev){
-        if (prev.kind === KIND && prev.recFp === recFp){ st.same++; last('OK_SAME'); bannerNote('ok', 'OK_SAME'); cache[id] = cache[id] || {}; cache[id][rec.id] = prev; return done(); }
+        if (sameText(prev)){ st.same++; last('OK_SAME'); cache[id] = cache[id] || {}; cache[id][rec.id] = prev; bannerNote('ok', 'OK_SAME', prev); return done(); }
         fail('ID_COLLISION'); return done();
       }
       idbTx('readonly', function(s){ return s.getAllKeys(); }, function(okK, errK, keys){
@@ -188,12 +212,12 @@
         /* complete の後で読み戻して照合 */
         idbTx('readonly', function(s){ return s.get(rec.id); }, function(okB, errB, back){
           if (!okB || !back){ fail(errB || 'IDB_READBACK_MISSING'); return done(); }
-          var good = back.recFp === recFp && back.bodyFnv === rec.bodyFnv && back.snapshotLen === snapLen &&
-                     (snapOmit || (back.snapshot && typeof back.snapshot[p.key] === 'string' && back.snapshot[p.key].length === p.value.length));
+          var good = sameText(back) && back.bodyFnv === rec.bodyFnv && back.snapshotLen === snapLen &&
+                     (snapOmit || (back.snapshot && typeof back.snapshot[p.key] === 'string' && back.snapshot[p.key] === p.value));
           if (!good){ fail('IDB_READBACK_MISMATCH'); return done(); }
           st.written++; last('OK_WRITTEN', { turns: pr.rec.turns.length, fromTurn: pr.rec.fromTurn });
           cache[id] = cache[id] || {}; cache[id][rec.id] = back;
-          bannerNote('ok', 'OK_WRITTEN');
+          bannerNote('ok', 'OK_WRITTEN', back);
           try { console.warn(TAG, 'unsaved turn(s) stored in IndexedDB backup: story ' + id + ' turns ' + pr.rec.turns.length + ' from #' + pr.rec.fromTurn); } catch(e){}
           done();
         });
@@ -220,16 +244,9 @@
     return { mode: 'ahead', why: (rec.baseServerRev == null ? 'base-unknown' : 'cloud-rev-' + rec.baseServerRev + '>' + rv), rev: rv };
   }
   var decided = {};       /* recId -> verdict（この document で最初に確かめた結果を固定する。この後に自分で進めた rev で 'ahead' に変えない） */
-  /* 控えのターンが、同じ番号のまま端末の本文に入っているか（tfp 一致） */
-  function onDisk(rec){
-    var dt = turnsOf(ng('chr6_slot_' + rec.storyId)); var r = rec.rescue; if (!dt || !r || !Array.isArray(r.turns)) return false;
-    for (var i = 0; i < r.turns.length; i++){ var t = dt[r.fromTurn + i]; if (!t || tfp(t) !== tfp(r.turns[i])) return false; }
-    return true;
-  }
   /* ★消してよい条件 (a)（GPT #FUN1-34-2）: クラウド保存の確定。端末の本文に同じターンがあり、かつ fix781 の marker が CLEAN
      （= 端末の本文 = lastConfirmed のクラウド版）で、lastConfirmed の rev が控えの基準より進んでいる。端末に書けただけでは消さない。 */
   function cloudConfirmed(rec){
-    if (!onDisk(rec)) return false;
     var m = null; try { var G = window.__v292Dfix781; m = G && typeof G.marker === 'function' ? G.marker(rec.storyId) : null; } catch(e){ m = null; }
     var lc = m && m.lastConfirmed;
     if (!m || m.state !== 'CLEAN' || !lc || typeof lc.serverRev !== 'number') return false;
@@ -237,25 +254,28 @@
   }
   var hidden = {};
   /* 同じ入力のターンが、控えの番号以降にもう本文にある（入力を戻して送り直した等）→ 帯には出さない。控えは消さない。 */
-  function appliedByInput(rec){
-    var dt = turnsOf(ng('chr6_slot_' + rec.storyId)), r = rec.rescue; if (!dt || !r || !r.turns || !r.turns.length) return false;
-    var f = ifp(r.turns[0]);
-    for (var i = r.fromTurn; i < dt.length; i++) if (dt[i] && ifp(dt[i]) === f) return true;
-    return false;
-  }
   function hide(rec, why){ if (!hidden[rec.id]){ hidden[rec.id] = why; bump(st.decisions, why); } }
   function peek(id){
     try {
       var m = cache[id]; if (!m) return null;
-      var best = null;
+      var best = null, dt = turnsOf(ng('chr6_slot_'+id));
       for (var k in m){
         var rec = m[k]; if (!rec || rec.kind !== KIND || !rec.rescue) continue;
-        if (cloudConfirmed(rec)){ drop(rec.id, 'cloud-confirmed'); continue; }   /* (a) */
-        if (onDisk(rec)){ hide(rec, 'saved-local-pending'); continue; }          /* 端末には保存済み・クラウド未確定: 出さない・消さない */
-        if (rec.doc === DOC) continue;                                   /* この document で作った控えは出さない（fix543 の帯が出ている） */
-        if (appliedByInput(rec)){ hide(rec, 'applied'); continue; }
-        var v = decided[rec.id] || cloudVerdict(rec);
-        if (v.mode !== 'unknown' && !decided[rec.id]){ decided[rec.id] = v; bump(st.decisions, v.mode); }
+        const r=rec.rescue;
+      if (rec.storyId!==id || !Number.isSafeInteger(r.fromTurn) || r.fromTurn<0 || !Array.isArray(r.turns) || !r.turns.length) continue;
+      if (dt && r.turns.every((t,i)=>sameTurn(t,dt[r.fromTurn+i]))){
+        if (cloudConfirmed(rec)) drop(rec.id, 'cloud-confirmed');
+        else hide(rec, 'saved-local-pending');
+        continue;
+      }
+      let v;
+      if (rec.id!==currentCopy){
+        if (rec.doc===DOC) continue;
+        if (dt) for (let i=r.fromTurn;i<dt.length;i++) if (sameInput(dt[i],r.turns[0])) { v=cloudVerdict(rec); break; }
+        if (v && v.mode!=='same'){ hide(rec, 'applied'); continue; }
+      }
+      v = decided[rec.id] || v || cloudVerdict(rec);
+      if (v.mode !== 'unknown' && !decided[rec.id]){ decided[rec.id] = v; bump(st.decisions, v.mode); }
         if (v.mode === 'deleted'){ drop(rec.id, 'server-deleted'); continue; }   /* (c) サーバーの墓標 */
         if (v.mode === 'unknown') continue;                              /* 確かめられないうちは出さない（控えは残す） */
         if (!best || (rec.updatedAt || 0) > (best.rec.updatedAt || 0)) best = { rec: rec, v: v };
@@ -300,7 +320,7 @@
           loading = false; if (!okG) return;
           var now = Date.now(), dropIds = [], next = {};
           got.forEach(function(r){
-            if (!r || r.kind !== KIND) return;
+            if (!r || r.kind !== KIND || !intact(r)) return;
             var sid = String(r.storyId || ''), why2 = null;
             if (!/^[A-Za-z0-9]+$/.test(sid) || !r.rescue || r.rescue.storyId !== sid) why2 = 'broken';
             else if (!(r.updatedAt > 0) || now - r.updatedAt > TTL) why2 = 'expired';
@@ -328,7 +348,12 @@
   } catch(e){}
 
   window.__v292DfixSAVEQ1 = {
-    armed: true, BUILD: BUILD, onUnsaved: onUnsaved, peek: peek, discard: discard, reload: function(){ load('manual'); },
+    armed: true, BUILD: BUILD, onUnsaved: onUnsaved,
+    withdraw: function(w,turn,index){
+      if (pend && pend.key===window.__chronicleDocumentStoryKey && w.valid()) {
+        pend.target={turn,index,w}; w.pending=true;
+      }
+    }, peek: peek, discard: discard, reload: function(){ load('manual'); },
     off: off,
     /* 本文は返さない */
     list: function(){ var o = []; for (var s in cache) for (var k in cache[s]){ var r = cache[s][k]; o.push({ id: r.id, storyId: r.storyId, turns: r.rescue && r.rescue.turns ? r.rescue.turns.length : 0, fromTurn: r.rescue ? r.rescue.fromTurn : null, baseRev: r.baseServerRev, mine: r.doc === DOC, decided: decided[r.id] || null }); } return o; },

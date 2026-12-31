@@ -251,7 +251,7 @@
       var x = storyOf(sheetId), a = actionFor(sheetId), t = cardTitle(sheetId) || (x && x.title) || '';
       sheet.setAttribute('aria-label', 'この物語のメニュー');
       h += '<h2 class="v2uiMenuTitle">' + esc(t || '（題名なし）') + '</h2>' + msg +
-        '<a class="v2uiItem" href="index.html?story=' + encodeURIComponent(sheetId) + '">続きから遊ぶ</a>';
+        '<button type="button" class="v2uiItem" data-v2="resume">続きから遊ぶ</button>';
       if (a.act === 'hide') h += '<button type="button" class="v2uiItem v2uiAct" data-v2="hide" data-id="' + esc(sheetId) + '"' + (S.busy ? ' disabled' : '') + '>この物語を非表示にする</button>';
       else if (a.act === 'unhide') h += '<button type="button" class="v2uiItem v2uiAct" data-v2="unhide" data-id="' + esc(sheetId) + '"' + (S.busy ? ' disabled' : '') + '>非表示を解除する</button>';
       else if (S.st && S.st.hasVault) h += '<div class="v2uiWhy">' + esc(a.why) + '</div>';
@@ -343,6 +343,12 @@
   function onSheetClick(ev) {
     var t = ev.target; if (!t || !t.getAttribute) return;
     var k = t.getAttribute('data-v2'); if (!k) { if (t === sheet) closeSheet(); return; }
+    if(k==='resume'&&sheetMode==='menu'&&ev.isTrusted){
+      if(window.__v292DhomeRS1?.open(sheetId,ev))return closeSheet()
+      t.textContent='一覧を更新して、作品を選び直してください'
+      window.__v292Dfix757?.refresh()
+      return
+    }
     if (k === 'close') return closeSheet();
     if (k === 'bulkgo') { var P = MS.pending; MS.swallowUntil = Date.now() + 700; closeSheet(); if (P) msRun(P.kind, P.ids); return; }   /* a double tap must not fall through to the card under the closed sheet */
     if (k === 'hide' || k === 'unhide') { var id = t.getAttribute('data-id'); doAction(k, id); }

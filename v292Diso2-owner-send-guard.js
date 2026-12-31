@@ -294,6 +294,7 @@
     if (writeStamps(o)) diag.stamped++;
   }
   function stampServer(it, tag, by){
+    if (it.kind === 's' && by !== 'server-pkg' && W.__v292Dfix697?.legacyHold?.(it.id === 'chr6' ? 'default' : it.id) !== false) return false;
     var o = readStamps(); if (!o) return false;
     var box = o[it.kind]; if (box[it.id]) return false;   /* 記録が既に在れば変えない（別の人の記録を上書きしない） */
     box[it.id] = { c: tag, w: tag, at: Date.now(), by: by };

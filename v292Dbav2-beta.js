@@ -42,14 +42,23 @@
   var prep = { on: false, done: false, verdict: null, t0: 0, refused: 0 };
   function slotS2(id) { try { var b = JSON.parse(localStorage.getItem('chr6_slot_' + id) || 'null'); return !!(b && b.cast && b.cast.av2 && b.cast.av2.assetSchema === 2); } catch (e) { return false; } }
   var OV_ID = 'v292Dbav2-prep';
+  function stopped(){ return !!(prep.failed || (p2 && p2.failed) || window.__v292Dfix892?.holdKind?.()==='stop'); }
   function overlay(msg, withHome) {
     try { var o = document.getElementById(OV_ID);
       if (!o) { o = document.createElement('div'); o.id = OV_ID;
         o.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(10,10,14,.72);display:flex;align-items:center;justify-content:center;pointer-events:auto');
         var c = document.createElement('div'); c.setAttribute('data-bav2', 'card'); c.setAttribute('style', 'background:#1c1c24;color:#eee;padding:18px 20px;border-radius:10px;max-width:86%;font-size:14px;line-height:1.7;text-align:center');
+        // この全面表示がある間だけ、背後の停止案内とその操作を隠す。
+        var cover=document.createElement('style');
+        cover.textContent='#v292Dfix892-notice,#v292Dfix840-notice{display:none!important}';
+        o.appendChild(cover);
+        var text=document.createElement('span'); text.setAttribute('role','status'); c.appendChild(text);
         o.appendChild(c); ['click', 'mousedown', 'touchstart', 'keydown', 'input'].forEach(function (t) { o.addEventListener(t, function (ev) { if (!(ev.target && ev.target.getAttribute && ev.target.getAttribute('data-bav2') === 'home')) { ev.stopPropagation(); } }, true); });
         (document.body || document.documentElement).appendChild(o); }
-      var card = o.querySelector('[data-bav2="card"]'); card.textContent = msg;
+      var card=o.querySelector('[data-bav2="card"]'), end=stopped();
+      o.toggleAttribute('data-stopped',end);
+      card.firstChild.textContent=end ? FAIL_MSG() : msg;
+      if(end)withHome=true;
       if (withHome && !o.querySelector('[data-bav2="home"]')) { var b = document.createElement('button'); b.setAttribute('data-bav2', 'home'); b.textContent = 'ホームへ戻る'; b.setAttribute('style', 'display:block;margin:12px auto 0;padding:6px 14px'); b.onclick = function () { location.href = 'home.html'; }; card.appendChild(b); }
     } catch (e) {}
   }
@@ -77,7 +86,12 @@
   function sendState() {   /* #127-DY Q3: 送信の準備（fix892 の判定そのもの）をボタンに映す。タイマーで送信可能にはしない・自動送信しない */
     try { var btn = document.getElementById('sendBtn'); if (!btn) return; var F = window.__v292Dfix892; var k = (F && typeof F.holdKind === 'function') ? F.holdKind() : null;
       var hold = !!k || (prep.on && !prep.done) || (prep.failed && ph1On()) || (typeof p2 === 'object' && p2 && ph1On() && p2On() && (p2.busy || p2.failed || p2.soft));   /* ★PREPHOLD1 ★PREPHOLD2 r2 */
-      if (hold && !SEND.on) { SEND.on = true; SEND.label = btn.textContent; btn.disabled = true; btn.setAttribute('data-bav2-hold', '1'); btn.textContent = '保存準備中…'; }
+      if (hold && !SEND.on) { SEND.on = true; SEND.label = btn.textContent; btn.disabled = true; btn.setAttribute('data-bav2-hold', '1'); }
+      if (hold) {
+        var end=stopped(), o=document.getElementById(OV_ID), label=end?'送信停止中':'保存準備中…';
+        if(btn.textContent!==label)btn.textContent=label;
+        if(o&&o.hasAttribute('data-stopped')!==end)overlay('物語を準備しています…',true);
+      }
       else if (!hold && SEND.on) { SEND.on = false; btn.disabled = false; btn.removeAttribute('data-bav2-hold'); if (SEND.label != null) btn.textContent = SEND.label; }
     } catch (e) {}
   }
@@ -88,8 +102,7 @@
      fix756 は SERVER_ROW_PRESENT・fix756r は NOT_FIX750_ORIGIN で昇格せず、端末とサーバーの食い違い（BOOTSTRAP_CONTENT_DIVERGENCE）で以後の保存が止まる。
      ON: 失敗の後も送信を止めたままにする（設定・送信・続き・やり直し）。案内は「まだ 1 ターンも保存していないので、ホームへ戻って開き直せば準備をやり直せる」。 */
   function ph1On() { try { return localStorage.getItem('v292DfixPREPHOLD1Off') !== '1'; } catch (e) { return false; } }   /* 20261124-prephold1on: 全員 既定 ON（実機: 準備中・失敗後とも Enter で送信 0 回・開き直しで run → canonical・CLEAN・通常の物語は影響なし。GPT #127-XM）。kill v292DfixPREPHOLD1Off='1' */
-  function FAIL_MSG(v) { return ph1On() ? ('この物語の保存の準備がまだ完了していません（' + v + '）。保存できなくなる可能性があるため、物語の進行を一時停止しています。ホームへ戻り、もう一度物語を開いてください。')
-                                        : ('物語の準備ができませんでした（' + v + '）。ホームへ戻って、もう一度開いてください。'); }
+  function FAIL_MSG() { return '保存の準備ができませんでした。ホームに戻り、この物語を開き直してください。'; }
   function fail(v) { prep.done = true; prep.failed = true; prep.verdict = v; overlay(FAIL_MSG(v), true); }
   /* ★PREPHOLD1 r2（実機 F1）: 入力欄の Enter は G.submit を呼ぶが、後から読み込まれる部品が G.submit を差し替えるので、上の wrapG の門を通らずに送信が始まった
      （ボタンは disabled で止まっていただけ）。fix892 と同じ作法で、capture の段で Enter と送信まわりのクリックを止める。
@@ -136,13 +149,33 @@
   var DR = { saved: 0, restored: 0, skipped: null };
   function drOn() { try { return localStorage.getItem('v292DfixDRAFT1Off') !== '1'; } catch (e) { return false; } }   /* 20261125-draft1on: 実機 r3（読み込み直し 2 回をまたいで残る・送った文は蘇らない・別の物語へ混ざらない）→ 既定 ON */
   function drHidden() { try { var V = window.__v292DfixVAULTGATE2; return !!(V && typeof V.hidden === 'function' && V.hidden(docId)); } catch (e) { return true; } }
+  /* 同じタブの入力控えを再読込の前に確認する。従来と同じ形式・期限・上限だけを使う。 */
+  var primed = null;
+  function drRaw(v){ return JSON.stringify({ t: Date.now(), v: v.slice(0, 2000) }); }
+  function reserveChoiceInput(id, checkOnly){
+    if (!isIndex || !docId || id !== docId || window.__chronicleDocumentStoryKey !== 'chr6_slot_' + id || !drOn() || drHidden()) return null;
+    var v = document.getElementById('inp').value, key = drKey();
+    if (!v.trim() || v.length > 2000 || sessionStorage.getItem(key) !== null) return null;
+    if (checkOnly) return true;
+    var raw = drRaw(v);
+    function cancel(){
+      primed = null;
+      try { if (sessionStorage.getItem(key) === raw) sessionStorage.removeItem(key); } catch (e) {}
+    }
+    try {
+      sessionStorage.setItem(key, raw);
+      if (sessionStorage.getItem(key) === raw){ primed = { v: v, raw: raw, cancel: cancel }; return cancel; }
+    } catch (e) {}
+    cancel(); return null;
+  }
   function drKey() { return 'v292Dbav2_draft:' + docId; }
   try {
     if (isIndex && docId) {
       window.addEventListener('pagehide', function () { try {
+        if (primed && (!drOn() || drHidden() || primed.v !== (document.getElementById('inp') || {}).value)) primed.cancel();
         if (!drOn()) return; var el = document.getElementById('inp');   /* r3: 止めの有無に関係なく控える（開くたびに入る自動の読み込み直しは止めが無い時に起きる。実機: 8.3 秒目・hidden false） */ var v = el ? String(el.value || '') : '';
         if (!v.trim()) return; if (drHidden()) { DR.skipped = 'vault'; return; }
-        sessionStorage.setItem(drKey(), JSON.stringify({ t: Date.now(), v: v.slice(0, 2000) })); DR.saved++; } catch (e) {} });
+        if (!primed) sessionStorage.setItem(drKey(), drRaw(v)); else if (sessionStorage.getItem(drKey()) !== primed.raw) return; DR.saved++; } catch (e) {} });
       var drN = 0; (function drTry() { try {
         if (!drOn()) return; var raw = sessionStorage.getItem(drKey()); if (!raw) return;
         var el = document.getElementById('inp'); if (!el) { if (++drN < 40) setTimeout(drTry, 250); return; }
@@ -228,7 +261,7 @@
     } catch (e) {}
     return body;
   }
-  window.__v292Dbav2 = { stampNew: stampNew,
+  window.__v292Dbav2 = { stampNew: stampNew, reserveChoiceInput: reserveChoiceInput,
     /* ★PREPHOLD1 r3: index.html の G.submit／cont／retry の入口が読む（処理側の関門）。capture の段の止めは二重の守りとして残す */
     sendHeld: function () { try { return ph1Block() && localStorage.getItem('v292DfixPREPHOLD1GateOff') !== '1';   /* 20261125-prephold2on: 実機 PASS（GPT #127-XO の 3 条件）→ 既定 ON */ } catch (e) { return false; } },   /* 処理側の関門は既定 OFF（鍵 v292DfixPREPHOLD1GateOn）→ 実機確認 → ON */
     notifyHeld: function (how) { try { prep.gateBlocked = (prep.gateBlocked || 0) + 1; prep.gateLast = String(how || ''); var _f = prep.failed || p2.failed; overlay(_f ? FAIL_MSG(prep.verdict || p2.last) : '物語を準備しています。少し待ってから、もう一度送信してください。', !!_f); } catch (e) {} }, p2: function () { return JSON.parse(JSON.stringify(p2)); }, draft: function () { return JSON.parse(JSON.stringify(DR)); }, preparing: function () { return prep.on && !prep.done; }, prep: function () { return JSON.parse(JSON.stringify(prep)); }, status: function () { return { mode: mode(), flag: g('v292Dav2On'), mine: g('v292DbAv2'), flagSet: st.flagSet, flagCleared: st.flagCleared, held: st.held, stamped: st.stamped || 0, artStamped: st.artStamped || 0 }; } };

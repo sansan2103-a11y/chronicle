@@ -225,12 +225,41 @@
       return n;
     } catch(e){ return 0; }
   }
+  // For an owned document the ordinary conditional write assigns all new ids.
+  // An older, unresolved registrar operation must finish first.
+  function withStory(id){
+    return id && F697()?.cloudMemory && curStoryId()===id && !loadPending(id) && !loadConflict(id) && !loadBlocked(id)
+  }
+  function acceptAssigned(id, before, after){
+    const paths=idlessPaths(before), S=state()
+    if(!paths.length||reg.busy||!withStory(id)||!isIdentityLocal(S?.cast,id)||
+       modeOf(before)!==modeOf(after)||preflight(before,paths)||!verifyOurs(before,after,paths).ok)return false
+    const ids=new Set(),live=push({cast:S.cast},id)
+    if(!same(live.cast,before.cast)||!same(live.bindings,before.bindings))return false
+    for(const {e} of entriesOf(after.cast)){
+      if(typeof e.character_id!=='string'||ids.has(e.character_id))return false
+      ids.add(e.character_id)
+    }
+    for(const path of paths){
+      const row=getAt(S.cast,path)
+      if(!row||row.character_id!==undefined)return false
+    }
+    for(const path of paths){
+      const row=getAt(S.cast,path)
+      row.character_id=getAt(after.cast,path).character_id
+      delete row.av2_aliases
+    }
+    applySidecar(S,id,after)
+    S.save()
+    return true
+  }
   function holdCanonical(id, content){
     try {
       if (!content || !content.body) return false;
       if (isIdentityBody(content.body)) setTimeout(function(){ adoptReappeared(id); }, 0);
       if (!idlessPaths(content.body).length && !loadPending(id)){ if (loadBlocked(id)) lsr(BLK + id); if (loadConflict(id)) lsr(CFL + id); return false; }   // nothing to register: stale block / conflict dropped
-      reg.held[id] = (reg.held[id] || 0) + 1;
+      if(withStory(id) && !reg.busy && !preflight(content.body,idlessPaths(content.body)))return false;
+    reg.held[id] = (reg.held[id] || 0) + 1;
       note({ kind: 'AV2_CANONICAL_PUSH_HELD', id: id });
       if (loadConflict(id) && !loadPending(id)){ holdNote1(id, 'AV2_REGISTRATION_CONFLICT'); return true; }                                       // conflict: held, write 0, no polling until rebased
       var bl = loadBlocked(id);
@@ -473,7 +502,7 @@
     window.addEventListener('pageshow', function(ev){ if (ev && ev.persisted) reg1Kick('pageshow'); }, false);
   } catch(e){}
   function run(id, why){
-    if (reg.busy || off()) return;
+    if (reg.busy || off() || withStory(id)) return;
     var F = F697(); if (!F || !F.getStoryV2Once || !F.putCanonicalOnce) return note({ kind: 'AV2_NO_PORT' });
     if (curStoryId() !== id) return note({ kind: 'AV2_NOT_DOCUMENT_STORY', id: id });
     reg.busy = true; reg.runs++;
@@ -1461,7 +1490,7 @@
       go(); return true;
     } catch(e){ return false; }
   }
-  window.__v292Dav2Map = { push: push, pullCast: pullCast, isSchema2Local: isSchema2Local, isIdentityLocal: isIdentityLocal, modeOf: modeOf, idlessPaths: idlessPaths,
+  window.__v292Dav2Map = { verifyOurs, acceptAssigned, push: push, pullCast: pullCast, isSchema2Local: isSchema2Local, isIdentityLocal: isIdentityLocal, modeOf: modeOf, idlessPaths: idlessPaths,
                            holdCanonical: holdCanonical, off: off, docSchema2: docSchema2, confirmedCanonical: confirmedCanonical,
                            /* ★REG1 read-only: クラウド保存が登録待ちで止まっている（区切りを使い切った）か／登録待ち・保留中か */
                            regStalled: function(id){ try { return reg1On() && !off() && !!(id && reg.stall[String(id)]); } catch(e){ return false; } },
