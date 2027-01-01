@@ -63,15 +63,15 @@
   }
   function fresh() { return !!(V2.st && Date.now() - V2.at <= TTL && V2.acct === acct() && V2.at > V2.lockedAt); }
   /* vault2 の答え: { h: true|false|null, open: bool, why } */
-  function v2(id) {
+  function v2(id, cached) {
     id = String(id || '');
     var c = cg();
     if (c.e === 'novault') return { h: false, open: false, why: 'V2_NOVAULT' };
     if (c.e !== 'vault') return { h: null, open: false, why: 'V2_' + (c.why || 'UNKNOWN') };
     if (c.hidden && c.hidden.indexOf(id) >= 0) return { h: true, open: false, why: 'V2_LOCKED' };
-    if (!fresh()) { probe(); return { h: null, open: false, why: 'V2_PENDING' }; }
+    if (!fresh()) { if (!cached) probe(); return { h: null, open: false, why: 'V2_PENDING' }; }
     var s = V2.st;
-    if (Date.now() - V2.at > AHEAD) probe();   /* ★r2b: 先回りの読み直し（答えが届くまでは、まだ 15 秒の内の前の答え） */
+    if (!cached && Date.now() - V2.at > AHEAD) probe();   /* ★r2b: 先回りの読み直し（答えが届くまでは、まだ 15 秒の内の前の答え） */
     if (!s.hasVault) return { h: null, open: false, why: 'V2_DISAGREE' };   /* CopyGate は vault と言っている */
     if (s.unlocked) {
       if (!s.ids || !s.complete) return { h: null, open: false, why: 'V2_INCOMPLETE' };
@@ -159,7 +159,19 @@
       setTimeout(eagerTick, 250);
     } catch (eE) { EAGER.done = 'THREW'; } })();
   } catch (eE0) {}
+  // Only for deciding whether to cover a reader that is leaving the foreground.
+  // This does not release a cover or authorize a read, copy, save or send.
+  function needsCover(id, owner) {
+    if (f889(id).h || V2.known[id]) return true;
+    if (KILLED) return state(id) !== 'visible';
+    var b = v2(id, true);
+    if (b.why !== 'V2_NOVAULT' && (!owner || owner !== V2.acct)) return true;
+    if (b.why !== 'V2_PENDING') return b.h !== false;
+    var s = V2.st, c = cg(), age = Date.now() - c.at;
+    return !(s && s.hasVault && !s.unlocked && V2.acct && V2.acct === acct() && V2.at > V2.lockedAt &&
+      c.e === 'vault' && c.hidden && c.hidden.indexOf(id) < 0 && c.at > V2.at && age >= 0 && age <= TTL);
+  }
   root.__v292DfixVaultHidden = hidden;
-  root.__v292DfixVAULTGATE2 = { ver: VER, killed: KILLED, hidden: hidden, openWhy: openWhy, state: state, authorize: function (id) { return authorize(id); },
+  root.__v292DfixVAULTGATE2 = { ver: VER, killed: KILLED, hidden: hidden, openWhy: openWhy, state: state, needsCover: needsCover, authorize: function (id) { return authorize(id); },
     status: function () { return { ver: VER, eager: { on: EAGER.on, tries: EAGER.tries, done: EAGER.done }, cg: cg().e, v2: V2.st ? { hasVault: V2.st.hasVault, unlocked: V2.st.unlocked, n: V2.st.ids ? V2.st.ids.length : null, complete: V2.st.complete, age: Date.now() - V2.at } : null, stats: JSON.parse(JSON.stringify(stats)) }; } };
 })();

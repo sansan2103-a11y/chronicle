@@ -112,7 +112,7 @@
     lockBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); onLock(); });
     hd.appendChild(lockBtn); hd.classList.add('v2uiHasLock');
     bar = document.createElement('div'); bar.id = 'v2uiBar'; bar.style.display = 'none';
-    bar.textContent = '隠した物語も表示中です。右上の鍵を押すと、すべての端末で閉じます。';
+    bar.textContent = '隠した物語も表示中です。右上の鍵で全端末を施錠すると、未送信の入力が消えることがあります。';
     if (hd.parentNode) hd.parentNode.insertBefore(bar, hd.nextSibling);
   }
   function paint() {
@@ -120,7 +120,7 @@
     var open = isOpen();
     lockBtn.className = open ? 'v2uiLock v2uiOpenPill' : 'v2uiLock';
     lockBtn.innerHTML = open ? ICON_OPEN + '<span>開いています</span>' : ICON_LOCK;
-    lockBtn.setAttribute('aria-label', open ? '鍵（開いています）。押すと、すべての端末で鍵を閉じます' : '鍵（閉じています）。押すと、合言葉で隠した物語を開きます');
+    lockBtn.setAttribute('aria-label', open ? '鍵（開いています）。全端末を施錠します。未送信の入力が消えることがあります' : '鍵（閉じています）。押すと、合言葉で隠した物語を開きます');
     lockBtn.disabled = !!S.busy;
     if (bar) bar.style.display = open ? '' : 'none';
     msPaint();

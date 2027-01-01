@@ -82,17 +82,43 @@
       document.documentElement.classList.add('le4-gate');
       if (savedTitle === null) { savedTitle = document.title; document.title = 'Chronicle'; }
       var c = document.getElementById('le4-cover');
-      if (!c) { c = document.createElement('div'); c.id = 'le4-cover'; c.setAttribute('role', 'alert'); (document.body || document.documentElement).appendChild(c); }
+      if (!c) { c = document.createElement('div'); c.id = 'le4-cover'; c.setAttribute('role', 'alert'); (pending ? document.documentElement : document.body || document.documentElement).appendChild(c); }
       c.innerHTML = '';
       var w = document.createElement('div'); w.className = 'c';
-      var h = document.createElement('h2'); h.textContent = '物語を閉じました'; w.appendChild(h);
+      var h = document.createElement('h2'); h.textContent = pending ? (buttons.length ? '物語を保護しています' : '表示を確認しています') : '物語を閉じました'; w.appendChild(h);
       var p = document.createElement('p'); p.textContent = msg; w.appendChild(p);
       (buttons || []).forEach(function (b) { var x = document.createElement('button'); x.type = 'button'; x.textContent = b[0]; x.addEventListener('click', b[1], false); w.appendChild(x); });
       c.appendChild(w);
     } catch (e) {}
   }
 
+  // Only mask a released reader. A pending answer never survives a second background transition.
+  var pending = null;
+  function account() {
+    try {
+      var x = window.__v292Diso2.owner(), m = window.__v292Dfix893.serverMe();
+      return x.docKind === 'acct' && x.doc && !x.bad && x.doc === x.now && m && m.status === 'active' && m.accountId || null;
+    } catch (e) { return null; }
+  }
+  function pause() {
+    var g = gateInfo();
+    if (gated || restoring || !g.armed || !g.released || g.id !== id) return;
+    var who = pending ? pending.who : account();
+    try { if (!pending && window.__v292DfixVAULTGATE2.needsCover(id, who) === false) return; } catch (e) {}
+    pending = { who: who, inert: pending ? pending.inert : document.body.inert };
+    cover('確認が終わるまで、物語と入力欄を隠します。', []);
+    document.body.inert = true;
+  }
+  function waiting() {
+    if (pending) cover('表示を確認できるまで、物語と入力欄を隠します。',
+      [['ホームへ戻る', function () { location.href = '/home'; }]]);
+  }
+  function finishPause() {
+    document.body.inert = pending.inert;
+    pending = null;
+  }
   function lockDown() {
+    if (pending) finishPause();
     if (gated) return;
     gated = true; st.gated++; st.lastGateAt = Date.now();
     var canReload = reloadAllowed();
@@ -114,7 +140,7 @@
     try { if (pc && typeof pc.then === 'function') { pc.then(go, go); setTimeout(go, 4000); } else setTimeout(go, 1500); } catch (e) { setTimeout(go, 1500); }
   }
 
-  function handle(j) {
+  function handle(j, waking) {
     if (!(j && j.ok === true && Object.prototype.toString.call(j.visible) === '[object Array]')) return;
     st.answered++; st.hasVault = (j.hasVault === true);
     var vis = j.visible.indexOf(id) >= 0; st.lastVisible = vis;
@@ -122,6 +148,12 @@
     var g = gateInfo();
     if (g.armed && !g.released) { if (vis && (g.reason === 'HIDDEN' || g.reason === 'CACHED_HIDDEN' || g.reason === 'UNCONFIRMED')) restore(); return; }   /* UNCONFIRMED = 扉の確認が通信の都合で止まっている状態。こちらの確認で「見せてよい」と分かったら、扉に再確認させる（reload は 120 秒 2 回まで） */
     if (!vis && st.hasVault) { lockDown(); return; }
+    if (pending) {
+      if (waking !== pending || !visible() || !g.armed || !g.released || g.id !== id) return;
+      if (!pending.who || pending.who !== account() || j.acct !== pending.who || j.judged !== 1 || typeof j.hasVault !== 'boolean' || !vis) return;
+      finishPause();
+      uncover(); return;
+    }
     if (vis && (gated || document.getElementById('le4-cover'))) {
       gated = false;
       if (reloadAllowed()) { sealedReload('visibleAgain'); }
@@ -141,7 +173,8 @@
   function check(why) {
     if (!visible() && why !== 'manual') return;
     if (busy) { if (!EVENT_WHY[why]) again = true; return; }
-    if (EVENT_WHY[why] && Date.now() - st.lastAt < 2000) return;   /* ★r40: focus/visible が同時に来ても 1 回 */
+    if (EVENT_WHY[why] && Date.now() - st.lastAt < 2000) { if (pending) schedule(true); return waiting(); }   /* ★r40: focus/visible が同時に来ても 1 回 */
+    var waking = visible() ? pending : null;
     busy = true; st.checks++; st.lastAt = Date.now(); st.lastWhy = why;
     var ac = null, to = null; try { ac = new AbortController(); to = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 6000); } catch (e) {}
     var p;
@@ -156,27 +189,30 @@
       busy = false;
       var good = !!(j && j.ok === true && Object.prototype.toString.call(j.visible) === '[object Array]');
       fails = good ? 0 : fails + 1; st.fails = fails;   /* ★r40: 429/503/通信失敗 = back-off */
-      try { handle(j); } catch (e) {}
-      schedule();
+      try { handle(j, waking); if (pending && visible()) waiting(); } catch (e) {}
+      schedule(pending && waking !== pending);
       if (again) { again = false; if (good) check('again'); }
     });
   }
 
-  function schedule() {
+  function schedule(resume) {
     try { if (timer) clearTimeout(timer); } catch (e) {}
     timer = null;
     if (!visible()) return;   /* ★r40: 背景では定期確認しない */
     var base = st.hasVault === false ? 90000 : 10000;   /* ★r40: 金庫あり/答え待ち 10 秒、金庫なしと答えが出た口座は 90 秒（前面のみ） */
     var delay = fails > 0 ? Math.min(60000, 10000 * Math.pow(2, fails)) : base;   /* 失敗時 20→40→60 秒（success で base に戻る）。金庫なしの失敗は 60 秒上限 */
+    // 復帰直前の照会は画面を戻す根拠にしない。定期確認を2秒の重複抑制が終わる時点に移す。
+    if (resume && !fails) delay = Math.max(0, Math.min(delay, st.lastAt + 2000 - Date.now()));
     st.nextDelay = delay;
     timer = setTimeout(function () { timer = null; check('poll'); }, delay);
   }
 
-  function signalled() { st.signals++; check('signal'); setTimeout(function () { check('signal2'); }, 1500); }
+  function signalled() { if (pending) pause(); st.signals++; check('signal'); setTimeout(function () { check('signal2'); }, 1500); }
 
   try { window.addEventListener('storage', function (e) { if (e && e.key === KEY) signalled(); }); } catch (e) {}
   try { if (bc) bc.onmessage = function () { signalled(); }; } catch (e) {}
-  try { document.addEventListener('visibilitychange', function () { if (visible()) check('visible'); else { try { if (timer) clearTimeout(timer); } catch (e) {} timer = null; } }); } catch (e) {}
+  try { document.addEventListener('visibilitychange', function () { if (visible()) check('visible'); else { pause(); if (pending) return; try { if (timer) clearTimeout(timer); } catch (e) {} timer = null; } }); } catch (e) {}
+  window.addEventListener('pagehide', function (e) { if (e.persisted) pause(); });
   try { window.addEventListener('pageshow', function (e) { if (e && e.persisted) check('pageshow'); }); } catch (e) {}
   try { window.addEventListener('focus', function () { check('focus'); }); window.addEventListener('online', function () { check('online'); }); } catch (e) {}
   setTimeout(function () { check('boot'); }, 1500);
