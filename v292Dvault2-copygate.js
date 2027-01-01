@@ -130,6 +130,9 @@
   function refresh(why) {
     try { sweepStale(); } catch (e) {}
     if (scope.s !== 'IN_SCOPE') { if (scope.s === 'PENDING' || scope.s === 'SESSION_INVALID') scopeCheck(why); return Promise.resolve(); }   /* r5.3-scope: no probe before acct is confirmed */
+    if (why === 'vault2unlock') return (refreshing || Promise.resolve()).then(function () {
+      if (st.hidden.length || effState() === 'unknown') return refresh('after-unlock');
+    });
     if (refreshing) return refreshing;
     st.refreshes++;
     var ids = localIds(), odAll = [], reqTag = scope.tag, killSeq0 = st.killSeq || 0, vbCap = VB_BASE;

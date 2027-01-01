@@ -163,7 +163,7 @@
     ov.appendChild(modal); document.body.appendChild(ov);
     render(modal);
   }
-  window.__v292Dfix314api={ open:open, buildBlock:buildBlock, getNote:getNote, setNote:setNote, readContext:readContext };
+  window.__v292Dfix314api={ open:open, ensure:installBuild, buildBlock:buildBlock, getNote:getNote, setNote:setNote, readContext:readContext };
 
   // ---- トップバーにボタン（🗂カードの隣 / ⚙設定の隣） ----
   function topbarAnchor(){

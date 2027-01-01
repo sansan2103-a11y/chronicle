@@ -1464,11 +1464,11 @@
       var raw = localStorage.getItem('v292Dfix402_f781g_' + String(slotId));
       if (raw == null) return null;
       var m = null; try { m = JSON.parse(raw); } catch(eP){ return 'MARKER_UNREADABLE'; }
-      if (!m || typeof m !== 'object') return 'MARKER_UNREADABLE';
-      var st = String(m.state || '');
-      if (st === 'DIRTY_INTENT' || st === 'DIRTY_LOCAL' || st === 'DIVERGED' || st === 'BOOTSTRAP_HOLD') return st;
+      if (!m || m.v !== 1 || m.storyId !== String(slotId) || !Number.isSafeInteger(m.localGeneration) || m.localGeneration < 0) return 'MARKER_UNREADABLE';
       if (m.inFlightSave) return 'IN_FLIGHT';
-      return null;
+      if (m.draftId || m.intake || m.adopt || m.userChoice) return 'BOOTSTRAP_HOLD';
+      if (m.state === 'CLEAN') return null;
+      return ['DIRTY_INTENT','DIRTY_LOCAL','DIVERGED','BOOTSTRAP_HOLD'].includes(m.state) ? m.state : 'MARKER_UNREADABLE';
     } catch(e){ return 'MARKER_UNREADABLE'; }
   }
   /* ★★DP1（BUNDLE35b・GPT #127-GS・kill v292DfixDP1Off='1'）: 「印は DIRTY なのに中身はサーバーと同じ」を見分ける。

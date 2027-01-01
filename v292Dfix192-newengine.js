@@ -1168,6 +1168,8 @@
     P.build = wrapped;
     // 再構築直後の送信にも既存の必須欄を反映する。未読込時は従来の起動順に任せる。
     try { var keeper = window.__f379x; if (keeper && typeof keeper.ensure === 'function') keeper.ensure(); } catch (_) {}
+    // 記憶欄の既存処理も、次の定期確認を待たずに元の位置に戻す。
+    try { var memory = window.__v292Dfix314api; if (memory && typeof memory.ensure === 'function') memory.ensure(); } catch (_) {}
     try{ console.log(TAG, 'wrap installed'); }catch(_){}
     return true;
   }

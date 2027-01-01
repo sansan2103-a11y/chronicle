@@ -36,7 +36,7 @@
  *     ② 送る直前（1 件ずつ）: getstory を 1 回読み、rev・serverHash が表示基準と同じ（違えば「別の端末で更新」＝従来の 409 と同じ扱い）、
  *        かつ この端末の本文の各ターンがサーバーの同じ位置のターンと canonical 文字列（キー順・undefined 落とし＝STORE1b R1② と同じ）で
  *        1 文字も違わないことを確かめる。端末の方が多い → 'device-ahead'、違う → 'device-differs' で送らない（何も変わらない）。
- *        本体が無い（この端末に写しが無い）・読めない は従来どおり送る（端末に失うものが無い／判定できないのは従来と同じ扱い）。
+ *        この端末に写しが無ければクラウドの基準で照合する。端末の読取失敗や保存結果不明は保留。
  *     ③ 送らなかった行は「物語を開いて保存が終わってから、もう一度削除してください」と出す（開くと既存の起動時の照合・保存が送る）。
  *   変えないもの: Worker・fix587・fix697・墓標の形・削除の契約（deletestory2 の CAS はそのまま最終の関所）・ほかの行の判断・文言。
  *   OFF のときは 1 バイトも同じ判断（SD1 の関数は呼ばれない・getstory も増えない）。
@@ -47,7 +47,7 @@
   'use strict';
   function ui4bOff(){ try { return localStorage.getItem('v292DfixUI4bOff') === '1'; } catch(e){ return true; } }   /* ★UI4b */
   if (window.__v292DfixDL2) return;
-  var VERSION = 'DL2-r1nw-da2-sd1on';   /* ★DELALL: stuck list scoped to the current account's server list */   /* r1n (BUNDLE34): narrow-screen entry label + 44px target (T1) */
+  var VERSION = 'DL2-sd1-hold';   /* ★DELALL: stuck list scoped to the current account's server list */   /* r1n (BUNDLE34): narrow-screen entry label + 44px target (T1) */
   var TAG = '[v292DfixDL2]';
   var cs = null; try { cs = document.currentScript; } catch (e) { cs = null; }
   var MODE = (cs && cs.getAttribute && cs.getAttribute('data-dl2') === 'index') ? 'index' : 'home';
@@ -60,28 +60,29 @@
   var SD1_AHEAD = 'この端末に、まだクラウドへ保存されていないターンがあります（この端末 {L} ターン・クラウド {S} ターン）。物語を開いて保存が終わってから、もう一度削除してください。何も変わっていません。';
   var SD1_DIFF = 'この端末の物語の内容が、クラウドの内容と違います（保存がまだ終わっていない可能性があります）。物語を開いて保存が終わってから、もう一度削除してください。何も変わっていません。';
   var sd1 = { rowsBlocked: 0, checks: 0, ahead: 0, differs: 0, changed: 0, readFail: 0, passed: 0, noLocal: 0, unreadable: 0, last: null };
-  function sd1Stable(v) {   /* STORE1b stable() と同じ規約（キー順・undefined のキーは落とす・配列の undefined は null） */
-    if (v === undefined) return 'null';
-    if (v === null || typeof v !== 'object') return JSON.stringify(v);
-    if (Object.prototype.toString.call(v) === '[object Array]') { var a = '['; for (var i = 0; i < v.length; i++) a += (i ? ',' : '') + sd1Stable(v[i]); return a + ']'; }
-    var ks = []; for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) ks.push(k); ks.sort();
-    var o = ''; for (var j = 0; j < ks.length; j++) { if (v[ks[j]] === undefined) continue; o += (o ? ',' : '') + JSON.stringify(ks[j]) + ':' + sd1Stable(v[ks[j]]); }
-    return '{' + o + '}';
-  }
-  /* この端末の本文: { body:'absent' } / { body:'unreadable' } / { body:'present', turns:[...] }（値はメモリだけ・ログに出さない） */
-  function sd1Local(id) {
-    var raw = lsg('chr6_slot_' + id);
+  var SD1_HOLD = 'この端末の保存状態を確認できないため削除を保留しました。保存や復元を確認してから、もう一度お試しください。';
+  function sd1Local(id, prior) {
+    try {
+      var why = W697().legacyHold(id, true);
+      if (why && !(M && M.kind === 'stuck' && (why === 'blocked' || why === 'pending'))) return { body: 'hold' };
+      if (localStorage.getItem('v292Dfix402_f697p_' + id) !== null || localStorage.getItem('v292Dfix945_rescue_' + id) !== null) return { body: 'hold' };
+      var marker = svc().dl2LocalUnsynced(id), raw = localStorage.getItem('chr6_slot_' + id);
+      if (marker && (marker !== 'DIRTY_LOCAL' || raw == null)) return { body: 'hold' };
+    } catch (e) { return { body: 'unreadable' }; }
+    if (prior && prior.raw === raw && prior.dirty === !!marker) return prior;
     if (raw == null) return { body: 'absent' };
     var d = null; try { d = JSON.parse(raw); } catch (e) { d = null; }
     if (!d || typeof d !== 'object' || Object.prototype.toString.call(d.turns) !== '[object Array]') return { body: 'unreadable' };
-    return { body: 'present', turns: d.turns };
+    return { body: 'present', turns: d.turns, raw: raw, dirty: !!marker };
   }
   /* 送る直前の確認。cb(null) = 送ってよい / cb({ code, text, recheck }) = 送らない */
   function sd1Verify(r, cb) {
     sd1.checks++;
+    function hold() { cb({ code: 'sd1-local-hold', text: SD1_HOLD, recheck: true }); }
     var loc = sd1Local(r.id);
+    if (loc.body === 'unreadable') { sd1.unreadable++; sd1.last = { code: 'local-unreadable', t: Date.now() }; return hold(); }
+    if (loc.body !== r.localBody || !!loc.dirty !== r.localDirty || loc.body === 'hold') return hold();
     if (loc.body === 'absent') { sd1.noLocal++; sd1.last = { code: 'no-local', t: Date.now() }; cb(null); return; }
-    if (loc.body === 'unreadable') { sd1.unreadable++; sd1.last = { code: 'local-unreadable', t: Date.now() }; cb(null); return; }
     var W0 = W697(); if (!W0 || typeof W0.getStoryV2Once !== 'function') { sd1.readFail++; cb({ code: 'sd1-no-port', text: '削除の前の確認ができませんでした。何も変わっていません。少し待ってから「確認し直す」を押してください。', recheck: true }); return; }
     try {
       W0.getStoryV2Once(r.id, function (x, err) {
@@ -91,10 +92,11 @@
           if (j.deleted === true || +j.rev !== r.basis.rev || String(j.serverHash || '') !== String(r.basis.serverHash || '')) {
             sd1.changed++; sd1.last = { code: 'changed', t: Date.now() }; cb({ code: 'sd1-changed', text: '別の端末で更新されています。何も変わっていません。「確認し直す」でもう一度確認してください。', recheck: true }); return; }
           var rec = j.record, b = rec && rec.body, st = (b && Object.prototype.toString.call(b.turns) === '[object Array]') ? b.turns : [];
+          if (sd1Local(r.id, loc) !== loc) return hold();
           var lt = loc.turns;
           if (lt.length > st.length) { sd1.ahead++; sd1.last = { code: 'device-ahead', local: lt.length, server: st.length, t: Date.now() }; cb({ code: 'sd1-device-ahead', text: SD1_AHEAD.replace('{L}', lt.length).replace('{S}', st.length), recheck: true }); return; }
           for (var i = 0; i < lt.length; i++) {
-            if (sd1Stable(lt[i]) !== sd1Stable(st[i])) { sd1.differs++; sd1.last = { code: 'device-differs', at: i, t: Date.now() }; cb({ code: 'sd1-device-differs', text: SD1_DIFF, recheck: true }); return; }
+            if (W0.canonicalString(lt[i]) !== W0.canonicalString(st[i])) { sd1.differs++; sd1.last = { code: 'device-differs', at: i, t: Date.now() }; cb({ code: 'sd1-device-differs', text: SD1_DIFF, recheck: true }); return; }
           }
           sd1.passed++; sd1.last = { code: 'pass', local: lt.length, server: st.length, t: Date.now() };
           if (free2On()) r.sd1Pass = { title: (rec && typeof rec.title === 'string') ? rec.title : null, mem: !!(rec && rec.sidecar && typeof rec.sidecar === 'object' && Object.prototype.hasOwnProperty.call(rec.sidecar, 'memoryV1')) };   /* ★FREE2d: サーバーの行が memoryV1 を持つか */   /* ★FREE2: 確認が通った行の印（メモリだけ） */
@@ -200,8 +202,17 @@
       catch (e) { res({ ok: false, code: 'THREW' }); }
     });
   }
-  function readMeta() { try { var a = JSON.parse(lsg('chr6_slots_meta') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function metaRow(id) { var m = readMeta(); for (var i = 0; i < m.length; i++) if (m[i] && String(m[i].id) === String(id)) return m[i]; return null; }
+  function readMeta() {
+    try {
+      var raw = localStorage.getItem('chr6_slots_meta'), rows = raw === null ? [] : JSON.parse(raw);
+      return Array.isArray(rows) ? rows : null;
+    } catch (e) { return null; }
+  }
+  function indexMeta(rows) {
+    var byId = Object.create(null);
+    for (var m of rows) if (m && m.id != null && !byId[m.id]) byId[m.id] = m;
+    return byId;
+  }
   function localTurns(id) { try { var d = JSON.parse(lsg('chr6_slot_' + id) || 'null'); return (d && Array.isArray(d.turns)) ? d.turns.length : 0; } catch (e) { return 0; } }
   /* ★VAULTUNI1: VAULTGATE2 の共通判定。隠した物語は今までどおり断る。分からない → シートを開く前と送る直前に待ってから確かめ直し、まだ分からなければ断る（何も送らない） */
   var DL_HOLD = 'Vault の状態をまだ確認できないため、いまは削除できません（何も送っていません）。少し待ってから「確かめ直す」を押してください。';
@@ -314,8 +325,8 @@
   }
 
   /* ================================================================ rows */
-  function buildRow(id, srv, preCheck) {
-    var m = metaRow(id), tomb = !!(m && m.deleted === true);
+  function buildRow(id, srv, preCheck, m) {
+    var tomb = !!(m && m.deleted === true);
     var r = { id: String(id), title: (srv && srv.title) || (m && (m.name || m.title)) || '（無題）',
               turns: srv ? srv.turnCount : localTurns(id), updatedAt: srv ? srv.updatedAt : (m && m.updatedAt ? Date.parse(m.updatedAt) || 0 : 0),
               srv: srv || null, kind: 'server', ready: false, reason: null, warn: [], checked: false, basis: null,
@@ -346,17 +357,19 @@
     }
     else if (srv.locked) r.reason = 'パスコード付きの物語は削除できません。先にパスコードを外してください。';
     else if ((srv.authority !== 'shadow' && srv.authority !== 'canonical') || !srv.serverHash) r.reason = 'この物語はいまは削除できない状態です。';
-    else if (sd1On() && (function () { var l0 = sd1Local(r.id); return l0.body === 'present' && l0.turns.length > (+srv.turnCount || 0); })()) {
-      /* ★SD1 ①: この端末の方がターンが多い → 選べない（通信なし・何も書かない） */
-      var l1 = sd1Local(r.id); sd1.rowsBlocked++;
-      r.reason = SD1_AHEAD.replace('{L}', l1.turns.length).replace('{S}', (+srv.turnCount || 0)); r.sd1 = 'device-ahead';
-    }
     else {
-      r.ready = true;
-      r.basis = Object.freeze({ rev: srv.rev, serverHash: srv.serverHash, authority: srv.authority });
-      var s = svc(), uns = null;
-      try { uns = (s && typeof s.dl2LocalUnsynced === 'function' && m && !tomb) ? s.dl2LocalUnsynced(r.id) : null; } catch (e) { uns = 'MARKER_UNREADABLE'; }
-      if (uns) r.warn.push('この端末に、まだクラウドへ保存されていない変更があります。削除するとその変更も一覧から見えなくなります（この端末の控えには残ります）。');
+      var loc = sd1On() ? sd1Local(r.id) : null;
+      if (loc && (loc.body === 'hold' || loc.body === 'unreadable')) r.reason = SD1_HOLD;
+      else if (loc && loc.turns && loc.turns.length > srv.turnCount) {
+        sd1.rowsBlocked++;
+        r.reason = SD1_AHEAD.replace('{L}', loc.turns.length).replace('{S}', srv.turnCount); r.sd1 = 'device-ahead';
+      } else {
+        r.ready = true;
+        r.basis = Object.freeze({ rev: srv.rev, serverHash: srv.serverHash, authority: srv.authority });
+        r.localBody = loc && loc.body;
+        r.localDirty = !!(loc && loc.dirty);
+        if (loc ? loc.dirty : (m && !tomb && svc().dl2LocalUnsynced(r.id))) r.warn.push('この端末に、まだクラウドへ保存されていない変更があります。削除するとその変更も一覧から見えなくなります（この端末の控えには残ります）。');
+      }
     }
     r.checked = !!(r.ready && preCheck);
     return r;
@@ -379,7 +392,10 @@
       M.a0 = a0;
       var byId = {}; for (var j = 0; j < L.rows.length; j++) byId[L.rows[j].id] = L.rows[j];
       if (kind === 'stuck') uniq = uniq.filter(function (id) { return !!byId[id]; });   /* ★DELALL: a stuck plan whose story is not on this account's server list is not shown */
-      M.rows = uniq.map(function (id) { return buildRow(id, byId[id] || null, preCheck); });
+      var meta = readMeta();
+      if (!meta && sd1On()) { blocked(SD1_HOLD); return false; }
+      var index = indexMeta(meta || []);
+      M.rows = uniq.map(function (id) { return buildRow(id, byId[id] || null, preCheck, index[id]); });
       M.phase = 'ready';
       M.msg = M.rows.some(function (r) { return r.ready; }) ? '' : '削除できる物語がありません。';
       renderSheet();
@@ -544,7 +560,7 @@
     }
     if (!active()) return;
     if (!who0p || Object.prototype.toString.call(stories) !== '[object Array]') { st.receive.skipped++; return; }
-    var s = svc(), meta = readMeta(), live = {}, i;
+    var s = svc(), meta = readMeta() || [], live = {}, i;
     for (i = 0; i < meta.length; i++) if (meta[i] && meta[i].id != null && meta[i].deleted !== true) live[String(meta[i].id)] = 1;
     var planIds = {};
     try { var pend = s.pendingDeletes() || []; for (i = 0; i < pend.length; i++) { var p = pend[i]; if (p && !s.dl2IsResolved(p)) planIds[String(p.storyId || p.slotId)] = 1; } } catch (e) {}
@@ -624,9 +640,11 @@
     var off4 = false; try { off4 = localStorage.getItem('v292DfixDP4Off') === '1'; } catch (e0) { off4 = true; }
     var s = svc(), conf = {};
     try { conf = (!off4 && s && typeof s.dl2Conflicts === 'function') ? (s.dl2Conflicts() || {}) : {}; } catch (e1) { conf = {}; }
-    var cards = document.querySelectorAll('.card[data-id]');
+    var cards = document.querySelectorAll('.card[data-id]'), index;
     for (var i = 0; i < cards.length; i++) {
-      var c = cards[i], id = c.getAttribute('data-id'), rec = conf[id], m = rec ? metaRow(id) : null;
+      var c = cards[i], id = c.getAttribute('data-id'), rec = conf[id];
+      if (rec && !index) index = indexMeta(readMeta() || []);
+      var m = rec && index[id];
       var want = !!(rec && rec.serverDeleted === true && m && m.deleted !== true);
       var cur = c.querySelector('[data-dl2conf]'), cov = c.querySelector('.cover') || c;
       if (want && !cur) {

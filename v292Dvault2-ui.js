@@ -293,7 +293,12 @@
       S.busy = false;
       if (r.s === 200 && r.j && r.j.ok === true) { setMsg(okMsg || ''); return true; }
       setMsg(errText(r.j && r.j.errorCode), 'err'); return false;
-    }).then(function (ok) { return refresh().then(function () { draw(); queueDecorate(); notifyHome(); return ok; }); });
+    }).then(function (ok) {
+      var update = refresh(), g = window.__v292Dvault2CopyGate;
+      if (ok && body.op === 'vault2unlock' && g && typeof g.refresh === 'function')
+        update = Promise.all([update, g.refresh('vault2unlock')]);
+      return update.then(function () { draw(); queueDecorate(); notifyHome(); return ok; });
+    });
   }
   /* GPT #125-DN / #125-DP / #125-DO (unchanged): refetch the HOME cloud rows through fix757 (applied only for the same
      principal) and ask fix889 again, once more after its 3 s window if the principal is still the same. */
