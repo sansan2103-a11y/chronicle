@@ -4061,6 +4061,17 @@ function localClean(id,g,copy){
       return !!from&&from===document.referrer&&new URL(from).origin===location.origin&&/^\/home(?:\.html)?\/?$/.test(new URL(from).pathname)
     }catch{return false}
   }
+  function openInTime(intent,nav){
+    const age=Date.now()-intent.at
+    if(age>=0&&age<15000)return true
+    // Only discount this same-tab document's initial load. Never refresh an old tap, restore or resume.
+    const from=window.navigation?.activation?.from
+    if(!(age>=15000&&age<45000&&openFrame&&!document.hidden&&!chrOpenLeft&&window===top&&!window.opener&&
+         nav?.type==='navigate'&&from?.id&&from.id===intent.entry&&fromHome(intent)&&
+         !intent.creating&&!intent.localOwner&&!intent.pendingTurn&&intent.revision>0))return false
+    const lead=performance.timeOrigin-intent.at,load=nav.domInteractive
+    return lead>=0&&lead<15000&&load>0&&age-load>=0&&age-load<15000
+  }
   function editIntent(id,peek){
     try{
       var k='chr_c1_open', stamp=sessionStorage.getItem(k);
@@ -4071,7 +4082,7 @@ function localClean(id,g,copy){
         a?.storyId===id&&a.serverHash===intent.target&&a.serverRev===intent.revision
       if(!(nav && (resume||(!intent.used&&nav.type==='navigate')) && intent.id===id && (peek?window.__v292Dfix705?.docAuthority?.()?.id:storyId())===id &&
         intent.nonce===location.hash.slice(4) && location.hash.indexOf('#c1=')===0 &&
-        Number.isSafeInteger(intent.epoch) && intent.scope && Date.now()>=intent.at && Date.now()-intent.at<15000))return false;
+        Number.isSafeInteger(intent.epoch) && intent.scope && openInTime(intent,nav)))return false;
       if(peek)return true;
       intent.used=true;delete intent.active;
       sessionStorage.setItem(k,JSON.stringify(intent));intent.resume=resume;
@@ -4520,7 +4531,7 @@ function editGet(id,cb,reply){
  const m=g.state(id);
  return (m==='CLEAN'||(m===null&&localStorage.getItem("v292Dfix402_f781g_"+id)===null))&&
   storyId()===id&&account&&accountNow()===account&&!legacyHold(id)&&current()&&
-  Date.now()>=intent.at&&Date.now()-intent.at<15000&&!document.hidden&&window.__chrEngineBoot?.__ran&&
+  openInTime(intent,performance.getEntriesByType('navigation')[0])&&!document.hidden&&window.__chrEngineBoot?.__ran&&
   (intent.resume?!!localClean(id,g):
   fromHome(intent))
     }
