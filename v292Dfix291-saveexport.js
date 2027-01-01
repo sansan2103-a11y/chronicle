@@ -11,7 +11,6 @@
   window.__v292Dfix291 = true;
 
   var rawGet = Storage.prototype.getItem.bind(localStorage);
-  var rawSet = Storage.prototype.setItem.bind(localStorage);
   var rawKey = Storage.prototype.key.bind(localStorage);
 
   function snapshot(){
@@ -28,7 +27,7 @@
       var hasKey = keys.some(function(k){ return /key|Key/.test(k); });
       var payload = { __chronicleBackup: 1, kind: 'full', savedAt: new Date().toISOString(), count: keys.length, data: data };
       var json = JSON.stringify(payload), sizeKB = Math.round(json.length / 1024);
-      var msg = '【端末まるごと書き出し】\n全スロットの物語・キャラ・アイコン・設定をまとめて書き出します（' + keys.length + '項目 / 約' + sizeKB + 'KB）。\n別の端末で「まるごと読込」すると同じ続きを遊べます。' + (hasKey ? '\n\n⚠ APIキーも含まれます。他人と共有しないでください。' : '') + '\n\nダウンロードしますか？';
+      var msg = '【この端末の控え】\nこのブラウザにあるデータのみです（' + keys.length + '項目 / 約' + sizeKB + 'KB）。\nクラウドだけにある作品・履歴は含みません。物語の全文は作品を開き「現在を JSON」で保存してください。' + (hasKey ? '\n\n⚠ APIキーも含まれます。他人と共有しないでください。' : '') + '\n\nダウンロードしますか？';
       if (!confirm(msg)) return;
       var blob = new Blob([json], { type: 'application/json' });
       var url = URL.createObjectURL(blob);
@@ -51,27 +50,6 @@
       if (SR && typeof SR.importAll === 'function'){ SR.importAll(file); return; }
     } catch(e){}
     try { alert('この画面では復元機能を利用できません（安全モジュール未読込）。ページを再読み込みしてから再度お試しください。'); } catch(e){}
-    if (true) return;
-    var reader = new FileReader();
-    reader.onload = function(){
-      try {
-        var obj = JSON.parse(String(reader.result || '{}'));
-        var data = obj && obj.data ? obj.data : obj;
-        if (!data || typeof data !== 'object') throw new Error('形式が不正です');
-        var keys = Object.keys(data);
-        if (!keys.length) throw new Error('データが空です');
-        if (obj && obj._meta && !obj.__chronicleBackup){
-          if (!confirm('このファイルは「現在スロットのエクスポート（物語だけ）」のようです。\nここは“まるごと読込”です。スロット単位の取込は各スロットの「JSON取込」を使ってください。\n\nそれでもまるごと読み込みますか？')) return;
-        }
-        if (!confirm('【まるごと読み込み】\n今このブラウザにある物語・設定がすべて上書きされます（' + keys.length + '項目）。\n先に現在のデータを書き出しておくのがおすすめです。\n\n続けますか？')) return;
-        try { localStorage.clear(); } catch(e){}
-        keys.forEach(function(k){ try { rawSet(k, data[k]); } catch(e){} });
-        alert('読み込みました。ページを再読み込みします。');
-        location.reload();
-      } catch(e){ alert('読み込みに失敗しました: ' + (e && e.message)); }
-    };
-    reader.onerror = function(){ alert('ファイルの読み取りに失敗しました。'); };
-    reader.readAsText(file);
   }
 
   function triggerImport(){
@@ -88,12 +66,12 @@
       var tb = modal.querySelector('.v30-toolbar');
       if (!tb) return;
       var ex = document.createElement('button');
-      ex.id = 'v292-migrate'; ex.className = 'v30-btn'; ex.textContent = '📦 端末まるごと書出';
-      ex.title = '全スロット＋アイコン＋設定をまとめて1ファイルに書き出し（別端末への移行・完全バックアップ）。';
+      ex.id = 'v292-migrate'; ex.className = 'v30-btn'; ex.textContent = '📦 端末の控えを書き出す';
+      ex.title = 'この端末の控えのみ。クラウド上の全作品のバックアップにはなりません。';
       ex.addEventListener('click', exportAll);
       var im = document.createElement('button');
-      im.className = 'v30-btn'; im.textContent = '📥 まるごと読込';
-      im.title = '「端末まるごと書出」で作ったファイルから全データを復元（上書き）';
+      im.className = 'v30-btn'; im.textContent = '📥 控えを読み込む';
+      im.title = '控えの中に本体のある物語を読み込みます。';
       im.addEventListener('click', triggerImport);
       var ref = tb.querySelector('[data-act="export-current"]');
       if (ref){ tb.insertBefore(ex, ref.nextSibling); tb.insertBefore(im, ex.nextSibling); }

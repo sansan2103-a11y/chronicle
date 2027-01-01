@@ -41,14 +41,12 @@
   function genKey(k){ return '__gen_' + k; }
   function turnsOf(raw){ try { var d = JSON.parse(raw); return (d && Array.isArray(d.turns)) ? d.turns.length : -1; } catch(e){ return -1; } }
   function loadGens(k){ try { return JSON.parse(localStorage.getItem(genKey(k)) || '[]') || []; } catch(e){ return []; } }
-  function saveGens(k, gens){
-    while (true){
-      try { localStorage.setItem(genKey(k), JSON.stringify(gens)); return true; }
-      catch(e){ if (gens.length <= 1) return false; gens.pop(); /* 容量超過: 最古を捨てて再試行 */ }
-    }
+  function saveGens(k,gens){
+    try { localStorage.setItem(genKey(k),JSON.stringify(gens));return true; }
+    catch { return false; } // No quota-based deletion of an older recovery entry.
   }
 
-  var lastSeen = null; /* このタブが最後に観測したスロット生値 */
+  var delayed = false, lastSeen = null; /* このタブが最後に観測したスロット生値 */
 
   /* ==========================================================================
    * ★v292Dfix651(B): 物語の切替でこの監視が汚染される欠陥の根治
@@ -116,7 +114,11 @@
           }
         }
         /* 変化前の値を世代へ退避 */
-        if(prevTurns<curTurns && window.__v292Dfix697?.historyCovers?.(idOfKey(k),before,after)){
+        const cloud=window.__v292Dfix697,id=idOfKey(k)
+      // The older edition is still the cloud head while its replacement is in flight.
+      if(!delayed&&cloud?.awaitingAck?.(id)){delayed=true;return}
+      delayed=false
+      if(cloud?.historyCovers?.(id,before,after)){
         lastSeen=cur; return;
       }
       var gens = loadGens(k);
@@ -125,7 +127,7 @@
         try { var B2 = window.__v292DfixBKLESS1; var h1 = (B2 && typeof B2.proofFor === 'function') ? B2.proofFor(k, lastSeen) : null; if (typeof h1 === 'string' && /^[0-9a-f]{64}$/.test(h1)) ent.h = h1; } catch(eB){}
         gens.unshift(ent);
         if (gens.length > 3) gens.length = 3;
-        saveGens(k, gens);
+        if(!saveGens(k,gens)){lastSeen=cur;return}
         if (prevTurns >= 5 && curTurns >= 0 && curTurns < prevTurns / 2){
           try { console.error(TAG, '⚠ スロット激減検知: ' + k + ' turns ' + prevTurns + '→' + curTurns + '。直前版は世代に退避済み。復元= window.__v292Restore()'); } catch(e){}
         } else {
@@ -151,7 +153,7 @@
     try {
       /* 現在値も世代へ退避してから復元(復元自体も巻き戻せるように) */
       var cur = localStorage.getItem(k);
-      if (cur != null){ gens.unshift({ t: Date.now(), turns: turnsOf(cur), data: cur }); if (gens.length > 3) gens.length = 3; saveGens(k, gens); }
+      if (cur != null){ gens.unshift({ t: Date.now(), turns: turnsOf(cur), data: cur }); if (gens.length > 3) gens.length = 3; if(!saveGens(k,gens))return false; }
       /* ★v292Dfix651(C): 世代復元は「明示的な復元」＝正規経路。0ターン世代を書き戻す場合も通す。 */
       try { if (window.__v292Dfix651 && typeof window.__v292Dfix651.allowOnce === 'function') window.__v292Dfix651.allowOnce('fix228-restore'); } catch(e){}
       localStorage.setItem(k, g.data);

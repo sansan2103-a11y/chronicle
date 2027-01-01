@@ -63,6 +63,32 @@
 
   /* ===== 状態 ===== */
   var SP = null;                    /* Storage.prototype */
+  var view,physical
+  function openTurns(key,raw,logical,encode){
+    if(!installed||!/^chr6_slot_s[0-9a-z]{8,10}$/.test(key)||typeof encode!=='function'||
+       typeof raw!=='string'||typeof logical!=='string'||physical.getItem.call(LS(),key)!==raw||
+       view&&view.key!==key)return false
+    view={key,raw,logical,encode}
+    return true
+  }
+  function storeView(m){
+    return function(k,value){
+      var x=view
+      if(!x||k!==x.key||this!==LS())return physical[m].apply(this,arguments)
+      const now=physical.getItem.call(this,k)
+      if(now!==x.raw)throw new DOMException('保存先が変わりました。ホームから開き直してください。','InvalidStateError')
+      if(m==='getItem')return x.logical
+      if(m==='removeItem')throw new DOMException('開いている物語です','InvalidStateError')
+      const logical=String(value),raw=x.encode(logical)
+      if(typeof raw!=='string')throw new DOMException('保存を確認できません','InvalidStateError')
+      if(now!==raw){
+        physical.setItem.call(this,k,raw)
+        if(physical.getItem.call(this,k)!==raw)throw new DOMException('保存先が変わりました','InvalidStateError')
+        x.raw=raw
+      }
+      x.logical=logical
+    }
+  }
   var native   = {};                /* 置換前の生メソッド（最初に捕獲する） */
   var protoImpl = {};               /* prototype 上の現在値（初期値 = native） */
   var instImpls = {};               /* method -> WeakMap(receiver -> outermost 実装) */
@@ -109,6 +135,8 @@
     if (rawGet('v292Dfix654Off') === '1'){ off = true; throw new Error('off'); }
 
     /* ===== Phase 3: accessor 化 ===== */
+    physical={...native}
+    for(const m of METHODS)native[m]=protoImpl[m]=storeView(m)
     var origDesc = {}, done = [];
     function mkGet(m){
       return function v292Dfix654Get(){
@@ -284,6 +312,7 @@
     _hasInst: function(m, t){ try { return !!(instImpls[m] && instImpls[m].has(t || LS())); } catch(e){ return false; } },
     _protoImpl: function(m){ return protoImpl[m]; },
     _native: function(m){ return native[m]; },
+    openTurns, openSize:key=>view?.key===key?view.raw.length:0,
     _counts: counts
   };
   try { window.__v292Dfix654 = api; } catch(e){}

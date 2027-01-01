@@ -183,7 +183,7 @@
      syncTitle(id, name, cb)
        cb(result) の result は必ず { ok:boolean, stage:string, ... } の形。
        例外を投げない。caller（features.js）は結果を無視してよい。 */
-  function syncTitle(id, name, cb){
+  function syncTitle(id, name, cb, basis){
     cb = (typeof cb === 'function') ? cb : function(){};
     stats.hooks++;
     var done = function(r){ lastResult = r; try { cb(r); } catch(e){} return r; };
@@ -259,6 +259,7 @@
       }
       if (!hash){ return done({ ok: false, stage: 'precheck', reason: 'NO_SERVER_HASH', pre: pre }); }
 
+      if(basis&&(!basis.same()||j.id!==sid||rev!==basis.rev||hash!==basis.fp))return done({ok:false,stage:'precheck',reason:'CHANGED'})
       var serverTitle = (typeof rec.title === 'string') ? rec.title : '';
       /* ---- 3) same-title は request すら送らない（§12 より手前で落とす）。 ---- */
       if (serverTitle === title){

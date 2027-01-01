@@ -72,7 +72,12 @@
     if (prior && prior.raw === raw && prior.dirty === !!marker) return prior;
     if (raw == null) return { body: 'absent' };
     var d = null; try { d = JSON.parse(raw); } catch (e) { d = null; }
-    if (!d || typeof d !== 'object' || Object.prototype.toString.call(d.turns) !== '[object Array]') return { body: 'unreadable' };
+    if(d?.turns?.cloudTurns===1){
+      const t=d.turns
+      if(marker||t.length!==t.count||t.prefix!==t.count||t.suffix!==0||!Array.isArray(t.turns)||t.turns.length)return {body:'hold'}
+      return {body:'folded',turns:t,raw,dirty:false}
+    }
+    if(!Array.isArray(d?.turns))return {body:'unreadable'};
     return { body: 'present', turns: d.turns, raw: raw, dirty: !!marker };
   }
   /* 送る直前の確認。cb(null) = 送ってよい / cb({ code, text, recheck }) = 送らない */
@@ -85,13 +90,21 @@
     if (loc.body === 'absent') { sd1.noLocal++; sd1.last = { code: 'no-local', t: Date.now() }; cb(null); return; }
     var W0 = W697(); if (!W0 || typeof W0.getStoryV2Once !== 'function') { sd1.readFail++; cb({ code: 'sd1-no-port', text: '削除の前の確認ができませんでした。何も変わっていません。少し待ってから「確認し直す」を押してください。', recheck: true }); return; }
     try {
-      W0.getStoryV2Once(r.id, function (x, err) {
+      W0.getStoryV2Once(r.id, async function (x, err) {
         try {
           var j = (x && x.j) || {};
           if (err || !x || x.status !== 200 || j.ok !== true) { sd1.readFail++; sd1.last = { code: 'read-fail', status: x && x.status, t: Date.now() }; cb({ code: 'sd1-read-fail', text: '削除の前にクラウドの内容を確認できませんでした。何も変わっていません。少し待ってから「確認し直す」を押してください。', recheck: true }); return; }
           if (j.deleted === true || +j.rev !== r.basis.rev || String(j.serverHash || '') !== String(r.basis.serverHash || '')) {
             sd1.changed++; sd1.last = { code: 'changed', t: Date.now() }; cb({ code: 'sd1-changed', text: '別の端末で更新されています。何も変わっていません。「確認し直す」でもう一度確認してください。', recheck: true }); return; }
           var rec = j.record, b = rec && rec.body, st = (b && Object.prototype.toString.call(b.turns) === '[object Array]') ? b.turns : [];
+          if(loc.body==='folded'){
+            if(j.id!==r.id||j.deleted!==false||j.authority!=='canonical'||!Array.isArray(b?.turns)||
+               loc.turns.count!==st.length||!await W0.validSnapshot(r.id,j))return hold()
+            const proof=await window.__v292DfixSTORE1b?.restoreProof(r.id)
+            if(proof?.rev!==j.rev||proof.fp!==j.serverHash||sd1Local(r.id,loc)!==loc)return hold()
+            sd1.passed++;sd1.last={code:'pass',local:st.length,server:st.length,t:Date.now()}
+            return cb(null)
+          }
           if (sd1Local(r.id, loc) !== loc) return hold();
           var lt = loc.turns;
           if (lt.length > st.length) { sd1.ahead++; sd1.last = { code: 'device-ahead', local: lt.length, server: st.length, t: Date.now() }; cb({ code: 'sd1-device-ahead', text: SD1_AHEAD.replace('{L}', lt.length).replace('{S}', st.length), recheck: true }); return; }

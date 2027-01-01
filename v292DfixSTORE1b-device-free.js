@@ -2833,6 +2833,10 @@
     if (!ready()) return Promise.resolve({ why: 'not-ready' });
     var mk = null; try { mk = evMarker(id, benv()); } catch (e) { mk = { why: 'marker-unreadable' }; }
     if (mk.why) return Promise.resolve({ why: mk.why });
+    const value=lsg('chr6_slot_'+id)
+    if(value?.includes('"cloudTurns":1') && J(value,null)?.turns?.cloudTurns===1)
+      return new Promise(resolve=>loadCC2(ok=>resolve(ok&&root.__v292Dfix697?.foldedProof?.(id,mk))))
+        .then(p=>p?.fp===mk.fp&&p.rev===mk.rev&&lsg('chr6_slot_'+id)===value?p:{why:p?.why||'device-unproven'},()=>({why:'device-unproven'}))
     var bad = function (w) { return w === 'content-differs' ? 'device-differs' : 'device-unproven'; };
     return Promise.resolve(evLiveProofB(id, mk.fp, { mem: true })).then(function (h1) {
       if (h1 == null) return { rev: mk.rev, fp: mk.fp, mem: true };

@@ -109,6 +109,7 @@
   function noticeFor(id, force) {
     var s = stateOf(id); if (!s) return;
     if (s.level === 'over' || s.server) { if (force || !s.shownStop) { s.shownStop = true; st.dangerShown++; show('over', T_OVER(pct(Math.max(s.ratio, 1)))); } return; }
+    if (s.level === 'ok') return remove(null);
     if (s.level === 'danger') { if (force || !s.shownDanger) { s.shownDanger = true; st.dangerShown++; show('danger', T_DANGER(pct(s.ratio), !!force)); } return; }
     if (s.level === 'warn' && !shownWarn[id]) { shownWarn[id] = true; st.warnShown++; show('warn', T_WARN(pct(s.ratio))); }
   }
@@ -196,6 +197,7 @@
     try { if (typeof F.projectionV2 === 'function') c = F.projectionV2(id); } catch (e) { c = null; }
     try { if (!c && typeof F.projection === 'function') { var c1 = F.projection(); if (c1 && String(c1.id) === id) c = c1; } } catch (e2) { c = null; }
     if (!c) return null;
+    if (F.deltaReady?.(id)&&c.schema===2) c={...c,body:{...c.body,turns:[]}};
     var str; try { str = F.canonicalString(c); } catch (e3) { return null; }
     var m = measureStr(str); record(id, m, 'load');
     st.loadMeasure = { level: m.level, pct: pct(m.ratio) };

@@ -736,7 +736,7 @@
 
     /* (d) CLEAN — local は lastConfirmed そのもの＝未同期の作業が無い。
            server 側が違う内容なのは他端末の正当な更新。従来どおり apply する（回帰させない）。 */
-    if (m && m.state === 'CLEAN' && !infl && lcFp && lh && lh === lcFp)
+    if (m && m.state === 'CLEAN' && !infl && lcFp && lh && (lh === lcFp || window.__v292Dfix697?.confirmedHead?.(STORY_ID,m.lastConfirmed,j)))
       return { action:'ALLOW', reason:'CLEAN_CROSS_DEVICE_PULL' };
 
     /* (a) BOOTSTRAP — marker が無い（fix781 導入前から在る端末の初回 boot）。

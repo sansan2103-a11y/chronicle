@@ -102,12 +102,24 @@
       dropNote({ path:'fix490Quota', result:'backup-skipped', reason:'write-unconfirmed' });
       return false;
     }
+    if(prefix==='chr6_bk_guard_')newGuard={ident,key:group+ts}
     trimBackups(keys, 1);
     stats.backups++;
     return true;
   }
 
   // ---- [B] setItem境界の常設ガード ----
+  var newGuard;
+  function releaseNew(id){
+    try {
+      const item=newGuard
+      if(item?.ident!==id||off())return
+      newGuard=null
+      const raw=lsg(item.key),saved=lsg('chr6_slot_'+id)
+      if(raw&&saved&&window.__v292Dfix697?.historyCovers?.(id,JSON.parse(raw),JSON.parse(saved),true)&&
+          lsg(item.key)===raw)localStorage.removeItem(item.key)
+    } catch(_){}
+  }
   function wrapSetItem(){
     try {
       var prev = localStorage.setItem;
@@ -257,7 +269,7 @@
     summarize: summarize,
     stats: function(){ return stats; },
     dropLog: function(){ return DROPLOG.slice(); },
-    lastGuard: null,
+    releaseNew, lastGuard: null,
     isOff: off
   };
 })();

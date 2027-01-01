@@ -236,6 +236,11 @@
     var storyIds = [];
     keys.forEach(function(k){
       if (typeof data[k] !== 'string') return;                     // 非string値はstory母集団にも入れない
+      if (k !== 'chr6' && !SLOT_RE.test(k) || data[k].length > VALUE_MAX) return;
+      try {
+        var doc = JSON.parse(data[k]);
+        if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.turns?.cloudTurns) return;
+      } catch (_) { return; }
       if (k === 'chr6') storyIds.push('default');
       var m = SLOT_RE.exec(k);
       if (m && !/canary/i.test(m[1])) storyIds.push(m[1]);
@@ -248,12 +253,11 @@
     storyIds = storyIds.filter(function(id){ return !tombIds[id]; });
     var writes = [], denied = [], bytes = 0;
     keys.forEach(function(k){
-      var m2 = SLOT_RE.exec(k);
-      var a2 = AI_RE.exec(k);
-      var tid = m2 ? m2[1] : (a2 && a2[2]) ? a2[2] : null;
-      /* ★fix721.5(hotfix): ここも bare substring だった。境界一致の storyIdOfKey へ置換。 */
-      if (!tid){ var sid0 = storyIdOfKey(k); if (sid0 && tombIds[sid0]) tid = sid0; }
-      if (tid && tombIds[tid]){ denied.push({ k: k, family: 'CURRENT_TOMBSTONE_PRESERVED' }); return; }
+      var tid = storyIdOfKey(k);
+      if (tid && storyIds.indexOf(tid) < 0) {
+        denied.push({ k: k, family: tombIds[tid] ? 'CURRENT_TOMBSTONE_PRESERVED' : 'LOCAL_BODY_MISSING' });
+        return;
+      }
       var c = classifyForRestore(k, data[k], storyIds);
       if (c.allow){
         /* ★rollback可能性で書込modeを分ける:
@@ -458,8 +462,7 @@
        runRestoreFromDataInner(data) → **常に同期オブジェクト**（legacy semantics を1バイトも変えない）
        runRestoreFromDataGws(data)   → **常に Promise**（Promise を扱える caller だけが使う）
      呼び分けは同期の serializationRequired() で行い、戻り値型は関数ごとに固定する。 */
-  function runRestoreFromDataInner(data){
-    var plan = buildPlan(data);
+  function checkPlan(plan){
     if (!plan.ok){
       /* ★fix721.5(hotfix): HOLD は「読み込めない形式」ではないので理由を正しく伝える。
          ここで return するため confirm / journal / rawSet / reload は 0。partial restore も 0。 */
@@ -471,17 +474,21 @@
               '今のデータは1バイトも変更していません。');
         return { ok:false, code: plan.code, baseKeys: plan.baseKeys, wrote: 0, partial: false };
       }
-      alert('読み込めない形式です (' + plan.code + ')'); return { ok:false, code: plan.code };
+      alert(plan.code === 'RESTORE_NOTHING_ALLOWED' ? '読み込める本体がありません。クラウド保存済みの物語はホームから開いてください。' : '読み込めない形式です (' + plan.code + ')'); return { ok:false, code: plan.code };
     }
     /* ★fix721.2(RULING32 §5): ISOLATED RESTORE OPERATION — confirm contract の一部。
        他のChronicleタブを閉じることを復元の必須運用条件として明示する。 */
-    var msg = '【まるごと読み込み（安全版・合流）】\n物語 ' + plan.storyIds.length + '件・' + plan.writes.length + '項目を読み込みます。\n' +
-              '今ある物語は消しません（バックアップに無い物語はそのまま残ります）。\n' +
-              '設定・ログイン・実験フラグ等の制御データ ' + plan.denied.length + '項目は安全のため復元しません。\n\n' +
+    var msg = '【端末の控えを読み込み】\n物語 ' + plan.storyIds.length + '件・' + plan.writes.length + '項目を読み込みます。\n' +
+              '同じIDの物語は上書きの対象です。控えに本体のない物語はそのまま残ります。\n' +
+              'クラウド参照だけの物語や設定・ログイン情報など、計 ' + plan.denied.length + '項目は安全のため復元しません。\n\n' +
               '⚠ 復元中に別のChronicleタブ（ホーム・物語）が開いていると、古い状態が再保存される可能性があります。\n' +
               '他のChronicleタブをすべて閉じてから続行してください。\n' +
               '（復元完了後は、開いていたChronicleタブを必ず再読み込みしてください）\n\n続けますか？';
     if (!confirm(msg)) return { ok:false, code:'CANCELLED' };
+  }
+  function runRestoreFromDataInner(data){
+    var plan = buildPlan(data);
+    var stop = checkPlan(plan); if (stop) return stop;
     return afterApply(applyPlan(plan));                            /* ★legacy: 完全同期・不変 */
   }
 
@@ -509,26 +516,7 @@
     var G = gws721();
     if (!G) return Promise.resolve(runRestoreFromDataInner(data));
     var plan = buildPlan(data);
-    if (!plan.ok){
-      /* ★fix721.5(hotfix): 同上（Gws 経路。戻り値型は常に Promise を維持） */
-      if (plan.code === 'RESTORE_SLOT_BASE_KEY_AMBIGUOUS_HOLD'){
-        alert('このバックアップは、今の保存方式（物語ごとの分離保存）と形式が合わない項目を含んでいます。\n' +
-              'そのまま読み込むと、キャラクターの状態などが「戻ったように見えて実際には反映されない」\n' +
-              '状態になるため、安全のため **何も変更せずに中止** しました。\n\n' +
-              '対象: ' + plan.baseKeys.join(', ') + '\n\n' +
-              '今のデータは1バイトも変更していません。');
-        return Promise.resolve({ ok:false, code: plan.code, baseKeys: plan.baseKeys, wrote: 0, partial: false });
-      }
-      alert('読み込めない形式です (' + plan.code + ')');
-      return Promise.resolve({ ok:false, code: plan.code });
-    }
-    var msg = '【まるごと読み込み（安全版・合流）】\n物語 ' + plan.storyIds.length + '件・' + plan.writes.length + '項目を読み込みます。\n' +
-              '今ある物語は消しません（バックアップに無い物語はそのまま残ります）。\n' +
-              '設定・ログイン・実験フラグ等の制御データ ' + plan.denied.length + '項目は安全のため復元しません。\n\n' +
-              '⚠ 復元中に別のChronicleタブ（ホーム・物語）が開いていると、古い状態が再保存される可能性があります。\n' +
-              '他のChronicleタブをすべて閉じてから続行してください。\n' +
-              '（復元完了後は、開いていたChronicleタブを必ず再読み込みしてください）\n\n続けますか？';
-    if (!confirm(msg)) return Promise.resolve({ ok:false, code:'CANCELLED' });
+    var stop = checkPlan(plan); if (stop) return Promise.resolve(stop);
     return G.runExclusive('B', function(){ return applyPlan(plan); }).then(function(x){
       if (x && x.ran) return afterApply(x.result);
       try { alert('他のタブが物語データを更新中のため、復元を中止しました。データは変更していません。\n' +
