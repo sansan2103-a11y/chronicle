@@ -24,7 +24,7 @@
 //       別物語または大幅縮小データで上書き」する書込を検知したら、
 //       書込前に chr6_bk_guard_<key>_<ts> へ自動控え(2世代)。
 //       ★ブロックはしない(リセット/JSON取込/強制pull等の正規縮小を壊さない)。
-//       どの経路の事故でも「消えても必ず戻せる」状態にする。
+//       書込前の控えは可能な場合だけ追加する。既存の別作品の控えは保持する。
 //
 // 冪等: window.__v292Dfix490 / OFF: localStorage.v292Dfix490Off='1'
 // 検証口: __v292Dfix490.check(oldRaw,newRaw) / .stats() / .lastGuard
@@ -41,11 +41,11 @@
   function lsg(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 
   // ---- 共通: スロットraw文字列の要約(turns数・場所・turn1指紋) ----
-  function summarize(raw){
+  function summarize(raw, requireBody){
     if (typeof raw !== 'string' || !raw) return null;
     try {
       var d = JSON.parse(raw);
-      if (!d || typeof d !== 'object') return null;
+      if (!d || typeof d !== 'object' || (requireBody && !Array.isArray(d.turns))) return null;
       var turns = Array.isArray(d.turns) ? d.turns.length : 0;
       var loc = '';
       try { loc = String((d.scene && d.scene.loc) || '').slice(0, 24); } catch(e){}
@@ -70,134 +70,39 @@
   }
 
   // ---- バックアップ(世代管理つき・Quotaで本体の書込を絶対に妨げない) ----
-  function trimBackups(prefix, keep){
+  function trimBackups(ks, keep){
     try {
-      var ks = [];
-      for (var i = 0; i < localStorage.length; i++){
-        var k = localStorage.key(i);
-        if (k && k.indexOf(prefix) === 0 && /^\d+$/.test(k.slice(prefix.length))) ks.push(k); // fix495(C6): '_'を含む別slot idの控えを誤算入しない
-      }
-      ks.sort();                                   // 末尾ts昇順
+      ks.sort(function(a,b){ return Number(a.slice(a.lastIndexOf("_")+1))-Number(b.slice(b.lastIndexOf("_")+1)); });
       while (ks.length > keep){ var old = ks.shift(); try { localStorage.removeItem(old); } catch(e){} }
     } catch(e){}
   }
-  /* ★fix565(2026-07-26・実データで踏んだ): ここは以前「**全スロットを通じて最も古い控え**を1件消す」
-     だった。容量が逼迫した状態で控えを取ろうとすると、**別の物語の唯一の控え**を消しうる。
-     実際に 2026-07-26、テスト物語の復元(640KB書込)でquotaに達し、
-     `chr6_bk_saveto_smriifzelrt_...`(その物語の唯一の控え)が**無言で消えた**。
-     ログも警告も出ないので、消えたことに誰も気づけない。
-     直し方(最小):
-       ①スロットごとに数え、**残り1件のスロットの控えは消さない**
-       ②もう存在しないスロットの孤児控えを最優先で消す(失って困らない)
-       ③消せるものが無ければ **false を返して控えを諦める**
-         = 新しい控えより「別の物語の唯一の控え」を優先する
-       ④何を消したかを記録する(無言の失敗にしない)
-     この関数は容量逼迫時にしか呼ばれないので、走査コストは問題にならない。 */
-  /* ★fix576: 削除・断念の理由は**必ず**残す。
-     旧実装は localStorage にだけ書いていたので、いちばん知りたい容量満杯のときに
-     記録そのものが失敗して無言になっていた（fix399/fix575 で踏んだのと同じ型）。
-     メモリ側を正本にし、localStorage への永続化は best-effort。
-     読み出し: window.__v292Dfix490.dropLog() */
+  // 作れなかった控えの理由はメモリに残す。容量不足時にほかの控えを削除しない。
   var DROPLOG = [], DROPLOG_MAX = 20;
   function dropNote(rec){
     try { rec.at = Date.now(); DROPLOG.push(rec); if (DROPLOG.length > DROPLOG_MAX) DROPLOG.shift(); } catch(e){}
     try { if (rec.result === 'backup-skipped') stats.backupSkipped++; } catch(e){}
   }
-  function backupSlotOf(k){
-    var rest = k.replace(/^chr6_bk_(guard|saveto)_/, '').replace(/_\d+$/, '');
-    return rest.replace(/^chr6_slot_/, '') || null;
-  }
-  function dropOldestGuardBackup(){
+  function backup(prefix, ident, raw){
+    var group = prefix + ident + '_', keys = [];
     try {
-      var ks = [], bySlot = {};
       for (var i = 0; i < localStorage.length; i++){
         var k = localStorage.key(i);
-        if (!k) continue;
-        if (k.indexOf('chr6_bk_guard_') !== 0 && k.indexOf('chr6_bk_saveto_') !== 0) continue;
-        var s = backupSlotOf(k);
-        ks.push({ key: k, slot: s, ts: (+String(k).split('_').pop() || 0) });
-        if (s) bySlot[s] = (bySlot[s] || 0) + 1;
+        if (!k || k.indexOf(group) !== 0 || !/^\d{10,16}$/.test(k.slice(group.length))) continue;
+        // 既に同じ作品・同じ種類・同じ内容の控えがある。別の上書き前の版もそのまま残す。
+        var saved = localStorage.getItem(k);
+        if (saved == null) continue;
+        if (saved === raw) return 'same';
+        keys.push(k);
       }
-      if (!ks.length) return false;
-      // fix495(C6): |0 はint32折返しで13桁msが壊れ「最新を消す」ので使わない
-      ks.sort(function(a, b){ return a.ts - b.ts; });
-
-      // ②もう存在しないスロットの孤児を最優先
-      var pick = null;
-      for (var j = 0; j < ks.length; j++){
-        if (ks[j].slot && lsg('chr6_slot_' + ks[j].slot) == null){ pick = ks[j]; break; }
-      }
-      // ①残り1件のスロットは守る
-      if (!pick){
-        for (var j2 = 0; j2 < ks.length; j2++){
-          if (!ks[j2].slot) { pick = ks[j2]; break; }        // スロット不明の控えは守る対象にしない
-          if (bySlot[ks[j2].slot] > 1){ pick = ks[j2]; break; }
-        }
-      }
-      // ③消せるものが無い = 全スロットが「唯一の控え」しか持っていない → 諦める
-      if (!pick) { dropNote({ path:'fix490Quota', result:'backup-skipped', reason:'no-safe-candidate' }); return false; }
-
-      /* ★fix576(A2・GPT裁定): 候補選択は上のロジックのまま。**物理削除だけ**を
-         fix569 の exact-delete ゲートへ通す。fix399(fix575)と同じ契約:
-           quota → 安全候補を1件だけ選ぶ → tryDeleteExact → 実削除を read-back
-           → 成功時だけ書込みを1回再試行 → 再度quotaなら諦める（追加削除0）
-         **ループで別候補へ進んではいけない**。protected 等はその場で失敗を返す。
-         ここで返す失敗は「新しい guard 控えを作れなかった」という意味であって、
-         **すでに成功している本体セーブは巻き戻さない**（fix565で決めた親処理契約を維持）。 */
-      var raw = null; try { raw = localStorage.getItem(pick.key); } catch(e){}
-      if (raw == null){ dropNote({ path:'fix490Quota', result:'backup-skipped', reason:'missing' }); return false; }
-
-      if (lsg('v292Dfix576Off') === '1'){
-        /* 明示的な緊急ロールバックのときだけ旧経路を使う（記録は残す） */
-        dropNote({ path:'fix490Quota', result:'rollbackModeUsed', key:pick.key });
-        try { localStorage.removeItem(pick.key); } catch(e){ return false; }
-      } else {
-        var gw = null;
-        try { var g569 = window.__v292Dfix569;
-              if (g569 && typeof g569.tryDeleteExact === 'function') gw = g569; } catch(e){}
-        if (!gw){
-          /* ★中央保護がロードできなかったことを理由に、旧削除経路へ自動で戻らない(GPT裁定) */
-          dropNote({ path:'fix490Quota', result:'backup-skipped', reason:'gateway-unavailable' });
-          return false;
-        }
-        var res = gw.tryDeleteExact({ key: pick.key, expectedBytes: raw.length,
-                                      intent: 'reclaim', path: 'fix490Quota',
-                                      reason: 'guard-backup-write-quota' });
-        if (!res || !res.ok || !res.deleted){
-          dropNote({ path:'fix490Quota', result:'backup-skipped', key:pick.key,
-                     reason:(res && res.code) || 'gateway-unavailable' });
-          return false;   /* protected/stale/missing 等では**別候補へ進まない** */
-        }
-        // 呼び出し元でも再確認する（ゲートの ok を鵜呑みにしない）
-        var back = null; try { back = localStorage.getItem(pick.key); } catch(e){}
-        if (back != null){
-          dropNote({ path:'fix490Quota', result:'backup-skipped', key:pick.key, reason:'delete-readback-failed' });
-          return false;
-        }
-      }
-      // ④記録(容量が無いので localStorage 側は失敗しうる。★メモリ側は必ず残す)
-      dropNote({ path:'fix490Quota', result:'dropped', key: pick.key, slot: pick.slot });
-      try {
-        var log = JSON.parse(lsg('v292Dfix490_dropped') || '[]');
-        if (!Array.isArray(log)) log = [];
-        log.push({ key: pick.key, slot: pick.slot, at: Date.now() });
-        localStorage.setItem('v292Dfix490_dropped', JSON.stringify(log.slice(-20)));
-      } catch(e){}
-      try { console.warn(TAG, '容量不足のため古い控えを1件削除: ' + pick.key); } catch(e){}
-      return true;
-    } catch(e){ return false; }
-  }
-  function backup(prefix, ident, raw){
-    var ts = Date.now();
-    while (lsg(prefix + ident + '_' + ts) != null) ts++;   // 同一ms衝突の回避
-    var key = prefix + ident + '_' + ts;
-    try { localStorage.setItem(key, raw); }
-    catch(e){
-      // Quota: 古い控えを1つ落として1回だけ再試行。それでも駄目なら諦める(本体書込は通す)
-      if (dropOldestGuardBackup()){ try { localStorage.setItem(key, raw); } catch(e2){ return false; } }
-      else return false;
+      var ts = Date.now();
+      while (localStorage.getItem(group + ts) != null) ts++;
+      localStorage.setItem(group + ts, raw);
+      if (localStorage.getItem(group + ts) !== raw) throw new Error();
+    } catch(e){
+      dropNote({ path:'fix490Quota', result:'backup-skipped', reason:'write-unconfirmed' });
+      return false;
     }
-    trimBackups(prefix + ident + '_', 2);
+    trimBackups(keys, 1);
     stats.backups++;
     return true;
   }
@@ -214,7 +119,7 @@
               var oldRaw = lsg(k);
               if (check(oldRaw, v)){
                 var ident = (k === 'chr6') ? 'chr6' : k.slice(10);
-                if (backup('chr6_bk_guard_', ident, oldRaw)){
+                if (backup('chr6_bk_guard_', ident, oldRaw) === true){
                   stats.guarded++;
                   window.__v292Dfix490.lastGuard = { key: k, at: Date.now() };
                   try { console.warn(TAG, '確立した物語への上書きを検知→書込前に自動控え:', k); } catch(e){}
@@ -302,8 +207,9 @@
     if (!raw){ toast('保存できません(ゲーム未初期化)', true); return; }
     var targetKey = slotKeyOf(id);
     var oldRaw = lsg(targetKey);
-    var o = summarize(oldRaw), n = summarize(raw);
-    if (o && o.turns > 0){
+    var o = summarize(oldRaw, true), n = summarize(raw, true);
+    if (!o || !n){ toast('本文を確認できないため、上書きしていません。ホームから開き直してください。', true); return; }
+    {
       var msg = '【上書きの確認】\n'
         + 'このスロットの物語: 「' + (o.loc || '?') + '」 ' + o.turns + 'ターン\n'
         + '↓\n'
@@ -311,11 +217,19 @@
         + '元の物語はこのスロットから消えます(自動控えは2世代まで保持)。実行しますか？';
       if (!window.confirm(msg)) return;
       var ident = (targetKey === 'chr6') ? 'chr6' : targetKey.slice(10);
-      backup('chr6_bk_saveto_', ident, oldRaw);
+      var unchanged = function(){
+        if (getActiveId() === activeId && buildPayloadRaw() === raw && lsg(targetKey) === oldRaw) return true;
+        toast('内容が変わったため、上書きしていません。', true); return false;
+      };
+      if (!unchanged()) return;
+      var copy = backup('chr6_bk_saveto_', ident, oldRaw);
+      if (copy === false){ toast('元の控えを作れないため、上書きしていません。', true); return; }
+      if (!unchanged()) return;
       suppressGuardUntil = Date.now() + 500;   // [B]の二重控えを抑止
     }
     try {
       localStorage.setItem(targetKey, raw);
+      if (lsg(targetKey) !== raw){ toast('書き込みを確認できません。ホームから開き直してください。', true); return; }
       writeMetaTouch(id);
       stats.savetoSafe++;
       // クラウド同期に載せる(fix402はS.save相乗り。activeへの通常保存で全スロット収集pushが走る)
@@ -342,10 +256,7 @@
     check: check,
     summarize: summarize,
     stats: function(){ return stats; },
-    dropLog: function(){ return DROPLOG.slice(); },   /* fix576: 削除・断念の理由(容量満杯でも残る) */
-    /* fix576の検証口。quota経路は本体書込に埋まっていて外から再現しづらいので、
-       回帰テストが**実物**を叩けるようにする(テスト用のコピーを作ると本物と乖離する)。 */
-    _dropOldestGuardBackup: dropOldestGuardBackup,
+    dropLog: function(){ return DROPLOG.slice(); },
     lastGuard: null,
     isOff: off
   };

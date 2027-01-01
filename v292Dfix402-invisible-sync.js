@@ -71,8 +71,6 @@
   var TAG = '[v292Dfix402:invisible-sync]';
   var SCHEMA = 1;
   var DEFAULT_ON = true;           // ★fix402b(2026-07-10): PC実機検証済→既定ON(全体OFF=v292Dfix402Off)
-  var DEBOUNCE_MS = 12000;         // 保存後まとめ送りの待ち
-  var MAXWAIT_MS  = 45000;         // 連続プレイ中でもこの間隔では必ず送る
   var IMG_DEBOUNCE_MS = 3500;
 
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
@@ -495,18 +493,11 @@
   }
 
   // ---- push(デバウンス+maxWait+差分ハッシュ) ----
-  var dirtySince = 0, pushTimer = null, pushing = false, retryTimer = null;
   var mutationSeq = 0;   // ★fix402d: 状態機械。markDirtyで++、flushのsentSeqと突合して誤clean/誤pullを防ぐ
   function markDirty(){
     mutationSeq++;   // ★fix402d: 冒頭で必ずインクリメント(飛行中の新規保存を検出するため)
     if (!on() || !isLoggedIn()) return;
-    var now = Date.now();
-    if (!dirtySince) dirtySince = now;
-    setNum('v292Dfix402_dirtyTs', now);
-    if (pushTimer) clearTimeout(pushTimer);
-    var wait = DEBOUNCE_MS;
-    if (now - dirtySince > MAXWAIT_MS) wait = 50;   // 長時間書きっぱなし→即flush
-    pushTimer = setTimeout(function(){ flush('debounce'); }, wait);
+    setNum('v292Dfix402_dirtyTs', Date.now());
   }
   /* ★★fix721.1(STEP4F.1/RULING31): restore transaction hold。
      v292Dfix721_txn が PREPARED/APPLYING の間は cloud push/pull を発火させない
@@ -584,206 +575,6 @@
   function flush(why){ return Promise.resolve('hold-story-only'); }
   function isDirty(){ return getNum('v292Dfix402_dirtyTs') > getNum('v292Dfix402_pushedTs'); }
 
-  // ---- pull(静かに取り込み・confirm無し・上書き前は必ず自動バックアップ=applySave内蔵) ----
-  var pulling = false, lastPullCheck = 0, applying = false;
-
-  /* ★★fix745(GWS Phase B): Class A(REPLAYABLE_REMOTE_APPLY) 用の薄い入口。
-     fn は Promise を返す関数。lock は fn の settle まで保持される（fn 内に network を入れない）。
-     GWS 不在 / serialization 不要（C1 OFF・journal無し）なら **素通し**＝legacy と完全同一。
-     戻り値は fn の解決値。BUSY のときだけ { applied:false, gwsBusy:true }。 */
-  function gwsRemoteApply(fn){
-    var G = null; try { G = window.__v292DfixGWS || null; } catch(e){ G = null; }
-    if (!G || typeof G.runExclusive !== 'function' || typeof G.serializationRequired !== 'function'
-        || !G.serializationRequired())
-      return Promise.resolve().then(function(){ return fn(null); });   /* legacy 経路（token 無し） */
-    return G.runExclusive('A', fn).then(function(x){
-      if (x && x.ran) return x.result;
-      return { applied: false, gwsBusy: true, wrote: 0,
-               policy: (x && x.policy) || 'DROP_AND_REFETCH', reason: (x && x.reason) || 'BUSY' };
-    });
-  }
-  /* ★★fix745: gwsToken は「fix402 が既に取得している GWS Class A lock」の ownership token。
-     fix399 側はこの token を見たときだけ **2回目の Web Lock 取得を行わない**（明示的 nested path）。
-     token を api.applySave の**第2引数**として渡すのは意図的で、
-     fix527 の story-page pull veto wrapper が arguments を丸ごと forward するため、
-     veto を1バイトも迂回せずに nested path を成立させられる（applySaveInner 直呼びだと veto を飛ばしてしまう）。 */
-  function applyPkg(pkg, rev, gwsToken){
-    var api = window.__v292Dfix399x;
-    var applySeq = mutationSeq;   // ★fix402e A-1: applySave(非同期)飛行中のユーザー保存を検出する基準
-    var doApply = (api && api.applySave) ? api.applySave(pkg, gwsToken) : Promise.reject(new Error('fix399 applySave不在'));
-    return doApply.then(function(){
-      setBaseRev(rev);
-      try { lsSet('v292Dfix402_lastHash', lsHash(JSON.stringify(pkg.ls || {}))); } catch(e){}   // ★fix402c堅牢化: length接頭(baseRev/lastHashは常に更新)
-      /* ★fix658 Phase1(観測のみ): 取り込み後の基点を anchor台帳へ。lsHash は直上で書いた値をそのまま読み戻す
-         (巨大な pkg を2度 stringify しない。fix402 自身が基点とみなしている値と必ず同じものになる)。 */
-      try { if (window.__v292Dfix658) window.__v292Dfix658.notePull({ rev: rev, lsHash: lsGet('v292Dfix402_lastHash'), via: 'pull-index' }); } catch(e){}
-      if (f402eOn() && mutationSeq !== applySeq) {
-        // ★fix402e A-1: applySave中にユーザー保存(markDirty)が入った→pushedTs/dirtyTsをclean化しない。
-        //   dirtyを維持し3秒後flushを予約。直後にlocation.reload()が走るが、dirtyTs(LS永続)が残れば
-        //   reload後のboot(pullCheck→dirty→push)が確実に回収する(reload自体は維持)。
-        if (pushTimer) clearTimeout(pushTimer);
-        pushTimer = setTimeout(function(){ flush('post-apply'); }, 3000);
-        try { console.log(TAG, 'applyPkg: applySave中に変異検出(seq' + applySeq + '→' + mutationSeq + ')→dirty維持'); } catch(e){}
-      } else {
-        var now = Date.now(); setNum('v292Dfix402_pushedTs', now); setNum('v292Dfix402_dirtyTs', 0); dirtySince = 0;
-      }
-    });
-  }
-  // ★fix402d: opts.force=true(明示pull=forkBanner「別端末のつづき」等)はturns/conflictガードを迂回。
-  //   force時もapplyPkg→applySave(fix399)内で上書き前に必ず自動バックアップが走る。
-  function pullApplyReload(label, opts){ return Promise.resolve(false);
-    if (applying) return Promise.resolve();
-    var force = !!(opts && opts.force);
-    var f402dOn = (lsGet('v292Dfix402dOff') !== '1');
-    applying = true;
-    var seq0 = mutationSeq;   // ★fix402d: op:get発行"前"のseqを記録
-    return callSave({ op: 'get' }).then(function(r){
-      if (r.status !== 200 || !r.json || !r.json.ok || !r.json.data) throw new Error((r.json && r.json.error) || ('HTTP ' + r.status));
-      /* ★★v292Dfix826 F3（GPT裁定52）: 応答が表す版が、いま端末が知っている版より古ければ
-         **package を 1 バイトも適用しない**（revision rollback も 0）。
-         既存の seq / pushing / dirty / turns ガードは版の比較をしていないため、
-         「古い pull 応答が新しい push の後に届く」race を通してしまう（実観測 rev69→rev70）。
-         OFF（v292Dfix826Off='1'）なら従来どおり。 */
-      try {
-        if (window.__v292Dfix826 && !window.__v292Dfix826.off()){
-          var rr826 = (r.json.rev != null) ? r.json.rev
-                      : ((r.json.data && r.json.data.rev != null) ? r.json.data.rev : null);
-          var v826 = window.__v292Dfix826.shouldApplyPull(rr826);
-          if (v826 && v826.apply === false){
-            applying = false;
-            try { console.warn(TAG, '[v292Dfix826] stale pull 応答を適用せず', JSON.stringify(v826)); } catch(e){}
-            return;
-          }
-        }
-      } catch(e){}
-      // ★fix402d: 応答受信後・applyPkg"前"に飛行中の変異/push/dirtyを再確認→あればpull中止しpushへ委譲
-      if (f402dOn && !force && (mutationSeq !== seq0 || pushing || isDirty())) {
-        applying = false;
-        try { console.log(TAG, 'pull中止(conflict-probe): seq0=' + seq0 + ' now=' + mutationSeq + ' pushing=' + pushing + ' dirty=' + isDirty()); } catch(e){}
-        flush('conflict-probe');
-        return;
-      }
-      // ★fix402d/★fix402e A-3 turnsガード: silent applyで、remote pkg内のいずれかのslotについて
-      //   ローカルturns>remote turnsなら被せずforkへ委譲(明示forceは迂回)。全 chr6/chr6_slot_* を比較。
-      if (f402dOn && !force) {
-        var localAhead = false;
-        try {
-          // ★C1-2(B-4): remoteキーのみ→local/remoteスロットキーの和集合で比較。
-          //   localにのみ存在しturns>0のslot(remoteTurns=0)もlocal-ahead扱いにして被せ消しを防ぐ。
-          var rls = (r.json.data && r.json.data.ls) || {};
-          var allKeys = {};
-          for (var rk in rls){ if (Object.prototype.hasOwnProperty.call(rls, rk) && (rk === 'chr6' || /^chr6_slot_/.test(rk))) allKeys[rk] = 1; }
-          try { for (var li = 0; li < localStorage.length; li++){ var lk = localStorage.key(li); if (lk === 'chr6' || /^chr6_slot_/.test(lk)) allKeys[lk] = 1; } } catch(e){}
-          for (var key in allKeys){ if (!Object.prototype.hasOwnProperty.call(allKeys, key)) continue;
-            var remoteTurns = 0, localTurns = 0, skipKey = false;
-            var rraw = rls[key];
-            if (typeof rraw === 'string' && rraw){
-              try { var rd = JSON.parse(rraw); remoteTurns = (rd && Array.isArray(rd.turns)) ? rd.turns.length : 0; }
-              catch(e){ skipKey = true; }               // ★A-3: remote parse失敗slotは比較対象外
-            }
-            if (!skipKey){
-              var lraw = lsGet(key);
-              if (typeof lraw === 'string' && lraw){
-                try { var ld = JSON.parse(lraw); localTurns = (ld && Array.isArray(ld.turns)) ? ld.turns.length : 0; }
-                catch(e){ skipKey = true; }             // ★A-3: local parse失敗slotもスキップ
-              }
-            }
-            if (!skipKey && localTurns > remoteTurns) { localAhead = true; break; }
-          }
-        } catch(e){ localAhead = false; }
-        if (localAhead) {
-          applying = false;
-          try { console.log(TAG, 'pull中止(local-ahead:全スロット比較)→forkへ委譲'); } catch(e){}
-          flush('local-ahead');
-          /* ★fix658 Phase1(観測のみ): local-ahead でスキップした競合を記録する。
-             turnDelta は fix658 が remote pkg とローカルを**読むだけ**で数える(ここのループには触らない)。 */
-          try { if (window.__v292Dfix658) window.__v292Dfix658.noteConflict({ where: 'local-ahead', serverRev: r.json.rev, localLsHash: null, remoteLs: (r.json.data && r.json.data.ls) || null }); } catch(e){}
-          return;
-        }
-      }
-      /* ★★fix745(GWS Phase B): remote apply は Class A(REPLAYABLE_REMOTE_APPLY)。
-           ・network response を**取得した後**に shared lock を取る（待機中は保持しない）。
-           ・applyPkg(→fix399.applySave) と fix402c 削除伝播（chr6_slot_* の物理削除）までを
-             **1つの logical transaction**として囲う。
-           ・BUSY = DROP_AND_REFETCH: write0 / reload0 / 成功扱いしない。次の pullCheck が取り直す。 */
-      return gwsRemoteApply(function(gwsToken){
-      return applyPkg(r.json.data, r.json.rev, gwsToken).then(function(){
-        // ★fix402c(+堅牢化): メタ権威の削除伝播。full pkg・メタ完全性・退避read-back検証の三重ゲート
-        try {
-          if (lsGet('v292Dfix402cOff') !== '1') {
-            var pkg = r.json.data || {};
-            if (pkg.full === true) {                                  // ★fix402c堅牢化: 部分pkg/旧pkgでは削除しない
-              var meta = null; try { meta = JSON.parse((pkg.ls && pkg.ls['chr6_slots_meta']) || '[]'); } catch(e){ meta = null; }
-              var metaOk = false, inMeta = {};
-              if (Array.isArray(meta) && meta.length > 0) {          // メタ完全性: Array/非空/全要素id/id重複なし
-                metaOk = true;
-                for (var mi = 0; mi < meta.length; mi++){ var s = meta[mi];
-                  if (!(s && s.id)) { metaOk = false; break; }
-                  var sid = String(s.id);
-                  if (inMeta[sid]) { metaOk = false; break; }         // id重複=不完全とみなし削除しない
-                  inMeta[sid] = 1;
-                }
-              }
-              /* ★★fix702(STEP3D P0-2): canonical story を削除伝播から守る。
-                 この経路は applySave（＝filterIncoming の mask）を通らない**別経路**なので、
-                 mask だけでは canonical body の物理削除を防げない。
-                 ・marker 未作成（cutover 前）→ canon = {} なので**従来と完全に同じ挙動**。
-                 ・marker が壊れている → 削除伝播そのものを見送る（保持側へ fail-safe）。 */
-              var canon = {}, canonReadable = true;
-              try {
-                var rawAuth = lsGet('v292Dfix702_storyAuth');
-                if (rawAuth != null){
-                  var mAuth = JSON.parse(rawAuth);
-                  if (mAuth && typeof mAuth === 'object' && !(mAuth instanceof Array)){
-                    for (var ck in mAuth){ if (Object.prototype.hasOwnProperty.call(mAuth, ck)
-                      && mAuth[ck] && mAuth[ck].authority === 'canonical') canon[String(ck)] = 1; }
-                  } else canonReadable = false;
-                }
-              } catch(e){ canonReadable = false; }
-              if (!canonReadable){
-                try { console.warn(TAG, 'fix702 marker が読めないため削除伝播を見送りました（保持側へ fail-safe）'); } catch(e){}
-                metaOk = false;
-              }
-              if (metaOk) {
-                var doomed = [];
-                for (var di = 0; di < localStorage.length; di++){ var dk = localStorage.key(di);
-                  var dmatch = /^chr6_slot_(.+)$/.exec(dk || '');
-                  if (dmatch && !inMeta[dmatch[1]] && !canon[dmatch[1]]) doomed.push(dk); }
-                if (doomed.length) {
-                  var snap = {}; doomed.forEach(function(dk){ snap[dk] = localStorage.getItem(dk); });
-                  var bkKey = 'chr6_bk_cloudsync_del_' + Date.now();
-                  lsSet(bkKey, JSON.stringify({ ls: snap }));
-                  var verified = false;                                // ★fix402c堅牢化: read-back検証(全doomed退避を確認できた時だけ削除)
-                  try { var rb = JSON.parse(lsGet(bkKey) || 'null'); if (rb && rb.ls) { verified = true; for (var vi = 0; vi < doomed.length; vi++){ if (!(doomed[vi] in rb.ls)) { verified = false; break; } } } } catch(e){ verified = false; }
-                  if (verified) { doomed.forEach(function(dk){ try { localStorage.removeItem(dk); } catch(e){} }); }
-                  else { try { console.warn(TAG, '削除退避のread-back検証に失敗→削除中止', doomed.length); } catch(_){} }
-                }
-                // ★fix402c堅牢化: 退避キーの世代管理(新しい順5件だけ残す)
-                try {
-                  var bks = [];
-                  for (var bi = 0; bi < localStorage.length; bi++){ var bk = localStorage.key(bi); if (/^chr6_bk_cloudsync_del_/.test(bk || '')) bks.push(bk); }
-                  bks.sort();
-                  while (bks.length > 5) { var oldk = bks.shift(); try { localStorage.removeItem(oldk); } catch(e){} }
-                } catch(e){}
-              }
-            }
-          }
-        } catch(e){}
-        return { applied: true };
-      });
-      }).then(function(res){
-        /* ★fix745: **apply が成立したときだけ** 既存の reload を行う。
-           BUSY(DROP_AND_REFETCH) では toast も reload もしない（write0 は lock 側で保証済み）。 */
-        if (!res || res.applied !== true){
-          applying = false;                       /* 次の pullCheck で取り直せるようにする */
-          try { console.warn(TAG, 'GWS BUSY: 他contextが物語データを更新中のため取り込みを見送りました（write0/reload0・次回再取得）'); } catch(_){}
-          return;
-        }
-        toast('☁️ ' + (label || '別端末のつづき') + 'を取り込みました。再読み込みします…');
-        setTimeout(function(){ try { location.reload(); } catch(e){} }, 700);
-      });
-    }).catch(function(e){ applying = false; try { console.warn(TAG, 'pull失敗:', e && e.message); } catch(_){} });
-  }
 
   // ★fix402e A-2: forceput(この端末で統一)を世代化+共通化。連打防止・飛行中の新規保存の誤clean防止。
   //   __v292Dfix402.forcePut として公開。onDone(ok)で完了通知(fork bannerのトースト表示に使用)。
@@ -1062,16 +853,13 @@
     try {
       document.addEventListener('visibilitychange', function(){
         if (document.visibilityState === 'hidden') {
-          if (isDirty() || dirtySince) flush('hidden');
           if (!f411off()) { try { if (imgTimer){ clearTimeout(imgTimer); imgTimer = null; } sendImgs(); } catch(e){} }   // ★fix411: 画像は隠れた瞬間に即送
         }
       });
     } catch(e){}
     // ★fix411: 前セッションで送信し損ねたアイコンの再送(putimg失敗/リロードでタイマー消滅の自己修復)
     setTimeout(function(){ try { if (!f411off()){ var pm = pimgAll(); Object.keys(pm).forEach(function(k){ scheduleImgPush(k); }); } } catch(e){} }, 5000);
-    try { window.addEventListener('pagehide', function(){ if (isDirty() || dirtySince) flush('pagehide'); }); } catch(e){}
     try { window.addEventListener('online', function(){
-      if (isDirty()) flush('online');
       // ★fix411/C-4: オンライン復帰でpending全件を再queue(送信し損ねの回収)
       if (!f411off()) { try { var pm = pimgAll(); Object.keys(pm).forEach(function(k){ scheduleImgPush(k); }); } catch(e){} }
     }); } catch(e){}

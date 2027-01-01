@@ -69,9 +69,8 @@
     try { return localStorage.getItem('v292Dfix651SlotBackupGuardOff') === '1'; } catch(e){ return false; }
   }
   /* lastSeen の中に物語を特定できる指紋があるか。**無ければ推測しない**（null を返す）。 */
-  function fingerprintOf(raw){
+  function fingerprintOf(d){
     try {
-      var d = JSON.parse(raw);
       if (!d || typeof d !== 'object') return null;
       var cand = [d.slotId, d.storyId, d._slot,
                   d.cfg && d.cfg.slotId, d.cfg && d.cfg.storyId,
@@ -100,20 +99,27 @@
         try { var B1 = window.__v292DfixBKLESS1; if (B1 && typeof B1.observe === 'function') B1.observe(k, cur); } catch(eB){}
         return;
       }
-      var prevTurns = turnsOf(lastSeen), curTurns = turnsOf(cur);
+      var before,after;
+      try { before=JSON.parse(lastSeen); } catch(e){}
+      try { after=JSON.parse(cur); } catch(e){}
+      var prevTurns=Array.isArray(before?.turns)?before.turns.length:-1;
+      var curTurns=Array.isArray(after?.turns)?after.turns.length:-1;
       if (prevTurns !== curTurns && prevTurns >= 0){
         /* ★退避の直前に、いま退避しようとしている値が本当にこのスロットのものか確かめ直す */
         if (!guardOff()){
           if (!armed || lastSeen === null){ lastSeen = cur; return; }
           if (slotKey() !== k || k !== capturedKey){ armed = false; lastSeen = null; return; }
-          var fp = fingerprintOf(lastSeen);
+          var fp = fingerprintOf(before);
           if (fp && fp !== idOfKey(k)){
             try { console.warn(TAG, '退避を中止: 控えの指紋が現在の物語と違う (' + fp + ' vs ' + idOfKey(k) + ')'); } catch(e){}
             lastSeen = cur; return;
           }
         }
         /* 変化前の値を世代へ退避 */
-        var gens = loadGens(k);
+        if(prevTurns<curTurns && window.__v292Dfix697?.historyCovers?.(idOfKey(k),before,after)){
+        lastSeen=cur; return;
+      }
+      var gens = loadGens(k);
         var ent = { t: Date.now(), turns: prevTurns, data: lastSeen };
         /* ★BKLESS1: 退避する値が「最後に見たときサーバーと同じと確かめた値」のときだけ、その hash を h として添える（それ以外は今までどおり） */
         try { var B2 = window.__v292DfixBKLESS1; var h1 = (B2 && typeof B2.proofFor === 'function') ? B2.proofFor(k, lastSeen) : null; if (typeof h1 === 'string' && /^[0-9a-f]{64}$/.test(h1)) ent.h = h1; } catch(eB){}

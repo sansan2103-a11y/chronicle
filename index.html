@@ -370,7 +370,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20270101-sync6';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20270101-sync7';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -4942,7 +4942,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      default OFF (opt-in=v292Dfix803On / kill=v292Dfix803Off / story=v292Dfix803Story)。fix802 の fire 末尾から onFire で呼ばれる。
      timer 0 / retry 0 / 新 write path 0 / localStorage 書込は fix793.materialize() 経由の v292Dmem1_slot_<sid> のみ -->
 <script src="v292Dfix803-auto-materialize.js?cb=20260930-ac25"></script>
-<script src="v292Dfix697-shadow-story-commit.js?cb=20270101-sync3"></script>
+<script src="v292Dfix697-shadow-story-commit.js?cb=20270101-sync7"></script>
 <!-- ★fix912 SA-3 S2 in-session reconcile（fix697 の後・kill v292Dfix912Off / v292Dfix911Off） -->
 <script src="v292Dfix912-s2-insession.js?cb=20261231-sync1"></script>
 <!-- ★fix729(RULING56/58): rename event → title-only CAS。fix697 の後に置く（transport 依存）。
@@ -5321,7 +5321,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
   <!-- v292Dfix228: スロット自動世代バックアップ(直近3世代)。2026-06-06のクロバー消失事故の恒久保険。
        復元= console で window.__v292Restore() / 一覧= window.__v292Gens() -->
   <script src="v292DfixBKLESS1-release.js?cb=20261203-bk3"></script><!-- ★BKLESS1 (GPT #127-ZO・既定 OFF): fix228 の世代に h（サーバーと同じと確かめた hash）を添え、保存の答え histSaved と同じ h の世代だけ外す。鍵 v292DfixBKLESS1On・kill v292DfixBKLESS1Off・Owner だけ -->
-  <script src="v292Dfix228-slot-generations.js?cb=20261231-sync1"></script>
+  <script src="v292Dfix228-slot-generations.js?cb=20270101-sync7"></script>
   <script src="v292DfixGEN1-gen-budget.js?cb=20261123-vaultuni1off"></script><!-- ★GEN1 (GPT #127-UN・既定 OFF): __gen_ の合計が予算（40 万字）を超えたとき、開いていない・同期済み（CLEAN）・未送信／競合／復旧の印なし・Vault でない物語の __gen_ を 1 回 1 本だけ最新 1 世代に減らす（保護分だけで超えるなら 0 本）。On=v292DfixGEN1On='1'・kill=v292DfixGEN1Off='1'・dryRun=window.__v292DfixGEN1.dryRun() -->
   <!-- v292Dfix237: 別キャラ同一アイコンの根治(運搬URLのalt/seed整合ガード)。OFF=v292AvCarrierGuardOff -->
   <!-- v292Dfix239: 未登録キャラ(少女/店主等)のアイコン怪物化根治(genAsync判定待ちのレース封じ)。OFF=v292NcAvRaceOff -->
@@ -5476,13 +5476,13 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix393-restyle-unify.js?cb=20261021-laneE-a"></script>
 <script src="v292Dfix395-default-darkanime.js?cb=20260901-fix783"></script>
 <script src="v292Dfix398-scream-attribution.js?cb=v292Dfix496"></script>
-<script src="v292Dfix399-cloudsync.js?cb=20261231-sync1"></script>
+<script src="v292Dfix399-cloudsync.js?cb=20270101-sync7"></script>
   <script src="v292Dfix400-img-url.js?cb=20261231-sync1"></script>
 <script src="v292Dfix336-proxy-sentinel-fix.js?cb=20261006-a0"></script>
 <script src="v292Dfix338-artstyle.js?cb=20260829-fix748"></script>
 <script src="v292Dfix346-idb-avatars.js?cb=20261014-iso1c"></script>
 <script src="v292Dfix356-avatar-eager.js?cb=20261019-bundle31-a"></script>
-<script src="v292Dfix402-invisible-sync.js?cb=20261231-sync1"></script>
+<script src="v292Dfix402-invisible-sync.js?cb=20270101-sync7"></script>
 <script src="v292Dfix405-state-freshness.js?cb=20261226-notefields1"></script>
 <script src="v292Dfix406-automode.js?cb=v292Dfix417d"></script>
 <script src="v292Dfix407-load-noconfirm.js?cb=v292Dfix407"></script>
@@ -5566,13 +5566,13 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      ★fix606 の textOf を使うので fix606 の後に置くこと -->
 <script src="v292Dfix624-degeneration-probe.js?cb=v292Dfix630"></script>
 <script src="v292Dfix472-icon-protect.js?cb=v292Dfix472"></script>
-<script src="v292Dfix487-unknown-guard.js?cb=20261019-bundle31-a"></script>
+<script src="v292Dfix487-unknown-guard.js?cb=20270101-sync7"></script>
 <script src="v292DfixCAST1S-fold-shadow.js?cb=20261211-castshadow2"></script>
 <script src="v292Dfix488-nonhuman-detail.js?cb=v292Dfix488b"></script>
 <script src="v292Dfix456-name-space.js?cb=v292Dfix456"></script>
 <script src="v292Dfix482-output-quality.js?cb=20261214-a2rw1"></script>
 <script src="v292Dfix489-convlog-gate.js?cb=20260901-fix784"></script>
-<script src="v292Dfix490-slot-write-guard.js?cb=v292Dfix565"></script>
+<script src="v292Dfix490-slot-write-guard.js?cb=20270101-sync7"></script>
 <script src="v292Dfix492-genfail-toast.js?cb=20261122-nocost1"></script>
 <script src="v292Dfix516-regen-local-display.js?cb=20261002-ac36"></script>
 <script src="v292Dfix519-icon-p2p.js?cb=20260908-fix837"></script>

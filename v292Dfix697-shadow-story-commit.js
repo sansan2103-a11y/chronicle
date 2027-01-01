@@ -1475,6 +1475,14 @@
               note({ kind: 'CANONICAL_COMMIT_OK', id: id, rev: jj.rev, noop: !!jj.noop, why: why, schema: 2, savedMarks: sentMarks });
               f697pClear(id, 'CANONICAL_COMMIT_OK');         /* ★fix697p: ACK 確定 = journal 完了 */
               f697kLanded(id, canonicalSend, 'f697-ack');
+            if (grant && grant===editLease && jj.id===id && jj.authority==='canonical' && jj.deleted===false &&
+                jj.rev===srvRev+1 && jj.histSaved?.rev===srvRev && jj.histSaved.hash===srvHash &&
+                Array.isArray(jj.histSaved.kinds) && jj.histSaved.kinds.includes('last') && j.id===id &&
+                j.record?.schema===2 && j.record.id===id && j.record.deleted===false && j.record.body?.turns?.length < canonicalSend.turnCount)
+              {
+              const saved=previousBody={grant,rev:jj.rev,hash:v2hash,body:j.record.body}
+              setTimeout(()=>{if(previousBody===saved)previousBody=null},5000)
+            }
               f697pNotifyLanded(id, canonCtx.rev, canonCtx.hash, (canonicalSend && canonicalSend.body && canonicalSend.body.turns) ? canonicalSend.body.turns.length : null);   /* ★fix802 */
               return done();
             }
@@ -4455,6 +4463,24 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
     return !editHeld&&!editPending&&((editMode==='legacy'&&editSeen===0)||
       (editMode==='owned'&&editLease&&editLease.id===id&&editLease.epoch===editSeen&&!legacyHold(id)));
   }
+  let previousBody
+  function historyCovers(id,previous,current){
+    try{
+      const receipt=previousBody
+      previousBody=null
+      const b=turnBase(),proof=localClean(id,g781())
+      if(!receipt||!proof||receipt.grant!==editLease||b?.[0]!==id||b[3]!==receipt.rev||b[4]!==receipt.hash||
+          proof.serverRev!==b[3]||proof.fingerprint!==b[4]||inFlight||pushTimer||!on()||
+          lsg('v292DfixCloudCopyOff')==='1'||f697pRead(id)||!previous||!current||
+          previous.turns.length>=current.turns.length||previous.turns.length!==receipt.body.turns.length)return false
+      const {cfg,...body}=previous
+      // Only skip a NEW copy. Keep unique device fields, unknown keys and edits.
+      if(!cfg||!current.cfg||Object.keys(cfg).some(k=>!CANONICAL_CFG_ALLOW.includes(k)&&
+         canonicalString([cfg[k]])!==canonicalString([current.cfg[k]])))return false
+      const prior=av2Push({...body,cfg:canonicalStoryCfg(cfg)},id)
+      return !!prior&&canonicalString(prior)===canonicalString(receipt.body)
+    }catch{return false}
+  }
   function turnBase(a=editLease){
     if(location.origin!=='https://chronicle-app.pages.dev'||!a||a!==editLease||!editable(a.id)||a.id!==storyId()||!a.account||accountNow()!==a.account)return
     const v=canonCtx?.id===a.id&&canonCtx.rev>=a.rev?canonCtx:a
@@ -4799,7 +4825,7 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
     /* ★fix719: 規約検証用 read-only（書込 0） */
     canonicalStoryCfg: canonicalStoryCfg,
     projection: projection,
-    canonicalString, validSnapshot, legacyHold,
+    canonicalString, validSnapshot, legacyHold, historyCovers,
     showLocalCopies,qaHeads:{openIndex,stampOK,foreground,opening:id=>editIntent(id,true),match:unfinished.match,review:reviewOther},
     checkLocal:unfinished.inPlace,armTurn:unfinished.bind,markStage:unfinished.picked,endStage:unfinished.clear,
     qaCommit:(why='adopted')=>editMode==='owned'&&editable(storyId())&&!inFlight&&lsf1Flush(why),

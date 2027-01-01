@@ -8,13 +8,14 @@ let fail = 0; const A = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } 
 const FILES = ['v292DfixKEY1-story-key.js', 'v292Dfix569-gc-shadow.js', 'v292Dfix562-backup-inventory.js', 'v292DfixSTORE1b-device-free.js'];
 // ★r5: the shipped file has the owner's keyless entry open (EV_AUTO_OWNER_GO = true) and caps the owner stage at 1 story per page view (EV_AUTO_MAX_OWNER = 1).
 // SHIP = the files exactly as shipped; CUR = shipped with the owner cap lifted to 2 (keeps the 2-story paths covered); HOLD = shipped with the entry closed again (must keep doing nothing).
-const SHIP0 = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));   // as shipped (r7: all accounts ON, 1 story per automatic run)
+const SHIP0 = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));   // as shipped (3 matching stories per automatic run)
 /* r7: the sections below were written for the owner-only stage. They keep testing that gating on a copy with EV_AUTO_ALL = false and the earlier
    automatic cap of 2; the all-accounts behaviour of the shipped file is tested in the "r7 ALL1" section. */
-const SHIP = Object.assign({}, SHIP0); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_ALL = true;', m = 'EV_STOP_X = 1.2, EV_AUTO_MAX = 1,';
+const SHIP = Object.assign({}, SHIP0); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_ALL = true;', m = 'EV_STOP_X = 1.2, EV_AUTO_MAX = 3,';
   if (SHIP0[k].split(a).length !== 2 || SHIP0[k].split(m).length !== 2) throw new Error('EV_AUTO_ALL / EV_AUTO_MAX line not found exactly once');
-  SHIP[k] = SHIP0[k].replace(a, 'var EV_AUTO_ALL = false;').replace(m, 'EV_STOP_X = 1.2, EV_AUTO_MAX = 2,'); }
-const CUR = Object.assign({}, SHIP), HOLD = Object.assign({}, SHIP); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = true;', c = 'var EV_AUTO_MAX_OWNER = 1;'; if (SHIP[k].split(a).length !== 2 || SHIP[k].split(c).length !== 2) throw new Error('EV_AUTO_OWNER_GO / EV_AUTO_MAX_OWNER line not found exactly once'); HOLD[k] = SHIP[k].replace(a, 'var EV_AUTO_OWNER_GO = false;'); CUR[k] = SHIP[k].replace(c, 'var EV_AUTO_MAX_OWNER = 2;'); }
+  SHIP[k] = SHIP0[k].replace(a, 'var EV_AUTO_ALL = false;').replace(m, 'EV_STOP_X = 1.2, EV_AUTO_MAX = 2,')
+    .replace("pre.open === true ? EV_OPEN_MAX : EV_AUTO_MAX","pre.open === true ? EV_OPEN_MAX : w1.why==='owner' ? 1 : EV_AUTO_MAX"); }
+const CUR = Object.assign({}, SHIP), HOLD = Object.assign({}, SHIP); { const k = 'v292DfixSTORE1b-device-free.js', a = 'var EV_AUTO_OWNER_GO = true;', c = "w1.why==='owner' ? 1 : EV_AUTO_MAX"; if (SHIP[k].split(a).length !== 2 || SHIP[k].split(c).length !== 2) throw new Error('EV_AUTO_OWNER_GO / EV_AUTO_MAX_OWNER line not found exactly once'); HOLD[k] = SHIP[k].replace(a, 'var EV_AUTO_OWNER_GO = false;'); CUR[k] = SHIP[k].replace(c, "w1.why==='owner' ? 2 : EV_AUTO_MAX"); }
 const PREV = Object.fromEntries(FILES.map(f => [f, execSync('git show ce05e9d:' + f, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 })]));   // stage 1 as shipped
 const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const NOW = Date.now(), DAY = 86400000, iso = ms => new Date(NOW - ms).toISOString();
@@ -81,7 +82,7 @@ function story(id, name, o) {
   keys['v292Dfix402_f781g_' + id] = JSON.stringify({ v: 1, storyId: id, state: 'CLEAN', localGeneration: 3, lastConfirmed: { serverRev: 7, fingerprint: hash }, inFlightSave: null, updatedAt: 1 });
   const t = iso(o.age == null ? 30 * DAY : o.age), row = { id, name, key: 'chr6_slot_' + id, updatedAt: t, lastOpenedAt: t };
   if (!o.noCreated) row.createdAt = iso(100 * DAY); if (o.favorite) row.favorite = true;
-  const server = { status: 200, j: { ok: true, id, authority: 'canonical', locked: false, deleted: false, rev: 7, recordSchema: 2, serverHash: hash,
+  const server = { status: 200, j: { ok: true, id, editEpoch: 2, migration:'owned', originSupported:true, authority: 'canonical', locked: false, deleted: false, rev: 7, recordSchema: 2, serverHash: hash,
     record: { schema: 2, title: name, deleted: false, body: JSON.parse(JSON.stringify(rec.body)), sidecar: JSON.parse(JSON.stringify(rec.sidecar)) } } };
   return { id, keys, row, server };
 }
@@ -107,7 +108,7 @@ function boot(src, F, lsKeys) {
     setTimeout: (fn, ms) => { if (own && typeof fn === 'function') timers.push({ fn, ms }); return timers.length; }, clearTimeout: noop, setInterval: noop,
     addEventListener: noop, removeEventListener: noop, JSON, Math, Date, Promise, Object, Array, RegExp, String, Number, Error, Uint8Array, TextEncoder, crypto: crypto.webcrypto,
     performance: { now: () => 0 }, navigator: { locks: L, onLine: true }, location: { search: F.search || '' },
-    document: { readyState: 'complete', hidden: false, addEventListener: noop, getElementById: () => null, createElement: () => ({ style: {}, appendChild: noop, addEventListener: noop }), head: { appendChild: noop }, body: {}, documentElement: {} },
+    document: { currentScript:{dataset:{evkeep:F.oldHome?'':'2'}}, readyState: 'complete', hidden: false, addEventListener: noop, getElementById: () => null, createElement: () => ({ style: {}, appendChild: noop, addEventListener: noop }), head: { appendChild: noop }, body: {}, documentElement: {} },
     module: { exports: {} },
     __chronicleStoryLifecycle: { tombstoneBarrierReady: true },
     __v292Dfix889: { isHidden: id => id === ID.v, hiddenIds: () => [ID.v], canonState: () => 'ready' },
@@ -118,6 +119,25 @@ function boot(src, F, lsKeys) {
     __v292Dfix587: trap('fix587'), __v292DfixDL2: trap('DL2'), __v292Dfix579: trap('fix579'), __v292Dfix602: trap('fix602') };
   const f697 = { getStoryV2Once(id, cb) { calls.getstory.push(String(id)); calls.order.push('getstory'); const r = F.server[id]; Promise.resolve().then(() => cb(r === undefined ? { status: 404, j: { ok: false } } : JSON.parse(JSON.stringify(r)), null)); },
     projectionV2(id) { try { return localProj(S, String(id)); } catch (e) { return null; } }, canonicalString: stable, status: () => ({ storyId: null, inFlight: F.saving === true }) };
+  // Home has confirmed this owner and visible rows. All server data stays inside the fixture.
+  win.__v292Diso2 = { owner:()=>({doc:'current',now:'current'}), stampOf:id=>F.foreign===id?null:{c:'current',w:'current'} };
+  win.__v292Dvault2CopyGate = { status:()=>({scope:'IN_SCOPE',effective:'vault',hidden:[ID.v]}) };
+  win.__v292Dvault2Ui = { denied:id=>id===ID.v, status:()=>({hasVault:true,unlocked:!!F.vaultOpen}) };
+  win.__v292Dfix889.mayShowRow = ({id})=>id!==ID.v;
+  win.__v292DfixVAULTUNI1 = { del:id=>id===ID.v?'hidden':'ok' };
+  f697.legacyHold=id=>id===F.recovery;
+  f697.validSnapshot=(id,j)=>j.id===id && j.serverHash===sha(stable({...j.record,id,turnCount:j.record.body.turns.length}));
+  Object.assign(win.__v292DfixCC2,{
+    S2_OPTIONAL_NAMES:['memoryV1'],
+    validateServerRecord:r=>r.schema!==2||!r.sidecar||!Array.isArray(r.body?.turns),
+    buildWritePlan:(id,r)=>[{key:'chr6_slot_'+id,field:'body',newValue:JSON.stringify(r.body)}]
+  });
+  win.__v292Dfix757.confirmEvict=async(id,epoch,rev,hash)=>{
+    const valid=()=>{const j=F.server[id]?.j;return !!(j&&j.ok&&!j.deleted&&!j.locked&&!j.editPending&&
+      j.authority==='canonical'&&j.editEpoch===epoch&&j.rev===rev&&j.serverHash===hash);};
+    if(F.beforeFinal) F.beforeFinal(F.server[id].j);
+    if(valid()) return valid;
+  };
   win.__v292Dfix697 = new Proxy(f697, { get(t, p) { if (typeof p === 'symbol' || Object.prototype.hasOwnProperty.call(t, p)) return t[p]; calls.forbidden.push('fix697.' + String(p)); return undefined; } });
   win.fetch = (url, opt) => { let op = null; try { op = opt && opt.body ? JSON.parse(opt.body).op : null; } catch (e) {} const c = String(opt && opt.method || 'GET') + ' ' + url + (op ? ' ' + op : ''); calls.fetch.push(c); calls.order.push(c);
     if (url === '/api/auth/me') { const m = F.meFresh === undefined ? F.me : F.meFresh; return Promise.resolve({ ok: !!m, headers: { get: () => null }, json: () => Promise.resolve(m ? Object.assign({ ok: true }, m) : { ok: false }) }); }
@@ -126,7 +146,7 @@ function boot(src, F, lsKeys) {
   win.window = win; win.self = win; vm.createContext(win);
   for (const f of FILES) { own = f === 'v292DfixSTORE1b-device-free.js'; vm.runInContext(src[f], win, { filename: f }); }
   const api = win.module.exports, lc = api.lockCtx(L), ops = [];
-  const env = { ls: S.ls, ss: SS.ls, now: () => Date.now(), key1: win.__v292DfixKEY1, vault: win.__v292Dfix889, inv: win.__v292Dfix562, gate: win.__v292Dfix569, multi: true, zt1Models: ['m/primary'],
+  const env = { vcUnlocked:()=>!!F.vaultOpen, ls: S.ls, ss: SS.ls, now: () => Date.now(), key1: win.__v292DfixKEY1, vault: win.__v292Dfix889, inv: win.__v292Dfix562, gate: win.__v292Dfix569, multi: true, zt1Models: ['m/primary'],
     saveBusy: () => false, otherTab: () => '0:0', iso2Foreign: () => false, evict: true, evAcct: 'acc1',
     liveProof: (id, h) => Promise.resolve().then(() => sha(stable(localProj(S, id))) === h ? null : 'content-differs') };
   const ctx = { who: () => { ops.push('me'); return Promise.resolve((F.meFresh === undefined ? F.me : F.meFresh || {}).accountId || null); }, evWho: () => { ops.push('me'); return Promise.resolve(F.meFresh === undefined ? F.me : F.meFresh); },
@@ -279,7 +299,7 @@ for (const [name, me] of [['beta account', BETA], ['no server answer', null]]) {
   const r = await X.api.evictOne(ID.s1, X.env, X.ctx), k0 = JSON.parse(X.S.data.get(KEEP + ID.s1) || 'null'); A(r.ok === true && r.keep === true && k0 && k0.v === 2 && k0.createdAt === null && k0.origin === null && k0.chars === r.chars, 'no createdAt and no scenario stamp: the record is written with nulls: ' + JSON.stringify(k0));
   const F2 = fixture(F => { F.list[1] = story(ID.s1, '1', { age: 40 * DAY, noCreated: true }); F.init[KEEP + ID.s1] = JSON.stringify({ v: 1, at: 5, createdAt: '2026-01-02T03:04:05.000Z', origin: { scenarioId: 'sc9', scenarioRev: 4 } }); }), X2 = boot(CUR, F2, noAC);
   const r2 = await X2.api.evictOne(ID.s1, X2.env, X2.ctx), k2 = JSON.parse(X2.S.data.get(KEEP + ID.s1));
-  A(r2.ok === true && k2.v === 2 && k2.createdAt === '2026-01-02T03:04:05.000Z' && same(k2.origin, { scenarioId: 'sc9', scenarioRev: 4 }) && k2.acct === 'acc1' && k2.sid === ID.s1, 'removed again after a re-fetch (row without createdAt, body without the stamp): the v1 record is carried into v2 without losing a field: ' + JSON.stringify(k2));
+  A(!r2.ok && r2.code==='keep-unconfirmed' && has(X2,ID.s1) && k2.v===1 && X2.S.data.get(KEEP+ID.s1)===F2.init[KEEP+ID.s1] && !X2.calls.getstory.length,'an unowned v1 record and the full copy must remain untouched');
   const X3 = boot(CUR, fixture(F => { F.init[KEEP + ID.s1] = '{broken'; }), noAC), b3 = X3.S.dump(), r3 = await X3.api.evictOne(ID.s1, X3.env, X3.ctx);
   A(r3.ok === false && r3.code === 'keep-unreadable' && same(b3, X3.S.dump()), 'an unreadable record is not overwritten and the story stays (' + r3.code + ')'); }
 { // deleted later: the record goes with the story in the device clean-up (it is not an unknown key)
@@ -332,9 +352,13 @@ for (const [name, me] of [['beta account', BETA], ['no server answer', null]]) {
   const X3 = boot(CUR, fixture(F => { F.meFresh = null; }), noAC); X3.S.free(50 * KB); const r3 = await X3.api.evAutoOnce(X3.env, X3.ctx);
   A(r3.code === 'no-entitlement' && has(X3, ID.s1), 'no fresh answer: nothing is removed (' + r3.code + ')');
   const X4 = boot(CUR, fixture(), noAC), I = X4.win.__v292Dfix562; A(I.evict1Arm({ kind: 'EVICT1' }) !== null, 'fix562: owner account arms without the device key'); I.evict1Disarm();
-  const X5 = boot(CUR, fixture(), noAC); X5.env.evAcct = 'acc2'; const r5 = await X5.api.evictOne(ID.s1, X5.env, X5.ctx); A(r5.code === 'principal-changed' && has(X5, ID.s1), 'evictOne: the account that turned it on must be the account now (' + r5.code + ')');
+  const X5 = boot(CUR, fixture(), noAC); X5.env.evAcct = 'acc2'; const r5 = await X5.api.evictOne(ID.s1, X5.env, X5.ctx); A(r5.code==='foreign' && X5.ops.length===0 && has(X5, ID.s1), 'evictOne: the account that turned it on must be the account now (' + r5.code + ')');
   const X6 = boot(CUR, fixture(), noAC); X6.ctx.who = () => Promise.resolve('acc9'); X6.env.evAcct = 'acc9'; const b6 = X6.S.dump(), r6 = await X6.api.evictOne(ID.s1, X6.env, X6.ctx);
-  A(r6.ok === false && r6.code === 'policy-refused' && r6.policyWhy === 'proof-account' && r6.keys === 0 && same(minus(b6, [KEEP + ID.s1]), minus(X6.S.dump(), [KEEP + ID.s1])), 'fix562 (no key): a proof for another account than the answered one is refused (' + r6.code + ' / ' + r6.policyWhy + ')'); }
+  A(!r6.ok && r6.code==='foreign' && r6.keys===0 && same(b6,X6.S.dump()) && !X6.calls.getstory.length,'the account changed before the device copy could be read');
+  const Y=boot(CUR,fixture(),noAC), inv=Y.env.inv, before=Y.S.dump();
+  Y.env.inv={...inv,evict1Arm:p=>inv.evict1Arm({...p,accountId:'acc9',accountIdAfter:'acc9'})};
+  const forged=await Y.api.evictOne(ID.s1,Y.env,Y.ctx);
+  A(forged.code==='policy-refused'&&forged.policyWhy==='proof-account'&&forged.keys===0&&same(before,Y.S.dump()),'fix562 refuses a proof for another account before the first removal'); }
 
 // ===== 12. through the page: kill, story page, saving, AUTOCLEAN1 first, manual entry =====
 { const X = boot(CUR, fixture(), Object.assign({}, noAC, { v292DfixEVICT1Off: '1' })); X.S.free(50 * KB); const b = X.S.dump(); await drain(X);
@@ -345,10 +369,10 @@ for (const [name, me] of [['beta account', BETA], ['no server answer', null]]) {
   A(same(b, X.S.dump()) && X.calls.getstory.length === 0 && X.pub.status().evict.why === 'busy', 'a save is in flight: waits, then gives up for this view (' + X.pub.status().evict.why + ')'); }
 { const X = boot(CUR, fixture(), noAC); X.S.free(50 * KB); X.L.held.push({ name: 'chronicle:evict1-auto', mode: 'exclusive' }); const b = X.S.dump(); await drain(X);
   A(same(b, X.S.dump()) && X.calls.getstory.length === 0 && X.calls.fetch.length === 0 && X.pub.status().evict.why === 'busy', 'another HOME tab is running the eviction: this view does not run (' + X.pub.status().evict.why + ')'); }
-{ // AUTOCLEAN1 on (default): its run comes first, then the eviction
+{ // Both mechanisms run, once each. EVICT1 is scheduled before the slower cleanup of deleted material.
   const X = boot(CUR, fixture(), {}); X.S.free(50 * KB); await drain(X);
   const ac = X.S.log.set.indexOf('v292DfixAUTOCLEAN1Log'), ev = X.S.log.set.indexOf(LOGK);
-  A(ac >= 0 && ev > ac && !has(X, ID.s1) && !has(X, ID.s2) && X.pub.status().evict.last.stories === 2, 'AUTOCLEAN1 runs first (its record is written before the eviction record), then two stories are removed'); }
+  A(ev>=0 && ac>ev && !has(X,ID.s1) && !has(X,ID.s2) && X.pub.status().evict.last.stories===2 && X.calls.getstory.length===2,'EVICT1 runs first and does not repeat after AUTOCLEAN1'); }
 { const X = boot(CUR, fixture(), noAC); X.S.free(50 * KB); const r = await X.pub.evictAuto({ force: true });
   A(same(r, { ok: false, code: 'off' }) && has(X, ID.s1) && X.calls.fetch.length === 0, 'manual evictAuto without the test key: off (' + JSON.stringify(r) + ')');
   const X2 = boot(CUR, fixture(F => { F.me = BETA; }), Object.assign({}, noAC, ON)); X2.S.free(50 * KB);

@@ -71,7 +71,7 @@ function liveStory(id, name, n, opt) {
   const rec = projOf(id, name, body, side), hash = sha(stable(rec));
   o['v292Dfix402_f781g_' + id] = JSON.stringify({ v: 1, storyId: id, state: 'CLEAN', localGeneration: 3, lastConfirmed: { serverRev: 7, fingerprint: hash }, inFlightSave: null, updatedAt: 1 });
   const row = { id, name, key: 'chr6_slot_' + id, updatedAt: OLD, createdAt: OLD, lastOpenedAt: OLD };
-  const server = { status: 200, j: { ok: true, id, authority: 'canonical', locked: false, deleted: false, rev: 7, recordSchema: 2, serverHash: hash,
+  const server = { status: 200, j: { ok: true, id, editEpoch: 2, migration:'owned', originSupported:true, authority: 'canonical', locked: false, deleted: false, rev: 7, recordSchema: 2, serverHash: hash,
     record: { schema: 2, title: name, deleted: false, body: JSON.parse(JSON.stringify(rec.body)), sidecar: JSON.parse(JSON.stringify(rec.sidecar)) } } };
   return { keys: o, row, server, hash };
 }
@@ -94,17 +94,36 @@ function boot(src, F, lsKeys) {
   const win = { console: { log: noop, warn: noop, error: noop }, localStorage: S.ls, sessionStorage: SS.ls, Storage: function Storage() {}, setTimeout: noop, clearTimeout: noop, setInterval: noop,
     addEventListener: noop, removeEventListener: noop, JSON, Math, Date, Promise, Object, Array, RegExp, String, Number, Error, Uint8Array, TextEncoder, crypto: crypto.webcrypto,
     performance: { now: () => 0 }, navigator: { locks: L, onLine: true }, location: { search: '' },
-    document: { readyState: 'complete', hidden: false, addEventListener: noop, getElementById: () => null, createElement: () => ({ style: {}, appendChild: noop, addEventListener: noop }), head: { appendChild: noop }, body: {}, documentElement: {} },
+    document: { currentScript:{dataset:{evkeep:F.oldHome?'':'2'}}, readyState: 'complete', hidden: false, addEventListener: noop, getElementById: () => null, createElement: () => ({ style: {}, appendChild: noop, addEventListener: noop }), head: { appendChild: noop }, body: {}, documentElement: {} },
     module: { exports: {} },
     __chronicleStoryLifecycle: { tombstoneBarrierReady: true },
     __v292Dfix889: { isHidden: id => id === ID.v, hiddenIds: () => [ID.v], canonState: () => 'ready' },
-    __v292Dfix893: { active: true },
+    __v292Dfix893: { active: true, serverMe:()=>S.data.get('v292DfixEVICT1On')==='1'?{status:'active',accountId:F.account||'acc1'}:null },
     __v292DfixCC2: { buildSchema2Record: noop },
     __v292Dfix757: { refresh() { calls.refresh++; return true; } },
     __v292Dfix587: trap('fix587'), __v292DfixDL2: trap('DL2'), __v292Dfix579: trap('fix579'), __v292Dfix602: trap('fix602') };
   // fix697: only the read ports and the read-only projection exist; any other port (putcanonical, deletecanonical, shadowRequest …) is recorded
   const f697 = { getStoryV2Once(id, cb) { calls.getstory.push(String(id)); const r = F.server[id]; Promise.resolve().then(() => cb(r === undefined ? { status: 404, j: { ok: false } } : JSON.parse(JSON.stringify(r)), null)); },
     projectionV2(id) { try { return localProj(S, String(id), F.memAsk === true); } catch (e) { return null; } }, canonicalString: stable, status: () => ({ storyId: null, inFlight: false }) };
+  // Home has confirmed this owner and visible rows. All server data stays inside the fixture.
+  win.__v292Diso2 = { owner:()=>({doc:'current',now:'current'}), stampOf:id=>F.foreign===id?null:{c:'current',w:'current'} };
+  win.__v292Dvault2CopyGate = { status:()=>({scope:'IN_SCOPE',effective:'vault',hidden:[ID.v]}) };
+  win.__v292Dvault2Ui = { denied:id=>id===ID.v, status:()=>({hasVault:true,unlocked:!!F.vaultOpen}) };
+  win.__v292Dfix889.mayShowRow = ({id})=>id!==ID.v;
+  win.__v292DfixVAULTUNI1 = { del:id=>id===ID.v?'hidden':'ok' };
+  f697.legacyHold=id=>id===F.recovery;
+  f697.validSnapshot=(id,j)=>j.id===id && j.serverHash===sha(stable({...j.record,id,turnCount:j.record.body.turns.length}));
+  Object.assign(win.__v292DfixCC2,{
+    S2_OPTIONAL_NAMES:['memoryV1'],
+    validateServerRecord:r=>r.schema!==2||!r.sidecar||!Array.isArray(r.body?.turns),
+    buildWritePlan:(id,r)=>[{key:'chr6_slot_'+id,field:'body',newValue:JSON.stringify(r.body)}]
+  });
+  win.__v292Dfix757.confirmEvict=async(id,epoch,rev,hash)=>{
+    const valid=()=>{const j=F.server[id]?.j;return !!(j&&j.ok&&!j.deleted&&!j.locked&&!j.editPending&&
+      j.authority==='canonical'&&j.editEpoch===epoch&&j.rev===rev&&j.serverHash===hash);};
+    if(F.beforeFinal) F.beforeFinal(F.server[id].j);
+    if(valid()) return valid;
+  };
   win.__v292Dfix697 = new Proxy(f697, { get(t, p) { if (typeof p === 'symbol' || Object.prototype.hasOwnProperty.call(t, p)) return t[p]; calls.forbidden.push('fix697.' + String(p)); return undefined; } });
   win.fetch = (url, opt) => { let op = null; try { op = opt && opt.body ? JSON.parse(opt.body).op : null; } catch (e) {} calls.fetch.push(String(opt && opt.method || 'GET') + ' ' + url + (op ? ' ' + op : ''));
     if (url === '/api/auth/me') return Promise.resolve({ ok: true, headers: { get: () => null }, json: () => Promise.resolve({ ok: true, accountId: F.account || 'acc1' }) });
@@ -114,7 +133,7 @@ function boot(src, F, lsKeys) {
   for (const f of FILES) vm.runInContext(src[f], win, { filename: f });
   const api = win.module.exports, lc = api.lockCtx(L);
   // env / ctx for the pure functions (the same shape the browser wiring builds)
-  const env = { ls: S.ls, ss: SS.ls, now: () => Date.now(), key1: win.__v292DfixKEY1, vault: win.__v292Dfix889, inv: win.__v292Dfix562, gate: win.__v292Dfix569, multi: true, zt1Models: ['m/primary'],
+  const env = { vcUnlocked:()=>!!F.vaultOpen, ls: S.ls, ss: SS.ls, now: () => Date.now(), key1: win.__v292DfixKEY1, vault: win.__v292Dfix889, inv: win.__v292Dfix562, gate: win.__v292Dfix569, multi: true, zt1Models: ['m/primary'],
     saveBusy: () => false, otherTab: () => '0:0', iso2Foreign: () => false, evict: true,
     liveProof: (id, h, o) => Promise.resolve().then(() => sha(stable(localProj(S, id, !!(o && o.mem)))) === h ? null : 'content-differs') };
   const ops = [];
@@ -207,15 +226,20 @@ await refuses('account changes during the run', null, ID.a, 'principal-changed',
 { const F = fixture(), X = boot(CUR, F, ON); const gs = X.ctx.getStory; X.ctx.getStory = id => { X.S.data.set('chr6_relations_' + id, X.S.data.get('chr6_relations_' + id) + ' '); return gs(id); };
   const r = await X.api.evictOne(ID.a, X.env, X.ctx); A((r.code === 'value-changed' || r.code === 'hash-mismatch') && r.keys === 0 && X.S.data.has('chr6_slot_' + ID.a), 'a key changes after the plan: refused (' + r.code + ')'); }
 
+for (const [tag,mutation,why] of [
+  ['old Home',F=>{F.oldHome=true},'off'],['missing owner',F=>{F.foreign=ID.a},'foreign'],
+  ['recovery',F=>{F.recovery=ID.a},'recovery-pending'],['unlocked vault',F=>{F.vaultOpen=true},'vault'],
+  ...['editEpoch','rev','serverHash','editPending','deleted','locked'].map(k=>['final '+k,F=>{F.beforeFinal=j=>{j[k]=k==='editEpoch'||k==='rev'?j[k]+1:k==='serverHash'?'c'.repeat(64):true}},'server-changed'])
+]) await refuses(tag,mutation,ID.a,why);
 // ===== 4. the pass case: exactly the proven keys go, the live row goes, no tombstone, nothing else moves =====
 { const F = fixture(), X = boot(CUR, F, ON); const before = X.S.dump(), metaBefore = JSON.parse(before.chr6_slots_meta);
   const r = await X.api.evictOne(ID.a, X.env, X.ctx), after = X.S.dump();
-  const gone = ['chr6_slot_' + ID.a, 'chr6_relations_' + ID.a, 'v292Dfix77States_slot_' + ID.a, 'v292aiInstr_slot_' + ID.a, '__gen_chr6_slot_' + ID.a, 'v292Dfix402_f781g_' + ID.a];
+  const gone = ['chr6_slot_' + ID.a, 'chr6_relations_' + ID.a, 'v292Dfix77States_slot_' + ID.a, 'v292aiInstr_slot_' + ID.a, 'v292Dfix402_f781g_' + ID.a];
   A(r.ok === true && r.code === 'evicted' && r.id === ID.a && r.metaRemoved === true && r.keys === gone.length, 'pass: ' + JSON.stringify(r));
   A(r.chars === gone.reduce((n, k) => n + k.length + before[k].length, 0), 'pass: chars = the removed keys and values');
-  A(gone.every(k => !(k in after)), 'pass: body, hashed side stores, old generation and the marker are gone');
-  const kept = ['chr6_v292Dfix135_sum_slot_' + ID.a, 'v292Dfix298_slot_' + ID.a, 'chr6_v292Dfix104_dlg_slot_' + ID.a, 'v292Dfix844On_slot_' + ID.a, 'chr6_snap_' + ID.a + '_1700000000000', 'chr6_snapd_' + ID.a + '_1700000000000_0', 'chr6_bk_guard_chr6_slot_' + ID.a + '_1700000000001'];
-  A(kept.every(k => after[k] === before[k]) && r.keptKeys === 4 && r.snapshotsKept === 2 && r.backupKept === 1, 'pass: device-only stores, flags, snapshots and backups stay: ' + JSON.stringify([r.keptKeys, r.snapshotsKept, r.backupKept]));
+  A(gone.every(k => !(k in after)), 'pass: only body, hashed side stores and marker are gone');
+  const kept = ['__gen_chr6_slot_' + ID.a, 'chr6_v292Dfix135_sum_slot_' + ID.a, 'v292Dfix298_slot_' + ID.a, 'chr6_v292Dfix104_dlg_slot_' + ID.a, 'v292Dfix844On_slot_' + ID.a, 'chr6_snap_' + ID.a + '_1700000000000', 'chr6_snapd_' + ID.a + '_1700000000000_0', 'chr6_bk_guard_chr6_slot_' + ID.a + '_1700000000001'];
+  A(kept.every(k => after[k] === before[k]) && r.keptKeys === 5 && r.snapshotsKept === 2 && r.backupKept === 1, 'pass: device-only stores, flags, snapshots and backups stay: ' + JSON.stringify([r.keptKeys, r.snapshotsKept, r.backupKept]));
   const keepK = 'v292Dfix402_evkeep_' + ID.a, keep = JSON.parse(after[keepK] || 'null');   // stage 2: the small record of what a re-fetch cannot bring back (createdAt / origin)
   A(same(minus(before, gone.concat('chr6_slots_meta')), minus(after, ['chr6_slots_meta', keepK])), 'pass: every other key of the device is byte-identical (other stories included)');
   A(keep && Object.keys(keep).sort().join() === 'acct,at,cfg,chars,createdAt,hash,origin,rev,sid,v' && keep.v === 2 && keep.acct === 'acc1' && keep.sid === ID.a && keep.rev === 7 && keep.hash === F.a.hash && keep.chars === r.chars && keep.createdAt === OLD && keep.origin === null && same(keep.cfg, { aiAvatar: true }) && after[keepK].length <= 400 && r.keep === true,
@@ -228,26 +252,26 @@ await refuses('account changes during the run', null, ID.a, 'principal-changed',
   A(X.L.held.length === 0, 'pass: both locks are released');
   const again = await X.api.evictOne(ID.a, X.env, X.ctx); A(again.code === 'no-live-row' && same(after, X.S.dump()), 'pass: a second call finds nothing to do (' + again.code + ')');
   A(X.win.__v292Dfix562.deletePolicy({ key: 'chr6_slot_' + ID.b, intent: 'device-evict' }).allow === false, 'pass: the proof is disarmed afterwards'); }
-{ // order: the body goes first, so a stop in the middle leaves "row present, body absent" (the state fix755d re-fetches), never a half story that could be sent
+{ // The gate refuses the second key. Restore the first key under the same locks.
   const F = fixture(), X = boot(CUR, F, ON); let n = 0; const G = X.env.gate, order = [];
   X.env.gate = { tryDeleteExact(q) { order.push(q.key); if (++n === 2) return { ok: false, deleted: false, code: 'protected' }; return G.tryDeleteExact(q); } };
   const r = await X.api.evictOne(ID.a, X.env, X.ctx), after = X.S.dump();
-  A(order[0] === 'chr6_slot_' + ID.a && r.ok === false && r.code === 'gate-refused' && r.keys === 1 && r.metaRemoved === false, 'stop in the middle: body first, then stop: ' + JSON.stringify(r));
-  A(!('chr6_slot_' + ID.a in after) && after.chr6_slots_meta === F.init.chr6_slots_meta && ('v292Dfix402_f781g_' + ID.a) in after, 'stop in the middle: the row and the marker stay, no tombstone');
+  A(order[0] === 'chr6_slot_' + ID.a && r.ok === false && r.code === 'gate-refused' && r.keys === 0 && r.chars === 0 && order.length === 2 && r.metaRemoved === false, 'stop in the middle: body first, then stop: ' + JSON.stringify(r));
+  A(Object.entries(F.init).every(([k,v])=>after[k]===v), 'stop in the middle: all original data and the marker are restored, no tombstone');
   A(X.win.__v292Dfix562.deletePolicy({ key: 'chr6_relations_' + ID.a, intent: 'device-evict' }).allow === false, 'stop in the middle: the proof is disarmed'); }
-{ // the meta cannot be written: keys are gone, the row stays, the result says so
+{ // A failed meta write must leave the full original story available.
   const F = fixture(), X = boot(CUR, F, ON); X.S.hooks.failSet = k => k === 'chr6_slots_meta';
   const r = await X.api.evictOne(ID.a, X.env, X.ctx);
-  A(r.ok === false && r.code === 'meta-not-removed' && r.metaRemoved === false && r.metaWhy === 'meta-write-failed' && r.keys === 6 && X.S.data.get('chr6_slots_meta') === F.init.chr6_slots_meta, 'meta write fails: reported, row unchanged: ' + JSON.stringify(r)); }
+  A(r.ok === false && r.code === 'meta-not-removed' && r.metaRemoved === false && r.metaWhy === 'meta-write-failed' && r.keys === 0 && r.chars === 0 && Object.entries(F.init).every(([k,v])=>X.S.data.get(k)===v) && X.S.data.get('chr6_slots_meta') === F.init.chr6_slots_meta, 'meta write fails: reported, row unchanged: ' + JSON.stringify(r)); }
 await refuses('meta is not in the plain JSON.stringify form (other rows could change)', null, ID.a, 'meta-not-canonical', { env: (e, X) => { X.S.data.set('chr6_slots_meta', JSON.stringify(JSON.parse(X.S.data.get('chr6_slots_meta')), null, 1)); } });
 { // memoryV1: removed only when the server holds it and the hash (with the device value) matched
   const mut = F => { F.memAsk = true; F.init['v292Dmem1_slot_' + ID.a] = '{"m":1}'; const s = F.server[ID.a].j; s.record.sidecar.memoryV1 = { m: 1 };
     const h = sha(stable(Object.assign(projOf(ID.a, '物語A', JSON.parse(F.init['chr6_slot_' + ID.a]), SIDE_A(ID.a), { m: 1 })))); s.serverHash = h;
     const k = 'v292Dfix402_f781g_' + ID.a, m = JSON.parse(F.init[k]); m.lastConfirmed.fingerprint = h; F.init[k] = JSON.stringify(m); };
   const X = boot(CUR, fixture(mut), ON), r = await X.api.evictOne(ID.a, X.env, X.ctx);
-  A(r.ok && r.keys === 7 && !X.S.data.has('v292Dmem1_slot_' + ID.a), 'memoryV1 held by the server and matched: removed with the rest: ' + JSON.stringify(r));
+  A(r.ok && r.keys === 6 && X.S.data.has('__gen_chr6_slot_'+ID.a) && !X.S.data.has('v292Dmem1_slot_' + ID.a), 'memoryV1 held by the server and matched: removed with the rest: ' + JSON.stringify(r));
   const X2 = boot(CUR, fixture(F => { F.init['v292Dmem1_slot_' + ID.a] = '{"m":1}'; }), ON), r2 = await X2.api.evictOne(ID.a, X2.env, X2.ctx);
-  A(r2.ok && r2.keys === 6 && X2.S.data.get('v292Dmem1_slot_' + ID.a) === '{"m":1}' && r2.keptKeys === 5, 'memoryV1 only on the device: kept'); }
+  A(!r2.ok && r2.code==='server-incompatible' && r2.keys===0 && X2.S.data.has('chr6_slot_'+ID.a) && X2.S.data.get('v292Dmem1_slot_'+ID.a)==='{"m":1}', 'memoryV1 only on the device protects the entire copy'); }
 { // scenario stamp: lost only with the explicit extra key
   const mut = F => { const b = JSON.parse(F.init['chr6_slot_' + ID.a]); b.origin = { scenarioId: 'sc1', scenarioRev: 2 }; F.init['chr6_slot_' + ID.a] = JSON.stringify(b); };
   const X = boot(CUR, fixture(mut), ON); X.env.evOrigin = true; const r = await X.api.evictOne(ID.a, X.env, X.ctx); A(r.ok === true, 'scenario stamp with v292DfixEVICT1OriginOk: allowed (' + r.code + ')'); }
@@ -294,7 +318,7 @@ await refuses('meta is not in the plain JSON.stringify form (other rows could ch
 { const F = fixture(F => { for (let i = 0; i < 8; i++) { const id = 'smextra' + String(i).padStart(4, '0'), s = liveStory(id, '追加' + i, 2); Object.assign(F.init, s.keys); F.meta.push(s.row); F.server[id] = s.server; } }), X = boot(CUR, F, ON); const before = X.S.dump();
   const d = await X.api.evDry(X.env, X.ctx), txt = JSON.stringify(d);
   A(d.candidates === 11 && d.skipped.vault === 1 && d.skipped['active-slot'] === 1 && d.localPass === 9 && d.asked === 6 && d.capped === 3 && d.eligible.stories === 6, 'dry run: counts ' + txt);
-  A(d.eligible.keys === 36 && d.eligible.chars > 0 && d.eligible.keptKeys === 24 && d.eligible.snapshots === 12 && d.eligible.snapshotChars > 0, 'dry run: key, kept and snapshot numbers');
+  A(d.eligible.keys === 30 && d.eligible.chars > 0 && d.eligible.keptKeys === 30 && d.eligible.snapshots === 12 && d.eligible.snapshotChars > 0, 'dry run: key, kept and snapshot numbers');
   A(!/sm[a-z]+\d{4}|物語|追加|本文/.test(txt), 'dry run: no id, title or text in the result');
   const d2 = await X.api.evDry(X.env, X.ctx, { skip: 6, max: 20 }); A(d2.asked === 3 && d2.capped === 0 && d2.eligible.stories === 3, 'dry run: skip / max look at the rest: ' + JSON.stringify([d2.asked, d2.capped, d2.eligible.stories]));
   A(same(before, X.S.dump()) && X.S.log.set.length === 0 && X.S.log.rem.length === 0 && X.calls.forbidden.length === 0, 'dry run: nothing written or removed'); }
@@ -303,10 +327,10 @@ await refuses('meta is not in the plain JSON.stringify form (other rows could ch
 { const F = fixture(), X = boot(CUR, F, ON);
   const d = await X.pub.evictDry(); A(d.ok === true && d.code === 'dry' && d.eligible.stories === 1 && d.skipped.vault === 1 && d.skipped['active-slot'] === 1, 'public dry run: ' + JSON.stringify(d));
   const r = await X.pub.evictOne(ID.a);
-  A(r.ok === true && r.code === 'evicted' && r.id === ID.a && r.keys === 6 && r.metaRemoved === true && r.listRefreshed === true && X.calls.refresh === 1, 'public evictOne: ' + JSON.stringify(r));
+  A(r.ok === true && r.code === 'evicted' && r.id === ID.a && r.keys === 5 && r.metaRemoved === true && r.listRefreshed === true && X.calls.refresh === 1, 'public evictOne: ' + JSON.stringify(r));
   A(X.calls.fetch.every(c => c === 'GET /api/auth/me' || c === 'POST /api/save vault2status') && X.calls.forbidden.length === 0 && X.calls.getstory.every(i => i === ID.a), 'public: only /auth/me, vault2status and getstory of that story: ' + [...new Set(X.calls.fetch)].join(' | '));
   const log = JSON.parse(X.S.data.get('v292DfixSTORE1Log') || '{"runs":[]}').runs.filter(x => x.kind === 'evict');
-  A(log.length === 1 && log[0].code === 'evicted' && log[0].keys === 6 && JSON.stringify(log).indexOf(ID.a) < 0 && !/物語/.test(JSON.stringify(log)), 'public: the record has counts and the code only (no id, no title)');
+  A(log.length === 1 && log[0].code === 'evicted' && log[0].keys === 5 && JSON.stringify(log).indexOf(ID.a) < 0 && !/物語/.test(JSON.stringify(log)), 'public: the record has counts and the code only (no id, no title)');
   const X2 = boot(CUR, fixture(F => { F.init['chr6_relations_' + ID.a] = '{"千代":"敵"}'; }), ON), r2 = await X2.pub.evictOne(ID.a);
   A(r2.ok === false && r2.code === 'hash-mismatch' && X2.S.data.has('chr6_slot_' + ID.a) && X2.calls.refresh === 0, 'public: a differing side store stops at the real hash (' + r2.code + ')'); }
 
@@ -322,7 +346,7 @@ await refuses('meta is not in the plain JSON.stringify form (other rows could ch
   A(JSON.parse(b.fr).ok === true && JSON.parse(b.live).code === 'live-row', 'previous behaviour harness ran: deleted story freed, live story refused (' + b.fr.slice(0, 60) + ')');
   A(same(a.pol, b.pol) && a.sv === b.sv && a.live === b.live && a.fr === b.fr && a.ops === b.ops, 'key off: deletePolicy, survey and freeOne answer exactly as the previous files');
   A(same(a.dump, b.dump), 'key off: the device ends in the same state as with the previous files');
-  A(a.pubKeys.split(',').concat('qaFits').sort().join(',') === b.pubKeys, 'key off: the same public entries plus the bounded free-space probe');
+  A(a.pubKeys.split(',').concat('qaFits','canRetainOnInstall','restoreOnInstall').sort().join(',') === b.pubKeys, 'key off: the same public entries plus the bounded free-space probe and Home installation gates');
   const X = boot(CUR, fixture(), {}), I = X.win.__v292Dfix562; A(I.deletePolicy({ key: 'chr6_slot_' + ID.a, intent: 'device-evict' }).allow === false && X.win.__v292Dfix569.tryDeleteExact({ key: 'chr6_slot_' + ID.a, intent: 'device-evict' }).ok !== true && X.S.data.has('chr6_slot_' + ID.a), 'key off: the new intent is always refused'); }
 
 console.log(fail ? ('FAILED ' + fail) : 'OK evict1'); process.exit(fail ? 1 : 0);

@@ -145,14 +145,25 @@
 
 
   // ---- 端末キャッシュ: 4枚を1回だけ取得しdataURL化して保存（以後オフライン） ----
-  function loadSilCache(i){
+  async function loadSilCache(i){
     if (silCache[i]) return;
     try { var ls = localStorage.getItem('v292Dfix487sil' + i); if (ls && ls.indexOf('data:image') === 0){ silCache[i] = ls; return; } } catch(e){}
     try {
+      if(i>0 && window.caches){
+        try{
+          const hit=await (await caches.open('chronicle-sil')).match('/_sil/'+i);
+          const value=hit&&await hit.text();
+          if(value&&value.startsWith('data:image/')){silCache[i]=value;sweep();return}
+        }catch(_){}
+        if(!active()||__av2Doc()!==false)return;
+      }
       fetch(SILH_URLS[i], { mode: 'cors' })
         .then(function(r){ if (!r.ok) throw 0; return r.blob(); })
         .then(function(b){ var fr = new FileReader(); fr.onload = function(){ var d = fr.result;
-          if (typeof d === 'string' && d.indexOf('data:image') === 0){ silCache[i] = d; try { localStorage.setItem('v292Dfix487sil' + i, d); } catch(e){} sweep(); } }; fr.readAsDataURL(b); })
+          if (typeof d === 'string' && d.indexOf('data:image') === 0){ silCache[i] = d; try {
+            if(i>0 && window.caches)caches.open('chronicle-sil').then(c=>c.put('/_sil/'+i,new Response(d))).catch(()=>{});
+            else localStorage.setItem('v292Dfix487sil' + i,d);
+          } catch(e){} sweep(); } }; fr.readAsDataURL(b); })
         .catch(function(){});
     } catch(e){}
   }
