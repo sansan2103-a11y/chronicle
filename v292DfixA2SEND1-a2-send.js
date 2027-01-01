@@ -437,7 +437,7 @@
   /* ★A2CASTAPP1（2026-12-14・GPT #FUN1-91 R2 の F3・既定 ON・kill localStorage v292DfixA2CASTAPP1Off='1'＝前の動き〔S.cast の全員を【登場人物】へ補う〕）
      A2SEND1 が S.cast から【登場人物】へ補う人物を、登場済みの人だけにする。判定は fix95 の appeared と同じ（appeared 印、または今回の入力と直近 8 ターンの入力・本文に名前＝fix955 の当て方）。
      未登場の人物の設定（S.cast）は消さない・送る写しに載せないだけ。【キャラ属性】【呼称の固定】の名前の表はそのまま全員。
-     0 ターン目（本文がまだ無い幕開け）は、全員の初期設定を使うので、外さない（今の動き）。 */
+     0 ターン目（本文がまだ無い幕開け）は、build が全員を「一緒にいる人物」として【物語の出発点】に書くので、外さない（今の動き）。 */
   function castAppOn(){ return ls('v292DfixA2CASTAPP1Off') !== '1'; }
   st.castApp = { added: 0, skipped: 0 };
   function appearedLike(n, ctx){ try { if (n.appeared === true) return true; var nm = String(n.name || ''); if (!nm) return false;
@@ -1899,21 +1899,6 @@
     return line.length<=100&&older.length+line.length<=600?line:''
   }catch{return ''}
 }
-  var trialStory = '', trial = '';
-  function trialFor(turns, hero, names){
-    try {
-      if (!trial && (turns.length || G.document.referrer.indexOf('reactionTrial=') < 0)) return '';
-      if (!owner() || !docKey()) return '';
-      if (!trial && !turns.length && new URLSearchParams(G.location.search).get('new') === '1' && G.document.referrer){
-        var u = new URL(G.document.referrer), pick = u.searchParams.get('reactionTrial');
-        if (u.origin === G.location.origin && /^\/home(?:\.html)?\/?$/.test(u.pathname) && ['role','place','both'].includes(pick)){
-          var sample = [hero].concat(names).join('／').split('').reduce(function(v,c){return (v*31+c.charCodeAt(0))>>>0;},0);
-          if (hero && names.length && u.searchParams.get('sample') === sample.toString(36)){ trial = pick; trialStory = docKey(); }
-        }
-      }
-      return trialStory === docKey() ? trial : '';
-    } catch(e){ return ''; }
-  }
   function build(body, rwx){
     var j = JSON.parse(body), ms = j.messages || [], sys = '', usr = '';
     ms.forEach(function(m){ if (typeof m.content !== 'string') return; if (m.role === 'system') sys += (sys ? '\n\n' : '') + m.content; if (m.role === 'user') usr = m.content; });
@@ -1926,7 +1911,7 @@
     var castTxt = '', sceneTxt = '', hero = '', names = [], seen = {};
     if (uo && uo.cast){ var c = uo.cast, pr = c.protagonist || c.hero || null; if (pr && pr.name) hero = String(pr.name); if (pr){ castTxt += '主人公（あなた）' + (pr.name ? '・' + pr.name : '') + ': ' + flat(pr, 1) + '\n'; }
       (c.npcs || []).forEach(function(n){ if (n && n.name){ castTxt += n.name + ': ' + flat(n, 1) + '\n'; seen[n.name] = 1; names.push(String(n.name)); } }); }
-    var S = getS(), capOn = castAppOn() && !!(S && S.turns && S.turns.length), actx = null;   /* ★A2CASTAPP1: 0 ターン目（幕開け）は全員の初期設定を出発点に書くので、今のまま全員を載せる */
+    var S = getS(), capOn = castAppOn() && !!(S && S.turns && S.turns.length), actx = null;   /* ★A2CASTAPP1: 0 ターン目（幕開け）は「一緒にいる人物」として全員を出発点に書くので、今のまま全員を載せる */
     try { ((S && S.cast && S.cast.npcs) || []).forEach(function(n){ if (!n || !n.name) return; if (names.indexOf(String(n.name)) < 0) names.push(String(n.name)); if (seen[n.name]) return;
         if (capOn){ if (actx === null) actx = appCtx(S, uo && uo.currentInput ? uo.currentInput.text : ''); if (!appearedLike(n, actx)){ st.castApp.skipped++; return; } st.castApp.added++; }   /* ★A2CASTAPP1 */
         castTxt += n.name + ': ' + flat({ desc: n.desc, personality: n.personality, speech: n.speech, gender: n.gender, age: n.age, role: n.role }) + '\n'; });
@@ -1940,12 +1925,8 @@
       sec.keep.unshift('【呼称の固定】既出の存在は必ずこの呼称で呼ぶ: ' + hl.join('、') + '。同じ存在に別の呼称を作らない。本当に新しい存在にだけ新しい呼称を付ける。'); sec.seen.push('【呼称の固定】'); sec.kn.unshift('【呼称の固定】'); }
     if (uo && uo.scene && typeof uo.scene === 'object'){ for (var k in uo.scene){ if (INTERNAL[k]) continue; var v = uo.scene[k]; if (v == null || v === '') continue; if (typeof v === 'object'){ try { v = JSON.stringify(v); } catch(e){ continue; } } sceneTxt += ((LBL[k] !== undefined && LBL[k]) ? LBL[k] : k) + ': ' + String(v) + '\n'; } }   /* 通常の送信と同じく丸ごと（切ると世界設定が欠ける・#FUN1-24 Q1） */
     var turns = (S && S.turns) || [], free = hfOn();
-    var pick = free ? trialFor(turns, hero, names) : '';
-    var react = (pick === 'role' || pick === 'both') && ls('v292DfixREACTION1Off') !== '1';
-    /* OPENPLACE1: 全員の設定は載せる。同行は明示された配置に反しないときの既定。 */
-    if (names.length && !turns.length) sceneTxt += (pick === 'place' || pick === 'both') && ls('v292DfixOPENPLACE1Off') !== '1'
-      ? '登録人物: ' + names.join('・') + '（居場所・同行・通信は設定と入力を優先し、矛盾しない場合のみ主人公と同行）\n'
-      : '一緒にいる人物: ' + names.join('・') + '（物語の始まりから、あなたと一緒に行動している）\n';
+    var react = free && ls('v292DfixREACTION1Off') !== '1';
+    if (names.length && !turns.length) sceneTxt += '一緒にいる人物: ' + names.join('・') + '（物語の始まりから、あなたと一緒に行動している）\n';
     /* 直近の本文: 最新の回は必ず入れ、それより前は回ごとに上限まで（回の途中では切らない）。最新の回だけで上限を超えるときは、
        送る写しの中だけ頭を削って末尾を残す（保存された本文は変えない・#FUN1-24 Q3） */
     var blocks = [], total = 0, from = turns.length;
@@ -2002,7 +1983,6 @@
       + (sec.keep.length ? sec.keep.join('\n\n') + '\n\n' : '') + (a4.length ? a4.join('\n\n') + '\n\n' : '') + older + '――――――――\n\n'
       + (turns.length ? (hist + il).replace(/\s+$/, '') : 'この物語の始まりの場面を書いてください。' + firstIn(inp, il))   /* ★A2FIRSTIN1 */
       + ((rwx && rwx.length) ? '\n\n' + rwx.join('\n') : '');   /* ★A2RW1: 拾った指示を「> 入力」の直後に 1 段だけ（無ければ 1 バイトも足さない） */
-    if (pick) try { G.document.title = 'Chronicle 比較用 ' + (react && SYS.includes(HF_REACTION) ? '反応' : '現行') + (sceneTxt.includes('居場所・同行・通信は設定と入力を優先') ? ' 配置' : ''); } catch(e){}
     j.messages = [{ role: 'system', content: SYS }, { role: 'user', content: USR }];
     j.temperature = 0.7; j.frequency_penalty = 0; j.presence_penalty = 0; j.max_tokens = 900; j.stop = ['\n> '];
     return { body: JSON.stringify(j), info: { kind: kind || (turns.length ? 'CONT' : 'OPEN'), turns: turns.length, recentFrom: from, recentChars: total, olderLines: older ? older.split('\n').length - 3 : 0, sysLen: SYS.length, usrLen: USR.length, kept: sec.kn, st: sec.stSec ? sec.stSec.split('\n').length - 1 : 0, rw: (rwx && rwx.length) ? rwx.length : 0, t0: t0loc !== null ? 1 : 0 } };
