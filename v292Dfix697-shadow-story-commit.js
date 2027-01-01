@@ -4460,6 +4460,25 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
     const v=canonCtx?.id===a.id&&canonCtx.rev>=a.rev?canonCtx:a
     return [a.id,a.epoch,a.holder,v.rev,v.hash]
   }
+  // The automatic portrait write already verified its single-step ACK and readback.
+  // Share the normal landing only for that exact record and this same editing lease.
+  async function acceptProfile(base,result){
+    try{
+      const [id,epoch,,from]=base,rev=result.serverRev,g=g781()
+      if(result.mirror!=='PERSISTED_EQUALS_READBACK'||result.base?.from!==from||result.base.to!==rev||rev!==from+1)return false
+      const same=()=>editMode==='owned'&&editSeen===epoch&&editRevision===rev&&docAuthoritySchema2(id)&&
+        !inFlight&&!pushTimer&&!f697pRead(id)&&!canonHold[id]&&JSON.stringify(turnBase())===JSON.stringify(base)
+      if(!same())return false
+      await Promise.resolve() // let the local mirror finish its write marker
+      const raw=lsg('v292Dfix402_f781g_'+id),m=JSON.parse(raw),lc=m.lastConfirmed,record=projectionV2(id)
+      if(m.storyId!==id||m.state!=='DIRTY_LOCAL'||m.inFlightSave||lc?.serverRev!==rev||
+         !await validSnapshot(id,{record,serverHash:lc.fingerprint})||!same()||
+         canonicalString(projectionV2(id))!==canonicalString(record)||!g.confirm(id,rev,lc.fingerprint,raw))return false
+      canonCtx={id,rev,hash:lc.fingerprint}
+      f697kLanded(id,record,'profile')
+      return true
+    }catch{return false}
+  }
   function stepReply(action,nonce,args,base){
     return new Promise(done=>postSaveOnce({op:'turnstep',action,base,nonce,args},(r,e)=>{
       if(r?.status===409){
@@ -4805,7 +4824,7 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
       return claim===JSON.stringify(reply?.qaOK)&&
         JSON.stringify(base.slice(0,6))===JSON.stringify(this.related(base[5]))
     },
-    turnBase,turnStep,acceptRaw:async(req,j,text)=>{
+    turnBase,turnStep,acceptProfile,acceptRaw:async(req,j,text)=>{
       const hash=await new Promise(ok=>sha256hex(JSON.stringify(text),ok))
       return !!hash&&j.qaReceipt===hash&&j.qaOp===req.nonce&&JSON.stringify(req.base)===JSON.stringify(turnBase())&&G.qaLink.accept(j)
     },

@@ -268,7 +268,7 @@ var VSAFE1 = (function () {
   function saveClean(id) { try { var F = root.__v292Dfix781; var m = (F && typeof F.marker === 'function') ? F.marker(id) : null; return !!(m && m.state === 'CLEAN' && !m.inFlightSave); } catch (e) { return false; } }
   function xtabStale() { try { var g = root.__v292Dfix945; return !!(g && typeof g.isStale === 'function' && g.isStale()); } catch (e) { return true; } }
   function lc1Busy() { try { var x = LC1(); var s = x && x.status ? x.status() : null; return !!(s && s.busyOp); } catch (e) { return true; } }
-  function quiet() { return !inFlight() && av2Idle() && !lc1Busy() && !xtabStale(); }
+  function quiet() { return !inFlight() && !(typeof G!=='undefined' && (G.qaLink?.checking || G.qaLink?.preparing)) && av2Idle() && !lc1Busy() && !xtabStale(); }
   function ready(id) { return canonicalNow(id) && prepSettled() && saveClean(id) && quiet(); }
   function same(id, a0) { return sid() === id && acct() === a0 && doc2() && (!vaultHidden(id) || vgSticky(id) || (viconOn() && !vaultOpenWhy(id))); }   /* ★VICON1: 途中で施錠されたら止める（隠していない物語では今までと同じ） */
   function waitFor(pred, ms, cb) { var t0 = Date.now(); (function poll() { var ok = false; try { ok = pred(); } catch (e) {} if (ok) return cb(true); if (Date.now() - t0 > ms) return cb(false); setTimeout(poll, 500); })(); }
@@ -459,9 +459,10 @@ var VSAFE1 = (function () {
               if (X.promo && !(res.direct === true && !res.fx3)) { mark('PROMO_NOT_DESC'); return next(); }   /* ★PROMOICON1 r2: 説明文の句そのままでない案（文章 AI・ICONFIX3 の埋め）は確定として書かない */
               stats.sets++; if (inFlight()) stats.sentWhileInFlight++; note({ kind: 'SET', ai: basis === 'ai' });
               var ts0 = Date.now();
-              A().setProfile(c.id, { gender: pv.gender, appearance: pv.appearance, ownerConfirmed: true, origin: 'starticon_auto', basis: basis }, function (r2) {
+              const base = F697()?.turnBase?.();
+              A().setProfile(c.id, { gender: pv.gender, appearance: pv.appearance, ownerConfirmed: true, origin: 'starticon_auto', basis: basis }, async function (r2) {
                 tmC(id, h, function (t) { t.cw = ts0 - tcw; t.s = Date.now() - ts0; });   /* ★ICONFIX2 t: cw = waiting for a clean save, s = the profile registration */
-                if (r2 && r2.ok) { setAny = true; if (!r2.noop) wrote = true; mark('set'); note({ kind: 'SET_OK', noop: !!r2.noop, mirror: r2.mirror, basis: basis }); return setTimeout(next, 200); }
+                if (r2 && r2.ok) { setAny = true; if (!r2.noop && !(base && await F697()?.acceptProfile?.(base,r2))) wrote = true; mark('set'); note({ kind: 'SET_OK', noop: !!r2.noop, mirror: r2.mirror, basis: basis }); return setTimeout(next, 200); }
                 var code = (r2 && r2.code) || 'UNKNOWN';
                 if (code === 'APPEARANCE_EXISTS') { setAny = true; mark('conf'); stats.exists++; note({ kind: 'SET_EXISTS' }); return setTimeout(next, 200); }   /* ★STARTICON2: an appearance appeared on the server (another device / the Owner) — never replaced */
                 stats.setFail++; mark('SET_' + String(code).slice(0, 24)); note({ kind: 'SET_FAIL', code: code });
