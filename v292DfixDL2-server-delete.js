@@ -317,7 +317,7 @@
   function onSheetClick(e) {
     var t = e.target; if (!t || !t.getAttribute) return;
     var a = t.getAttribute('data-dl2');
-    if (a === 'close') { var changed = M && M.changed; closeSheet(); if (changed) afterChange(); return; }
+    if (a === 'close') return dismiss();
     if (a === 'go') { confirmSend(); return; }
     if (a === 'recheck') { var k = M.kind, ids = M.rows.map(function (r) { return r.id; }); var ch = M.changed; closeSheet(); if (ch) afterChange(); openFlow(k, ids, false); return; }
     var rid = t.getAttribute('data-dl2retry');
@@ -730,7 +730,12 @@
       var n2 = 0; (function tick2() { n2++; try { wrapHome(); } catch (e) {} try { decorate(); } catch (e) {} if (n2 < 30) setTimeout(tick2, 300); })();
     }
   }
+  function dismiss() {
+    if (!M || M.phase === 'sending') return;
+    var changed = M.changed; closeSheet(); if (changed) afterChange();
+  }
   window.__v292DfixDL2 = {
+    dismiss: dismiss,
     version: VERSION, mode: MODE,
     active: active, allowed: allowed,
     openDelete: openDelete, openBulk: openBulk, openStuck: openStuck,

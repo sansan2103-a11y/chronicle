@@ -8,7 +8,7 @@
  *                 （fail-closed）に引き渡す。答えが無い（通信不可 / 503）ときは何も変えない。
  *               扉の画面に居る間（fix889 の reason が HIDDEN / CACHED_HIDDEN）に visible に戻った（再解錠）ら、
  *               fix889 の一覧を取り直してから reload して、本文・絵を復元する。
- *  home 画面:   v292Dvault2-ui.js が出す window イベント `chr:vault2-ui-changed` を、他タブへ合図として中継するだけ。
+ *  home 画面:   v292Dvault2-ui.js が出す window イベント `chr:vault2-ui-changed` を中継し、別タブからの合図で再確認。
  * reload は 120 秒に 2 回まで（超えたら覆いのまま止まり、ボタンで手動）。
  * ★r40 (GPT #127-JF) 定期確認の条件: 画面が見えている(visibilityState==='visible')間だけ（金庫あり/答え待ち 10 秒・金庫なし確定 90 秒）。背景では止め、戻ったとき即 1 回。
  *   fetch は cache:'no-store'。429/503/通信失敗は 10s→20s→40s→60s(上限)へ指数 back-off（成功で 10s に戻る）。入力欄(#inp)には一切触れない。
@@ -28,6 +28,9 @@
       try { localStorage.setItem(KEY, String(Date.now()) + ':' + Math.random().toString(36).slice(2, 7)); } catch (e) {}
       try { if (bc) bc.postMessage('vault'); } catch (e) {}
     };
+    const receive = () => window.__v292Dvault2Ui?.recheck?.();
+    if (bc) bc.onmessage = receive;
+    window.addEventListener('storage', e => { if (e.key === KEY) receive(); });
     try { window.addEventListener('chr:vault2-ui-changed', emit); } catch (e) {}
     return;
   }

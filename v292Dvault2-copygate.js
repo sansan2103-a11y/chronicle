@@ -126,24 +126,30 @@
     Object.keys(u).forEach(function (x) { if (ID_RE.test(x) && x !== 'default' && local.indexOf(x) < 0) out.push(x); });
     return out;
   }
-  var refreshing = null;
+  // Home also displays cloud-only rows. They participate in this check only, never in the device cache.
+  var refreshing = null, homeWatch = null, tickTimer;
   function refresh(why) {
     try { sweepStale(); } catch (e) {}
     if (scope.s !== 'IN_SCOPE') { if (scope.s === 'PENDING' || scope.s === 'SESSION_INVALID') scopeCheck(why); return Promise.resolve(); }   /* r5.3-scope: no probe before acct is confirmed */
     if (why === 'vault2unlock') return (refreshing || Promise.resolve()).then(function () {
-      if (st.hidden.length || effState() === 'unknown') return refresh('after-unlock');
+      if (homeWatch || st.hidden.length || effState() === 'unknown') return refresh('after-unlock');
     });
     if (refreshing) return refreshing;
     st.refreshes++;
     var ids = localIds(), odAll = [], reqTag = scope.tag, killSeq0 = st.killSeq || 0, vbCap = VB_BASE;
     try { odAll = odKnownHidden(ids); } catch (e) {}
-    refreshing = abRecheck(odAll.length > 0).then(function (ok) {
+    var view = homeWatch && !document.hidden && homeWatch(), checked = false, visible = null;
+    var local = view && new Set(ids), extra = view ? view.ids.filter(x => !local.has(x) && ID_RE.test(x) && x !== 'default') : [];
+    refreshing = abRecheck(odAll.length > 0 || extra.length > 0).then(function (ok) {
       if (scope.tag !== reqTag) { try { odAll = odKnownHidden(ids); } catch (e) { odAll = []; } }   // account switched: the previous account's ids are not this account's
       reqTag = scope.tag;
       var send = ok ? odAll : [];
       vbCap = vbOn() ? vb.cap : (vb.cap = VB_BASE);   /* VBATCH1 (off / kill: 50, and the learned size is forgotten) */
-      ids = ids.concat(send.slice(0, 200)); var batches = []; for (var i = 0; i < ids.length; i += vbCap) batches.push(ids.slice(i, i + vbCap)); if (!batches.length) batches.push([]);
-      vb.lastReqs = batches.length; vb.lastIds = ids.length;
+      ids = ids.concat(send.slice(0, 200));
+      checked = view && ok && !abOff() && view.account === scope.acctId;
+      var asked = checked && extra.length ? Array.from(new Set(ids.concat(extra))) : ids;
+      var batches = []; for (var i = 0; i < asked.length; i += vbCap) batches.push(asked.slice(i, i + vbCap)); if (!batches.length) batches.push([]);
+      vb.lastReqs = batches.length; vb.lastIds = asked.length;
       return Promise.all(batches.map(probeBatch));
     }).then(function (res) {
       refreshing = null;
@@ -172,7 +178,10 @@
       st.answeredHere = true;
       try { var rec = { state: st.state, hidden: st.hidden, at: st.answeredAt }; if (scope.tag && !abOff()) { rec.acct = scope.tag; var pr = abPrior(); if (pr) rec.prior = pr; } nSet.call(LS, AUTH_KEY, JSON.stringify(rec)); } catch (e) {}
       flushWaiters();
+      if (checked && res.every(r => r.acct === view.account && r.judged === r.sent))
+        visible = new Set(res.flatMap(r => r.visible));
     });
+    if (view) refreshing.then(() => view.finish(visible), () => view.finish(null));
     return refreshing;
   }
   /* ---- r5.3-scope: applicability (server-authoritative principal) ---- */
@@ -508,10 +517,11 @@
   window.addEventListener('focus', function () { if (Date.now() - st.lastAt > 5000) refresh('focus'); });
   /* last answer from this device (any tab) is reused only while it is inside the TTL */
   try { var pa = JSON.parse(g(AUTH_KEY) || 'null'); if (pa && (pa.state === 'vault' || pa.state === 'novault') && authFresh(+pa.at || 0)) { st.restoredTag = typeof pa.acct === 'string' ? pa.acct : null; if (abOff()) { st.state = pa.state; st.answeredAt = +pa.at; } else st.restored = { state: pa.state, at: +pa.at }; setHidden(Array.isArray(pa.hidden) ? pa.hidden : []); note('auth-restored', pa.state); } } catch (e) {}
-  (function tick() {
-    refresh('tick');
-    setTimeout(tick, TICK);
-  })();
+  function tick() {
+    if (!homeWatch || !document.hidden) refresh('tick');
+    tickTimer = setTimeout(tick, homeWatch ? 8500 : TICK);
+  }
+  tick();
 
   /* ---- r5: authority wait (story + epoch bound). Consumers: persistent producers that must not write while UNKNOWN ---- */
   function curStory() {
@@ -555,6 +565,10 @@
 
   window.__v292Dvault2CopyGate = {
     status: function () { return { vb: { on: vbOn(), cap: vb.cap, learnedAt: vb.learnedAt, fallbacks: vb.fallbacks, lastReqs: vb.lastReqs, lastIds: vb.lastIds }, mode: V2_CLIENT_MODE, f1Denied: st.f1Denied || 0, f889Allowed: st.f889Allowed || 0, f697pAllowed: st.f697pAllowed || 0, scope: scope.s, scopeWhy: scope.why, scopeChecks: scope.checks, scopeLast: scope.last, state: st.state, effective: effState(), answeredAt: st.answeredAt, unknownDenied: st.unknownDenied, hidden: st.hidden.slice(), lastAt: st.lastAt, refreshes: st.refreshes, denied: JSON.parse(JSON.stringify(st.denied)), allowedExisting: st.allowedExisting, log: st.log.slice(-40) }; },
+    watchHome: function (watch) {
+      if (homeWatch || !/^\/home(?:\.html)?$/.test(location.pathname)) return;
+      homeWatch = watch; clearTimeout(tickTimer); tick();
+    },
     refresh: refresh,
     whenAuthority: whenAuthority,
     pendingAuthorityWaits: function () { return waiters.length; }

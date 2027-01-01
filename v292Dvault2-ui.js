@@ -77,6 +77,7 @@
     var wasUnlocked = !!(S.st && S.st.unlocked);
     return api({ op: 'vault2status' }).then(function (r) {
       if (r.s !== 200 || !r.j || r.j.ok !== true || r.j.vault2 !== true) { S.st = null; if (wasUnlocked) homeListRefresh(); paint(); return null; }
+      if (r.j.hasVault) watchHome();
       S.st = r.j;
       if (wasUnlocked && !S.st.unlocked) homeListRefresh();   /* expired or locked elsewhere: drop rows fetched while unlocked */
       if (!S.st.unlocked) S.unlockedAt = 0;
@@ -568,6 +569,66 @@
       '#v2uiSheet .v2uiList{margin:8px 0;padding-left:20px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}#v2uiSheet .v2uiMore5{list-style:none;margin-left:-20px;color:#9a99b0}';
     document.head.appendChild(s);
   }
+  // Only the server can grant access. This in-memory filter can only further restrict the existing list.
+  const denied = new Set();
+  function watchHome() {
+    const gate = window.__v292Dvault2CopyGate;
+    if (!gate?.watchHome || S.watching) return;
+    S.watching = true;
+    const css = document.createElement('style');
+    css.textContent = 'html.v2hold body,html.v2hold body *{visibility:hidden!important;pointer-events:none!important}html.v2hold:before{content:"一覧の表示権限を確認しています。通信が戻ると再確認します。";display:block;padding:2rem;color:#ddd;background:#10101a}';
+    document.head.appendChild(css);
+    let epoch = 0, timer, due, wasInert;
+    const page = document.documentElement;
+    function cover() {
+      if (!page.classList.contains('v2hold')) wasInert = document.body.inert;
+      document.body.inert = true; page.classList.add('v2hold');
+    }
+    function recheck() {
+      epoch++; cover(); clearTimeout(due);
+      if (!document.hidden) due = setTimeout(() => gate.refresh('home-change'), 40);
+    }
+    function observe() {
+      const seq = ++epoch, dl = window.__v292DfixDL2, rs = window.__v292DfixRESTORE1;
+      clearTimeout(due);
+      const shown = window.__v292Dfix757?.shownIds() || [];
+      const refs = [...shown, ...denied, ...(S.st?.hiddenIds || [])];
+      if (sheetId) refs.push(sheetId);
+      if (el('dl2sheet')) for (const r of dl.status().rows) refs.push(r.id);
+      const ids = [...new Set(refs.map(String))];
+      function finish(visible) {
+        if (seq !== epoch) {
+          if (!document.hidden && page.classList.contains('v2hold') && !S.stopped) recheck();
+          return;
+        }
+        if (!visible || document.hidden || S.stopped) return cover();
+        let lost = false, changed = false;
+        for (const id of ids) {
+          if (visible.has(id)) { if (denied.delete(id)) changed = true; }
+          else if (!denied.has(id)) { denied.add(id); lost = true; }
+        }
+        if (lost || S.redact) {
+          S.redact = true; cover();
+          if (S.busy || MS.run || dl?.status().phase === 'sending' || rs?.status().sheet === 'running') return;
+          dl?.dismiss(); rs?.closeSheet(); el('last-read')?.close(); closeSheet(); msExit();
+          if (isOpen()) { S.st = null; S.stories = []; refresh(); }
+          S.redact = false; changed = true;
+        }
+        if (changed) { window.__v292DhomeRS1.render(); paint(); }
+        if (page.classList.contains('v2hold')) { document.body.inert = wasInert; page.classList.remove('v2hold'); }
+        clearTimeout(timer); timer = setTimeout(cover, 10000);
+      }
+      return { ids, account: S.acct, finish };
+    }
+    window.__v292Dvault2Ui.recheck = recheck;
+    window.addEventListener('pagehide', () => { epoch++; cover(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) recheck(); });
+    window.addEventListener('offline', () => { epoch++; cover(); });
+    window.addEventListener('online', recheck);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { epoch++; cover(); } });
+    timer = setTimeout(cover, 10000);
+    gate.watchHome(observe);
+  }
   function boot() {
     me().then(function (m) {
       if (!m || m.ok !== true || m.entitlement !== 'owner') return;
@@ -590,6 +651,6 @@
       });
     });
   }
-  window.__v292Dvault2Ui = { status: function () { return { me: S.me, hasVault: !!(S.st && S.st.hasVault), unlocked: isOpen(), writeAvailable: !!(S.st && S.st.writeAvailable), hiddenCount: S.st ? S.st.hiddenCount : null, hiddenComplete: S.st ? S.st.hiddenComplete : null, stories: S.stories.length, lock: !!lockBtn, btn: !!lockBtn, sheet: sheetMode, homeRefreshes: S.homeRefreshes || 0, ui: 'r3', ms: MS_OFF ? 'off' : { on: MS.on, n: MS.ids.length, running: !!MS.run, last: MS.last || null } }; } };
+  window.__v292Dvault2Ui = { denied: id => denied.has(String(id)), status: function () { return { me: S.me, hasVault: !!(S.st && S.st.hasVault), unlocked: isOpen(), writeAvailable: !!(S.st && S.st.writeAvailable), hiddenCount: S.st ? S.st.hiddenCount : null, hiddenComplete: S.st ? S.st.hiddenComplete : null, stories: S.stories.length, lock: !!lockBtn, btn: !!lockBtn, sheet: sheetMode, homeRefreshes: S.homeRefreshes || 0, ui: 'r3', ms: MS_OFF ? 'off' : { on: MS.on, n: MS.ids.length, running: !!MS.run, last: MS.last || null } }; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
