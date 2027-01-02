@@ -190,7 +190,7 @@
       var b = document.createElement('button');
       b.id = 'v527-home';
       b.type = 'button';
-      b.textContent = '🏠 ホーム';
+      b.textContent = 'ホーム';
       b.title = 'ホームへ戻る（今の物語は自動保存されます）';
       try { b.className = anchor.className || ''; } catch(e){}
       b.style.cssText = (anchor.getAttribute('style') || '') + ';cursor:pointer';
