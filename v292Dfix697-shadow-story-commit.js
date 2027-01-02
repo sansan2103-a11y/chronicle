@@ -4596,14 +4596,36 @@ intent.target=r.j.serverHash;intent.revision=1;intent.creating=false
           const waitingHere=()=>f914Armed && f914Armed.id===id && f914Armed.serverRev===j.rev &&
             typeof priorSave.__f697pRaw==='string' && f914Armed.rec.__f697pRaw===priorSave.__f697pRaw &&
             f697pGet(f697pKey(id))===priorSave.__f697pRaw
+          // A lost save reply can leave a verified read in progress past the short fallback.
+          // Wait only within this Home open. Never retry or turn a timeout into proof.
+          let checking=false
+          const remaining=()=>15000-(Date.now()-intent.at)
+          const access=window.__v292DfixVAULTUNI1
+          const sameOpen=()=>openFrame&&!document.hidden&&current()&&storyId()===id&&accountNow()===account&&
+            remaining()>0&&remaining()<=15000&&lsg('v292DfixRESUME1Off')!=='1'&&
+            access?.on()&&access.freshNow()&&access.send(id)===''
           if(!waitingHere()&&!await new Promise(done=>{
-            const timer=setTimeout(()=>openingProof?.(),F697P_WAIT_MS)
+            let hint,timer=setTimeout(()=>{
+              try{
+                if(f697pReconciled&&!f697pLast&&sameOpen()&&priorSave.state===F697P_ARMED&&
+                   Number.isSafeInteger(priorSave.preServerRev)&&priorSave.preServerRev+1===j.rev&&priorSave.outgoingV2Hash===j.serverHash&&
+                   typeof priorSave.__f697pRaw==='string'&&f697pGet(f697pKey(id))===priorSave.__f697pRaw){
+                  checking=true
+                  const bar=document.getElementById('topStatus')
+                  if(bar&&!bar.textContent){hint=document.createTextNode('保存状態を確認しています…');bar.appendChild(hint)}
+                  timer=setTimeout(()=>openingProof?.(),remaining())
+                  return
+                }
+              }catch(_){}
+              openingProof?.()
+            },F697P_WAIT_MS)
             openingProof=(sid,v,o)=>{
               if(v==='WAIT_AUTHORITY'&&(sid!==id||!waitingHere()))return
-              clearTimeout(timer);openingProof=null
+              clearTimeout(timer);openingProof=null;hint?.remove()
               done(sid===id&&v==='CLEARED_STALE_LANDED'&&o?.serverRev===j.rev&&o.journalClear==='JOURNAL_CLEARED')
             }
-          })&&g.state(id)!=='DIRTY_LOCAL')return finish(null,'EDIT_HOLD')
+          })&&(checking||g.state(id)!=='DIRTY_LOCAL'))return finish(null,'EDIT_HOLD')
+          if(checking&&!sameOpen())return finish(null,'EDIT_HOLD')
         }
         if(!g||!okLocal()){
           const chosen=g&&!intent.resume&&g.state(id)==='DIRTY_LOCAL'&&await chooseCopy(id,j,intent,current)
