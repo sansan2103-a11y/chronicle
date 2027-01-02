@@ -291,6 +291,10 @@
          (ui4bOff() ? '<div class="dl2soft">これは一覧から外す操作です。データを完全に消すものではありません（本文の控えはクラウドとこの端末に残ります）。一覧へ戻す画面はまだありません。</div>' : '');
     if (M.kind === 'stuck') h += '<p>以前に削除しようとして止まっている物語です。いまのサーバーの状態を表示しています。削除するものだけを選んでください。</p>';
     if (M.kind === 'bulk') h += '<p>削除する物語だけを選んでください。1件だけ選んで削除することもできます。</p>';
+    if (M.kind === 'picked' && M.phase === 'ready') {
+      var held = M.rows.filter(r => !r.ready).length;
+      h += '<p>選択 ' + M.rows.length + '件　削除対象 ' + checkedRows().length + '件' + (held ? '　保留 ' + held + '件' : '') + '</p>';
+    }
     h += '<div class="dl2msg" id="dl2msg">' + esc(M.msg || '') + '</div>';
     for (var i = 0; i < M.rows.length; i++) {
       var r = M.rows[i], can = r.ready && !r.done && M.phase === 'ready';
@@ -315,7 +319,7 @@
     if (M.phase === 'ready') h += '<button class="dl2go" data-dl2="go"' + (n ? '' : ' disabled') + '>選んだ ' + n + ' 件を一覧から削除する</button><button data-dl2="close">やめる</button>';
     else if (M.phase === 'sending' || M.phase === 'loading') h += '<button disabled>' + (M.phase === 'sending' ? '送信中…' : '確認中…') + '</button>';
     else {
-      if (M.rows.some(function (x) { return x.recheck; })) h += '<button data-dl2="recheck">確認し直す</button>';
+      if (M.rows.some(function (x) { return x.recheck; })) h += '<button data-dl2="recheck">' + (M.kind === 'picked' ? '閉じて選び直す' : '確認し直す') + '</button>';
       h += '<button data-dl2="close">閉じる</button>';
     }
     h += '</div></div>';
@@ -332,7 +336,7 @@
     var a = t.getAttribute('data-dl2');
     if (a === 'close') return dismiss();
     if (a === 'go') { confirmSend(); return; }
-    if (a === 'recheck') { var k = M.kind, ids = M.rows.map(function (r) { return r.id; }); var ch = M.changed; closeSheet(); if (ch) afterChange(); openFlow(k, ids, false); return; }
+    if (a === 'recheck') { if (M.kind === 'picked') return dismiss(); var k = M.kind, ids = M.rows.map(function (r) { return r.id; }); var ch = M.changed; closeSheet(); if (ch) afterChange(); openFlow(k, ids, false); return; }
     var rid = t.getAttribute('data-dl2retry');
     if (rid != null) { retryOne(rid); return; }
   }
@@ -388,7 +392,7 @@
     return r;
   }
   function blocked(msg) { if (!M) return; M.phase = 'done'; M.msg = msg; st.lastWhy = msg; renderSheet(); }
-  function openFlow(kind, ids, preCheck) {
+  function openFlow(kind, ids, preCheck, choice) {
     st.opened++;
     var uniq = [], seen = {};
     for (var i = 0; i < ids.length; i++) { var s0 = String(ids[i]); if (s0 && !seen[s0]) { seen[s0] = 1; uniq.push(s0); } }
@@ -402,13 +406,26 @@
       var a0 = x[0], L = x[1]; M.vd = x[2];
       if (!a0) { blocked('ログインの状態を確認できないため、削除できません（何も送っていません）。'); return false; }
       if (!L.ok) { blocked('サーバーの状態を確認できないため、削除できません（何も送っていません）。'); return false; }
+      if (choice && (choice.account !== a0 || !choice.current())) {
+        blocked('一覧が更新されました。もう一度、物語を選んでください。'); return false;
+      }
       M.a0 = a0;
       var byId = {}; for (var j = 0; j < L.rows.length; j++) byId[L.rows[j].id] = L.rows[j];
       if (kind === 'stuck') uniq = uniq.filter(function (id) { return !!byId[id]; });   /* ★DELALL: a stuck plan whose story is not on this account's server list is not shown */
       var meta = readMeta();
       if (!meta && sd1On()) { blocked(SD1_HOLD); return false; }
       var index = indexMeta(meta || []);
-      M.rows = uniq.map(function (id) { return buildRow(id, byId[id] || null, preCheck, index[id]); });
+      M.rows = uniq.map(function (id) {
+        const r = buildRow(id, byId[id] || null, preCheck, index[id]);
+        if (choice && r.ready) {
+          const before = choice.rows.get(id);
+          if (r.kind !== 'server' || !before || before.rev !== r.basis.rev || before.serverHash !== r.basis.serverHash)
+            r.reason = '選択後に保存状態が変わりました。いったん閉じて、一覧を確認してください。';
+          else if (r.localDirty) r.reason = SD1_HOLD;
+          if (r.reason) r.ready = r.checked = false;
+        }
+        return r;
+      });
       M.phase = 'ready';
       M.msg = M.rows.some(function (r) { return r.ready; }) ? '' : '削除できる物語がありません。';
       renderSheet();
@@ -523,6 +540,11 @@
       return chain.then(function () {
         var ok = sel.filter(function (r) { return r.result && r.result.ok; }).length;
         M.phase = 'done'; M.msg = (ok === sel.length) ? (ok + ' 件を一覧から削除しました。') : (sel.length + ' 件のうち ' + ok + ' 件を削除しました。残りは下の理由をご確認ください。');
+        if (M.kind === 'picked') {
+          const held = M.rows.filter(r => !r.ready && !r.result).length;
+          M.msg = ok + '件を一覧から削除しました。' + (held ? '保留 ' + held + '件。' : '') +
+            (sel.length > ok ? '未完了 ' + (sel.length - ok) + '件。下の理由をご確認ください。' : '');
+        }
         renderSheet(); afterChange();
       });
     });
@@ -614,8 +636,8 @@
     ensureStyle();
     var n = stuckCount(), parts = [];
     if (n && allowed()) parts.push('<span id="dl2-stuck">削除が止まっている物語が ' + n + ' 件あります。</span><button data-dl2bar="stuck">確認する</button>');
-    if (BAR.applied) parts.push('<span id="dl2-recv">別の端末で削除された物語 ' + BAR.applied + ' 件を一覧から外しました（この端末の控えは残しています）。</span>');
-    if (BAR.conflicts) parts.push('<span id="dl2-conf">サーバーで削除された物語のうち ' + BAR.conflicts + ' 件は、この端末にまだ保存されていない変更があるため一覧に残しています。</span>');
+    if (!review && BAR.applied) parts.push('<span id="dl2-recv">別の端末で削除された物語 ' + BAR.applied + ' 件を一覧から外しました（この端末の控えは残しています）。</span>');
+    if (!review && BAR.conflicts) parts.push('<span id="dl2-conf">サーバーで削除された物語のうち ' + BAR.conflicts + ' 件は、この端末にまだ保存されていない変更があるため一覧に残しています。</span>');
     var bar = document.getElementById('dl2-bar');
     if (!parts.length || BAR.closed) { if (bar && bar.parentNode) bar.parentNode.removeChild(bar); return; }
     if (!bar) {
@@ -624,10 +646,112 @@
     }
     bar.innerHTML = parts.join(' ') + '<button data-dl2bar="x" aria-label="閉じる">×</button>';
   }
+  // HOME: keep the visible list as the only source for both sections. Nothing is written here.
+  var picking = null, review = null;
+  function pickUI() {
+    return MODE === 'home' && document.getElementById('dl2PickBar') && lsg('v292DhomePickOff') !== '1';
+  }
+  function organize(rows, deleted) {
+    var box = document.getElementById('dl2Review'), kept = [], rest = [];
+    if (!box) return rows;
+    box.hidden = true;
+    box.querySelector('ul').replaceChildren();
+    review = null;
+    if (!pickUI() || !active() || !deleted || lsg('v292DfixDP4Off') === '1') return rows;
+    var conflicts = svc().dl2Conflicts();
+    for (const x of rows) {
+      const id = String(x.id);
+      if (x.meta && deleted.has(id) && conflicts[id]?.serverDeleted === true &&
+          !iso2Foreign(id) && !vaultHidden(id) && !window.__v292Dvault2Ui?.denied?.(id)) kept.push(x);
+      else rest.push(x);
+    }
+    if (kept.length) {
+      box.querySelector('b').textContent = kept.length + '件';
+      box.querySelector('ul').innerHTML = kept.map(x => '<li><button type="button" data-open="' + esc(x.id) + '">' +
+        esc(x.name) + '<small>この端末　' + esc(x.turns) + 'ターン　' + esc(dt(x.updated)) + '</small></button></li>').join('');
+      box.hidden = false;
+    }
+    review = box;
+    return rest;
+  }
+  function endPick() {
+    if (!picking) return;
+    for (const panel of picking.panels) panel.inert = false;
+    picking = null;
+    document.body.classList.remove('dl2Picking');
+    document.getElementById('dl2PickBar').hidden = true;
+    for (const c of document.querySelectorAll('#grid .card[role=checkbox]')) {
+      c.removeAttribute('role'); c.removeAttribute('aria-checked'); c.removeAttribute('aria-disabled');
+    }
+  }
+  function syncPick(one) {
+    if (!picking) return;
+    if (!pickUI() || !active() || !allowed() || !picking.current() || document.body.classList.contains('v2uiMsMode')) return endPick();
+    const seen = new Set(), ids = picking.ids;
+    for (const c of one ? [one] : document.querySelectorAll('#grid .card[data-id]')) {
+      const id = c.dataset.id, row = picking.rows.get(id);
+      const ok = row && !PROTECT[id] && !c.classList.contains('v2uiHid') &&
+        !window.__v292Dvault2Ui?.denied?.(id) && !vaultHidden(id) && !iso2Foreign(id);
+      if (ok) seen.add(id); else ids.delete(id);
+      c.setAttribute('role','checkbox');
+      c.setAttribute('aria-disabled',String(!ok));
+      c.setAttribute('aria-checked',String(!!ok && ids.has(id)));
+    }
+    if (!one) for (const id of ids) if (!seen.has(id)) ids.delete(id);
+    document.querySelector('#dl2PickBar span').textContent = ids.size ? ids.size + '件選択中' : '削除する物語を選択';
+    document.getElementById('dl2ReviewPick').disabled = !ids.size;
+  }
+  function beginPick() {
+    if (!pickUI() || !bridge()?.pick) return openBulk();
+    if (M || picking || !allowed() || !active() || document.body.classList.contains('v2uiMsMode')) return;
+    const data = bridge().pick(), account = curAcct();
+    if (!account || !data.current()) return;
+    const panels = document.querySelectorAll('#detail:not([inert]),#recent:not([inert])');
+    picking = { ...data, ids: new Set(), account, panels };
+    for (const panel of panels) panel.inert = true;
+    document.getElementById('dl2PickBar').hidden = false;
+    document.body.classList.add('dl2Picking');
+    syncPick();
+  }
+  function pickEvent(e) {
+    if (!picking || !e.target.closest) return;
+    const key = e.type === 'keydown';
+    if (key && e.key === 'Escape') { endPick(); return; }
+    if (key && (e.isComposing || (e.key !== 'Enter' && e.key !== ' '))) return;
+    const card = e.target.closest('#grid .card[data-id]');
+    if (!card && (key || !e.target.closest('#dl2PickBar'))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.target.id === 'dl2Cancel') return endPick();
+    if (card && card.getAttribute('aria-disabled') === 'false') {
+      const id = card.dataset.id, ids = picking.ids;
+      if (ids.has(id)) ids.delete(id); else ids.add(id);
+      syncPick(card);
+    } else if (e.target.id === 'dl2ReviewPick' && !M) {
+      syncPick();
+      if (!picking?.ids.size) return;
+      const choice = picking;
+      endPick();
+      openFlow('picked', Array.from(choice.ids), true, choice);
+    }
+  }
+  if (MODE === 'home') {
+    document.addEventListener('click', pickEvent, true);
+    document.addEventListener('keydown', pickEvent, true);
+    window.addEventListener('pagehide', endPick);
+    document.getElementById('dl2Check')?.addEventListener('click', async function () {
+      this.disabled = true;
+      const msg = this.nextElementSibling;
+      msg.textContent = '確認中…';
+      try { msg.textContent = await bridge().recheck() ? '最新の一覧を確認しました。' : '確認できませんでした。端末の控えは残ります。'; }
+      catch (_) { msg.textContent = '確認できませんでした。'; }
+      finally { this.disabled = false; }
+    });
+  }
   /* ★T1 (BUNDLE34): on narrow screens HOME has no per-story delete button (the detail panel is hidden at <= 980px),
      so this button is the only entry. Its label says what it does there; PC keeps 「まとめて削除」. Label only. */
   var NARROW_Q = '(max-width: 980px)', nqHooked = false;
-  function bulkLabel() { var n = false; try { n = !!(window.matchMedia && window.matchMedia(NARROW_Q).matches); } catch (e) {} return n ? '物語を削除' : 'まとめて削除'; }
+  function bulkLabel() { if (pickUI()) return '選択して削除'; var n = false; try { n = !!(window.matchMedia && window.matchMedia(NARROW_Q).matches); } catch (e) {} return n ? '物語を削除' : 'まとめて削除'; }
   function decorate() {
     if (MODE !== 'home') return;
     if (!nqHooked) { nqHooked = true; try { var mq = window.matchMedia(NARROW_Q); var fn = function () { try { decorate(); } catch (e) {} };
@@ -637,12 +761,14 @@
     if (on && !b && lt && lt.parentNode) {
       ensureStyle();
       b = document.createElement('button'); b.id = 'dl2BulkBtn'; b.type = 'button'; b.textContent = bulkLabel();
-      b.addEventListener('click', function (e) { e.stopPropagation(); openBulk(); });
+      b.addEventListener('click', function (e) { e.stopPropagation(); beginPick(); });
       lt.parentNode.insertBefore(b, lt.nextSibling);
     } else if (!on && b && b.parentNode) b.parentNode.removeChild(b);
     if (on && b && b.parentNode) { var L = bulkLabel(); if (b.textContent !== L) b.textContent = L; }
+    if (on && b) b.disabled = !!pickUI() && !bridge()?.ready?.();
     renderBar();
-    markConflicts();
+    if (!review) markConflicts();
+    syncPick();
   }
   /* ★★DP4（BUNDLE35b・GPT #127-GS「本当の未保存は残して競合として見せる」・kill v292DfixDP4Off='1'）: サーバーでは削除済みなのに、この端末に未保存の変更があるため一覧に残した物語
      （fix587 の競合の記録 v292Dfix587_dl2conflict があり、この端末の meta はまだ生きている物語）を、カードの上ではっきり示す。
@@ -752,7 +878,7 @@
     version: VERSION, mode: MODE,
     active: active, allowed: allowed,
     openDelete: openDelete, openBulk: openBulk, openStuck: openStuck,
-    onListshadow: onListshadow, decorate: decorate,
+    onListshadow: onListshadow, decorate: decorate, organize: organize,
     pendingText: function () { return ''; },
     status: function () { return { vdel1: { on: vdOn(), refused: st.vdRefused || 0 }, version: VERSION, mode: MODE, off: off(), active: active(), allowed: allowed(), sheetOpen: !!M, sheetKind: M ? M.kind : null, phase: M ? M.phase : null,
       rows: M ? M.rows.map(function (r) { return { id: r.id, ready: r.ready, checked: r.checked, kind: r.kind, reason: r.reason, warn: r.warn.slice(), result: r.result, retryable: r.retryable, done: r.done }; }) : null,

@@ -86,6 +86,35 @@
   input.search{min-width:180px}
   input.search:focus,select.sort:focus{outline:none;border-color:var(--acc2)}
 
+  #dl2Review,#dl2PickBar:not([hidden]){border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:13px;margin:0 0 14px}
+  #dl2Review[hidden],#dl2PickBar[hidden],body.v2uiMsMode #dl2BulkBtn,body.v2uiMsMode #dl2Review{display:none}
+  #dl2Review summary{padding:12px 14px;color:var(--dim);cursor:pointer}
+  #dl2Review b{color:var(--gold,#edcc82);float:right}
+  #dl2Review p,#dl2Review ul{padding:0;margin:0 14px 10px;list-style:none}
+  #dl2Review li{border-top:1px solid var(--line)}
+  #dl2Review small{color:var(--dim);display:block;font-size:12px}
+  #dl2Review button,#dl2PickBar button{color:var(--tx);border:1px solid var(--line);background:var(--bg2);font:inherit;min-height:42px;padding:0 12px;border-radius:9px;cursor:pointer}
+  #dl2Review li button{border:none;background:transparent;text-align:left;overflow-wrap:anywhere;padding:8px 0;width:100%}
+  #dl2Check{margin:0 14px 12px}
+  #dl2Check+small:not(:empty){margin:0 14px 12px}
+  .mid #sort{color-scheme:dark}
+  .mid #dl2BulkBtn{margin-left:0;min-height:38px;font:inherit;font-size:13px;padding:6px 13px;border-radius:9px;border-color:#494165;color:#e2dafa;background:#211e35}
+  .mid #dl2BulkBtn:disabled{opacity:.55}
+  #detail[inert],#recent[inert]{opacity:.45}
+  body.dl2Picking #grid .card{scroll-margin-top:76px}
+  body.dl2Picking #delBtn{display:none}
+  #dl2PickBar:not([hidden]){display:flex;align-items:center;gap:8px;padding:8px 10px;position:sticky;top:0;z-index:7;border-color:var(--acc2);background:#171629;box-shadow:0 5px 18px #0005}
+  #dl2PickBar span{flex:1;line-height:1.45}
+  #dl2PickBar #dl2ReviewPick{background:#632a37;border-color:#a75163;color:#fff2f3;font-weight:600}
+  #dl2PickBar button:disabled{opacity:.48;cursor:default}
+  body.dl2Picking :is(#newCard,#v2uiMs,#dl2BulkBtn,#dl2Review,#grid .cover button,#grid [data-b37-more]){display:none!important}
+  body.dl2Picking #grid .card{border-color:var(--line)}
+  body.dl2Picking #grid .card[aria-disabled=true]{opacity:.58;cursor:default}
+  body.dl2Picking #grid .card[aria-checked=true]{border-color:#bfafff;box-shadow:0 0 0 2px #aa94fb}
+  body.dl2Picking #grid .card:after{content:"";position:absolute;top:10px;right:10px;display:grid;place-items:center;min-width:25px;height:25px;border-radius:50%;background:#10101ee6;border:2px solid #d6d1ea;color:white;font-size:16px;font-weight:700;z-index:4}
+  body.dl2Picking #grid .card[aria-checked=true]:after{content:"✓";background:#6749c8}
+  body.dl2Picking #grid .card[aria-disabled=true]:after{content:"対象外";border:0;font-size:12px;border-radius:7px;padding:0 7px}
+  @media(max-width:640px){body.dl2Picking section.mid{overflow:visible}.mid #dl2BulkBtn,#dl2PickBar button{min-height:44px}}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));gap:16px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;
         transition:transform .12s,border-color .12s;position:relative}
@@ -253,6 +282,18 @@
     <!-- ★★sp18 D-C2 / D-C8: クラウドの物語の一覧について「いまどうなっているか」だけを述べる面。
          題名も件数も出さない。確認できていないときは確認できていないと書く。 -->
     <div id="v889canon" style="display:none;font-size:12px;opacity:.8;line-height:1.7;padding:8px 2px 2px"></div>
+    <details id="dl2Review" hidden>
+      <summary>未同期データの整理 <b></b></summary>
+      <p>クラウドでは削除済みです。この端末にだけ残る変更があるかもしれません。</p>
+      <ul></ul>
+      <p>保存状態を確認できたものだけ、ここから外します。確認できないものは残ります。</p>
+      <button type="button" id="dl2Check">もう一度確認</button><small role="status"></small>
+    </details>
+    <div id="dl2PickBar" hidden>
+      <span role="status"></span>
+      <button type="button" id="dl2Cancel">やめる</button>
+      <button type="button" id="dl2ReviewPick" disabled>削除の確認</button>
+    </div>
     <div class="grid" id="grid"></div>
     <!-- ★★sp18: 秘密の物語は **通常の一覧とは別の面**に出す（混ぜない）。
          解錠しているあいだだけ v292Dfix889 が中身を描く。既定は空・非表示。 -->
@@ -288,7 +329,7 @@
    → version.txt を no-store で見て、このHTMLの BUILT と違えば一度だけ ?vr=1&v=最新 で置換リロードする。
    ?vr=1 でループ防止。fetch 失敗時は現状維持（安全側）。 */
 (function(){
-  var HOME_BUILT = '20270102-retry2';   /* ★ux3(2026-09-16): このHTMLのHOME_BUILTとversion.txtが食い違うと
+  var HOME_BUILT = '20270103-home1';   /* ★ux3(2026-09-16): このHTMLのHOME_BUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -405,7 +446,7 @@
 <script src="v292Dfix710-home-delete-autoresume.js?cb=20261020-bundle34-a"></script>
 <!-- ★★DL2 (S-2 / GPT #127-FJ): 物語を一覧から削除する（サーバの版を基準にした削除・確認は画面内のシート・受け取り側の片づけ・止まっている削除の一覧）。
      fix587 / fix697 / fix933 / fix710 より後。下の inline script が window.__v292DhomeDL2（render / all）を出す。kill = localStorage v292DfixDL2Off=1 -->
-<script src="v292DfixDL2-server-delete.js?cb=20270101-sync8" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script data-evkeep="2" src="v292DfixSTORE1b-device-free.js?cb=20270101-sync8"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261203-restore1"></script><script src="v292DfixRESTORE1-restore.js?cb=20270102-retry2"></script><script src="v292DfixFORK1-copy.js?cb=20270102-retry2"></script><!-- ★FORK1（GPT #127-ZS 案 B・#127-ZT）: 「この版を新しい物語として開く」＝クラウドの過去の版を新しい物語として複製して開く（元の物語は変えない）。入口は RESTORE1 の版の確認画面と断った画面（cast-changed・title-differs）だけ。Owner のアカウント＋試験の鍵 v292DfixFORK1On（出荷の定数 FK_OWNER_GO=false）＋Worker のルートに copyHistory・Vault で隠した物語には出さない。kill v292DfixFORK1Off --><script src="v292DfixBKLESS1B-old.js?cb=20261203-pr2"></script><!-- ★BKLESS1B（GPT #127-ZQ・段階 B は dry-run だけ）: h の無い古い世代と fix490 の上書き前の控えを、端末の中で計算した V2 hash がクラウドの版（listhistory／CLEAN の印）と同じか数える。HOME を開いて約 60 秒後に 1 回・数だけをメモリに・?census=1 に 1 行。BKLESS1 と同じ人だけ（Owner のアカウント）。消す道は BKB_DELETE_GO=false（HOLD）。Vault の道は出荷の定数 BKB_VAULT_GO（false・GPT の再裁定まで）＋解錠中のときだけ。kill v292DfixBKLESS1BOff。r2（段階 B2・GPT #127-ZR）: クラウドに同じ版が無い古い控えを kind devold として預けられる数を数える（dry-run）。預けて外すのは出荷の定数 BKB2_GO（false）＋試験の鍵 v292DfixBKLESS1B2Only＝物語 id のときだけ・1 回の HOME で最大 3 件。B2 だけの kill v292DfixBKLESS1B2Off --><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
+<script src="v292DfixDL2-server-delete.js?cb=20270103-home1" data-dl2="home"></script><script src="v292DfixHOLD2-mat-hold-rescue.js?cb=20261123-vaultuni1off" data-hold2="home"></script><script data-evkeep="2" src="v292DfixSTORE1b-device-free.js?cb=20270101-sync8"></script><script src="v292DfixARCHIVE1-archive.js?cb=20261203-restore1"></script><script src="v292DfixRESTORE1-restore.js?cb=20270102-retry2"></script><script src="v292DfixFORK1-copy.js?cb=20270102-retry2"></script><!-- ★FORK1（GPT #127-ZS 案 B・#127-ZT）: 「この版を新しい物語として開く」＝クラウドの過去の版を新しい物語として複製して開く（元の物語は変えない）。入口は RESTORE1 の版の確認画面と断った画面（cast-changed・title-differs）だけ。Owner のアカウント＋試験の鍵 v292DfixFORK1On（出荷の定数 FK_OWNER_GO=false）＋Worker のルートに copyHistory・Vault で隠した物語には出さない。kill v292DfixFORK1Off --><script src="v292DfixBKLESS1B-old.js?cb=20261203-pr2"></script><!-- ★BKLESS1B（GPT #127-ZQ・段階 B は dry-run だけ）: h の無い古い世代と fix490 の上書き前の控えを、端末の中で計算した V2 hash がクラウドの版（listhistory／CLEAN の印）と同じか数える。HOME を開いて約 60 秒後に 1 回・数だけをメモリに・?census=1 に 1 行。BKLESS1 と同じ人だけ（Owner のアカウント）。消す道は BKB_DELETE_GO=false（HOLD）。Vault の道は出荷の定数 BKB_VAULT_GO（false・GPT の再裁定まで）＋解錠中のときだけ。kill v292DfixBKLESS1BOff。r2（段階 B2・GPT #127-ZR）: クラウドに同じ版が無い古い控えを kind devold として預けられる数を数える（dry-run）。預けて外すのは出荷の定数 BKB2_GO（false）＋試験の鍵 v292DfixBKLESS1B2Only＝物語 id のときだけ・1 回の HOME で最大 3 件。B2 だけの kill v292DfixBKLESS1B2Off --><!-- ★RESTORE1（CLOUDHIST1 の復元・既定 OFF: Owner のアカウント＋試験の鍵 v292DfixRESTORE1On または RS_OWNER_GO・kill v292DfixRESTORE1Off） --><!-- ★ARCHIVE1（GPT #127-ZE）: 端末だけの控えを IndexedDB へ（既定は試験の鍵 v292DfixARCHIVE1On のときだけ・kill v292DfixARCHIVE1Off） --><!-- ★STORE1b r2 (GPT #127-SG B / #127-SI): 「この端末の空き容量を増やす」＝サーバーで削除済み・クラウドに同じ本文ありと確かめた物語の端末の写しを、選んだものだけ消す（消す間は Web Lock story-open を排他で持つ）。HOME を開くだけでは何も消さない。dry-run=localStorage v292DfixSTORE1Dry=1 / まとめて=v292DfixSTORE1Multi=1（既定 OFF）/ OFF=v292DfixSTORE1Off=1 -->
 <script src="v292DfixDELCLEAN1-deleted-body-clean.js?cb=20261211-delclean3"></script><!-- ★DELCLEAN1 (GPT #FUN1-32 GO_WITH_FIXES): 削除済みの物語が端末に残した本文 chr6_slot_<id> の片づけ。読み込みでは何もしない。dryRun() は数えるだけ・runOne() は v292DfixDELCLEAN1RunOn=1 のときだけ。kill v292DfixDELCLEAN1Off=1 -->
 <!-- ★B37-D (GPT #127-HF D): 物語カードの「…」→「この物語を削除」= DL2 の確認シート（openDelete）をそのまま開くだけ。OFF=localStorage v292DfixB37dOff=1 -->
 <script src="v292DfixB37-home-menu.js?cb=20261021-bundle37-a"></script>
@@ -657,11 +698,11 @@
           if(old && !r.deleted && !r.locked && r.authority==='canonical' && heads.stampOK(old) && !match(old))return;
         }
       }
-      var rows = [], marks = [];
+      var rows = [], marks = []; F757.deleted = new Set();
       for (var i = 0; i < j.stories.length; i++){
         var r = j.stories[i];
         if (!r || r.id == null || String(r.id) === '') continue;
-        if (r.deleted === true) continue;                       /* 墓標は出さない */
+        if (r.deleted === true) { if (!r.locked) F757.deleted.add(String(r.id)); continue; }                       /* 墓標は出さない */
         if (r.locked === true) marks.push({id:String(r.id),locked:true});
         if (String(r.authority || '') !== 'canonical') continue; /* shadow は正本ではない */
         rows.push({ editEpoch:r.editEpoch, editScope:j.editScope, rev:r.rev, serverHash:r.serverHash, id: String(r.id), title: String(r.title == null ? '' : r.title),
@@ -892,8 +933,10 @@
     return '<div class="av" style="background:hsl('+h+',52%,62%)" title="'+esc(name)+'">'+esc(String(name||'?').slice(0,1))+'</div>';
   }
   function render(){
-    var full = all(), list = full;
-    F757.shown = full.map(x => String(x.id));
+    var full = all();
+    F757.shown = full.map(x => String(x.id)); // Vault revalidates the folded rows too.
+    try { full = window.__v292DfixDL2?.organize?.(full, F757.ok && F757.deleted) || full; } catch(e){}
+    var list = full;
     var v = views[VIEW];
     list = list.filter(v.f);
     var q = (el('q').value||'').trim().toLowerCase();
@@ -2784,7 +2827,19 @@ async function openStory(id,clicked){
   if(new URLSearchParams(location.search).has("autopull"))showNotes(["旧一括取込は保留しました。端末の未送信分を残し、物語を選んで開いてください。"]);
 
   /* ★DL2: 削除モジュールが使う読み口（描き直しと一覧の行）。書込の口は出さない。 */
-  try { window.__v292DhomeDL2 = { render: function(){ try { render(); pendingDeleteNotice(); } catch(e){} }, all: function(){ return all(); } }; } catch(e){}
+  try { window.__v292DhomeDL2 = { render: function(){ try { render(); pendingDeleteNotice(); } catch(e){} }, all: function(){ return all(); },
+    ready: () => !!openGuard()(),
+    pick: () => {
+      const rows = new Map(F757.stories.map(r=>[r.id,r]));
+      for(const m of F757.marks) rows.delete(m.id);
+      return {current:openGuard(),rows};
+    },
+    recheck: async () => {
+      const valid = openGuard(), prior = F757.stories;
+      if (!valid()) return false;
+      await f757Fetch(undefined,valid);
+      return F757.ok && F757.stories!==prior;
+    } }; } catch(e){}
   /* ★EVICT1 第 2 段（GPT #127-YW 5）: 外の部品（STORE1b）が #note へ知らせを 1 つ足す口。showNotes と同じ見た目（.note）。文字は textContent で入れる（HTML として解釈しない）。
      既に出ている知らせは消さない（下に足す）。同じ印（mark）の前の知らせは置き換える。書くのは #note の DOM だけ（localStorage・通信 0）。 */
   try { window.__v292DhomeNoteAdd = function(text, mark){
