@@ -375,7 +375,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20270102-retry1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20270102-start1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -2742,6 +2742,9 @@ const UI = {
     document.getElementById('welcomeMsg').innerHTML = hasKey
       ? `場所: <strong style="color:var(--tx)">${this.esc(l)}</strong>　主人公: <strong style="color:var(--tx)">${this.esc(h)}</strong><br><br>下の入力欄に行動を入力して <strong style="color:var(--acc)">「送信 ▶」</strong> を押してください。`
       : `<span style="color:var(--err)">物語を始めましょう。世界とキャラクターを用意すると、すぐに遊び始められます。</span>`;
+    if(hasKey && !S.cast.hero.name?.trim?.()){
+      document.getElementById('welcomeMsg').innerHTML='<strong>主人公の名前を決めましょう。</strong><br>「設定」の「キャラ」から入力できます。'
+    }
     const actEl = document.getElementById('welcomeActions');
     if (hasKey) {
       actEl.style.display = 'block';
@@ -2877,13 +2880,15 @@ const G = {
   },
 
   startScene() {
+    if(S.inFlight || this.qaLink?.checking || this.qaLink?.preparing || this.qaLink?.askName?.(S))return;
     const h = S.cast.hero.name || '主人公';
     const l = S.scene.loc || 'その場所';
     /* v292Dfix252: 目覚めテンプレ廃止(おしん要望)。AIダンジョン型のコールドオープン=
        遠景→ズームインで開幕し、主人公を冒頭から無理に出さない(ターン内に行動可能な位置へ)。 */
     /* ★OPENTAG1（2026-12-06・GPT #OPEN1-1・kill localStorage v292DfixOPENTAG1Off='1'）: 幕開けでは AI が最初の数個の台詞に <say> を付け忘れ（実 AI 5 回中 3 回）、付け忘れた台詞は端末の推測で主人公のカードになることがあった。幕開けの指示にだけ 1 行足す（足した版は 5 回中 0 回）。ほかの入力・sys は変えない。 */
     document.getElementById('inp').value = `物語の幕開け。${l}の景色と空気を遠景から描き、ゆっくり${h}のいる場面へズームインする（冒頭から${h}を出さなくてよい）` + ((function(){ try { return localStorage.getItem('v292DfixOPENTAG1Off') === '1'; } catch(e){ return false; } })() ? '' : '\n台詞は最初の一言から必ず <say who="名前">…</say> で書く。');
-    this.setMode('STORY'); this.submit();
+    const opening = window.__v292DfixFLW3?.capture?.(S);
+    this.setMode('STORY'); this.submit({opening});
   },
 
   setMode(m) {
@@ -3109,11 +3114,30 @@ const G = {
    finally{busy=btn.disabled=false}
   }
  }
+ const askName=state=>{
+  const name=state.cast?.hero?.name
+  if((typeof name==='string'&&name.trim())||!window.__v292DfixA2SEND1?.active?.(true))return false
+  if(typeof name!=='string'||!Array.isArray(state.cast.npcs)){
+   UI.setStatus('主人公の設定を読み込めませんでした。送信せずに入力を残しています。',true)
+   return true
+  }
+  if(state.turns.length){
+   UI.setStatus('送信していません。設定の「キャラ」で主人公の名前を確認してください。入力は残っています。',true)
+   return true
+  }
+  if(busy||blocked||op||window.__v292Dfix697?.holdForEdit?.())return true
+  if(!document.getElementById('settingsOv').classList.contains('open'))UI.openSettings()
+  document.querySelector('#v275tabs [data-t="chr"]')?.click()
+  document.getElementById('cfgFeedback').textContent='主人公の名前を入力して保存してください。書きかけの文はそのまま残ります。'
+  document.getElementById('cfgHName').focus()
+  return true
+ }
  const begin=async(action,state,pending,change,retry)=>{
   const gate=window.__v292Dfix697
   if(busy||blocked||op)return false
   const skip=()=>{if(!change)UI.setStatus('送信していません。入力を残しました。保存状態を確認してください。');return false}
   const dirty=()=>gate.holdForEdit()||gate.qaUnsettled(action)||!change&&document.getElementById('editOv')?.classList.contains('open')
+  if(!change&&askName(state))return false
   if(!gate?.ensureSave?.())return skip()
   busy=true
   const field=document.getElementById('inp'),text=field.value,mode=state.mode,len=state.turns.length
@@ -3139,7 +3163,7 @@ const G = {
   }finally{busy=false}
  }
  return {
-  before:begin,
+  before:begin,askName,
   take(turn){if(turn&&turn===armed){armed=false;return turn}},
   abandon(){if(this.preparing&&received===null){armed=false;complete(true)}},
   get checking(){return busy},
@@ -3753,11 +3777,11 @@ const G = {
         S.turns.push(turn);
         /* ★CL1-b: 保留していた fix240 の引っ越し（前ターンの _rv カードを外す）を、このターンの確定と同じ transaction で行う。
            _convSayMeta は _convSays と同じ添字の並行配列（fix616）なので、長さが揃っている時は同じ位置を外す。 */
-        var _undo240 = [], undoMark, undoImage;
+        var _undo240 = [], undoMark, undoImage, undoMode;
         try { _rel240.forEach(function(r){ var a = (r.pt && r.pt._convSays) || []; var ix = a.indexOf(r.pc); if (ix < 0) return;
           var m = r.pt._convSayMeta, mv = null; if (Array.isArray(m) && m.length === a.length){ mv = m[ix]; m.splice(ix, 1); } a.splice(ix, 1); _undo240.push({ a: a, ix: ix, pc: r.pc, m: (mv !== null ? m : null), mv: mv }); }); } catch(_e240c){}
         /* ★CL1-b: 本文の保存が失敗（S.save の hold 返り値／fix543 の未保存検出／例外）したら、前ターンのカード変更だけを元に戻す（逆順）。 */
-        var _rb240 = function(){ try { undoImage?.(); undoMark?.(); undoImage=undoMark=null; for (var k = _undo240.length - 1; k >= 0; k--){ var u = _undo240[k]; u.a.splice(u.ix, 0, u.pc); if (u.m) u.m.splice(u.ix, 0, u.mv); } _undo240 = []; } catch(_e240r){} };
+        var _rb240 = function(){ try { undoImage?.(); undoMark?.(); undoImage=undoMark=null; for (var k = _undo240.length - 1; k >= 0; k--){ var u = _undo240[k]; u.a.splice(u.ix, 0, u.pc); if (u.m) u.m.splice(u.ix, 0, u.mv); } _undo240 = []; undoMode?.(); } catch(_e240r){} };
         /* ★★fix732(RULING85): 唯一の新ターン生成口。このターンが session 中に生成されたことを ephemeral に記録する。
            localStorage / story body / hash へは 1 バイトも書かない。 */
         try { if (window.__v292Dfix732Scope) window.__v292Dfix732Scope.markNew(turn); } catch(_e732){}
@@ -3774,6 +3798,7 @@ const G = {
         rwNewBranches=plan.branchCandidates || [];
         S.scene.branches=rwNewBranches;
         var _sv240;
+        if(choice?.opening)undoMode=window.__v292DfixFLW3?.stage?.(this,S,turn,choice.opening);
         if(!undoRW){
         try { _sv240 = S.save(); } catch(_es240){ _rb240(); throw _es240; }
         try { var _f543 = window.__v292Dfix543; if ((_sv240 && _sv240.hold) || (_f543 && typeof _f543.unsaved === 'function' && _f543.unsaved() && _f543.unsaved().active)) _rb240(); } catch(_ec240){}
@@ -5727,8 +5752,8 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <!-- ★ICF (lane ICF / Tier 1): アイコンの失敗理由をこの端末にだけ記録する（記録のみ・要求/応答/画像/保存は変えない・どこへも送らない）。読む口 window.__chrIconFail.status()/.summary()。停止 = localStorage v292DfixICFOff=1 -->
 <script src="v292DfixICF-icon-fail-log.js?cb=20261103-bundle93-a"></script>
 <!-- ★ICF80 (laneEDICF): window.__icfRecord(category, meta) = 自動アイコンなどの「作らなかった理由」を ICF の記録（v292DfixICF_log）へ 1 行足す口＋5 分類の読み口。通信 0・包み 0。既定OFF・opt-in localStorage v292DfixICF80On=1 / kill v292DfixICF80Off=1（v292DfixICFOff=1 にも従う） -->
-<!-- ★FLW3 (laneFLOWFIX・GPT #127-OW FLOW): 最初の場面のあと入力の種類を元へ戻す（G.startScene を包むだけ・保存/通信 0）。kill: localStorage v292DfixFLW3Off=1 -->
-<script src="v292DfixFLW3-opening-mode.js?cb=20261101-bundle82-iconux-b"></script>
+<!-- ★FLW3 (laneFLOWFIX・GPT #127-OW FLOW): 最初の場面のあと入力の種類を元へ戻す（ターン記録前に入力だけ復帰・追加の保存/通信 0）。kill: localStorage v292DfixFLW3Off=1 -->
+<script src="v292DfixFLW3-opening-mode.js?cb=20270102-start1"></script>
 <!-- ★FLW2/FLW4/FLW5 (laneFLOWFIX2・GPT #127-PC FLOWFIX 2-A / 4 / 5-C・Local): 外見の確定の読み直しの表示と結果の持ち越し（表示だけ）／【キャラ属性】へはっきりした年齢だけ／🏠 の何も変えない保存で未保存の印を立てない。kill: v292DfixFLW2Off / v292DfixFLW4Off / v292DfixFLW5Off -->
 <script src="v292DfixFLW2-reload-notice.js?cb=20261102-bundle86-lc1ox-d"></script>
 <script src="v292DfixFLW4-cast-age.js?cb=20261128-q1"></script>
