@@ -4738,8 +4738,8 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
       return true
     }catch{return false}
   }
-  function stepReply(action,nonce,args,base){
-    return new Promise(done=>postSaveOnce({op:'turnstep',action,base,nonce,args},(r,e)=>{
+  function stepReply(action,nonce,args,base,needPrevious){
+    return new Promise(done=>postSaveOnce({op:'turnstep',action,base,nonce,args,...(needPrevious?{needPrevious:true}:{})},(r,e)=>{
       if(r?.status===409){
         if(r.j?.newer)window.__v292Dfix697.qaSuperseded(base[0],base[1])
         return done(false)
@@ -4748,11 +4748,11 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
       done(!e&&r?.status===200&&j?.ok===true&&j.action===action&&j.nonce===nonce&&JSON.stringify(j.base)===JSON.stringify(base)?j:null)
     }))
   }
-  async function turnStep(action,nonce,args){
+  async function turnStep(action,nonce,args,needPrevious){
     const base=turnBase()
     if(!base||!nonce)return false
-    const v=await stepReply(action,nonce,args,base)
-    return v&&(JSON.stringify(turnBase())===JSON.stringify(base)||null)
+    const v=await stepReply(action,nonce,args,base,needPrevious)
+    return v&&JSON.stringify(turnBase())===JSON.stringify(base)?(needPrevious?v:true):null
   }
   function editWrite(body,cb){
     if(body.op!=='putcanonical')return true;

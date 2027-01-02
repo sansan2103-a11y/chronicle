@@ -375,7 +375,7 @@
    (無駄な再読込なし)。?vr=1 でループ防止。fetch失敗時は現状維持(安全)。
    デプロイ毎に BUILT と version.txt の両方を同じ値へ更新すること。 */
 (function(){
-  var BUILT = '20270102-reaction1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
+  var BUILT = '20270102-retry1';   /* ★ux3(2026-09-16): このHTMLのBUILTとversion.txtが食い違うと
                                         読み込みのたびに1回だけ余分な置換リロードが走る。更新漏れで
                                         **常時誤検知**していた（index=rr3on以降・home=2026-09-04以降）ため同期する。
                                         ★デプロイ毎に version.txt と同じ値へ更新すること。 */
@@ -3109,7 +3109,7 @@ const G = {
    finally{busy=btn.disabled=false}
   }
  }
- const begin=async(action,state,pending,change)=>{
+ const begin=async(action,state,pending,change,retry)=>{
   const gate=window.__v292Dfix697
   if(busy||blocked||op)return false
   const skip=()=>{if(!change)UI.setStatus('送信していません。入力を残しました。保存状態を確認してください。');return false}
@@ -3128,7 +3128,8 @@ const G = {
     if(!saved.ok||!now||b.slice(0,3).some((v,i)=>v!==now[i])||!sameOwner()||dirty()||changed())return skip()
    }
    const yes=crypto.randomUUID()
-   const count=len+Number(!!pending),at=gate.turnBase(),[ok,mark]=await Promise.all([at&&gate.turnStep(action,yes,count),!change&&at&&gate.armTurn(at,yes)])
+   const count=len+Number(!!pending),at=gate.turnBase(),[ok,mark]=await Promise.all([at&&gate.turnStep(action,yes,count,!!retry),!change&&at&&gate.armTurn(at,yes)])
+   if(ok&&mark&&retry)await retry.verify(gate,at,ok.previous77)
    if(!ok||!change&&!mark||dirty()||change&&JSON.stringify(at)!==JSON.stringify(gate.turnBase())||changed())return skip()
    if(change)return sameOwner()&&await change()
    base=at;plan=[action,count]
@@ -3921,15 +3922,16 @@ const G = {
     try { const _ph1 = window.__v292Dbav2; if (_ph1 && typeof _ph1.sendHeld === 'function' && _ph1.sendHeld()) { _ph1.notifyHeld('retry'); return; } } catch(_ph1e){}   /* ★PREPHOLD1 r3（GPT #127-XN (a)）: 新しい物語の保存の準備が終わっていない・失敗した間は、送信の処理そのものを始めない（ボタン・Enter・ほかの部品からの呼び出しが全部ここを通る） */
     /* ★fix748: 巻き戻し（fix302 の状態復元 + pop + S.save）を 1 つの Class D transaction にする。
        network（submit の Api.call）は **lock を離してから**。 */
-    if(!await this.qaLink.before('retry',S))return;
+    const retry=window.__v292Dfix697?.checkChanges&&window.__v292Dfix302api?.prepareRetry?.(S)
+    if(!await this.qaLink.before('retry',S,null,null,retry))return;
     let view
     try {
     const _r748 = await this._dadmRun('RETRY_ROLLBACK', () => window.__v292Dfix697?.checkChanges ?
-      (view=window.__v292Dfix302api?.previewRetry?.(S))?.last : this.retryRollback());
+      (view=retry?.previewRetry())?.last : this.retryRollback());
     if (!_r748.ran) { this._dadmHold(_r748, null, null); return; }
     if (window.__chrUndoGuard.blocked()) return;
     const last = _r748.result;
-    if(!last||last.hold){UI.setStatus('前の状態を確認できないため、元の本文を残しました。',true);return}
+    if(!last||last.hold){UI.setStatus('この回の直前の人物状態を確認できないため、再生成を見送りました。元の本文は残っています。',true);return}
     /* ★RETRYKEEP1: 消したターンを、新しいターンが確定するまでメモリに預ける（保存しない）。生成が止まったままのときだけ「前の文章を戻す」の知らせが出る。 */
     if (_rk1 && !view) { try { const _rkG = this, _rkLen = S.turns.length, _rkPrev = _rkLen ? S.turns[_rkLen - 1] : null; _rk1.arm({ len: _rkLen, prev: _rkPrev, playerText: last.playerText, inputType: last.inputType, getLen: () => S.turns.length, getPrev: () => (S.turns.length ? S.turns[S.turns.length - 1] : null), inFlight: () => !!S.inFlight, restore: () => _rkG.retryRestore(last, _rkLen, _rkPrev) }); } catch(_rk1a){} }
     let _z1k = ''; try { const _z1 = window.__v292DfixSCENE1; if (_z1 && _z1.retryKind) _z1k = _z1.retryKind(last); } catch(_z1e){}   /* ★SCENE1 c: 生成し直すは元のターンの種類を引き継ぐ */
@@ -4947,7 +4949,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
      default OFF (opt-in=v292Dfix803On / kill=v292Dfix803Off / story=v292Dfix803Story)。fix802 の fire 末尾から onFire で呼ばれる。
      timer 0 / retry 0 / 新 write path 0 / localStorage 書込は fix793.materialize() 経由の v292Dmem1_slot_<sid> のみ -->
 <script src="v292Dfix803-auto-materialize.js?cb=20260930-ac25"></script>
-<script src="v292Dfix697-shadow-story-commit.js?cb=20270101-sync9"></script>
+<script src="v292Dfix697-shadow-story-commit.js?cb=20270102-retry1"></script>
 <!-- ★fix912 SA-3 S2 in-session reconcile（fix697 の後・kill v292Dfix912Off / v292Dfix911Off） -->
 <script src="v292Dfix912-s2-insession.js?cb=20261231-sync1"></script>
 <!-- ★fix729(RULING56/58): rename event → title-only CAS。fix697 の後に置く（transport 依存）。
@@ -5248,7 +5250,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292DfixMEMFIX1-longmem-robust.js?cb=20261231-sync1"></script>
 <script src="v292DfixMEMSPK1-memory-speaker.js?cb=20261231-sync1"></script><!-- ★MEMSPK1（既定 OFF・鍵 v292DfixMEMSPK1On・kill v292DfixMEMSPK1Off）: 要約 AI へ渡す台詞に話し手の札 -->
 <script src="v292Dfix135-longmem.js?cb=20261231-sync1"></script>
-<script src="v292DfixMEM2-longmem-wire.js?cb=20261231-sync1"></script>
+<script src="v292DfixMEM2-longmem-wire.js?cb=20270102-retry1"></script>
 <script src="v292Dfix138-continue.js?cb=20261231-sync1"></script>
 <script src="v292Dfix145-charlist.js?cb=20261231-sync1"></script>
 <script src="v292Dfix777-icon-lightbox.js?cb=20261021-laneE-a"></script>
@@ -5350,7 +5352,7 @@ if (window.__chrBootDefer !== true) window.__chrEngineBoot();
 <script src="v292Dfix297-ai-instructions.js?cb=20261222-a4instr1"></script>
 <script src="v292Dfix300-readability.js?cb=v292Dfix419c"></script>
 <script src="v292Dfix301-longmem-stale-guard.js?cb=v292Dfix301"></script>
-<script src="v292Dfix302-undo-state-rollback.js?cb=20261231-sync1"></script>
+<script src="v292Dfix302-undo-state-rollback.js?cb=20270102-retry1"></script>
 <script src="v292Dfix732-session-turn-scope.js?cb=v292Dfix732"></script>
 <script src="v292Dfix303-speaker-backref.js?cb=20261231-sync1"></script>
 <script src="v292Dfix304-emotion.js?cb=v292Dfix419c"></script>

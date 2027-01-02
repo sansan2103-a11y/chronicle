@@ -331,7 +331,7 @@ function survivors(start,st,disk,lb){
       const a=frame?.a
       const seen=a&&a.doc===d.dk&&a.st===st&&a.rows===st.turns&&a.lb===t4.lb&&a.n===st.turns?.length?a.seen:basis(st,t4.lb);
       if(frame&&seen&&!a)frame.a={st,rows:st.turns,n:st.turns.length,lb:t4.lb,doc:d.dk,seen}
-      if(!seen&&!(Array.isArray(st?.turns)&&st.turns.length<=t4.lb))return "check";
+      if(!seen&&(window.__v292Dfix302api?.drafting||!(Array.isArray(st?.turns)&&st.turns.length<=t4.lb)))return "check";
       let bound
       try{
         const rows=JSON.parse(lsg(LMK[1]+d.sfx)||'[]'),find=actorMap(st)
