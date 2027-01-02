@@ -4739,7 +4739,7 @@ if(h&&h!==j.serverHash&&!intent.resume&&j.recordSchema===2&&okLocal()){
     }catch{return false}
   }
   function stepReply(action,nonce,args,base,needPrevious){
-    return new Promise(done=>postSaveOnce({op:'turnstep',action,base,nonce,args,...(needPrevious?{needPrevious:true}:{})},(r,e)=>{
+    return new Promise(done=>postSaveOnce({op:'turnstep',action,base,nonce,args,...(needPrevious?{needPrevious:true,retryRoster:!!window.__v292Dfix307api?.retryRoster}:{})},(r,e)=>{
       if(r?.status===409){
         if(r.j?.newer)window.__v292Dfix697.qaSuperseded(base[0],base[1])
         return done(false)

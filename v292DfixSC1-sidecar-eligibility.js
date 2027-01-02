@@ -181,11 +181,17 @@
   }
   function viewRoster(arr, keepHandles){
     try {
-      if (off() || !Array.isArray(arr)) return arr;
+      if (!Array.isArray(arr)) return arr;
+      // Outside the optional reconciliation experiment, only a retry preview
+      // or an entry explicitly tied to a replaced turn needs this view.
+      const normal=off(),markedOnly=normal && !window.__v292Dfix302api?.drafting;
+      if(normal)keepHandles=false;
+      if(markedOnly&&!arr.some(e=>e?._sc1b||e?._sc1a))return arr;
       var T = turnsOf(); if (!T) return arr;
       var out = [];
       arr.forEach(function(e){
         if (!e || typeof e !== 'object' || !e.handle){ out.push(e); return; }
+        if(markedOnly&&!e._sc1b&&!e._sc1a){out.push(e);return;}
         var bh = bornHidden(e, T), hh = apprHidden(e, T);
         if (bh && !keepHandles) return;                                 /* 今の履歴にまだ居ない人物 */
         if (bh || hh){ var c = {}; for (var k in e) c[k] = e[k]; c.appr = ''; out.push(c); return; }

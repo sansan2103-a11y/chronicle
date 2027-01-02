@@ -456,7 +456,7 @@
         return Array.isArray(a) && a.every(function(x){return typeof x==='string';})?{narrative:a.slice()}:null;
       },
       uncertain:function(){stop("RWPAIR_SAVE_UNCERTAIN");},
-      commit:function(plan){
+      commit:function(plan,retry){
         ready();
         requireOk(chosen && chosen.plan===plan);
         done=true;
@@ -494,6 +494,11 @@
             if(x[n].j===base[n].ls||!(chosen.wrote[n]||n==='store'&&window.__v292Dfix302api?.rewind77))return;
             write(base[n].k,base[n].ls,x[n].j,function(){changed.push(n);});
           });
+          const r=retry&&window.__v292Dfix307api.retryRoster(retry,len)
+          if(r){
+            base.roster=x.roster=r
+            write(r.k,r.ls,r.j,()=>changed.push('roster'))
+          }
           if(chosen.wrote.quasi)quasiFlag(false);
           return rollback;
         } catch(e){rollback();throw e;}

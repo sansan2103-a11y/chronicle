@@ -124,6 +124,19 @@
     }catch{}
   }
   function getKey(sfx=slotSfx(),loc){return slotDoc(sfx,loc)?.cfg?.orKey||''}
+  // Record the source of the derived label/appearance, never the text itself.
+  // The accepted turn transaction owns the write and the rollback.
+  function retryRoster(turn,ct){
+    const k=STORE(),ls=k&&localStorage.getItem(k)
+    if(!ls)return
+    const rows=JSON.parse(ls),src=window.__v292DfixSC1.anchor(turn)
+    let changed=false
+    for(const r of rows)if(r?.handle){
+      if(r.firstTurn===ct&&!r._sc1b){r._sc1b=src;changed=true}
+      if(r.lastTurn===ct&&r.appr&&!r._sc1a){r._sc1a=src;changed=true}
+    }
+    if(changed)return {k,ls,j:JSON.stringify(rows)}
+  }
   function loadRosterRaw(){ var k=STORE(); return k===null?[]:loadRosterK(k); }
   /* ★v292DfixSC1: 読み手（注入・表示・抽出の既存行）へは「今の履歴に実在する」項目だけを見せる。書き戻しは loadRosterK / loadRosterRaw（原本）。 */
   function loadRoster(){ var a=loadRosterRaw(); try{ var X=window.__v292DfixSC1; if(X && typeof X.viewRoster==='function') return X.viewRoster(a); }catch(e){} return a; }
@@ -338,6 +351,13 @@
         /* ★fix764: 表示形の寄せ。既存が簡体専用字を含み、incoming が含まないときだけ更新する。
            fold 形は代入しない（入るのは常にモデルが実際に書いた表示形）。 */
         if(ex.handle!==h && fsimp764(ex.handle) && !fsimp764(h)) ex.handle=h;
+        const edge=window.__v292DfixSC1
+        if((ex._sc1b||ex._sc1a)&&edge?.off()){
+          const shown=edge.viewRoster([ex])[0]
+          if(!shown){ex.firstTurn=ct;delete ex._sc1b}
+          if(!shown?.appr)ex.appr=''
+          delete ex._sc1a
+        }
         ex.kind=kind; ex.importance=imp; if(appr) ex.appr=appr; ex.lastTurn=ct;
       }
       else { var o={handle:h, kind:kind, importance:imp, appr:appr, firstTurn:ct, lastTurn:ct}; byKey[hk]=o; existing.push(o); }
@@ -492,6 +512,6 @@
   installWiShim();
   try{ window.addEventListener('focus', function(){ try{ run(); }catch(e){} }); }catch(e){}
 
-  window.__v292Dfix307api={ get running(){return _inflight}, aliasShadow:{ on:a307On, eval:aliasShadowEval, stats:function(){ return JSON.parse(JSON.stringify(a307St)); }, recent:function(){ return a307Ring.slice(); }, SYS:ALIAS_SYS }, loadRoster:loadRoster, loadRosterRaw:loadRosterRaw, saveRoster:saveRoster, run:run, mergeRoster:mergeRoster, dedupe764:dedupe764, fkey764:fkey764, parseArr:parseArr, recentTranscript:recentTranscript, installWiShim:installWiShim, SYS:SYS, buildExistingLines:buildExistingLines, buildUserPrompt:buildUserPrompt };
+  window.__v292Dfix307api={ get running(){return _inflight}, aliasShadow:{ on:a307On, eval:aliasShadowEval, stats:function(){ return JSON.parse(JSON.stringify(a307St)); }, recent:function(){ return a307Ring.slice(); }, SYS:ALIAS_SYS }, loadRoster:loadRoster, loadRosterRaw:loadRosterRaw, retryRoster, saveRoster:saveRoster, run:run, mergeRoster:mergeRoster, dedupe764:dedupe764, fkey764:fkey764, parseArr:parseArr, recentTranscript:recentTranscript, installWiShim:installWiShim, SYS:SYS, buildExistingLines:buildExistingLines, buildUserPrompt:buildUserPrompt };
   try{ console.log(TAG,'loaded (fix307e slot-strict)'); }catch(e){}
 })();
